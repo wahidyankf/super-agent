@@ -50,3 +50,6 @@ Use Conventional Commits with a lowercase type, an imperative subject, and no tr
 - Keep real values in uncommitted `.env.local` files.
 - Keep generated output, caches, and local state out of Git (see `.gitignore`).
 - Hand-author canonical sources; never hand-edit generated harness adapters.
+- Hand the user only the steps that need the user. A step the user already decided or approved, or one you can do with
+  your own tools, is done by you and never listed as the user's. See
+  [Steps for the User](./repo-governance/development/practice/task-tracking.md#steps-for-the-user).
