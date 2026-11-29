@@ -12,7 +12,7 @@ tags:
 
 HIPPO and RHINO are pinned in two lock files at the repository root.
 
-- `hippo.lock` pins `v0.13.4`, with the platform keys `darwin-amd64`, `darwin-arm64`, `linux-amd64`, and
+- `hippo.lock` pins `v0.14.0`, with the platform keys `darwin-amd64`, `darwin-arm64`, `linux-amd64`, and
   `linux-arm64`.
 - `rhino.lock` pins `v0.19.0`, with the platform keys `aarch64-apple-darwin`, `x86_64-apple-darwin`,
   `aarch64-unknown-linux-gnu`, and `x86_64-unknown-linux-gnu`.
@@ -45,7 +45,7 @@ For RHINO, replace `hippo` with `rhino` in the path.
 
 Download the release's `checksums.txt`. Each line holds a digest and an archive name.
 
-- HIPPO archives are named `hippo_<version>_<os>_<arch>.tar.gz`, for example `hippo_v0.13.4_darwin_arm64.tar.gz`.
+- HIPPO archives are named `hippo_<version>_<os>_<arch>.tar.gz`, for example `hippo_v0.14.0_darwin_arm64.tar.gz`.
 - RHINO archives are named `rhino-<target>.tar.gz`, for example `rhino-aarch64-apple-darwin.tar.gz`.
 
 Edit the lock file. Set `version` and `commit`. Then copy each digest into the key for its platform. For example,
