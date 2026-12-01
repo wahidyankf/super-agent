@@ -48,6 +48,8 @@ Use Conventional Commits with a lowercase type, an imperative subject, and no tr
 
 - Check `git status` before committing; stage only the files you intend to commit.
 - Keep real values in uncommitted `.env.local` files.
+- Never connect to or query a production data store, even read-only. Hand the human the query to run, as
+  [Production Data Access](./repo-governance/conventions/security/production-data-access.md) states.
 - Keep generated output, caches, and local state out of Git (see `.gitignore`).
 - Hand-author canonical sources; never hand-edit generated harness adapters.
 - Hand the user only the steps that need the user. A step the user already decided or approved, or one you can do with
