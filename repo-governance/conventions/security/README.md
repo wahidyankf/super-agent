@@ -27,3 +27,5 @@ publishing anything, and read the others when their topic applies.
 - [Agent Environment-File Access](./agent-env-file-access.md): which environment and secret paths agent tools must not
   touch.
 - [Private Key Access](./private-key-access.md): the rule that agents never open or print a private key.
+- [Production Data Access](./production-data-access.md): the rule that agents never connect to production data stores
+  and hand a human the query to run instead.
