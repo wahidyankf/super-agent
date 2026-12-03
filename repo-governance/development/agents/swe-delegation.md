@@ -1,10 +1,10 @@
 ---
 description: >-
-  Requires a session doing coding work to dispatch the fitting swe agent instead of doing the work in the main thread.
-  Defines coding work and names the two exceptions.
+  Requires a session doing coding work to dispatch the fitting swe agent instead of doing the work in the main thread,
+  and dispatched work to name a tier-matched agent. Defines coding work and names the two exceptions.
 when_to_use: >-
-  Use before creating, modifying, updating, or deleting code or declarative configuration in a session, or before
-  debugging, reviewing, or testing code.
+  Use before creating, modifying, updating, or deleting code or declarative configuration in a session, before
+  debugging, reviewing, or testing code, or before dispatching a plan unit or other work to an agent.
 ---
 
 # SWE Delegation
@@ -52,6 +52,25 @@ The main thread may do coding work itself only in these cases:
    names the repin.
 
 A session that uses an exception says so in its report.
+
+## Tier-Matched Dispatch
+
+Name an agent whose declared `tier` matches the workload when dispatching a plan unit or other work, never an agent that
+inherits the caller's model by default. A unit mixing execution with judgement runs under
+[`plan-leg-executor`](../../../agents/plan-leg-executor.md); each judgement step — review, leak review, quality gate —
+goes to a separate agent of the fitting tier.
+
+Reason: a general-purpose agent runs on the caller's model, so cost and quality follow the session, not the work. A
+named agent carries a tier the repository maps to a model and review compares with the work, per
+Portable Tiers.
+
+- **Conforming:** the dispatch names a canonical agent whose declared tier the Portable Tiers selection table gives the
+  workload; a mixed unit names `plan-leg-executor`.
+- **Violating:** the dispatch names a general-purpose agent or none, names a wrongly-tiered agent, or has
+  `plan-leg-executor` judge its own unit.
+
+Unenforced by decision: only the dispatcher's transcript shows which agent a dispatch named; no check reads it. Review
+compares each named agent's declared `tier` with the workload.
 
 ## Why
 

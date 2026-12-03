@@ -108,6 +108,11 @@
       "digest": "ec0e4d0a1c9a75bd21c8140ced996f08f3529a684db900cf3febed090a2d2d1e"
     },
     {
+      "id": "agent/plan-leg-executor",
+      "path": "agents/plan-leg-executor.md",
+      "digest": "7102139e19b4687b98c54df46a3dc8501214be08161ecd4417698c3c93aa847c"
+    },
+    {
       "id": "agent/repo-rules-maker",
       "path": "agents/repo-rules-maker.md",
       "digest": "faf7d84d115c869d08f54dbbfc161c45d7a35bda9af9ac8ed5978666a563db17"

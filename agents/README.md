@@ -27,6 +27,7 @@ Generated adapters live under `.claude/agents/`, `.codex/agents/`, `.opencode/ag
 - [swe-developer](swe-developer.md) — builds behaviour test-first and applies re-validated findings.
 - [swe-orchestrator](swe-orchestrator.md) — decomposes a deterministic goal and dispatches the swe family until its checks
   pass.
+- [plan-leg-executor](plan-leg-executor.md) — executes one plan delivery unit to READY.
 - [swe-releaser](swe-releaser.md) — cuts versioned releases, publishes built artifacts, and repins pinned tools through the
   documented workflows.
 - [swe-reviewer](swe-reviewer.md) — audits code, command-line interface, and scenario bindings against adopted standards.
