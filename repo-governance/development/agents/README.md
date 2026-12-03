@@ -12,5 +12,6 @@ Rules for how agents do coding work in this repository.
 
 ## Directory Map
 
-- [SWE Delegation](./swe-delegation.md): when a session must dispatch a swe agent instead of doing coding work itself.
+- [SWE Delegation](./swe-delegation.md): when a session must dispatch a swe agent instead of doing coding work itself,
+  and dispatched work names a tier-matched agent.
 - [SWE Agent Procedures](./swe-agent-procedures/README.md): the step-by-step procedures for the swe-developer modes.
