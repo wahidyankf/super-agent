@@ -80,7 +80,7 @@
     {
       "id": "instruction",
       "path": "AGENTS.md",
-      "digest": "026da99dc92ea39b545302b5da07c0426a8d51d5828137b6e63d00681aa09a2d"
+      "digest": "ee0746c47f2872b8998b526a976492652311fffb1ba554ab4c6aa9aa0dfa22b4"
     },
     {
       "id": "agent/docs-checker",
@@ -100,7 +100,7 @@
     {
       "id": "agent/harness-checker",
       "path": "agents/harness-checker.md",
-      "digest": "5e4a2c106f424746bec8ffd383346101f3e336b400cac9c152a5f43359b35acd"
+      "digest": "05cc9404f98769529a71828df7475a72e530481f29a4c26971874946e1e3c678"
     },
     {
       "id": "agent/harness-fixer",

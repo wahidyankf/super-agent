@@ -1,7 +1,8 @@
 ---
 description: >-
   Defines the terms this repository uses with a fixed meaning, such as super agent, connector, source, catalog, API
-  token, harness, alpha, HIPPO, RHINO, worktree-to-PR, remote dispatch, and the public repository data policy.
+  token, harness, alpha, HIPPO, RHINO, worktree-to-PR, remote dispatch, local agent context, and the public repository
+  data policy.
 when_to_use: >-
   Use when a term in a rule, a page, or a pull request is unclear, or before using a project term in a new document.
 ---
@@ -35,6 +36,9 @@ harnesses can share the same connectors and the same API tokens.
 shared capacity and memory pressure allow it. See [Resource-Aware
 Development](development/practice/resource-aware-development.md).
 
+**Local agent context.** The ignored file `agent-context.local.yml`, which says where one machine's notes, projects, and
+dispatch targets are. See [Local Agent Context](conventions/structure/local-agent-context.md).
+
 **Public repository data policy.** The rule that this public repository never holds secrets, real names, host details,
 personal paths, work or personal data, or contact details. The policy covers file content, names, commit messages,
 history, and release assets. See [Public Repository Data Policy](conventions/security/public-repository-data-policy.md).
@@ -45,8 +49,8 @@ owner decides otherwise.
 **Profile.** A named set of one catalog and its credentials, which are the API tokens of its sources. Profiles keep work
 and personal contexts apart, and one profile is active for each run. A profile is planned, not yet built.
 
-**Remote dispatch.** Running compute on another machine that the owner controls. Dispatch is allowed only through a
-local binding found at `REMOTE_DISPATCH_HOME`. See [Remote
+**Remote dispatch.** Running compute on another machine that the owner controls. Dispatch is allowed only to a machine
+that the local agent context lists. See [Remote
 Dispatch](development/practice/resource-aware-development/remote-dispatch.md).
 
 **RHINO.** The pinned, checksum-verified tool that runs this repository's quality gates, as declared in

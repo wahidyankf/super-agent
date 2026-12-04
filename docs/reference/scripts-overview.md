@@ -9,18 +9,26 @@ tags:
 
 # Scripts overview
 
-Every script under `scripts/` is either a gate command, a hook health check, or part of the public-safety gate. The
+Every script under `scripts/` is a gate command or part of one, a hook or session helper, a hook health check, or part
+of the public-safety gate. The
 [scripts index](../../scripts/README.md) annotates each file and directory. This page is the short version.
 
 - `check-commit-message.sh` runs the `commit-message` gate. At `commit-msg` it reads the message file Git passes, and at
   the pull-request surface it reads each commit of the range.
 - `check-commit-range.sh` runs the `commit-history` gate. It lints each commit of a base-to-head range on its own.
+- `check-tracked-paths.sh` runs the `tracked-paths` gate. It refuses a secret, local, or generated path anywhere in the
+  Git index. `check-tracked-paths.test.sh` is its self-test, run by the `tracked-paths-tests` gate.
+- `generate-local-adapters.sh` generates this machine's agent adapters from the Git hooks, the install step, and harness
+  session starts. `generate-local-adapters.test.sh` is run by the `local-adapters-tests` gate.
+- `agent-secret-guard.mjs` classifies a tool call for the Pi extension. `pi-agent-policy.test.sh` is run by the
+  `pi-agent-policy-tests` gate.
 - `check-hooks-installed.sh` is the bootstrap check for the Git hooks. It exits `0` when `core.hooksPath` names
   `.husky/_` and the three hook files are present and executable. It is not a pull-request gate.
 - `check-hooks-installed_test.sh` is the self-test of that check. It builds its own fixture repositories, and the
   `check-hooks-installed-tests` gate runs it on the pull-request surface.
 - `check-remote-dispatch-refusal.sh` runs the `remote-dispatch-refusal` gate. It checks that the remote-dispatch
-  module and its refusal path are in place.
+  module states where targets come from and each refusal case, and that no retired binding is named.
+  `check-remote-dispatch-refusal.test.sh` is run by the `remote-dispatch-tests` gate.
 - `format-staged` runs the `format-staged` gate. It formats the staged files by extension: Prettier for Markdown,
   JSON, and YAML, and shfmt for shell.
 - `lint-shell` runs the `shellcheck` gate over the shell scripts it is given.

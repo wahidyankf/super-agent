@@ -7,7 +7,8 @@ when_to_use: Read this before you add a script here, or when you trace which gat
 # Repository scripts
 
 Every file in this folder is a command that a gate in [`repo-config.yml`](../repo-config.yml) or an Nx target invokes,
-or a part of such a command. The one exception is the hook health check, which a contributor runs at bootstrap. Each
+or a part of such a command. The exceptions are the hook health check, which a contributor runs at bootstrap, and the
+adapter generator, which the Git hooks, the install step, and the harness bindings call. Each
 file exists because its tool cannot take the file list that a gate passes, or because the check has its own logic. A
 script that only renames a working command does not belong here.
 
@@ -17,13 +18,30 @@ script that only renames a working command does not belong here.
   the typed input supplies to `commitlint`, from the hook's message file or from a pull-request range.
 - [`check-commit-range.sh`](./check-commit-range.sh) runs the `commit-history` gate. It lints each commit of a
   `base..head` range on its own with `commitlint`.
+- [`check-tracked-paths.sh`](./check-tracked-paths.sh) runs the `tracked-paths` gate at pre-commit and pull-request. It
+  refuses a path forbidden by `environment.staged` anywhere in the Git index. Copied from the shared catalog (commit
+  `3fc68b4`).
+- [`check-tracked-paths.test.sh`](./check-tracked-paths.test.sh) is the self-test of that guard against this
+  repository's own policy, in fixture repositories. The `tracked-paths-tests` gate runs it at pull-request.
 - [`check-hooks-installed.sh`](./check-hooks-installed.sh) is the hook health check. It exits non-zero when
   `core.hooksPath` is not the Husky runtime directory or a hook file is missing or not executable. It is a bootstrap
   check, so no gate runs it. CI installs no hooks.
 - [`check-hooks-installed_test.sh`](./check-hooks-installed_test.sh) is the self-test of the hook health check. The
   `check-hooks-installed-tests` gate runs it at pull-request. It builds its own fixture repositories.
 - [`check-remote-dispatch-refusal.sh`](./check-remote-dispatch-refusal.sh) runs the `remote-dispatch-refusal` gate.
-  It checks that the remote-dispatch module is in place and that its refusal path is stated.
+  It checks that the remote-dispatch module is in place, states where targets come from and each refusal case, and that
+  no retired binding is named.
+- [`check-remote-dispatch-refusal.test.sh`](./check-remote-dispatch-refusal.test.sh) proves that check fails when an
+  obligation is removed. The `remote-dispatch-tests` gate runs it at pull-request.
+- [`generate-local-adapters.sh`](./generate-local-adapters.sh) generates this machine's agent adapters. The Git hooks,
+  the npm `prepare` script, and the harness session-start bindings call it. It always exits `0`. Copied from the shared
+  catalog (commit `3fc68b4`).
+- [`generate-local-adapters.test.sh`](./generate-local-adapters.test.sh) proves that script and every binding that calls
+  it, with stand-in tools. The `local-adapters-tests` gate runs it at pull-request.
+- [`agent-secret-guard.mjs`](./agent-secret-guard.mjs) classifies a tool call against `.agents/agent-policy.json`. The
+  Pi extension imports it. Copied unchanged from the shared catalog (commit `3fc68b4`).
+- [`pi-agent-policy.test.sh`](./pi-agent-policy.test.sh) proves the Pi extension and the ignore rules it relies on. The
+  `pi-agent-policy-tests` gate runs it at pull-request. It needs no installed Pi.
 - [`format-staged`](./format-staged) runs the `format-staged` gate. It formats the staged files it is given:
   Prettier for Markdown, JSON, and YAML, and shfmt for shell scripts. It never reads Git itself.
 - [`go-coverage-gate.sh`](./go-coverage-gate.sh) is the coverage gate of one Go module. The `test:unit` and

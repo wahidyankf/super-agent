@@ -22,10 +22,18 @@ cover_*.out
 # HIPPO machine policy
 hippo.local.json
 
-# Environment variables (real values never leave the machine)
-.env
-.env.*
+# Every path .agents/agent-policy.json protects, in any letter case, so that a search which follows ignore rules
+# returns none of them. Only example templates are tracked here. Never re-include a protected path in a nested ignore
+# file.
+.[Ee][Nn][Vv]*
 !.env.example
+[Ss][Ee][Cc][Rr][Ee][Tt][Ss]
+[Cc][Rr][Ee][Dd][Ee][Nn][Tt][Ii][Aa][Ll][Ss]
+# The one exception: two public behaviour specs about credential handling. Anything else in that folder stays ignored.
+!/specs/behaviours/credentials/
+/specs/behaviours/credentials/*
+!/specs/behaviours/credentials/README.md
+!/specs/behaviours/credentials/credentials.feature
 
 # Credentials and keys
 *.pem
@@ -75,6 +83,21 @@ generated-reports/
 
 # Claude Code personal settings
 .claude/settings.local.json
+
+# Command Code's taste learning is personal, application-written state.
+.commandcode/taste/
+
+# Machine-local customization. A *.local.yml file holds one person's models or agent context; only its example is
+# tracked. Agent adapters are generated on each machine with `./rhino harness adapters generate`; skill adapters and
+# CLAUDE.md stay tracked. .agents/agents/ holds only generated adapters, because the canonical agents are in agents/.
+*.local.yml
+.claude/agents/
+.codex/agents/
+.opencode/agents/
+.commandcode/agents/
+.agents/agents/
+.pi/agents/
+.rhino-adapter-transaction-*
 
 # Serena: track only the README; keep generated and personal state local
 /.serena/*

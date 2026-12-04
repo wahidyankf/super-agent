@@ -32,11 +32,18 @@ Run the quality gates through HIPPO and RHINO:
 ./hippo run --class ephemeral --resource-tier standard --disk-path . -- ./rhino gate run --surface pull-request --base <origin/main sha> --head HEAD
 ```
 
+## Local Context
+
+When a task needs another repository, a notes folder, or another machine, run `./rhino context list` first, as [Local
+Agent Context](./repo-governance/conventions/structure/local-agent-context.md) states. Never commit the local file or a
+value from it. Agent adapters are generated on each machine with `./rhino harness adapters generate`.
+
 ## Remote Dispatch
 
-Dispatch compute to another machine only through the binding named by `REMOTE_DISPATCH_HOME`. The rule and its
-lifecycle are in [remote dispatch](./repo-governance/development/practice/resource-aware-development/remote-dispatch.md).
-Exactly one HIPPO boundary runs on the target host, as
+Dispatch compute to another machine only to a target that `./rhino context list` reports under `machines`, and refuse
+when it reports none or cannot read the file. The rule and its lifecycle are in [remote
+dispatch](./repo-governance/development/practice/resource-aware-development/remote-dispatch.md). Exactly one HIPPO
+boundary runs on the target host, as
 [resource-aware development](./repo-governance/development/practice/resource-aware-development.md) describes.
 
 ## Commits

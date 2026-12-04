@@ -15,17 +15,16 @@ worktrees/
 
 # Generated harness routes: format the canonical `agents/` and `.agents/` sources, then regenerate.
 # Formatting a generated route directly would create a false adapter divergence.
-.claude/agents/
 .claude/skills/
+
+# Agent adapters are generated on each machine and ignored by Git.
+.claude/agents/
 .codex/agents/
 .opencode/agents/
 .commandcode/agents/
 .muse/agents/
+.agents/agents/
+.pi/agents/
 
 # Command Code personal learning data
 .commandcode/taste/**
-
-# Generated adapter bytes owned by the pinned RHINO release.
-.agents/agents/*/AGENT.md
-.agents/agents/catalog.json
-.agents/agents/provenance.json

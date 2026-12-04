@@ -34,10 +34,10 @@ contract says where each variable is declared, how it is named, and where its re
 - Precedence is a flag, then the environment, then a file, then a default. The [command-line
   interface](../command-line-interface/005-arguments-and-flags.md) module states the rule for flags.
 
-## Remote Binding
+## Machine Facts
 
-`REMOTE_DISPATCH_HOME` names the local binding for remote compute. The variable is read by the practice that governs
-dispatch, and its value stays on the machine that holds the binding. The repository never records the value.
+Where another machine, notes folder, or project is does not belong in a variable. It belongs in the [local agent
+context](../structure/local-agent-context.md), which remote dispatch reads for its targets.
 
 ## Checks
 

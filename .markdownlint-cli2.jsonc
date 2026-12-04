@@ -14,6 +14,13 @@
     // Archived content: internal links may be stale; do not validate
     "plans/done/**",
     "archived/**",
+    // Agent adapters are generated on each machine and ignored by Git.
+    ".claude/agents/**",
+    ".codex/agents/**",
+    ".opencode/agents/**",
+    ".commandcode/agents/**",
+    ".agents/agents/**",
+    ".pi/agents/**",
   ],
 
   // Repository-specific markdown linting rules

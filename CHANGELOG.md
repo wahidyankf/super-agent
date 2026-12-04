@@ -9,6 +9,14 @@ upgrade.
 
 ## Unreleased
 
+### Changed
+
+- Contributor tooling: agent adapters are no longer committed. A pull removes the formerly tracked copies, and the new
+  Git hooks generate them again. If your checkout has no hooks installed, or the hook warns, run
+  `./rhino harness adapters generate`.
+- Contributor tooling: `REMOTE_DISPATCH_HOME` is no longer read. Dispatch targets come from the ignored
+  `agent-context.local.yml`; copy `agent-context.local.example.yml` to start it.
+
 ## v0.3.0
 
 Alpha pre-release. Expect breaking changes: commands, flags, file formats, connector specs, JSON output, and APIs can

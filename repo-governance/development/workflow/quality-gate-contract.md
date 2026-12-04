@@ -21,7 +21,7 @@ them. HIPPO admits the local compute that they need.
 
 ## Surfaces
 
-- **pre-commit:** formatting of the staged files, applied to the index, before each commit.
+- **pre-commit:** formatting of the staged files, applied to the index, and the staged-path guard, before each commit.
 - **commit-msg:** the commit message format lint, before the commit is recorded.
 - **pre-push:** the leak scan over the pushed range, before a push.
 - **pull-request:** the whole pull request, in CI and locally before merge.

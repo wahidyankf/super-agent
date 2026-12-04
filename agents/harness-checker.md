@@ -56,8 +56,9 @@ regenerated before comparison always matches, and the audit would then describe 
 
 - **Harness set:** Claude Code is researched upstream; Codex and OpenCode are covered through parity only, so an
   upstream change in either goes unseen until it breaks something.
-- **Parity tooling:** the dedicated validator `./rhino harness adapters validate`, which also checks routes, identity
-  fields, and permission translation.
+- **Parity tooling:** the dedicated validator `./rhino harness adapters validate`. It compares the committed adapters,
+  which are the skill and instruction adapters, and checks the configuration, the tracked local-override example, and
+  that no agent adapter or local file is tracked. It does not judge the agent adapters on one machine.
 
 ## Drift Categories
 

@@ -72,7 +72,11 @@ conforming tool overrides its runtime rather than inheriting from it. Each modul
 | `retriever-cli`, built in `apps/`         | Full bar | Called by a person and a harness; choices recorded in module 009 |
 | `./hippo` and `./rhino`                   | Floor    | Shell-invoked wrappers; each starts the pinned tool it installs  |
 | `.husky/{commit-msg,pre-commit,pre-push}` | Floor    | Git invokes them and branches on what they return                |
+| `.husky/{post-checkout,post-merge}`       | Floor    | Git invokes them after a checkout or a merge                     |
 | `scripts/*.sh` and `scripts/*`            | Floor    | Shipped scripts that a gate or a hook calls                      |
+
+One owner decision departs from the floor: `scripts/generate-local-adapters.sh` exits `0` even when generation fails or
+a signal stops it, and warns instead, because a failed hook would block a checkout or a harness session.
 
 The wrappers return `125` when they refuse to start the tool. No surface here starts another program except the
 wrappers, which start their pinned tool, and the gate runner, which starts gate children.

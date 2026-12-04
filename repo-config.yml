@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/wahidyankf/rhino/v0.19.0/schemas/repo-config/v2.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/wahidyankf/rhino/v0.20.0/schemas/repo-config/v2.schema.json
 # Repository-owned policy for the checksum-pinned RHINO release named in rhino.lock.
 #
 # Each retained lifecycle check is declared below with a direct executable and typed arguments.
@@ -44,10 +44,41 @@ scan:
 environment:
   examples:
     - { source: .env.example, target: .env.local }
+  # What the staged-path guard refuses anywhere in the Git index, before a commit and in the pull-request gate. An
+  # ignore entry does not stop `git add --force`. `allowed` takes exact paths only, so scripts/check-tracked-paths.sh
+  # also allows the `.env.example` template beside each consumer.
   staged:
-    forbidden: [".env*", "**/.env*"]
+    forbidden:
+      - ".env*"
+      - "**/.env*"
+      - "**/*.local.yml"
+      - "secrets/**"
+      - "**/secrets/**"
+      - "credentials/**"
+      - "**/credentials/**"
+      - ".claude/agents/**"
+      - ".codex/agents/**"
+      - ".opencode/agents/**"
+      - ".commandcode/agents/**"
+      - ".agents/agents/**"
+      - ".pi/agents/**"
+      # Machine-local tool files, state, and scratch. The tracked files beside them are named in `allowed`.
+      - "hippo.local.json"
+      - "**/hippo.local.json"
+      - ".claude/settings.local.json"
+      - "**/.claude/settings.local.json"
+      - ".commandcode/taste/**"
+      - ".serena/**"
+      - "local-tmp/**"
+      - ".rhino-adapter-transaction-*/**"
+      - "**/.rhino-adapter-transaction-*/**"
+    # The two files under specs/behaviours/credentials/ are public behaviour specs in a folder with a protected name.
     allowed:
       - .env.example
+      - .serena/README.md
+      - local-tmp/.gitkeep
+      - specs/behaviours/credentials/README.md
+      - specs/behaviours/credentials/credentials.feature
   detectors: []
 
 toolchains:
@@ -66,6 +97,11 @@ toolchains:
 
 harness:
   agents-root: agents
+  # Every agent adapter family is generated on each machine and ignored by Git. The ignored local file binds that
+  # person's models and efforts; the tracked example shows its shape.
+  machine-local:
+    file: repo-config.local.yml
+    example: repo-config.local.example.yml
   canonical:
     agents:
       name: name
@@ -83,8 +119,10 @@ harness:
       - repository-read
       - repository-write
       - shell
-      - network
       - subagent
+    # Web access is a grant an agent states, so a profile without it can declare it unsupported instead of claiming it.
+    grants:
+      - network
     constraints:
       - read-only
       - no-edit
@@ -102,8 +140,9 @@ harness:
           - repository-read
           - repository-write
           - shell
-          - network
           - subagent
+        grants:
+          - network
         constraints:
           - read-only
           - no-edit
@@ -125,6 +164,7 @@ harness:
         identity: { name: name, description: description }
         lists: { skills: skills }
         tier-fields: { model: model, effort: effort }
+        effort-values: [low, medium, high, xhigh, max]
         dispatches: { field: tools, format: "Agent({names})" }
         empty-tier: { model: inherit }
         translations:
@@ -274,8 +314,9 @@ harness:
           - repository-read
           - repository-write
           - shell
-          - network
           - subagent
+        grants:
+          - network
         constraints:
           - read-only
           - no-edit
@@ -293,6 +334,7 @@ harness:
         route: "Before acting, read the complete canonical agent definition at the repository-root path {path} and follow it as authoritative. If it cannot be read, stop and report the missing path."
         identity: { name: name, description: description }
         tier-fields: { model: model, effort: model_reasoning_effort }
+        effort-values: [low, medium, high, xhigh, max, ultra]
       tiers:
         ultra:
           model-resolve: { command: [codex, debug, models], pattern: gpt-*-sol, fallback: gpt-6-sol }
@@ -312,8 +354,9 @@ harness:
           - repository-read
           - repository-write
           - shell
-          - network
           - subagent
+        grants:
+          - network
         constraints:
           - read-only
           - no-edit
@@ -331,6 +374,8 @@ harness:
         route: "Before acting, read the complete canonical agent definition at the repository-root path {path} and follow it as authoritative. If it cannot be read, stop and report the missing path."
         identity: { description: description }
         fixed: { mode: subagent }
+        # This harness has no effort field; a local override writes a variant as part of the model.
+        tier-fields: { model: model }
         dispatches: { field: permission.task, format: allow-map }
         translations:
           - { when: always, field: permission, entries: { read: allow } }
@@ -345,7 +390,8 @@ harness:
 
     - id: commandcode
       supports:
-        capabilities: [repository-read, repository-write, shell, network, subagent]
+        capabilities: [repository-read, repository-write, shell, subagent]
+        grants: [network]
         constraints: [read-only, no-edit, no-glob, no-read, no-write]
         routes: [canonical-import]
         identities: [description]
@@ -358,6 +404,9 @@ harness:
           {path} and follow it as authoritative.
           If it cannot be read, stop and report the missing path.
         identity: { name: name, description: description }
+        # Committed policy pins no model; only a person's local override writes these two fields.
+        tier-fields: { model: model, effort: reasoningEffort }
+        effort-values: [low, medium, high, xhigh, max]
         absent: [model, featureModels, effort, reasoningEffort]
         translations:
           - { when: always, field: tools, members: [read_file] }
@@ -514,8 +563,9 @@ harness:
           - repository-read
           - repository-write
           - shell
-          - network
           - subagent
+        grants:
+          - network
         constraints:
           - read-only
           - no-edit
@@ -539,11 +589,40 @@ harness:
         tier-fields:
           model: model
           effort: effort
+        effort-values: [none, minimal, low, medium, high, xhigh, max, ultra]
       tiers:
         ultra: { model: muse-wonder-1.0, effort: high }
         plan: { model: muse-spark-1.3, effort: xhigh }
         execution: { model: muse-spark-1.3, effort: high }
         fast: { model: muse-spark-1.3, effort: medium }
+    # Pi pins no committed model. It has no built-in web tool, so `network` is unsupported and an agent that needs it
+    # is not rendered for Pi.
+    - id: pi
+      supports:
+        capabilities: [repository-read, repository-write, shell, subagent]
+        constraints: [read-only]
+        routes: [canonical-import]
+        identities: [description]
+      # No agent states the four constraints below, so declaring them unsupported withholds no adapter today.
+      unsupported:
+        grants: [network]
+        constraints: [no-edit, no-glob, no-read, no-write]
+      agent-adapter:
+        path: ".pi/agents/{name}.md"
+        format: front-matter
+        route-field: body
+        route: |-
+          Before acting, read the complete canonical agent definition at the repository-root path
+          {path} and follow it as authoritative.
+          If it cannot be read, stop and report the missing path.
+        identity: { name: name, description: description }
+        tier-fields: { model: model, effort-suffix: ":" }
+        effort-values: ["off", minimal, low, medium, high, xhigh, max]
+
+# Where this machine's own agent context lives. The file is never committed; `./rhino context list` reads it.
+context:
+  file: agent-context.local.yml
+  example: agent-context.local.example.yml
 
 policies:
   markdown:
@@ -671,14 +750,16 @@ policies:
         - "Grok"
     word-budget:
       count: whitespace-separated
+      # Class-wide change from 750 to 1000 words, decided by the maintainer: the budget itself was too low to hold the
+      # machine-local rules beside the earlier ones. Owner: repo-governance/conventions/writing/word-limit.md.
       surfaces:
-        - { glob: "repo-governance/**/*.md", target: 650, warn: 750, fail: 750 }
-        - { glob: ".codex/**/*.md", target: 650, warn: 750, fail: 750 }
-        - { glob: ".opencode/**/*.md", target: 650, warn: 750, fail: 750 }
-        - { glob: ".agents/**/*.md", target: 650, warn: 750, fail: 750 }
-        - { glob: "agents/**/*.md", target: 650, warn: 750, fail: 750 }
-        - { glob: "AGENTS.md", target: 650, warn: 750, fail: 750 }
-        - { glob: "CLAUDE.md", target: 650, warn: 750, fail: 750 }
+        - { glob: "repo-governance/**/*.md", target: 900, warn: 1000, fail: 1000 }
+        - { glob: ".codex/**/*.md", target: 900, warn: 1000, fail: 1000 }
+        - { glob: ".opencode/**/*.md", target: 900, warn: 1000, fail: 1000 }
+        - { glob: ".agents/**/*.md", target: 900, warn: 1000, fail: 1000 }
+        - { glob: "agents/**/*.md", target: 900, warn: 1000, fail: 1000 }
+        - { glob: "AGENTS.md", target: 900, warn: 1000, fail: 1000 }
+        - { glob: "CLAUDE.md", target: 900, warn: 1000, fail: 1000 }
         - { glob: "repo-governance/**/README.md", target: 900, warn: 1000, fail: 1000 }
         - { glob: ".codex/**/README.md", target: 900, warn: 1000, fail: 1000 }
         - { glob: ".opencode/**/README.md", target: 900, warn: 1000, fail: 1000 }
@@ -751,7 +832,8 @@ gates:
     ci:
       directory: .github/workflows
     local-surfaces:
-      pre-commit: [format-staged]
+      # The staged-path guard is the one check this formatting surface also holds (C6).
+      pre-commit: [format-staged, tracked-paths]
       commit-msg: [commit-message]
       pre-push: [public-safety-range]
   entries:
@@ -814,6 +896,15 @@ gates:
         executable: bash
         args:
           - literal: scripts/check-remote-dispatch-refusal.sh
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: remote-dispatch-tests
+      type: check
+      command:
+        executable: bash
+        args:
+          - literal: scripts/check-remote-dispatch-refusal.test.sh
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
@@ -884,6 +975,44 @@ gates:
             staged:
               source: explicit-range
               range: explicit
+    - id: tracked-paths
+      type: check
+      command:
+        executable: bash
+        args:
+          - literal: scripts/check-tracked-paths.sh
+      run-on:
+        pre-commit:
+          reason: "C6: a forced add of a secret or machine-local file is refused before it enters history."
+        pull-request:
+          reason: "C8: the pull-request surface replays every hook check."
+    - id: tracked-paths-tests
+      type: check
+      command:
+        executable: bash
+        args:
+          - literal: scripts/check-tracked-paths.test.sh
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: local-adapters-tests
+      type: check
+      command:
+        executable: bash
+        args:
+          - literal: scripts/generate-local-adapters.test.sh
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: pi-agent-policy-tests
+      type: check
+      command:
+        executable: bash
+        args:
+          - literal: scripts/pi-agent-policy.test.sh
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
     - id: repo-config
       type: check
       command:

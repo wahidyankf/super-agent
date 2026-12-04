@@ -26,7 +26,7 @@ kind of check runs on each surface belongs to `automated-quality-gates.md`.
 
 | Surface            | Holds                                                                              |
 | ------------------ | ---------------------------------------------------------------------------------- |
-| `pre-commit`       | staged-file formatting only                                                        |
+| `pre-commit`       | staged-file formatting, and one allow-listed staged-path guard                     |
 | `commit-msg`       | the commit-message format lint                                                     |
 | `pre-push`         | the deterministic leak scan over the pushed range, plus the leak review for agents |
 | `pull-request`     | one aggregate `quality-gate` check over parallel per-project and per-level jobs    |

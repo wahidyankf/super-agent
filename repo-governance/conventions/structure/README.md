@@ -1,7 +1,7 @@
 ---
 description: >-
-  Indexes the structure conventions: the multi-harness binding of agents and skills, the specs tree, related
-  repositories, the plans folder, stack packs, and the README completeness rule.
+  Indexes the structure conventions: the multi-harness binding of agents and skills, the local agent context, the specs
+  tree, related repositories, the plans folder, stack packs, and the README completeness rule.
 when_to_use: >-
   Use to find the rule for where a file belongs, how an agent reaches each harness, or how the repository relates to its
   group.
@@ -15,6 +15,8 @@ These conventions fix where things live and how the parts of the repository conn
 
 - [Multi-Harness Binding](./multi-harness-binding.md): one canonical definition for each agent and skill, and generated
   adapters for each harness.
+- [Local Agent Context](./local-agent-context.md): the ignored file that says where this machine's notes, projects, and
+  dispatch targets are.
 - [Specs Directory Structure](./specs-directory-structure.md): the layout of `specs/` for behaviours, architecture, and
   fixtures.
 - [Related Repositories](./related-repositories.md): the group membership, what is shared, and what is never shared.

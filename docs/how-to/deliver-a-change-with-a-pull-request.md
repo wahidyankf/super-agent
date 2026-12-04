@@ -24,6 +24,10 @@ git worktree add worktrees/<task> -b <branch> main
 The `worktrees/` folder is ignored by Git, so a checkout there is never committed. Do the rest of the work inside
 the worktree.
 
+The new worktree starts without agent adapters. Where the hooks are installed, Git runs the adding checkout's
+`post-checkout` hook, which generates them. Otherwise run `./rhino harness adapters generate` there. A worktree without
+its own local files reads the primary checkout's `repo-config.local.yml` and `agent-context.local.yml`.
+
 ## 2. Make the change
 
 Keep the change focused on one purpose. Run the gates before you commit. See [Run the quality
@@ -35,9 +39,9 @@ gates](./run-the-quality-gates.md).
 - Use Conventional Commits: a lowercase type, an imperative subject, and no trailing period.
   Example: `docs: add explanation pages`.
 - Use the configured git identity. Never set or change git identity or git config.
-- The commit-msg hook checks the message, and the pre-commit hook formats the staged files. The pre-commit hook can
-  reformat them. Review those changes and commit again if it changed anything. The pre-push hook screens the pushed
-  range for leaks. Every other gate runs on the pull request.
+- The commit-msg hook checks the message. The pre-commit hook formats the staged files and refuses a secret,
+  machine-local, or generated path in the index. It can reformat the files. Review those changes and commit again if it
+  changed anything. The pre-push hook screens the pushed range for leaks. Every other gate runs on the pull request.
 
 ## 4. Push and open the pull request
 

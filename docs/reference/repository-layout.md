@@ -10,19 +10,22 @@ tags:
 # Repository layout
 
 The tree below is the repository as it is today. Entries marked "none yet" hold only a README. Folders marked
-"generated" come from the canonical sources, so never edit them by hand. Git ignores the contents of `local-tmp/`,
-`worktrees/`, `node_modules/`, and `.nx/`.
+"generated" come from the canonical sources, so never edit them by hand. Agent adapters are generated on each machine
+and ignored by Git; skill adapters are committed. Git also ignores the contents of `local-tmp/`, `worktrees/`,
+`node_modules/`, and `.nx/`.
 
 ```text
 super-agent/
-├── .agents/                 canonical skill sources (skills/<name>/SKILL.md)
-├── .claude/                 generated Claude Code adapters
-├── .codex/                  generated Codex adapters
-├── .commandcode/            generated Command Code adapters
+├── .agents/                 canonical skills; agents/ holds generated adapters, ignored by Git
+├── .claude/                 Claude Code settings and committed skill adapters; agents/ is ignored
+├── .codex/                  Codex hooks; generated agents/ is ignored by Git
+├── .commandcode/            Command Code settings; generated agents/ is ignored by Git
 ├── .github/                 pull-request template, CI workflows, and local actions
-├── .husky/                  Git hooks: pre-commit, commit-msg, pre-push
+├── .husky/                  Git hooks: pre-commit, commit-msg, pre-push, post-checkout, post-merge
+├── .muse/                   Muse hooks
 ├── .nx/                     local Nx cache; ignored by Git
-├── .opencode/               generated OpenCode adapters
+├── .opencode/               OpenCode plugin; generated agents/ is ignored by Git
+├── .pi/                     Pi extensions; generated agents/ is ignored by Git
 ├── .serena/                 Serena policy; only its README is tracked
 ├── agents/                  canonical agent definitions
 ├── apps/                    applications; retriever-cli is the command-line tool
@@ -50,6 +53,8 @@ super-agent/
 ├── hippo.identity.json      identity HIPPO records for runs in this repository
 ├── hippo.local.json.example template for a machine's HIPPO policy
 ├── repo-config.yml          RHINO configuration: gates, scans, and policies
+├── repo-config.local.example.yml   made-up example of the machine-local override
+├── agent-context.local.example.yml made-up example of the machine-local agent context
 ├── package.json             npm workspace and scripts
 ├── package-lock.json        npm lock file
 ├── nx.json                  Nx configuration
