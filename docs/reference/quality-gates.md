@@ -26,10 +26,13 @@ surface, so a commit or a push never waits on it.
 | Hook       | Gate                  | Scope        | Command                                                     |
 | ---------- | --------------------- | ------------ | ----------------------------------------------------------- |
 | pre-commit | `format-staged`       | staged files | `./rhino gate run --surface pre-commit`                     |
+| pre-commit | `tracked-paths`       | the index    | `./rhino gate run --surface pre-commit`                     |
 | commit-msg | `commit-message`      | the message  | `./rhino gate run --surface commit-msg --message-file "$1"` |
 | pre-push   | `public-safety-range` | pushed range | `./rhino gate run --surface pre-push --push-updates-stdin`  |
 
 - `format-staged` formats the staged files and applies the change to the index, so the commit holds the formatted files.
+- `tracked-paths` refuses a forbidden path in the index, such as an environment file, a local override, or a generated
+  agent adapter. It is the one check that `pre-commit` holds.
 - The hooks run through HIPPO. Their class and tier are in [Run the quality gates](../how-to/run-the-quality-gates.md).
 - `scripts/check-hooks-installed.sh` is a bootstrap check that the three hooks are installed and executable. No workflow
   runs it.
@@ -49,6 +52,9 @@ These gates are declared in the `gates` section of `repo-config.yml`. None of th
 | `commit-history`               | pull-request | commit range  | `bash scripts/check-commit-range.sh <base> <head>` |
 | `format-staged`                | pre-commit   | staged files  | `./scripts/format-staged`                          |
 | `format-staged`                | pull-request | changed files | `./scripts/format-staged`                          |
+| `tracked-paths`                | pre-commit   | the index     | `bash scripts/check-tracked-paths.sh`              |
+| `tracked-paths`                | pull-request | the index     | `bash scripts/check-tracked-paths.sh`              |
+| `tracked-paths-tests`          | pull-request | whole tree    | `bash scripts/check-tracked-paths.test.sh`         |
 | `remote-dispatch-refusal`      | pull-request | whole tree    | `bash scripts/check-remote-dispatch-refusal.sh`    |
 | `repo-config`                  | pull-request | whole tree    | `./rhino repo-config validate`                     |
 | `harness-adapters`             | pull-request | whole tree    | `./rhino harness adapters validate`                |

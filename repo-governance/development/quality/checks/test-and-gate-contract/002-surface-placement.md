@@ -39,6 +39,13 @@ declares no list, the default applies:
 An entry outside its surface's list fails, naming the entry and the surface: rule W07 of
 [Registry and Dispatch](001-registry-and-dispatch.md), or a runner-native check in a repository without a registry.
 
+### Staged-Path Guard
+
+One check may join the formatters at `pre-commit`: a guard that refuses a forbidden path in the Git index, such as an
+environment file, a local override, or a generated agent adapter. Waiting for the pull request would be too late,
+because the path would already be in history. The allowed list names it by ID (`tracked-paths` here). The pull-request
+gate runs the same guard over the whole index.
+
 ## C8 The Pull-Request Gate Is a Superset and Runs in Parallel
 
 The pull-request gate replays every hook check, including a verify-clean replay of each formatter, and adds every other

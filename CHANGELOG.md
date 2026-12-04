@@ -9,6 +9,11 @@ upgrade.
 
 ## Unreleased
 
+### Changed
+
+- Contributor tooling: agent adapters are no longer committed. A checkout that pulls this change loses its tracked
+  copies, so run `./rhino harness adapters generate` afterwards.
+
 ## v0.3.0
 
 Alpha pre-release. Expect breaking changes: commands, flags, file formats, connector specs, JSON output, and APIs can

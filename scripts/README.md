@@ -17,6 +17,11 @@ script that only renames a working command does not belong here.
   the typed input supplies to `commitlint`, from the hook's message file or from a pull-request range.
 - [`check-commit-range.sh`](./check-commit-range.sh) runs the `commit-history` gate. It lints each commit of a
   `base..head` range on its own with `commitlint`.
+- [`check-tracked-paths.sh`](./check-tracked-paths.sh) runs the `tracked-paths` gate at pre-commit and pull-request. It
+  refuses a path forbidden by `environment.staged` anywhere in the Git index. Copied from the shared catalog (commit
+  `3fc68b4`).
+- [`check-tracked-paths.test.sh`](./check-tracked-paths.test.sh) is the self-test of that guard against this
+  repository's own policy, in fixture repositories. The `tracked-paths-tests` gate runs it at pull-request.
 - [`check-hooks-installed.sh`](./check-hooks-installed.sh) is the hook health check. It exits non-zero when
   `core.hooksPath` is not the Husky runtime directory or a hook file is missing or not executable. It is a bootstrap
   check, so no gate runs it. CI installs no hooks.

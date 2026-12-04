@@ -67,8 +67,9 @@ Run `./rhino help` to list every command.
 
 ## Which hook runs which surface
 
-Git hooks run the gates automatically. Each hook passes its own surface to RHINO. Every other check runs on the
-`pull-request` surface, so a commit or a push never waits on it.
+Git hooks run the gates automatically. Each hook passes its own surface to RHINO. The `pre-commit` surface formats the
+staged files and runs the staged-path guard. Every other check runs on the `pull-request` surface, so a commit or a
+push never waits on it.
 
 | Git hook   | RHINO surface | HIPPO class and tier        |
 | ---------- | ------------- | --------------------------- |

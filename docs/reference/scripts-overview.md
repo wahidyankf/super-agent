@@ -15,6 +15,8 @@ Every script under `scripts/` is either a gate command, a hook health check, or 
 - `check-commit-message.sh` runs the `commit-message` gate. At `commit-msg` it reads the message file Git passes, and at
   the pull-request surface it reads each commit of the range.
 - `check-commit-range.sh` runs the `commit-history` gate. It lints each commit of a base-to-head range on its own.
+- `check-tracked-paths.sh` runs the `tracked-paths` gate. It refuses a secret, local, or generated path anywhere in the
+  Git index. `check-tracked-paths.test.sh` is its self-test, run by the `tracked-paths-tests` gate.
 - `check-hooks-installed.sh` is the bootstrap check for the Git hooks. It exits `0` when `core.hooksPath` names
   `.husky/_` and the three hook files are present and executable. It is not a pull-request gate.
 - `check-hooks-installed_test.sh` is the self-test of that check. It builds its own fixture repositories, and the

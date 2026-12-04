@@ -11,9 +11,10 @@ One file per agent, each the complete definition the harness adapters route to. 
 identity, its `tier`, the `capabilities` it needs, its `constraints`, and the agents it may `dispatches`. Every harness
 translates those declarations into its own permission vocabulary.
 
-Generated adapters live under `.claude/agents/`, `.codex/agents/`, `.opencode/agents/`, `.commandcode/agents/`, and
-`.agents/agents/`. Never edit them. Edit the canonical file here, then run `./rhino harness adapters generate` and
-`./rhino harness adapters validate`.
+Each machine generates the agent adapters under `.claude/agents/`, `.codex/agents/`, `.opencode/agents/`,
+`.commandcode/agents/`, `.agents/agents/`, and `.pi/agents/`. Git ignores them, so a fresh clone has none. Never edit
+them. Edit the canonical file here, then run `./rhino harness adapters generate` and `./rhino harness adapters validate`,
+as [Multi-Harness Binding](../repo-governance/conventions/structure/multi-harness-binding.md) states.
 
 ## Directory Map
 

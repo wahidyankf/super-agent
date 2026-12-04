@@ -35,8 +35,8 @@ gates](./run-the-quality-gates.md).
 - Use Conventional Commits: a lowercase type, an imperative subject, and no trailing period.
   Example: `docs: add explanation pages`.
 - Use the configured git identity. Never set or change git identity or git config.
-- The commit-msg hook checks the message, and the pre-commit hook formats the staged files. The pre-commit hook can
-  reformat them. Review those changes and commit again if it changed anything. The pre-push hook screens the pushed
+- The commit-msg hook checks the message. The pre-commit hook formats the staged files and refuses a secret,
+  machine-local, or generated path in the index. It can reformat the files. Review those changes and commit again if it changed anything. The pre-push hook screens the pushed
   range for leaks. Every other gate runs on the pull request.
 
 ## 4. Push and open the pull request

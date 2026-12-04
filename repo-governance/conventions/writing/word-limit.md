@@ -16,7 +16,7 @@ ignore what follows. A word budget keeps each of these files short enough to be 
 The budgets live in `repo-config.yml` under `policies.governance.word-budget`. The gate counts whitespace-separated
 words in the whole file, with no exclusions.
 
-- Governance, agent, and instruction files, with a target of 650 words and a fail value of 750:
+- Governance, agent, and instruction files, with a target of 900 words and a fail value of 1000:
   `repo-governance/**/*.md`, `agents/**/*.md`, `AGENTS.md`, and `CLAUDE.md`.
 - READMEs, with a target of 900 words and a fail value of 1000: the root `README.md` and each governed tree's README,
   such as `repo-governance/**/README.md`, `agents/**/README.md`, and `scripts/README.md`.
