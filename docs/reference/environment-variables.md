@@ -55,9 +55,6 @@ environment. They are not a supported setting.
 
 ## Names read by repository tooling
 
-- `REMOTE_DISPATCH_HOME`: the local binding that governs dispatch to another machine. The remote-dispatch rule reads
-  it, and so does the dispatch procedure. No script reads its value yet. See [Dispatch a task to another
-  machine](../how-to/dispatch-a-task-to-another-machine.md).
-
-The variable's value is a local path to a binding that lives outside the repository. The repository never records
-the value.
+Repository tooling reads no variable for another machine's details. Dispatch targets come from this machine's local
+agent context, which is a file rather than a variable. See [Dispatch a task to another
+machine](../how-to/dispatch-a-task-to-another-machine.md).

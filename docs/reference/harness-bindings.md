@@ -32,10 +32,10 @@ Binding](../../repo-governance/conventions/structure/multi-harness-binding.md). 
 
 ## Generation hooks
 
-[`scripts/generate-local-adapters.sh`](../../scripts/generate-local-adapters.sh) runs after a merge and a branch checkout
-(the Git hooks), after `npm install` (the `prepare` script), and at the session start of the harnesses above. It writes only
-the machine-local families, does nothing in CI, and never fails its caller: on a failure it prints one warning with the
-command to run by hand.
+[`scripts/generate-local-adapters.sh`](../../scripts/generate-local-adapters.sh) runs after a merge and a branch
+checkout (the Git hooks), after `npm install` (the `prepare` script), and at the session start of the harnesses above.
+It writes only the machine-local families, does nothing in CI, and never fails its caller: on a failure it prints one
+warning with the command to run by hand.
 
 - A `git pull --rebase` that fast-forwards runs `post-merge`. With diverged commits it runs `post-checkout` before it
   replays them, and no `post-merge`. Run the script afterwards when a replayed commit changes an agent.

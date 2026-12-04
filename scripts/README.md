@@ -29,14 +29,17 @@ script that only renames a working command does not belong here.
 - [`check-hooks-installed_test.sh`](./check-hooks-installed_test.sh) is the self-test of the hook health check. The
   `check-hooks-installed-tests` gate runs it at pull-request. It builds its own fixture repositories.
 - [`check-remote-dispatch-refusal.sh`](./check-remote-dispatch-refusal.sh) runs the `remote-dispatch-refusal` gate.
-  It checks that the remote-dispatch module is in place and that its refusal path is stated.
+  It checks that the remote-dispatch module is in place, states where targets come from and each refusal case, and that
+  no retired binding is named.
+- [`check-remote-dispatch-refusal.test.sh`](./check-remote-dispatch-refusal.test.sh) proves that check fails when an
+  obligation is removed. The `remote-dispatch-tests` gate runs it at pull-request.
 - [`generate-local-adapters.sh`](./generate-local-adapters.sh) generates this machine's agent adapters. The Git hooks,
   the npm `prepare` script, and the harness session-start bindings call it. It always exits `0`. Copied from the shared
   catalog (commit `3fc68b4`).
 - [`generate-local-adapters.test.sh`](./generate-local-adapters.test.sh) proves that script and every binding that calls
   it, with stand-in tools. The `local-adapters-tests` gate runs it at pull-request.
-- [`agent-secret-guard.mjs`](./agent-secret-guard.mjs) classifies a tool call against `.agents/agent-policy.json`. The Pi
-  extension imports it. Copied unchanged from the shared catalog (commit `3fc68b4`).
+- [`agent-secret-guard.mjs`](./agent-secret-guard.mjs) classifies a tool call against `.agents/agent-policy.json`. The
+  Pi extension imports it. Copied unchanged from the shared catalog (commit `3fc68b4`).
 - [`pi-agent-policy.test.sh`](./pi-agent-policy.test.sh) proves the Pi extension and the ignore rules it relies on. The
   `pi-agent-policy-tests` gate runs it at pull-request. It needs no installed Pi.
 - [`format-staged`](./format-staged) runs the `format-staged` gate. It formats the staged files it is given:

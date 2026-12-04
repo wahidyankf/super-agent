@@ -24,5 +24,6 @@ TLS keys, and every tool that can show a file's contents.
 ## Remote Work
 
 Remote compute goes only through the [remote
-dispatch](../../development/practice/resource-aware-development/remote-dispatch.md) rule. Its binding is found at
-`REMOTE_DISPATCH_HOME`, and no dispatch uses a key that the binding does not name.
+dispatch](../../development/practice/resource-aware-development/remote-dispatch.md) rule. Its targets come from the
+[local agent context](../structure/local-agent-context.md), and a connection uses the owner's own SSH configuration. No
+dispatch uses a key that this configuration does not select for the target.

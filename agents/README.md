@@ -13,8 +13,8 @@ translates those declarations into its own permission vocabulary.
 
 Each machine generates the agent adapters under `.claude/agents/`, `.codex/agents/`, `.opencode/agents/`,
 `.commandcode/agents/`, `.agents/agents/`, and `.pi/agents/`. Git ignores them, so a fresh clone has none. Never edit
-them. Edit the canonical file here, then run `./rhino harness adapters generate` and `./rhino harness adapters validate`,
-as [Multi-Harness Binding](../repo-governance/conventions/structure/multi-harness-binding.md) states.
+them. Edit the canonical file here, then run `./rhino harness adapters generate` and `./rhino harness adapters
+validate`, as [Multi-Harness Binding](../repo-governance/conventions/structure/multi-harness-binding.md) states.
 
 ## Directory Map
 

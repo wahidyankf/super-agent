@@ -43,38 +43,39 @@ surface, so a commit or a push never waits on it.
 
 These gates are declared in the `gates` section of `repo-config.yml`. None of them runs a test.
 
-| Gate                           | Surface      | Scope         | Command                                            |
-| ------------------------------ | ------------ | ------------- | -------------------------------------------------- |
-| `public-safety-tree`           | pull-request | whole tree    | `bash scripts/public-safety/check.sh`              |
-| `public-safety-range`          | pre-push     | pushed range  | `bash scripts/public-safety/check.sh`              |
-| `public-safety-range`          | pull-request | commit range  | `bash scripts/public-safety/check.sh`              |
-| `public-safety-commit-message` | pull-request | each message  | `./scripts/public-safety/check-commit-message`     |
-| `commit-message`               | commit-msg   | the message   | `bash scripts/check-commit-message.sh`             |
-| `commit-message`               | pull-request | each message  | `bash scripts/check-commit-message.sh`             |
-| `commit-history`               | pull-request | commit range  | `bash scripts/check-commit-range.sh <base> <head>` |
-| `format-staged`                | pre-commit   | staged files  | `./scripts/format-staged`                          |
-| `format-staged`                | pull-request | changed files | `./scripts/format-staged`                          |
-| `tracked-paths`                | pre-commit   | the index     | `bash scripts/check-tracked-paths.sh`              |
-| `tracked-paths`                | pull-request | the index     | `bash scripts/check-tracked-paths.sh`              |
-| `tracked-paths-tests`          | pull-request | whole tree    | `bash scripts/check-tracked-paths.test.sh`         |
-| `local-adapters-tests`         | pull-request | whole tree    | `bash scripts/generate-local-adapters.test.sh`     |
-| `pi-agent-policy-tests`        | pull-request | whole tree    | `bash scripts/pi-agent-policy.test.sh`             |
-| `remote-dispatch-refusal`      | pull-request | whole tree    | `bash scripts/check-remote-dispatch-refusal.sh`    |
-| `repo-config`                  | pull-request | whole tree    | `./rhino repo-config validate`                     |
-| `harness-adapters`             | pull-request | whole tree    | `./rhino harness adapters validate`                |
-| `governance-vendor`            | pull-request | whole tree    | `./rhino governance vendor validate`               |
-| `env-validate`                 | pull-request | whole tree    | `./rhino env validate`                             |
-| `convention-emoji`             | pull-request | whole tree    | `./rhino convention emoji validate`                |
-| `markdownlint`                 | pull-request | whole tree    | `npx --no markdownlint-cli2 "**/*.md"`             |
-| `md-readme-index`              | pull-request | whole tree    | `./rhino md readme-index validate`                 |
-| `md-internal-link`             | pull-request | whole tree    | `./rhino md internal-link validate`                |
-| `md-heading-hierarchy`         | pull-request | whole tree    | `./rhino md heading-hierarchy validate`            |
-| `md-naming`                    | pull-request | whole tree    | `./rhino md naming validate`                       |
-| `md-frontmatter`               | pull-request | whole tree    | `./rhino md frontmatter validate`                  |
-| `word-budget`                  | pull-request | whole tree    | `./rhino governance word-budget validate`          |
-| `shellcheck`                   | pull-request | changed files | `./scripts/lint-shell`                             |
-| `actionlint`                   | pull-request | changed files | `./scripts/lint-workflows`                         |
-| `check-hooks-installed-tests`  | pull-request | whole tree    | `bash scripts/check-hooks-installed_test.sh`       |
+| Gate                           | Surface      | Scope         | Command                                              |
+| ------------------------------ | ------------ | ------------- | ---------------------------------------------------- |
+| `public-safety-tree`           | pull-request | whole tree    | `bash scripts/public-safety/check.sh`                |
+| `public-safety-range`          | pre-push     | pushed range  | `bash scripts/public-safety/check.sh`                |
+| `public-safety-range`          | pull-request | commit range  | `bash scripts/public-safety/check.sh`                |
+| `public-safety-commit-message` | pull-request | each message  | `./scripts/public-safety/check-commit-message`       |
+| `commit-message`               | commit-msg   | the message   | `bash scripts/check-commit-message.sh`               |
+| `commit-message`               | pull-request | each message  | `bash scripts/check-commit-message.sh`               |
+| `commit-history`               | pull-request | commit range  | `bash scripts/check-commit-range.sh <base> <head>`   |
+| `format-staged`                | pre-commit   | staged files  | `./scripts/format-staged`                            |
+| `format-staged`                | pull-request | changed files | `./scripts/format-staged`                            |
+| `tracked-paths`                | pre-commit   | the index     | `bash scripts/check-tracked-paths.sh`                |
+| `tracked-paths`                | pull-request | the index     | `bash scripts/check-tracked-paths.sh`                |
+| `tracked-paths-tests`          | pull-request | whole tree    | `bash scripts/check-tracked-paths.test.sh`           |
+| `local-adapters-tests`         | pull-request | whole tree    | `bash scripts/generate-local-adapters.test.sh`       |
+| `pi-agent-policy-tests`        | pull-request | whole tree    | `bash scripts/pi-agent-policy.test.sh`               |
+| `remote-dispatch-refusal`      | pull-request | whole tree    | `bash scripts/check-remote-dispatch-refusal.sh`      |
+| `remote-dispatch-tests`        | pull-request | whole tree    | `bash scripts/check-remote-dispatch-refusal.test.sh` |
+| `repo-config`                  | pull-request | whole tree    | `./rhino repo-config validate`                       |
+| `harness-adapters`             | pull-request | whole tree    | `./rhino harness adapters validate`                  |
+| `governance-vendor`            | pull-request | whole tree    | `./rhino governance vendor validate`                 |
+| `env-validate`                 | pull-request | whole tree    | `./rhino env validate`                               |
+| `convention-emoji`             | pull-request | whole tree    | `./rhino convention emoji validate`                  |
+| `markdownlint`                 | pull-request | whole tree    | `npx --no markdownlint-cli2 "**/*.md"`               |
+| `md-readme-index`              | pull-request | whole tree    | `./rhino md readme-index validate`                   |
+| `md-internal-link`             | pull-request | whole tree    | `./rhino md internal-link validate`                  |
+| `md-heading-hierarchy`         | pull-request | whole tree    | `./rhino md heading-hierarchy validate`              |
+| `md-naming`                    | pull-request | whole tree    | `./rhino md naming validate`                         |
+| `md-frontmatter`               | pull-request | whole tree    | `./rhino md frontmatter validate`                    |
+| `word-budget`                  | pull-request | whole tree    | `./rhino governance word-budget validate`            |
+| `shellcheck`                   | pull-request | changed files | `./scripts/lint-shell`                               |
+| `actionlint`                   | pull-request | changed files | `./scripts/lint-workflows`                           |
+| `check-hooks-installed-tests`  | pull-request | whole tree    | `bash scripts/check-hooks-installed_test.sh`         |
 
 - `format-staged` on `pre-commit` applies the change to the index. On `pull-request`, CI runs the same formatter and
   verifies that the tree is clean.

@@ -15,16 +15,19 @@ module](../../repo-governance/development/practice/resource-aware-development/re
 [resource-aware development](../../repo-governance/development/practice/resource-aware-development.md). This guide
 lists the steps in order. The rule decides whether a dispatch is allowed.
 
-## Keep the binding out of the repository
+## Keep your machines out of the repository
 
-The binding names your machines and how to reach them. It lives outside this repository, at the path named by the
-`REMOTE_DISPATCH_HOME` variable. The repository names the variable only. Never commit a host name, an address, an
-alias, or the binding itself.
+Targets are listed in this machine's [local agent
+context](../../repo-governance/conventions/structure/local-agent-context.md), the ignored file
+`agent-context.local.yml`. Copy `agent-context.local.example.yml` to start it, and add each machine you control under
+`machines`. Never commit the file or copy a host name, an address, an alias, or a path from it.
 
 ## Steps
 
-1. **Check the binding.** `REMOTE_DISPATCH_HOME` must be set and readable. If it is unset or unreadable, do not
-   dispatch. Record the refusal, and start no session, worktree, artifact, or compute on any target.
+1. **Read the listing.** Run `./rhino context list` and take the target from its `machines`. Do not dispatch when it
+   prints `context: none` or `machines: none`, or when it exits non-zero because the file is invalid or the command is
+   unavailable. Record the refusal, and start no session, worktree, artifact, or compute on any target. Never choose the
+   entry reported as `self`.
 2. **Check the local reading.** Run `./hippo status` on the local machine. Dispatch only when the most recent local
    reading is non-normal, and record that reading.
 3. **Check the target.** Immediately before any remote work, query the target. Its reading must be normal.
@@ -48,5 +51,5 @@ session or process uses it.
 
 ## If something goes wrong
 
-A refusal is a correct outcome. The `remote-dispatch-refusal` gate checks the refusal path, so a missing or
-unreadable binding must stop the dispatch. See [Quality gates](../reference/quality-gates.md).
+A refusal is a correct outcome: a missing, empty, or invalid listing stops the dispatch. The `remote-dispatch-refusal`
+gate checks that the rule keeps each refusal case. See [Quality gates](../reference/quality-gates.md).

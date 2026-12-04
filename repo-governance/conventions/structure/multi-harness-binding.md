@@ -60,9 +60,9 @@ Nothing that must work on a fresh clone, such as a link, a gate, or a test, may 
 
 A person may bind another model or effort in `repo-config.local.yml`, which Git ignores. The tracked
 `repo-config.local.example.yml`, with made-up names only, shows its shape. It may set `agent_tiers.<tier>` and
-`agents.<name>`. Capabilities, constraints, dispatch lists, profiles, and gates stay committed. A linked worktree without
-its own file reads the primary checkout's file, which only its owner may write (`chmod go-w`). Without the file, the
-committed values apply.
+`agents.<name>`. Capabilities, constraints, dispatch lists, profiles, and gates stay committed. A linked worktree
+without its own file reads the primary checkout's file, which only its owner may write (`chmod go-w`). Without the file,
+the committed values apply.
 
 ### Never Committed
 
@@ -85,8 +85,8 @@ A profile that cannot give a grant or a constraint declares it unsupported, and 
 for that profile. The `pi` profile has no web access, so each run names the agents it leaves out. Pi has no built-in
 subagents, so a generated `.pi/agents/` file proves nothing about discovery.
 
-Pi loads `.pi/extensions/agent-policy.js`, which refuses a call that reaches a protected path. It loads only in a trusted
-project, from the directory Pi starts in. No harness binding here enforces the HIPPO boundary. Enforcement: the
+Pi loads `.pi/extensions/agent-policy.js`, which refuses a call that reaches a protected path. It loads only in a
+trusted project, from the directory Pi starts in. No harness binding here enforces the HIPPO boundary. Enforcement: the
 `pi-agent-policy-tests` gate.
 
 ## Parity

@@ -8,23 +8,28 @@ when_to_use: >-
 
 # Remote Dispatch
 
-Adopted by explicit copy from the shared catalog (commit `48f2085`), unchanged.
+Adapted by explicit copy from the shared catalog (commit `3fc68b4`).
 
-An adopter dispatches remote compute only through a local binding found at `REMOTE_DISPATCH_HOME`. The binding stays
-with the adopter: this catalog names the variable only, never a value, per [Consumer
-Independence](../../../principles/consumer-independence.md). This standard implements [Fail
-Closed](../../../principles/fail-closed.md) and Consumer Independence, and runs under the [resource
+An adopter dispatches remote compute only to machines that the current machine's [local agent
+context](../../../conventions/structure/local-agent-context.md) lists, so targets have one validated, uncommitted source
+and this repository names none, per [Consumer Independence](../../../principles/consumer-independence.md). This standard
+implements [Fail Closed](../../../principles/fail-closed.md) and Consumer Independence, and runs under the [resource
 rule](../resource-aware-development.md): a remote payload carries its single HIPPO boundary on the target host, never
 locally.
 
-## Binding
+## Targets
 
-- When `REMOTE_DISPATCH_HOME` is set and readable, the remote-dispatch rules found there govern the dispatch, and
-  targets come from that ruleset only, never guessed. (RD-A1, unenforced by decision: which ruleset governed a past
-  dispatch is judged from dispatch evidence kept on the machine, which no catalog check reads.)
-- When `REMOTE_DISPATCH_HOME` is unset or unreadable, dispatch must not happen: the attempt ends with a recorded
-  refusal, and no session, worktree, artifact, or compute starts on a target. (RD-A2, gated by
-  `remote-dispatch-refusal`: a fixture with no readable binding must meet the documented refusal.)
+- Targets come only from the `machines` that `./rhino context list` prints on this machine. Never guess a host or an
+  alias, and never read the local file directly. Choose by `when_to_use`, connect with the entry's `ssh` value, and work
+  under its `path`. (RD-A1, unenforced by decision: which listing governed a past dispatch is judged from dispatch
+  evidence kept on the machine, which no check reads.)
+- Dispatch must not happen when the listing prints `context: none` or `machines: none`, or when `context list` exits
+  non-zero because the file is invalid or the command is unavailable. The attempt ends with a recorded refusal, and no
+  session, worktree, artifact, or compute starts on a target. (RD-A2, gated by `remote-dispatch-refusal`: this rule must
+  keep each refusal case.)
+- Never dispatch to this machine, which the listing reports as `self`. Where it reports no `self`, confirm the target's
+  hostname differs before the first remote step. (RD-A3, unenforced by decision: only a live listing and target say
+  which entry is this machine.)
 
 ## Lifecycle
 
