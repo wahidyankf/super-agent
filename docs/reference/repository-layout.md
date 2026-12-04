@@ -17,14 +17,15 @@ and ignored by Git; skill adapters are committed. Git also ignores the contents 
 ```text
 super-agent/
 ├── .agents/                 canonical skills; agents/ holds generated adapters, ignored by Git
-├── .claude/                 generated Claude Code adapters; agents/ is ignored by Git
-├── .codex/                  generated Codex adapters; ignored by Git
-├── .commandcode/            generated Command Code adapters; ignored by Git
+├── .claude/                 Claude Code settings and committed skill adapters; agents/ is ignored
+├── .codex/                  Codex hooks; generated agents/ is ignored by Git
+├── .commandcode/            Command Code settings; generated agents/ is ignored by Git
 ├── .github/                 pull-request template, CI workflows, and local actions
-├── .husky/                  Git hooks: pre-commit, commit-msg, pre-push
+├── .husky/                  Git hooks: pre-commit, commit-msg, pre-push, post-checkout, post-merge
+├── .muse/                   Muse hooks
 ├── .nx/                     local Nx cache; ignored by Git
-├── .opencode/               generated OpenCode adapters; ignored by Git
-├── .pi/                     generated Pi adapters; ignored by Git
+├── .opencode/               OpenCode plugin; generated agents/ is ignored by Git
+├── .pi/                     Pi extensions; generated agents/ is ignored by Git
 ├── .serena/                 Serena policy; only its README is tracked
 ├── agents/                  canonical agent definitions
 ├── apps/                    applications; retriever-cli is the command-line tool

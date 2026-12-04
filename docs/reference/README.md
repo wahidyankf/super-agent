@@ -19,6 +19,7 @@ walkthrough, start with the [how-to guides](../how-to/).
   values.
 - [Quality gates](./quality-gates.md) lists every gate id in `repo-config.yml`, with the surfaces it runs on.
 - [Scripts overview](./scripts-overview.md) summarises the wrapper scripts and points to their full annotations.
+- [Harness bindings](./harness-bindings.md) lists what is tracked for each coding harness and what no binding enforces.
 - [retriever commands](./retriever-cli-commands.md) lists the commands, global options, and flags of the `retriever`
   command-line tool.
 - [retriever exit codes](./retriever-cli-exit-codes.md) lists every exit status and the commands that return it.

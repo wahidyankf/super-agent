@@ -20,5 +20,5 @@ Edit canonical skills under `skills/` and canonical agents under `agents/` at th
 - [Skills](skills/README.md) — the canonical skill source, one directory per skill.
 - `agents/` — generated muse adapter output (`agents/<id>/AGENT.md`) and its `catalog.json` and `provenance.json`. Each
   machine generates it, Git ignores it, and it is never edited by hand.
-- [agent-policy.json](agent-policy.json) — the protected and permitted path patterns for agent tools. No hook in this
-  repository reads it yet.
+- [agent-policy.json](agent-policy.json) — the protected and permitted path patterns for agent tools. The Pi extension
+  reads it; no other harness binding does yet.

@@ -24,7 +24,8 @@ Install the npm packages once, through HIPPO. The Markdown and formatting gates 
 ./hippo run --class ephemeral --resource-tier standard --disk-path . -- npm install
 ```
 
-The `prepare` script then installs the Husky Git hooks. Check the install with the hook health check:
+The `prepare` script then installs the Husky Git hooks and generates this machine's agent adapters. If it warns that it
+could not generate them, run the command the warning gives. Check the hook install with the hook health check:
 
 ```sh
 scripts/check-hooks-installed.sh

@@ -70,11 +70,24 @@ committed values apply.
 `scripts/check-tracked-paths.sh` judges every path in the Git index against `environment.staged` in `repo-config.yml`,
 before a commit and in the pull-request gate.
 
+### Generation Hooks
+
+One script, `scripts/generate-local-adapters.sh`, generates this machine's agent adapters after a merge, a branch
+checkout, a dependency install, and a harness session start. It never fails or stalls its caller: it holds one HIPPO
+boundary, waits at most 75 seconds, prints one warning on failure, exits `0`, and does nothing in CI. A Git hook does
+nothing when the checked-out revision has no script. A script that creates a worktree for a release or deploy must keep
+the hook from generating there. [Harness bindings](../../../docs/reference/harness-bindings.md) lists each binding.
+Enforcement: the `local-adapters-tests` gate.
+
 ### Honest Gaps
 
 A profile that cannot give a grant or a constraint declares it unsupported, and the agents that need it are not rendered
 for that profile. The `pi` profile has no web access, so each run names the agents it leaves out. Pi has no built-in
 subagents, so a generated `.pi/agents/` file proves nothing about discovery.
+
+Pi loads `.pi/extensions/agent-policy.js`, which refuses a call that reaches a protected path. It loads only in a trusted
+project, from the directory Pi starts in. No harness binding here enforces the HIPPO boundary. Enforcement: the
+`pi-agent-policy-tests` gate.
 
 ## Parity
 

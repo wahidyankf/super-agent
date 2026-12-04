@@ -15,7 +15,7 @@
     "lint:md": "markdownlint-cli2 \"**/*.md\"",
     "lint:md:fix": "markdownlint-cli2 --fix \"**/*.md\"",
     "nx": "./hippo run --class transactional --resource-tier standard --disk-path . -- nx",
-    "prepare": "husky"
+    "prepare": "husky && bash scripts/generate-local-adapters.sh"
   },
   "keywords": [],
   "type": "commonjs",

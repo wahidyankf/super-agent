@@ -34,8 +34,10 @@ surface, so a commit or a push never waits on it.
 - `tracked-paths` refuses a forbidden path in the index, such as an environment file, a local override, or a generated
   agent adapter. It is the one check that `pre-commit` holds.
 - The hooks run through HIPPO. Their class and tier are in [Run the quality gates](../how-to/run-the-quality-gates.md).
-- `scripts/check-hooks-installed.sh` is a bootstrap check that the three hooks are installed and executable. No workflow
-  runs it.
+- `scripts/check-hooks-installed.sh` is a bootstrap check that the three gate hooks are installed and executable. No
+  workflow runs it.
+- The `post-checkout` and `post-merge` hooks run no gate. They generate this machine's agent adapters, as [Harness
+  bindings](./harness-bindings.md) states.
 
 ## Registry gates
 
@@ -55,6 +57,8 @@ These gates are declared in the `gates` section of `repo-config.yml`. None of th
 | `tracked-paths`                | pre-commit   | the index     | `bash scripts/check-tracked-paths.sh`              |
 | `tracked-paths`                | pull-request | the index     | `bash scripts/check-tracked-paths.sh`              |
 | `tracked-paths-tests`          | pull-request | whole tree    | `bash scripts/check-tracked-paths.test.sh`         |
+| `local-adapters-tests`         | pull-request | whole tree    | `bash scripts/generate-local-adapters.test.sh`     |
+| `pi-agent-policy-tests`        | pull-request | whole tree    | `bash scripts/pi-agent-policy.test.sh`             |
 | `remote-dispatch-refusal`      | pull-request | whole tree    | `bash scripts/check-remote-dispatch-refusal.sh`    |
 | `repo-config`                  | pull-request | whole tree    | `./rhino repo-config validate`                     |
 | `harness-adapters`             | pull-request | whole tree    | `./rhino harness adapters validate`                |

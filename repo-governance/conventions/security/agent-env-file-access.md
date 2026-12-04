@@ -30,9 +30,16 @@ be treated as exposed, even if the agent never repeated it.
 
 ## Enforcement
 
-The `env-validate` gate applies the staged-file rule that `repo-config.yml` declares. Agent-level denials are added when
-agent definitions are adopted, and each harness binding must carry them. A harness without a way to deny a path is a gap
-to report, not a reason to relax the rule.
+The `env-validate` gate applies the staged-file rule that `repo-config.yml` declares, and the `tracked-paths` gate
+applies it to every path in the Git index. Agent-level denials are added when agent definitions are adopted, and each
+harness binding must carry them. A harness without a way to deny a path is a gap to report, not a reason to relax the
+rule.
+
+Today the Pi extension denies the paths in `.agents/agent-policy.json`, and `.gitignore` keeps them out of searches that
+follow ignore rules. No other harness binding tracks a denial yet: that gap is open.
+
+The two public behaviour specs under `specs/behaviours/credentials/` are tracked although their folder has a protected
+name. The ignore file and the staged-file rule name them one by one. The agent denial does not: it refuses them too.
 
 The rule for secrets in general is in [No Secrets in Tracked Files](no-secrets-in-tracked-files.md). The variable naming
 rules are in the [Environment Variable Contract](environment-variable-contract.md).
