@@ -38,6 +38,8 @@ question.
     rule.
   - [Cut an alpha pre-release](./how-to/cut-an-alpha-pre-release.md) lists the steps for a GitHub pre-release.
   - [Add a connector](./how-to/add-a-connector.md) lists the steps to add a source connector as a library module.
+  - [Add a spec connector](./how-to/add-a-spec-connector.md) adds a source kind with one YAML spec file, without a
+    Go change.
 - [Reference](./reference/) states facts exactly:
   - [Repository layout](./reference/repository-layout.md) shows the real directory tree.
   - [Environment variables](./reference/environment-variables.md) lists variable names and where values go.
@@ -51,7 +53,7 @@ question.
   - [Migrating from Butler to retriever](./reference/retriever-cli-migration-from-butler.md) maps each old behaviour to
     the new one.
   - [Connector spec fields](./reference/connector-spec-fields.md) and [Profile layout](./reference/profile-layout.md)
-    are planned drafts, not built.
+    describe what is built: the spec fields of `retriever-spec`, and the profile folders of v0.3.0.
 - [Explanation](./explanation/) gives the reasons behind the project:
   - [What super-agent is](./explanation/what-super-agent-is.md) describes the super agent and its scope.
   - [The sourcing layer](./explanation/sourcing-layer.md) explains why the command-line tool works as it does.
@@ -61,9 +63,9 @@ question.
     out.
   - [Software-factory note](./explanation/software-factory-note.md) records a later direction. It is out of scope
     now.
-  - [Decision records](./explanation/decisions/) hold the architecture decisions. ADR 001 covers planned user-defined
-    connectors and profiles, ADR 002 covers the planned extensions of the spec language, and ADR 003 covers the
-    planned Kiwi port.
+  - [Decision records](./explanation/decisions/) hold the architecture decisions. ADR 001 covers user-defined connectors
+    and profiles, ADR 002 the spec language extensions, ADR 003 the Kiwi gaps, and ADR 004 the Jira gaps. ADR 001 and
+    ADR 002 are accepted, and ADR 003 and ADR 004 are decided. Each record labels its planned work.
 
 ## Related
 
