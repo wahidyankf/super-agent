@@ -34,12 +34,14 @@ walkthrough, start with the [how-to guides](../how-to/).
   excludes, and what the binding check reports.
 - [Go modules and tags](./go-modules-and-tags.md) lists the eight Go modules, their Nx projects and tags, their
   versions, and the tag format.
-- [Operation and spec JSON Schema](./operation-json-schema.md) is PLANNED. It says what the schema will cover and that
-  no schema file exists yet.
-- [Connector spec fields](./connector-spec-fields.md) is PLANNED. It drafts the fields of a declarative connector spec.
+- [Operation and spec JSON Schema](./operation-json-schema.md) describes the spec schema, which exists, and the
+  operation catalog, which has none.
+- [Connector spec fields](./connector-spec-fields.md) is as built in `libs/retriever-spec`. It gives the fields of a
+  declarative connector spec, version 1, and the rules the spec module checks for each one.
 - [Connector engine](./connector-engine.md) gives the as-built read and write steps, the unknown-outcome rules, the
   safeguards, the stable codes, and the exit status of the `retriever-engine` module.
-- [Profile layout](./profile-layout.md) is PLANNED. It drafts the folders and rules of work and personal profiles.
+- [Profile layout](./profile-layout.md) is as built in v0.3.0. It gives the folders and rules of work and personal
+  profiles.
 
 ## Glossary
 

@@ -37,6 +37,9 @@ of the public-safety gate. The
   Its `go test` run has a timeout of `GO_TEST_TIMEOUT`, `20m` by default.
 - `go-coverage-gate_test.sh` is the self-test of the coverage gate. It runs the gate's `--check-only` mode against
   small fixture modules, plus one full run whose test outlives a one-second timeout. The app's `test:unit` runs it.
+- `go-placeholder-check.sh` is the placeholder ban of one Go module (C18). It fails when a test skips, focuses, marks a
+  step pending, asserts a trivial truth, or has an empty body. Each module's `lint` target runs it after `go vet`,
+  `gofmt`, and `golangci-lint`.
 - `lint-workflows` runs the `actionlint` gate over every GitHub Actions workflow when one changes.
 - `public-safety/` holds the public-safety gate: the tree, commit-message, and range screens, plus their tests.
 
