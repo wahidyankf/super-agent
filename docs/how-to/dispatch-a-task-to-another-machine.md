@@ -39,15 +39,15 @@ context](../../repo-governance/conventions/structure/local-agent-context.md), th
    handoff, the target holds only the task worktree and its installed dependencies. After the work ends, remove the
    worktree and its branch. The dispatch note lists the target's `/var/tmp` entries, `git worktree list`, containers,
    and disk use before the first remote step and after teardown. Never remove what existed before the task or what
-   another session made. If something remains, report what it is and why.
+   another session made, unless the owner authorized it. If something remains, report what it is and why.
 7. **Delete the record last.** Delete the dispatch record only after teardown is verified, the dispatch note
    holds the after-teardown listing, and nothing it lists remains.
 
 Count each dispatch-created worktree toward the per-repository and global worktree caps. A dispatch waits, or moves
 to another eligible machine, when the cap is full.
 
-Never clean up state on a target by age alone. Remove state only after you confirm, on the target, that no live
-session or process uses it.
+Never clean up state on a target by age alone. Remove state only when the task created it or the owner
+authorized its removal, and only after you confirm, on the target, that no live session or process uses it.
 
 ## If something goes wrong
 
