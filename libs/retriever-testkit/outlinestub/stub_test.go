@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,8 +16,14 @@ import (
 	"github.com/wahidyankf/super-agent/libs/retriever-testkit/outlinestub"
 )
 
-// post sends one Outline-style request through the in-process transport and returns the status and body.
-func post(t *testing.T, s *outlinestub.Stub, method, body string) (int, []byte, *http.Response) {
+// postReply is what a test reads of a reply after post has read and closed its body.
+type postReply struct {
+	Header http.Header
+}
+
+// post sends one Outline-style request through the in-process transport and returns the status and body, and the reply's
+// header, or nil when no reply came back.
+func post(t *testing.T, stub *outlinestub.Stub, method, body string) (int, []byte, *postReply) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost,
 		"https://outline-stub.invalid/api/"+method, strings.NewReader(body))
@@ -25,16 +32,18 @@ func post(t *testing.T, s *outlinestub.Stub, method, body string) (int, []byte, 
 	}
 	req.Header.Set("Authorization", "Bearer stub-test-key")
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := s.RoundTripper().RoundTrip(req)
+	resp, err := stub.RoundTripper().RoundTrip(req)
 	if err != nil {
 		return 0, nil, nil
 	}
-	defer resp.Body.Close()
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatalf("read body: %v", err)
 	}
-	return resp.StatusCode, raw, resp
+	if err := resp.Body.Close(); err != nil {
+		t.Fatalf("close body: %v", err)
+	}
+	return resp.StatusCode, raw, &postReply{Header: resp.Header}
 }
 
 func decodeObject(t *testing.T, raw []byte) map[string]any {
@@ -47,6 +56,8 @@ func decodeObject(t *testing.T, raw []byte) map[string]any {
 }
 
 func TestCollectionsPageReplaysTheFixtureShapeAndPagination(t *testing.T) {
+	t.Parallel()
+
 	s := newStub(outlinestub.WithCollections(outlinestub.NumberedCollections(3)...))
 
 	status, raw, _ := post(t, s, "collections.list", `{"offset":0,"limit":25}`)
@@ -58,62 +69,68 @@ func TestCollectionsPageReplaysTheFixtureShapeAndPagination(t *testing.T) {
 	if !ok || len(data) != 3 {
 		t.Fatalf("data = %v, want 3 collections", obj["data"])
 	}
-	first := data[0].(map[string]any)
+	first := as[map[string]any](t, data[0])
 	if first["id"] != "col-001" || first["name"] != "Collection 001" {
 		t.Fatalf("first collection = %v, want col-001", first)
 	}
 	if _, ok := first["sort"]; !ok {
 		t.Fatalf("collection lacks the fixture field sort: %v", first)
 	}
-	page := obj["pagination"].(map[string]any)
+	page := as[map[string]any](t, obj["pagination"])
 	if page["offset"] != float64(0) || page["limit"] != float64(25) {
 		t.Fatalf("pagination = %v, want offset 0 and limit 25", page)
 	}
 }
 
 func TestFullPagesAnswerAFullPageWhateverTheOffset(t *testing.T) {
+	t.Parallel()
+
 	s := newStub(outlinestub.WithFullPages())
 
 	_, raw, _ := post(t, s, "collections.list", `{"offset":500,"limit":25}`)
-	data := decodeObject(t, raw)["data"].([]any)
+	data := as[[]any](t, decodeObject(t, raw)["data"])
 	if len(data) != 25 {
 		t.Fatalf("full page holds %d items, want 25", len(data))
 	}
 }
 
 func TestTreeNestsDocumentsByParentInSliceOrder(t *testing.T) {
-	s := newStub(
+	t.Parallel()
+
+	stub := newStub(
 		outlinestub.WithCollections(outlinestub.Collection{ID: "col-1", Name: "One"}),
 		outlinestub.WithDocuments(
-			outlinestub.Document{ID: "doc-1", CollectionID: "col-1", Title: "Root", URL: "/doc/root"},
-			outlinestub.Document{ID: "doc-2", CollectionID: "col-1", ParentID: "doc-1", Title: "Child", URL: "/doc/child"},
-			outlinestub.Document{ID: "doc-9", CollectionID: "col-other", Title: "Elsewhere", URL: "/doc/else"},
+			outlinestub.Document{ID: "doc-1", CollectionID: "col-1", Title: "Root", URL: "/doc/root", ParentID: "", Markdown: ""},
+			outlinestub.Document{ID: "doc-2", CollectionID: "col-1", ParentID: "doc-1", Title: "Child", URL: "/doc/child", Markdown: ""},
+			outlinestub.Document{ID: "doc-9", CollectionID: "col-other", Title: "Elsewhere", URL: "/doc/else", ParentID: "", Markdown: ""},
 		),
 	)
 
-	status, raw, _ := post(t, s, "collections.documents", `{"id":"col-1"}`)
+	status, raw, _ := post(t, stub, "collections.documents", `{"id":"col-1"}`)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, want 200", status)
 	}
-	roots := decodeObject(t, raw)["data"].([]any)
+	roots := as[[]any](t, decodeObject(t, raw)["data"])
 	if len(roots) != 1 {
 		t.Fatalf("roots = %d, want 1 (documents of other collections are excluded)", len(roots))
 	}
-	root := roots[0].(map[string]any)
-	children := root["children"].([]any)
-	if len(children) != 1 || children[0].(map[string]any)["id"] != "doc-2" {
+	root := as[map[string]any](t, roots[0])
+	children := as[[]any](t, root["children"])
+	if len(children) != 1 || as[map[string]any](t, children[0])["id"] != "doc-2" {
 		t.Fatalf("children of doc-1 = %v, want [doc-2]", children)
 	}
 }
 
 func TestUnknownCollectionAndDocumentAreNotFound(t *testing.T) {
-	s := newStub()
+	t.Parallel()
+
+	stub := newStub()
 	for _, call := range []struct{ method, body string }{
 		{"collections.documents", `{"id":"col-missing"}`},
 		{"documents.info", `{"id":"doc-missing"}`},
 		{"documents.export", `{"id":"doc-missing"}`},
 	} {
-		status, raw, _ := post(t, s, call.method, call.body)
+		status, raw, _ := post(t, stub, call.method, call.body)
 		if status != http.StatusNotFound {
 			t.Fatalf("%s status = %d, want 404", call.method, status)
 		}
@@ -124,55 +141,64 @@ func TestUnknownCollectionAndDocumentAreNotFound(t *testing.T) {
 }
 
 func TestDocumentInfoAndExportReplayTheDocument(t *testing.T) {
-	s := newStub(outlinestub.WithDocuments(outlinestub.Document{
+	t.Parallel()
+
+	stub := newStub(outlinestub.WithDocuments(outlinestub.Document{
 		ID: "doc-1", CollectionID: "col-1", Title: "Getting Started",
 		URL: "/doc/getting-started", Markdown: "# Getting Started\n",
+		ParentID: "",
 	}))
 
-	_, raw, _ := post(t, s, "documents.info", `{"id":"doc-1"}`)
-	info := decodeObject(t, raw)["data"].(map[string]any)
+	_, raw, _ := post(t, stub, "documents.info", `{"id":"doc-1"}`)
+	info := as[map[string]any](t, decodeObject(t, raw)["data"])
 	if info["id"] != "doc-1" || info["title"] != "Getting Started" || info["collectionId"] != "col-1" {
 		t.Fatalf("documents.info data = %v", info)
 	}
 	if info["parentDocumentId"] != nil {
 		t.Fatalf("parentDocumentId = %v, want null for a root", info["parentDocumentId"])
 	}
-	_, raw, _ = post(t, s, "documents.export", `{"id":"doc-1"}`)
+	_, raw, _ = post(t, stub, "documents.export", `{"id":"doc-1"}`)
 	if got := decodeObject(t, raw)["data"]; got != "# Getting Started\n" {
 		t.Fatalf("documents.export data = %v, want the Markdown", got)
 	}
 }
 
 func TestFaultFirstNAppliesOnlyToTheFirstRequests(t *testing.T) {
-	s := newStub(outlinestub.WithCollections(outlinestub.NumberedCollections(1)...))
-	s.SetFaultFirst(1, outlinestub.Fault{Status: 429, RetryAfter: "1"})
+	t.Parallel()
 
-	first, _, resp := post(t, s, "collections.list", `{"offset":0,"limit":25}`)
-	if first != http.StatusTooManyRequests || resp.Header.Get("Retry-After") != "1" {
-		t.Fatalf("first request = %d with Retry-After %q, want 429 with 1", first, resp.Header.Get("Retry-After"))
+	stub := newStub(outlinestub.WithCollections(outlinestub.NumberedCollections(1)...))
+	stub.SetFaultFirst(1, outlinestub.Fault{Status: 429, RetryAfter: "1"})
+
+	first, _, resp := post(t, stub, "collections.list", `{"offset":0,"limit":25}`)
+	if first != http.StatusTooManyRequests || retryAfterOf(resp) != "1" {
+		t.Fatalf("first request = %d with Retry-After %q, want 429 with 1", first, retryAfterOf(resp))
 	}
-	second, _, _ := post(t, s, "collections.list", `{"offset":0,"limit":25}`)
+	second, _, _ := post(t, stub, "collections.list", `{"offset":0,"limit":25}`)
 	if second != http.StatusOK {
 		t.Fatalf("second request = %d, want 200 once the fault is spent", second)
 	}
 }
 
 func TestFaultForOneMethodLeavesTheOthersAlone(t *testing.T) {
-	s := newStub(
-		outlinestub.WithCollections(outlinestub.NumberedCollections(1)...),
-		outlinestub.WithDocuments(outlinestub.Document{ID: "doc-1", CollectionID: "col-001", Title: "T", URL: "/t", Markdown: "m"}),
-	)
-	s.SetFault(outlinestub.Fault{Method: "documents.export", Status: 500})
+	t.Parallel()
 
-	if status, _, _ := post(t, s, "collections.list", `{"offset":0,"limit":25}`); status != http.StatusOK {
+	stub := newStub(
+		outlinestub.WithCollections(outlinestub.NumberedCollections(1)...),
+		outlinestub.WithDocuments(outlinestub.Document{ID: "doc-1", CollectionID: "col-001", Title: "T", URL: "/t", Markdown: "m", ParentID: ""}),
+	)
+	stub.SetFault(outlinestub.Fault{Method: "documents.export", Status: 500})
+
+	if status, _, _ := post(t, stub, "collections.list", `{"offset":0,"limit":25}`); status != http.StatusOK {
 		t.Fatalf("collections.list = %d, want 200", status)
 	}
-	if status, _, _ := post(t, s, "documents.export", `{"id":"doc-1"}`); status != http.StatusInternalServerError {
+	if status, _, _ := post(t, stub, "documents.export", `{"id":"doc-1"}`); status != http.StatusInternalServerError {
 		t.Fatalf("documents.export = %d, want 500", status)
 	}
 }
 
 func TestEchoAuthorizationRepeatsTheHeaderInANonJSONBody(t *testing.T) {
+	t.Parallel()
+
 	s := newStub()
 	s.SetFault(outlinestub.Fault{Status: 200, EchoAuthorization: true})
 
@@ -187,14 +213,16 @@ func TestEchoAuthorizationRepeatsTheHeaderInANonJSONBody(t *testing.T) {
 }
 
 func TestRequestsAreRecordedWithMethodHostAuthorizationAndTime(t *testing.T) {
+	t.Parallel()
+
 	clock := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
-	s := newStub(
+	stub := newStub(
 		outlinestub.WithClock(func() time.Time { return clock }),
 		outlinestub.WithCollections(outlinestub.NumberedCollections(1)...),
 	)
 
-	post(t, s, "collections.list", `{"offset":0,"limit":25}`)
-	reqs := s.Requests()
+	post(t, stub, "collections.list", `{"offset":0,"limit":25}`)
+	reqs := stub.Requests()
 	if len(reqs) != 1 {
 		t.Fatalf("recorded %d requests, want 1", len(reqs))
 	}
@@ -204,54 +232,60 @@ func TestRequestsAreRecordedWithMethodHostAuthorizationAndTime(t *testing.T) {
 		!got.At.Equal(clock) {
 		t.Fatalf("recorded request = %+v", got)
 	}
-	if s.Calls("collections.list") != 1 || s.PeakInFlight() != 1 {
-		t.Fatalf("calls or peak in flight wrong: calls=%d peak=%d", s.Calls("collections.list"), s.PeakInFlight())
+	if stub.Calls("collections.list") != 1 || stub.PeakInFlight() != 1 {
+		t.Fatalf("calls or peak in flight wrong: calls=%d peak=%d", stub.Calls("collections.list"), stub.PeakInFlight())
 	}
 }
 
 func TestOnlyPOSTIsAccepted(t *testing.T) {
-	s := newStub()
+	t.Parallel()
+
+	stub := newStub()
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet,
 		"https://outline-stub.invalid/api/collections.list", bytes.NewReader(nil))
 	if err != nil {
 		t.Fatalf("NewRequest: %v", err)
 	}
-	resp, err := s.RoundTripper().RoundTrip(req)
+	resp, err := stub.RoundTripper().RoundTrip(req)
 	if err != nil {
 		t.Fatalf("RoundTrip: %v", err)
 	}
-	defer resp.Body.Close()
+	t.Cleanup(func() { closeReply(t, resp) })
 	if resp.StatusCode != http.StatusMethodNotAllowed {
 		t.Fatalf("GET status = %d, want 405", resp.StatusCode)
 	}
 }
 
 func TestHangAndDropAreTransportFailuresInProcess(t *testing.T) {
-	s := newStub()
-	s.SetFault(outlinestub.Fault{Hang: true})
-	if _, _, resp := post(t, s, "collections.list", `{"offset":0,"limit":25}`); resp != nil {
+	t.Parallel()
+
+	stub := newStub()
+	stub.SetFault(outlinestub.Fault{Hang: true})
+	if _, _, resp := post(t, stub, "collections.list", `{"offset":0,"limit":25}`); resp != nil {
 		t.Fatalf("a hang returned a response, want a transport error")
 	}
-	s.SetFault(outlinestub.Fault{Drop: true})
-	if _, _, resp := post(t, s, "collections.list", `{"offset":0,"limit":25}`); resp != nil {
+	stub.SetFault(outlinestub.Fault{Drop: true})
+	if _, _, resp := post(t, stub, "collections.list", `{"offset":0,"limit":25}`); resp != nil {
 		t.Fatalf("a dropped connection returned a response, want a transport error")
 	}
 }
 
 func TestRequestsRecordTheHTTPMethodAndTheSecureFlag(t *testing.T) {
-	s := newStub(outlinestub.WithCollections(outlinestub.NumberedCollections(1)...))
+	t.Parallel()
 
-	post(t, s, "collections.list", `{"offset":0,"limit":25}`)
+	stub := newStub(outlinestub.WithCollections(outlinestub.NumberedCollections(1)...))
+
+	post(t, stub, "collections.list", `{"offset":0,"limit":25}`)
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet,
 		"http://outline-stub.invalid/api/collections.list", nil)
 	if err != nil {
 		t.Fatalf("NewRequest: %v", err)
 	}
-	if resp, err := s.RoundTripper().RoundTrip(req); err == nil {
-		resp.Body.Close()
+	if resp, err := stub.RoundTripper().RoundTrip(req); err == nil {
+		closeReply(t, resp)
 	}
 
-	reqs := s.Requests()
+	reqs := stub.Requests()
 	if len(reqs) != 2 {
 		t.Fatalf("recorded %d requests, want 2", len(reqs))
 	}
@@ -266,8 +300,10 @@ func TestRequestsRecordTheHTTPMethodAndTheSecureFlag(t *testing.T) {
 // TestDropFailsEveryOutlineMethodInProcess checks the no-network fault: a dropped connection
 // fails every Outline method, and each attempt is still recorded.
 func TestDropFailsEveryOutlineMethodInProcess(t *testing.T) {
-	s := newStub(outlinestub.WithCollections(outlinestub.NumberedCollections(1)...))
-	s.SetFault(outlinestub.Fault{Drop: true})
+	t.Parallel()
+
+	stub := newStub(outlinestub.WithCollections(outlinestub.NumberedCollections(1)...))
+	stub.SetFault(outlinestub.Fault{Drop: true})
 	calls := []struct{ method, body string }{
 		{"collections.list", `{"offset":0,"limit":25}`},
 		{"collections.documents", `{"id":"col-001"}`},
@@ -275,36 +311,40 @@ func TestDropFailsEveryOutlineMethodInProcess(t *testing.T) {
 		{"documents.export", `{"id":"doc-1"}`},
 	}
 	for _, call := range calls {
-		if _, _, resp := post(t, s, call.method, call.body); resp != nil {
+		if _, _, resp := post(t, stub, call.method, call.body); resp != nil {
 			t.Fatalf("%s got a response, want a dropped connection", call.method)
 		}
 	}
-	if n := len(s.Requests()); n != len(calls) {
+	if n := len(stub.Requests()); n != len(calls) {
 		t.Fatalf("recorded %d requests, want %d", n, len(calls))
 	}
 }
 
 func TestSetDatasetReplacesTheDataAtRuntime(t *testing.T) {
-	s := newStub(outlinestub.WithCollections(outlinestub.NumberedCollections(3)...))
-	if n := listedCount(t, s, 0); n != 3 {
+	t.Parallel()
+
+	stub := newStub(outlinestub.WithCollections(outlinestub.NumberedCollections(3)...))
+	if n := listedCount(t, stub, 0); n != 3 {
 		t.Fatalf("before SetDataset the stub lists %d collections, want 3", n)
 	}
 
-	s.SetDataset(outlinestub.NumberedCollections(1), []outlinestub.Document{
-		{ID: "doc-9", CollectionID: "col-001", Title: "Nine", URL: "/doc/nine", Markdown: "# Nine\n"},
+	stub.SetDataset(outlinestub.NumberedCollections(1), []outlinestub.Document{
+		{ID: "doc-9", CollectionID: "col-001", Title: "Nine", URL: "/doc/nine", Markdown: "# Nine\n", ParentID: ""},
 	})
-	if n := listedCount(t, s, 0); n != 1 {
+	if n := listedCount(t, stub, 0); n != 1 {
 		t.Fatalf("after SetDataset the stub lists %d collections, want 1", n)
 	}
-	_, raw, _ := post(t, s, "documents.info", `{"id":"doc-9"}`)
+	_, raw, _ := post(t, stub, "documents.info", `{"id":"doc-9"}`)
 	if data := dataObject(t, raw); data["title"] != "Nine" {
 		t.Fatalf("documents.info after SetDataset = %v, want the new document", data)
 	}
 }
 
 func TestSetDatasetKeepsItsOwnCopyOfTheSlices(t *testing.T) {
+	t.Parallel()
+
 	s := newStub()
-	docs := []outlinestub.Document{{ID: "doc-1", CollectionID: "col-001", Title: "Original", URL: "/doc/1", Markdown: "m"}}
+	docs := []outlinestub.Document{{ID: "doc-1", CollectionID: "col-001", Title: "Original", URL: "/doc/1", Markdown: "m", ParentID: ""}}
 	s.SetDataset(nil, docs)
 	docs[0].Title = "Changed"
 
@@ -317,70 +357,72 @@ func TestSetDatasetKeepsItsOwnCopyOfTheSlices(t *testing.T) {
 // TestSetDatasetIsSafeWhileRequestsRun changes the data while other goroutines send requests.
 // Each reply holds one or two collections, and a read after the last change sees the last dataset.
 func TestSetDatasetIsSafeWhileRequestsRun(t *testing.T) {
-	s := newStub(outlinestub.WithCollections(outlinestub.NumberedCollections(1)...))
-	var wg sync.WaitGroup
+	t.Parallel()
+
+	stub := newStub(outlinestub.WithCollections(outlinestub.NumberedCollections(1)...))
+	var waitGroup sync.WaitGroup
 	problems := make(chan error, 4*50)
-	for w := 0; w < 4; w++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for i := 0; i < 50; i++ {
-				n, err := listPage(s, 0)
+	for range 4 {
+		waitGroup.Go(func() {
+			for range 50 {
+				count, err := listPage(stub, 0)
 				if err != nil {
 					problems <- err
 					continue
 				}
-				if n != 1 && n != 2 {
-					problems <- fmt.Errorf("a reply listed %d collections, want 1 or 2", n)
+				if count != 1 && count != 2 {
+					problems <- fmt.Errorf("a reply listed %d collections, want 1 or 2", count)
 				}
 			}
-		}()
+		})
 	}
-	for i := 0; i < 50; i++ {
-		s.SetDataset(outlinestub.NumberedCollections(1+i%2), nil)
+	for i := range 50 {
+		stub.SetDataset(outlinestub.NumberedCollections(1+i%2), nil)
 	}
-	wg.Wait()
+	waitGroup.Wait()
 	close(problems)
 	for err := range problems {
 		t.Error(err)
 	}
-	if n := listedCount(t, s, 0); n != 2 {
+	if n := listedCount(t, stub, 0); n != 2 {
 		t.Fatalf("the final listing has %d collections, want 2 from the last dataset", n)
 	}
 }
 
 func TestSetFullPagesTurnsTheFullPageAnswerOnAndOff(t *testing.T) {
-	s := newStub(outlinestub.WithCollections(outlinestub.NumberedCollections(3)...))
+	t.Parallel()
 
-	s.SetFullPages(true)
-	if n := listedCount(t, s, 500); n != 25 {
+	stub := newStub(outlinestub.WithCollections(outlinestub.NumberedCollections(3)...))
+
+	stub.SetFullPages(true)
+	if n := listedCount(t, stub, 500); n != 25 {
 		t.Fatalf("with full pages on, offset 500 lists %d, want 25", n)
 	}
-	s.SetFullPages(false)
-	if n := listedCount(t, s, 500); n != 0 {
+	stub.SetFullPages(false)
+	if n := listedCount(t, stub, 500); n != 0 {
 		t.Fatalf("with full pages off, offset 500 lists %d, want 0 past the data", n)
 	}
 }
 
 // listPage sends collections.list for one page and returns how many collections the reply holds.
 // It never fails a test, so goroutines may call it.
-func listPage(s *outlinestub.Stub, offset int) (int, error) {
+func listPage(stub *outlinestub.Stub, offset int) (int, error) {
 	body := fmt.Sprintf(`{"offset":%d,"limit":25}`, offset)
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost,
 		"https://outline-stub.invalid/api/collections.list", strings.NewReader(body))
 	if err != nil {
 		return 0, err
 	}
-	resp, err := s.RoundTripper().RoundTrip(req)
+	resp, err := stub.RoundTripper().RoundTrip(req)
 	if err != nil {
 		return 0, err
 	}
-	defer resp.Body.Close()
 	var obj struct {
 		Data []json.RawMessage `json:"data"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&obj); err != nil {
-		return 0, err
+	decodeErr := json.NewDecoder(resp.Body).Decode(&obj)
+	if err := errors.Join(decodeErr, resp.Body.Close()); err != nil {
+		return 0, fmt.Errorf("read the reply: %w", err)
 	}
 	return len(obj.Data), nil
 }
@@ -403,4 +445,12 @@ func dataObject(t *testing.T, raw []byte) map[string]any {
 		t.Fatalf("reply has no data object: %s", raw)
 	}
 	return data
+}
+
+// retryAfterOf returns the Retry-After header of a reply, or "" when no reply came back.
+func retryAfterOf(reply *postReply) string {
+	if reply == nil {
+		return ""
+	}
+	return reply.Header.Get("Retry-After")
 }

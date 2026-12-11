@@ -49,34 +49,42 @@ func TestTheFirstRuleThatAppliesSetsTheCatalogPath(t *testing.T) {
 		atCwd bool
 		path  func(home, wd string) string
 	}{
-		{"the flag wins", "/flag/sources.yml", "/env/sources.yml", true,
-			func(string, string) string { return "/flag/sources.yml" }},
-		{"the variable is next", "", "/env/sources.yml", true,
-			func(string, string) string { return "/env/sources.yml" }},
-		{"the working directory file is next", "", "", true,
-			func(_, wd string) string { return filepath.Join(wd, "sources.yml") }},
-		{"the user folder is last", "", "", false,
-			func(home, _ string) string { return filepath.Join(home, ".config", "retriever", "sources.yml") }},
+		{
+			"the flag wins", "/flag/sources.yml", "/env/sources.yml", true,
+			func(string, string) string { return "/flag/sources.yml" },
+		},
+		{
+			"the variable is next", "", "/env/sources.yml", true,
+			func(string, string) string { return "/env/sources.yml" },
+		},
+		{
+			"the working directory file is next", "", "", true,
+			func(_, wd string) string { return filepath.Join(wd, "sources.yml") },
+		},
+		{
+			"the user folder is last", "", "", false,
+			func(home, _ string) string { return filepath.Join(home, ".config", "retriever", "sources.yml") },
+		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			home := t.TempDir()
-			wd := t.TempDir()
+			workDir := t.TempDir()
 			isolatedEnv(t, home)
-			t.Chdir(wd)
-			if tc.env != "" {
-				t.Setenv("RETRIEVER_CATALOG", tc.env)
+			t.Chdir(workDir)
+			if testCase.env != "" {
+				t.Setenv("RETRIEVER_CATALOG", testCase.env)
 			}
-			if tc.atCwd {
-				writeFiles(t, wd, map[string]string{"sources.yml": outlineDocsYAML})
+			if testCase.atCwd {
+				writeFiles(t, workDir, map[string]string{"sources.yml": outlineDocsYAML})
 			}
 			in := realInputs()
-			in.CatalogFlag = tc.flag
+			in.CatalogFlag = testCase.flag
 			paths, err := configpaths.Resolve(in)
 			if err != nil {
 				t.Fatalf("Resolve error = %v", err)
 			}
-			if want := tc.path(home, wd); paths.Catalog != want {
+			if want := testCase.path(home, workDir); paths.Catalog != want {
 				t.Fatalf("catalog path = %q, want %q", paths.Catalog, want)
 			}
 		})
@@ -89,7 +97,7 @@ func TestAProfileFlagWinsOverTheProfileVariable(t *testing.T) {
 	isolatedEnv(t, home)
 	profiles := filepath.Join(home, ".config", "retriever", "profiles")
 	for _, name := range []string{"work", "home"} {
-		if err := os.MkdirAll(filepath.Join(profiles, name), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(profiles, name), 0o750); err != nil {
 			t.Fatalf("make profile %s: %v", name, err)
 		}
 	}
@@ -109,12 +117,14 @@ func TestAProfileFlagWinsOverTheProfileVariable(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/config-paths.feature: A profile folder that is a symbolic link is refused
+//
+//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestAProfileFolderThatIsASymbolicLinkIsRefused(t *testing.T) {
 	home := t.TempDir()
 	isolatedEnv(t, home)
 	profiles := filepath.Join(home, ".config", "retriever", "profiles")
 	target := t.TempDir()
-	if err := os.MkdirAll(profiles, 0o755); err != nil {
+	if err := os.MkdirAll(profiles, 0o750); err != nil {
 		t.Fatalf("make the profiles folder: %v", err)
 	}
 	if err := os.Symlink(target, filepath.Join(profiles, "work")); err != nil {

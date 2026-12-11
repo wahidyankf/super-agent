@@ -22,7 +22,7 @@ func (p *pipeWatch) Write(b []byte) (int, error) {
 	if errors.Is(err, syscall.EPIPE) {
 		p.broken = true
 	}
-	return n, err
+	return n, err //nolint:wrapcheck // a Writer passes its target's error through unchanged, so a caller can test it.
 }
 
 // orDiscard returns w, or a writer that drops every byte when w is nil.

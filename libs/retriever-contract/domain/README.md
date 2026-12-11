@@ -16,7 +16,7 @@ process.
 - `identity.go` defines `Identity`, the account e-mail type. Like `ApiKey`, it never prints its value.
 - `identityref.go` defines `IdentityRef`, the name of the variable that holds an account e-mail.
 - `kinderror.go` defines the error that tells a kind which operation failed.
-- `kindset_test.go` tests the kind set: registration, the slug grammar, the alphabetical listing, and the unknown-kind
+- `kindset_internal_test.go` tests the kind set: registration, the slug grammar, the alphabetical listing, and the unknown-kind
   error.
 - `kindrules.go` defines the rules that a kind imposes: identity required or not used.
 - `operation.go` defines the operation ID, its effect, and the error for an operation the server does not offer.
@@ -30,4 +30,5 @@ process.
   kinds.
 - `tag.go` defines a tag and a set of tags.
 - `urls.go` validates a list of URLs.
-- `*_test.go` files hold the unit tests of the types above. `accessors_test.go` covers the accessor methods.
+- `*_internal_test.go` files hold the unit tests of the types above. `accessors_internal_test.go` covers the
+  accessor methods.

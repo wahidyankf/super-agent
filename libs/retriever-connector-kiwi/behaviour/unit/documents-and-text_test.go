@@ -9,6 +9,8 @@ import (
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/documents-and-text.feature: Kiwi text is unescaped once and loses its control characters, except tab and line feed
 func TestKiwiTextIsUnescapedOnceAndKeepsTabAndLineFeed(t *testing.T) {
+	t.Parallel()
+
 	d := sampleDataset()
 	d.Cases[0].Text = "Tom &amp; Jerry\x01 tab\tline\nnext"
 	doc, err := docOf(newRig(t, d).gw, "case-12")
@@ -21,6 +23,8 @@ func TestKiwiTextIsUnescapedOnceAndKeepsTabAndLineFeed(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/documents-and-text.feature: A case document holds its metadata and its text
 func TestCaseDocumentHoldsMetadataAndText(t *testing.T) {
+	t.Parallel()
+
 	doc, err := docOf(newRig(t, sampleDataset()).gw, "case-12")
 	must(t, err)
 	mustContain(t, doc.Markdown, "# Login works", "- Status: CONFIRMED", "- Priority: P1", "- Category: Functional", "Open the login page.")
@@ -28,6 +32,8 @@ func TestCaseDocumentHoldsMetadataAndText(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/documents-and-text.feature: A case with legacy fields shows each legacy field as a section, in order
 func TestLegacyFieldsAppearAsOrderedSections(t *testing.T) {
+	t.Parallel()
+
 	d := sampleDataset()
 	d.Cases[0].Legacy = kiwistub.Legacy{Setup: "Open the app", Action: "Click login", Effect: "The home page shows", Breakdown: "Smoke only"}
 	doc, err := docOf(newRig(t, d).gw, "case-12")
@@ -37,6 +43,8 @@ func TestLegacyFieldsAppearAsOrderedSections(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/documents-and-text.feature: A case without legacy fields shows no legacy sections
 func TestCaseWithoutLegacyFieldsHasNoLegacySections(t *testing.T) {
+	t.Parallel()
+
 	doc, err := docOf(newRig(t, sampleDataset()).gw, "case-12")
 	must(t, err)
 	mustNotContain(t, doc.Markdown, "## Setup", "## Action", "## Expected result", "## Breakdown")
@@ -44,6 +52,8 @@ func TestCaseWithoutLegacyFieldsHasNoLegacySections(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/documents-and-text.feature: A plan document holds its metadata and text and one line for each case, in the order given
 func TestPlanDocumentHoldsMetadataTextAndOneLinePerCase(t *testing.T) {
+	t.Parallel()
+
 	doc, err := docOf(newRig(t, sampleDataset()).gw, "plan-2")
 	must(t, err)
 	mustContain(t, doc.Markdown, "# Login", "- Product: product-1", "- Parent: plan-1", "Check the login flow.")
@@ -52,9 +62,11 @@ func TestPlanDocumentHoldsMetadataTextAndOneLinePerCase(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/documents-and-text.feature: A plan with no cases and no parent or text says so
 func TestPlanWithNoCasesSaysSo(t *testing.T) {
+	t.Parallel()
+
 	d := kiwistub.Dataset{
 		Products: []kiwistub.Product{{ID: 1, Name: "Example Portal"}},
-		Plans:    []kiwistub.Plan{{ID: 3, Name: "Empty plan", Product: 1}},
+		Plans:    []kiwistub.Plan{{ID: 3, Name: "Empty plan", Product: 1, Parent: 0, Text: ""}},
 	}
 	doc, err := docOf(newRig(t, d).gw, "plan-3")
 	must(t, err)

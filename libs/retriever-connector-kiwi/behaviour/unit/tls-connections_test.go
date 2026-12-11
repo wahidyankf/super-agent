@@ -14,6 +14,8 @@ import (
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/tls-connections.feature: A read over a real TLS connection reaches the server with the endpoint host and an accepted Bearer key
 func TestReadReachesServerWithEndpointHostAndAcceptedKey(t *testing.T) {
+	t.Parallel()
+
 	r := newRig(t, sampleDataset())
 	_, err := r.gw.ListCollections(context.Background())
 	must(t, err)
@@ -31,6 +33,8 @@ func TestReadReachesServerWithEndpointHostAndAcceptedKey(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/tls-connections.feature: A client that does not trust the server certificate sends no request and no key
 func TestClientThatDoesNotTrustCertificateSendsNothing(t *testing.T) {
+	t.Parallel()
+
 	stub := kiwistub.New(sentinelKey, kiwistub.WithDataset(sampleDataset()))
 	gw := hermeticGateway(t, handshakeRT{}, staticCreds{}, newFakeClock())
 	_, err := gw.ListCollections(context.Background())

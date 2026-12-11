@@ -9,3 +9,4 @@ Each `*_test.go` file covers one feature file of
 [the feature corpus](../../../../specs/libs/retriever-testkit/behaviours/), and it takes the feature's name. The command
 features run the logic of the command packages under [stubcmd/](../../stubcmd/README.md) with fake hosts. A fake host
 replaces the files, the clock, the TLS server, and the stop signal, so a command test opens no socket and runs no TLS.
+The checked type assertion helper lives in `assert_helpers_test.go`.

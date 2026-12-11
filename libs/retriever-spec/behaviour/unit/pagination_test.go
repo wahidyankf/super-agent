@@ -165,8 +165,12 @@ func hasFindingUnder(r spec.Result, prefix string) bool {
 
 // @scenario specs/libs/retriever-spec/behaviours/pagination.feature: A page-all read with a fixed page size in range is accepted
 func TestPageAllReadWithFixedPageSizeInRangeIsAccepted(t *testing.T) {
+	t.Parallel()
+
 	for _, size := range []int{1, 25, 100} {
 		t.Run(fmt.Sprintf("size %d", size), func(t *testing.T) {
+			t.Parallel()
+
 			requireAccepted(t, mutate(t, oneOp(pageAllOp), "      page_size: 25", fmt.Sprintf("      page_size: %d", size)))
 		})
 	}
@@ -174,8 +178,12 @@ func TestPageAllReadWithFixedPageSizeInRangeIsAccepted(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/pagination.feature: A page-all page size outside 1 to 100 is refused at the page size
 func TestPageAllPageSizeOutside1To100IsRefusedAtThePageSize(t *testing.T) {
+	t.Parallel()
+
 	for _, size := range []int{0, 101} {
 		t.Run(fmt.Sprintf("size %d", size), func(t *testing.T) {
+			t.Parallel()
+
 			doc := mutate(t, oneOp(pageAllOp), "      page_size: 25", fmt.Sprintf("      page_size: %d", size))
 			requireRefusedAt(t, doc, "/operations/0/pagination/page_size")
 		})
@@ -184,6 +192,8 @@ func TestPageAllPageSizeOutside1To100IsRefusedAtThePageSize(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/pagination.feature: A page-all read without a page size, or without a page cap, is refused
 func TestPageAllReadWithoutPageSizeOrPageCapIsRefused(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name, old, repl, path string
 	}{
@@ -193,6 +203,8 @@ func TestPageAllReadWithoutPageSizeOrPageCapIsRefused(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			requireRefusedAt(t, mutate(t, oneOp(pageAllOp), c.old, c.repl), c.path)
 		})
 	}
@@ -200,6 +212,8 @@ func TestPageAllReadWithoutPageSizeOrPageCapIsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/pagination.feature: A page-all read may send its paging values in the query or in the body
 func TestPageAllReadMaySendItsPagingValuesInTheQueryOrInTheBody(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name, doc string
 	}{
@@ -209,6 +223,8 @@ func TestPageAllReadMaySendItsPagingValuesInTheQueryOrInTheBody(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			requireAccepted(t, c.doc)
 		})
 	}
@@ -216,12 +232,16 @@ func TestPageAllReadMaySendItsPagingValuesInTheQueryOrInTheBody(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/pagination.feature: A page-all read whose paging values travel in a header is refused at the location
 func TestPageAllReadWhosePagingValuesTravelInAHeaderIsRefusedAtTheLocation(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, oneOp(pageAllOp), "      page_size: 25\n", "      page_size: 25\n      in: header\n")
 	requireRefusedAt(t, doc, "/operations/0/pagination/in")
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/pagination.feature: A page-all read that names a parameter or a next pointer is refused
 func TestPageAllReadNamingParameterOrNextPointerIsRefused(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name, repl string
 	}{
@@ -232,6 +252,8 @@ func TestPageAllReadNamingParameterOrNextPointerIsRefused(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			doc := mutate(t, oneOp(pageAllOp), "      page_size: 25\n", "      page_size: 25\n"+c.repl)
 			requireRefusedAt(t, doc, "/operations/0/pagination")
 		})
@@ -240,18 +262,24 @@ func TestPageAllReadNamingParameterOrNextPointerIsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/pagination.feature: A page-all read that sets a last-page pointer is refused at the pointer
 func TestPageAllReadThatSetsALastPagePointerIsRefusedAtThePointer(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, oneOp(pageAllOp), "      page_size: 25\n", "      page_size: 25\n      last_pointer: /isLast\n")
 	requireRefusedAt(t, doc, "/operations/0/pagination/last_pointer")
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/pagination.feature: A cursor parameter that the operation does not declare as a query parameter is refused
 func TestCursorParameterNotDeclaredAsQueryParameterIsRefused(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, exampleWiki, "      cursor_param: cursor\n", "      cursor_param: missing\n")
 	requireRefusedAt(t, doc, "/operations/0/pagination/cursor_param")
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/pagination.feature: A query cursor parameter that the operation declares in the body is refused
 func TestQueryCursorParameterDeclaredInBodyIsRefused(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, exampleWiki, "        in: query\n        required: false\n        help: The cursor of the next page.",
 		"        in: body\n        required: false\n        help: The cursor of the next page.")
 	requireRefusedAt(t, doc, "/operations/0/pagination/cursor_param")
@@ -259,6 +287,8 @@ func TestQueryCursorParameterDeclaredInBodyIsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/pagination.feature: A body-paged offset read that names a query parameter is refused at the offset
 func TestBodyPagedOffsetReadNamingQueryParameterIsRefusedAtTheOffset(t *testing.T) {
+	t.Parallel()
+
 	requireAccepted(t, withOps(bodyOffsetOp))
 	doc := mutate(t, withOps(bodyOffsetOp), "      - name: skip\n        type: Offset\n        in: body",
 		"      - name: skip\n        type: Offset\n        in: query")
@@ -267,6 +297,8 @@ func TestBodyPagedOffsetReadNamingQueryParameterIsRefusedAtTheOffset(t *testing.
 
 // @scenario specs/libs/retriever-spec/behaviours/pagination.feature: A body-paged cursor read that names a query parameter is refused at the cursor
 func TestBodyPagedCursorReadNamingQueryParameterIsRefusedAtTheCursor(t *testing.T) {
+	t.Parallel()
+
 	requireAccepted(t, withOps(bodyOffsetOp, bodyCursorOp))
 	doc := mutate(t, withOps(bodyOffsetOp, bodyCursorOp), "      - name: cursor\n        type: ID\n        in: body",
 		"      - name: cursor\n        type: ID\n        in: query")
@@ -275,6 +307,8 @@ func TestBodyPagedCursorReadNamingQueryParameterIsRefusedAtTheCursor(t *testing.
 
 // @scenario specs/libs/retriever-spec/behaviours/pagination.feature: A cut to the limit that names no parameter of the operation is refused at the cut
 func TestCutToLimitNamingNoParameterIsRefusedAtTheCut(t *testing.T) {
+	t.Parallel()
+
 	requireAccepted(t, oneOp(offsetOp))
 	doc := mutate(t, oneOp(offsetOp), "      cut_to_limit: limit", "      cut_to_limit: missing")
 	requireRefusedAt(t, doc, "/operations/0/pagination/cut_to_limit")
@@ -282,6 +316,8 @@ func TestCutToLimitNamingNoParameterIsRefusedAtTheCut(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/pagination.feature: A truncated block on an offset read is refused at the response
 func TestTruncatedBlockOnOffsetReadIsRefusedAtTheResponse(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, oneOp(offsetOp), "    response:\n      items: /items\n",
 		"    response:\n      items: /items\n      truncated:\n        token: /next\n        last: /isLast\n")
 	requireRefusedAt(t, doc, "/operations/0/response/truncated")
@@ -289,6 +325,8 @@ func TestTruncatedBlockOnOffsetReadIsRefusedAtTheResponse(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/pagination.feature: A truncated block whose reply has no last-page pointer is refused
 func TestTruncatedBlockWithNoLastPagePointerIsRefused(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, exampleWiki, "    response:\n      items: /items\n",
 		"    response:\n      items: /items\n      truncated:\n        token: /next_cursor\n        last: /isLast\n")
 	requireRefused(t, doc)
@@ -296,12 +334,16 @@ func TestTruncatedBlockWithNoLastPagePointerIsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/pagination.feature: A paged read with no stop rule is refused at the page cap
 func TestPagedReadWithNoStopRuleIsRefusedAtThePageCap(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, exampleWiki, "      max_pages: 5\n      cursor_param", "      cursor_param")
 	requireRefusedAt(t, doc, "/operations/0/pagination/max_pages")
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/pagination.feature: A paging rule that mixes a query parameter with a body parameter is refused
 func TestPagingRuleThatMixesQueryAndBodyParameterIsRefused(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, withOps(bodyOffsetOp), "      - name: limit\n        type: Limit\n        in: body",
 		"      - name: limit\n        type: Limit\n        in: query")
 	requireRefused(t, doc)

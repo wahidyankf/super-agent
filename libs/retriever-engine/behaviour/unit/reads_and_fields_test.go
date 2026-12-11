@@ -8,9 +8,10 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // The reads of this file map a reply to the fields that a spec declares. Each spec is built from one of the heads below
@@ -206,6 +207,8 @@ func readsFlagsEmpty(rec domain.Record) bool {
 // and header, and to the declared fields of its items.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A list read sends one declared request and maps each declared field
 func TestReadsFields_ListReadSendsOneRequestAndMapsFields(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsListDoc)
 	eng, stub := readsStubEngine(t, s)
 	rec, err := pagingRead(eng, "example-wiki.docs.list", map[string]any{"limit": 20})
@@ -230,6 +233,8 @@ func TestReadsFields_ListReadSendsOneRequestAndMapsFields(t *testing.T) {
 // reply.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: An object read maps each declared field of its canned reply
 func TestReadsFields_ObjectReadMapsEachDeclaredField(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc("        body:\n          pointer: /body\n"))
 	eng, _ := readsStubEngine(t, s)
 	rec, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
@@ -245,6 +250,8 @@ func TestReadsFields_ObjectReadMapsEachDeclaredField(t *testing.T) {
 // no record.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: An object read refuses a reply that is a list
 func TestReadsFields_ObjectReadRefusesList(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc(""))
 	tr := rebindReplies(rebindJSON(http.StatusOK, `[{"title":"First document"}]`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -258,6 +265,8 @@ func TestReadsFields_ObjectReadRefusesList(t *testing.T) {
 // the whole read, with no record.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A declared scalar field that holds an object fails the whole read
 func TestReadsFields_ScalarFieldHoldingObjectFailsWholeRead(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc(""))
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":{"text":"First document"}}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -270,6 +279,8 @@ func TestReadsFields_ScalarFieldHoldingObjectFailsWholeRead(t *testing.T) {
 // TestReadsFields_FirstItemMapsOnlyItemZero binds a first-item read to the fields of its first item only.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A first-item read maps only item zero
 func TestReadsFields_FirstItemMapsOnlyItemZero(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsFirstDoc)
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"data":[{"id":"doc-1","title":"First document"},{"id":"doc-2","title":"Second"}]}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -286,6 +297,8 @@ func TestReadsFields_FirstItemMapsOnlyItemZero(t *testing.T) {
 // record.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A first-item read of an empty list fails with not found and no partial record
 func TestReadsFields_FirstItemOfEmptyListIsNotFound(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsFirstDoc)
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"data":[]}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -299,12 +312,16 @@ func TestReadsFields_FirstItemOfEmptyListIsNotFound(t *testing.T) {
 // response.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A first-item read whose first pointer holds a value that is not a list fails as unexpected
 func TestReadsFields_FirstPointerNotListIsUnexpected(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct{ value, body string }{
 		{value: "an object", body: `{"data":{"id":"doc-1"}}`},
 		{value: "a text", body: `{"data":"doc-1"}`},
 	}
 	for _, row := range rows {
 		t.Run(row.value, func(t *testing.T) {
+			t.Parallel()
+
 			s := rebindSpec(t, readsFirstDoc)
 			tr := rebindReplies(rebindJSON(http.StatusOK, row.body))
 			eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -319,6 +336,8 @@ func TestReadsFields_FirstPointerNotListIsUnexpected(t *testing.T) {
 // response with no record.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A required reply field that is <state> fails the read with no partial record
 func TestReadsFields_RequiredFieldStateFailsRead(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct{ state, body string }{
 		{state: "missing", body: `{"body":"Hello"}`},
 		{state: "null", body: `{"title":null,"body":"Hello"}`},
@@ -326,6 +345,8 @@ func TestReadsFields_RequiredFieldStateFailsRead(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.state, func(t *testing.T) {
+			t.Parallel()
+
 			doc := strings.Replace(readsObjectDoc(""), "        title:\n          pointer: /title\n", "        title:\n          pointer: /title\n          required: true\n", 1)
 			s := rebindSpec(t, doc)
 			tr := rebindReplies(rebindJSON(http.StatusOK, row.body))
@@ -342,6 +363,8 @@ func TestReadsFields_RequiredFieldStateFailsRead(t *testing.T) {
 // failure of the whole list, with no partial list.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: One list item with a missing required value fails the whole list read
 func TestReadsFields_ListItemMissingRequiredValueFailsWholeList(t *testing.T) {
+	t.Parallel()
+
 	doc := strings.Replace(readsListDoc, "        title:\n          pointer: /title\n", "        title:\n          pointer: /title\n          required: true\n", 1)
 	s := rebindSpec(t, doc)
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"items":[{"id":"doc-1","title":"First"},{"id":"doc-2"}],"next_cursor":null}`))
@@ -356,6 +379,8 @@ func TestReadsFields_ListItemMissingRequiredValueFailsWholeList(t *testing.T) {
 // unexpected response.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A reply value that its closed format refuses fails the read as unexpected
 func TestReadsFields_ClosedFormatOfAnotherShapeFailsRead(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc("        id:\n          pointer: /id\n          format: id\n"))
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"id":7,"title":"First document"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -368,6 +393,8 @@ func TestReadsFields_ClosedFormatOfAnotherShapeFailsRead(t *testing.T) {
 // field.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A reply value of the right shape for a closed format name maps to its field
 func TestReadsFields_ClosedFormatShapeMapsToField(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct{ format, value string }{
 		{format: "id", value: "doc-1"},
 		{format: "uuid", value: "123e4567-e89b-12d3-a456-426614174000"},
@@ -375,6 +402,8 @@ func TestReadsFields_ClosedFormatShapeMapsToField(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.format, func(t *testing.T) {
+			t.Parallel()
+
 			s := rebindSpec(t, readsObjectDoc(fmt.Sprintf("        value:\n          pointer: /value\n          format: %s\n", row.format)))
 			tr := rebindReplies(rebindJSON(http.StatusOK, fmt.Sprintf(`{"title":"First document","value":%q}`, row.value)))
 			eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -393,6 +422,8 @@ func TestReadsFields_ClosedFormatShapeMapsToField(t *testing.T) {
 // the value.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A refusal of a reply value names the field path and never the value
 func TestReadsFields_RefusalNamesFieldPathNotValue(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc("        doc_id:\n          pointer: /id\n          format: id\n"))
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"id":"not valid!","title":"First document"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -405,6 +436,8 @@ func TestReadsFields_RefusalNamesFieldPathNotValue(t *testing.T) {
 // TestReadsFields_StringsFieldKeepsReplyOrder binds a strings field to the list of strings in the reply order.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A strings field maps a reply list of strings in reply order
 func TestReadsFields_StringsFieldKeepsReplyOrder(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc("        labels:\n          pointer: /labels\n          format: strings\n"))
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document","labels":["b","a"]}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -421,12 +454,16 @@ func TestReadsFields_StringsFieldKeepsReplyOrder(t *testing.T) {
 // unexpected response with no record.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A strings field whose reply is not a list of strings fails the read
 func TestReadsFields_StringsFieldRefusesNonStrings(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct{ reply, body string }{
 		{reply: "a list with a number in it", body: `{"title":"First document","labels":["a",1]}`},
 		{reply: "a value that is not a list", body: `{"title":"First document","labels":"a"}`},
 	}
 	for _, row := range rows {
 		t.Run(row.reply, func(t *testing.T) {
+			t.Parallel()
+
 			s := rebindSpec(t, readsObjectDoc("        labels:\n          pointer: /labels\n          format: strings\n"))
 			tr := rebindReplies(rebindJSON(http.StatusOK, row.body))
 			eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -442,6 +479,8 @@ func TestReadsFields_StringsFieldRefusesNonStrings(t *testing.T) {
 // still in the record.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A missing optional strings field maps to null and the record keeps every declared field
 func TestReadsFields_MissingOptionalStringsIsNull(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc("        labels:\n          pointer: /labels\n          format: strings\n"))
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -461,6 +500,8 @@ func TestReadsFields_MissingOptionalStringsIsNull(t *testing.T) {
 // e-mail address that reaches no output and no error.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A nested record maps its declared sub-fields and withholds an undeclared one
 func TestReadsFields_NestedRecordWithholdsUndeclaredField(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc("        author:\n          object:\n            name:\n              pointer: /author/name\n"))
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document","author":{"name":"Ann","email":"ann@example.test"}}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -481,6 +522,8 @@ func TestReadsFields_NestedRecordWithholdsUndeclaredField(t *testing.T) {
 // failure that names its dotted path, with no record.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A nested sub-field whose pointer reaches a whole object fails the read and names its dotted path
 func TestReadsFields_NestedSubFieldReachingObjectNamesPath(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc("        author:\n          object:\n            info:\n              pointer: /author\n"))
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document","author":{"name":"Ann"}}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -494,6 +537,8 @@ func TestReadsFields_NestedSubFieldReachingObjectNamesPath(t *testing.T) {
 // dotted path.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A missing required nested sub-field fails the read and names its dotted path
 func TestReadsFields_MissingRequiredSubFieldNamesPath(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc("        author:\n          object:\n            name:\n              pointer: /author/name\n              required: true\n"))
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document","author":{"email":"ann@example.test"}}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -506,6 +551,8 @@ func TestReadsFields_MissingRequiredSubFieldNamesPath(t *testing.T) {
 // TestReadsFields_OpenFlagMapKeepsKeysSorted binds an open flag map to its three keys in sorted order with their flag values.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: An open flag map keeps every key in sorted order with its flag value
 func TestReadsFields_OpenFlagMapKeepsKeysSorted(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc("        flags:\n          pointer: /flags\n          bool_map: true\n"))
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document","flags":{"zeta":true,"alpha":false,"mid":true}}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -513,8 +560,9 @@ func TestReadsFields_OpenFlagMapKeepsKeysSorted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the read fails: %v", err)
 	}
-	var got []string
-	for _, f := range rec.Rec("flags").Fields() {
+	flags := rec.Rec("flags").Fields()
+	got := make([]string, 0, len(flags))
+	for _, f := range flags {
 		got = append(got, fmt.Sprintf("%s=%v", f.Name, f.Value))
 	}
 	if want := "alpha=false,mid=true,zeta=true"; strings.Join(got, ",") != want {
@@ -525,6 +573,8 @@ func TestReadsFields_OpenFlagMapKeepsKeysSorted(t *testing.T) {
 // TestReadsFields_EmptyFlagMapIsEmptyRecord binds an empty flag object to an empty record and a successful read.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: An open flag map with an empty reply holds an empty record and no failure
 func TestReadsFields_EmptyFlagMapIsEmptyRecord(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc("        flags:\n          pointer: /flags\n          bool_map: true\n"))
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document","flags":{}}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -541,12 +591,16 @@ func TestReadsFields_EmptyFlagMapIsEmptyRecord(t *testing.T) {
 // names the dotted path of the key, with the value kept out of the record.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: An open flag map that holds a value which is not a flag fails the read naming the dotted path
 func TestReadsFields_FlagValueNotFlagFailsNamingKeyPath(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct{ value, body string }{
 		{value: "a number", body: `{"title":"First document","flags":{"alpha":5}}`},
 		{value: "a text", body: `{"title":"First document","flags":{"alpha":"yes"}}`},
 	}
 	for _, row := range rows {
 		t.Run(row.value, func(t *testing.T) {
+			t.Parallel()
+
 			s := rebindSpec(t, readsObjectDoc("        flags:\n          pointer: /flags\n          bool_map: true\n"))
 			tr := rebindReplies(rebindJSON(http.StatusOK, row.body))
 			eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -561,6 +615,8 @@ func TestReadsFields_FlagValueNotFlagFailsNamingKeyPath(t *testing.T) {
 // TestReadsFields_AbsentOptionalFlagMapIsEmptyRecord binds an absent optional flag map to an empty record.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: An absent optional flag map maps to an empty record
 func TestReadsFields_AbsentOptionalFlagMapIsEmptyRecord(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc("        flags:\n          pointer: /flags\n          bool_map: true\n"))
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -576,6 +632,8 @@ func TestReadsFields_AbsentOptionalFlagMapIsEmptyRecord(t *testing.T) {
 // TestReadsFields_AbsentRequiredFlagMapNamesField binds an absent required flag map to a failure that names the field.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: An absent required flag map fails the read naming the field
 func TestReadsFields_AbsentRequiredFlagMapNamesField(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc("        flags:\n          pointer: /flags\n          bool_map: true\n          required: true\n"))
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -589,6 +647,8 @@ func TestReadsFields_AbsentRequiredFlagMapNamesField(t *testing.T) {
 // shape, when the reply holds only that shape.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A flag map whose fallback pointer holds the second reply shape maps that shape
 func TestReadsFields_FallbackPointerMapsSecondShape(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc("        flags:\n          pointer: /flags_v2\n          fallback_pointer: /flags\n          bool_map: true\n"))
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document","flags":{"alpha":true}}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -605,6 +665,8 @@ func TestReadsFields_FallbackPointerMapsSecondShape(t *testing.T) {
 // refusal before any request.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: An undeclared argument is refused before any request
 func TestReadsFields_UndeclaredArgumentRefusedBeforeRequest(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc(""))
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -618,6 +680,8 @@ func TestReadsFields_UndeclaredArgumentRefusedBeforeRequest(t *testing.T) {
 // the wrong kind, to a refusal before any request.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A call that leaves out a required path argument or gives one of the wrong kind is refused before any request
 func TestReadsFields_BadPathArgumentRefusedBeforeRequest(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		problem string
 		args    map[string]any
@@ -627,6 +691,8 @@ func TestReadsFields_BadPathArgumentRefusedBeforeRequest(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.problem, func(t *testing.T) {
+			t.Parallel()
+
 			s := rebindSpec(t, readsObjectDoc(""))
 			tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document"}`))
 			eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -641,12 +707,16 @@ func TestReadsFields_BadPathArgumentRefusedBeforeRequest(t *testing.T) {
 // request, and the error does not show the key.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: An issue key that is not in the canonical form is refused before any request
 func TestReadsFields_NonCanonicalIssueKeyRefused(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct{ name, key string }{
 		{name: "a lower-case key", key: "proj-1"},
 		{name: "a key with a separator", key: "PROJ/1"},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			s := rebindSpec(t, readsIssueDoc)
 			tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First issue"}`))
 			eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -662,6 +732,8 @@ func TestReadsFields_NonCanonicalIssueKeyRefused(t *testing.T) {
 // the read.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A canonical issue key fills the path and the replay answers the read
 func TestReadsFields_CanonicalIssueKeyAnsweredByReplay(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsIssueDoc)
 	eng, stub := readsStubEngine(t, s)
 	rec, err := pagingRead(eng, "example-wiki.issues.get", map[string]any{"key": "PROJ-1"})
@@ -677,6 +749,8 @@ func TestReadsFields_CanonicalIssueKeyAnsweredByReplay(t *testing.T) {
 // request.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: A parameter value that the catalog refuses is refused before any request
 func TestReadsFields_InvalidParameterValueRefused(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		kind, name string
 		value      any
@@ -687,6 +761,8 @@ func TestReadsFields_InvalidParameterValueRefused(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.kind, func(t *testing.T) {
+			t.Parallel()
+
 			s := rebindSpec(t, readsValueDoc)
 			tr := rebindReplies(rebindJSON(http.StatusOK, `{"id":"page-1"}`))
 			eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -701,6 +777,8 @@ func TestReadsFields_InvalidParameterValueRefused(t *testing.T) {
 // answer of the read.
 // @scenario specs/libs/retriever-engine/behaviours/reads-and-fields.feature: Icon, URL list, and event list values the catalog accepts reach the replay stub
 func TestReadsFields_ValidValuesReachReplay(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsValueDoc)
 	eng, stub := readsStubEngine(t, s)
 	args := map[string]any{

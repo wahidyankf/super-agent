@@ -14,7 +14,7 @@ import (
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // slotPattern matches a whole path segment or a whole header value that names a parameter, such as {id}.
@@ -35,44 +35,44 @@ type request struct {
 // renderRequest builds the request of one operation from its validated arguments. The path slots and the query are
 // encoded, a header value is checked, and extra replaces the query values of the same name, which is how the paging
 // reads set their offset and cursor.
-func renderRequest(basePath string, o spec.Operation, args domain.Args, extra url.Values) (request, error) {
+func renderRequest(basePath string, operation spec.Operation, args domain.Args, extra url.Values) (request, error) {
 	vals := args.Values()
-	path, err := renderPath(o.Path, vals)
+	path, err := renderPath(operation.Path, vals)
 	if err != nil {
 		return request{}, err
 	}
-	header, err := renderHeaders(o.Headers, vals)
+	header, err := renderHeaders(operation.Headers, vals)
 	if err != nil {
 		return request{}, err
 	}
-	body, err := renderBody(o, vals)
+	body, err := renderBody(operation, vals)
 	if err != nil {
 		return request{}, err
 	}
-	q := url.Values{}
-	for _, p := range o.Params {
+	query := url.Values{}
+	for _, p := range operation.Params {
 		if p.In != "query" {
 			continue
 		}
 		if v, ok := vals[p.Name]; ok {
-			q.Set(queryWireKey(p), textOf(v))
+			query.Set(queryWireKey(p), textOf(v))
 		}
 	}
 	for name, values := range extra {
-		q[name] = append([]string(nil), values...)
+		query[name] = append([]string(nil), values...)
 	}
 	target := basePath + path
-	if enc := q.Encode(); enc != "" {
+	if enc := query.Encode(); enc != "" {
 		target += "?" + enc
 	}
-	return request{method: o.Method, target: target, header: header, body: body}, nil
+	return request{method: operation.Method, target: target, header: header, body: body}, nil
 }
 
 // renderPath fills the slots of a path template. A slot is one whole segment, and its value is one segment too: a value
 // that would add a segment, leave its segment, or hold a control character is refused.
 func renderPath(template string, vals map[string]any) (string, error) {
 	segs := strings.Split(template, "/")
-	for i, seg := range segs {
+	for index, seg := range segs {
 		if m := slotPattern.FindStringSubmatch(seg); m != nil {
 			v, ok := vals[m[1]]
 			if !ok {
@@ -82,7 +82,7 @@ func renderPath(template string, vals map[string]any) (string, error) {
 			if err := checkSegment(text); err != nil {
 				return "", err
 			}
-			segs[i] = url.PathEscape(text)
+			segs[index] = url.PathEscape(text)
 			continue
 		}
 		if strings.ContainsAny(seg, "{}") {
@@ -94,14 +94,14 @@ func renderPath(template string, vals map[string]any) (string, error) {
 
 // checkSegment refuses a value that cannot be one path segment: an empty value, a dot segment, a separator, an escape
 // character, a control character, or text that is not UTF-8.
-func checkSegment(v string) error {
-	if v == "" || v == "." || v == ".." {
+func checkSegment(segment string) error {
+	if segment == "" || segment == "." || segment == ".." {
 		return domain.ErrInvalidID
 	}
-	if strings.ContainsAny(v, `/\%`) || !utf8.ValidString(v) {
+	if strings.ContainsAny(segment, `/\%`) || !utf8.ValidString(segment) {
 		return domain.ErrInvalidID
 	}
-	for _, r := range v {
+	for _, r := range segment {
 		if unicode.IsControl(r) {
 			return domain.ErrInvalidID
 		}
@@ -112,7 +112,7 @@ func checkSegment(v string) error {
 // renderHeaders returns the headers that the spec sets. A constant is sent as it is. A whole {name} slot takes the
 // value of its parameter, and a slot with no value is left out. A value with a control character is refused.
 func renderHeaders(headers map[string]string, vals map[string]any) (http.Header, error) {
-	h := http.Header{}
+	header := http.Header{}
 	for name, value := range headers {
 		if m := slotPattern.FindStringSubmatch(value); m != nil {
 			v, ok := vals[m[1]]
@@ -123,15 +123,15 @@ func renderHeaders(headers map[string]string, vals map[string]any) (http.Header,
 			if !headerSafe(text) {
 				return nil, ErrInvalidHeader
 			}
-			h.Set(name, text)
+			header.Set(name, text)
 			continue
 		}
 		if !headerSafe(value) {
 			return nil, ErrInvalidHeader
 		}
-		h.Set(name, value)
+		header.Set(name, value)
 	}
-	return h, nil
+	return header, nil
 }
 
 // headerSafe reports whether a header value is UTF-8 and holds no control character except the tab.
@@ -152,16 +152,16 @@ func headerSafe(s string) bool {
 // encoder escapes every value, so a value never changes the shape of the body. The body of a POST read is also checked once
 // it is rendered: it is at most spec.MaxPostBodyBytes, and it nests at most spec.MaxPostBodyDepth levels, so a list that a
 // slot fills counts. A body over either limit is ErrBodyLimit, and no request is built from it.
-func renderBody(o spec.Operation, vals map[string]any) ([]byte, error) {
-	if o.Body == nil {
+func renderBody(operation spec.Operation, vals map[string]any) ([]byte, error) {
+	if operation.Body == nil {
 		return nil, nil
 	}
-	out, _ := renderValue(o.Body, vals)
+	out, _ := renderValue(operation.Body, vals)
 	raw, err := json.Marshal(out)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("the body could not be encoded: %w", err)
 	}
-	if o.ReadOverPost {
+	if operation.ReadOverPost {
 		if err := checkPostBody(raw); err != nil {
 			return nil, err
 		}
@@ -177,7 +177,7 @@ func checkPostBody(raw []byte) error {
 	}
 	var decoded any
 	if err := json.Unmarshal(raw, &decoded); err != nil {
-		return err
+		return fmt.Errorf("the body could not be decoded: %w", err)
 	}
 	if spec.BodyDepth(decoded) > spec.MaxPostBodyDepth {
 		return ErrBodyLimit
@@ -187,31 +187,31 @@ func checkPostBody(raw []byte) error {
 
 // renderValue renders one node of a body. It returns false when the node is a slot with no value.
 func renderValue(v any, vals map[string]any) (any, bool) {
-	switch x := v.(type) {
+	switch typed := v.(type) {
 	case string:
-		if m := bodySlotPattern.FindStringSubmatch(x); m != nil {
+		if m := bodySlotPattern.FindStringSubmatch(typed); m != nil {
 			val, ok := vals[m[1]]
 			return val, ok
 		}
-		return x, true
+		return typed, true
 	case map[string]any:
-		out := make(map[string]any, len(x))
-		for k, item := range x {
+		out := make(map[string]any, len(typed))
+		for k, item := range typed {
 			if val, ok := renderValue(item, vals); ok {
 				out[k] = val
 			}
 		}
 		return out, true
 	case []any:
-		out := make([]any, 0, len(x))
-		for _, item := range x {
+		out := make([]any, 0, len(typed))
+		for _, item := range typed {
 			if val, ok := renderValue(item, vals); ok {
 				out = append(out, val)
 			}
 		}
 		return out, true
 	default:
-		return x, true
+		return typed, true
 	}
 }
 
@@ -237,33 +237,33 @@ func pageWireKey(o spec.Operation, name string) string {
 
 // textOf returns the text of an argument value, as it travels in a query or a header.
 func textOf(v any) string {
-	switch x := v.(type) {
+	switch typed := v.(type) {
 	case string:
-		return x
+		return typed
 	case int:
-		return strconv.Itoa(x)
+		return strconv.Itoa(typed)
 	case bool:
-		return strconv.FormatBool(x)
+		return strconv.FormatBool(typed)
 	case []string:
-		return strings.Join(x, ",")
+		return strings.Join(typed, ",")
 	default:
-		return fmt.Sprint(x)
+		return fmt.Sprint(typed)
 	}
 }
 
 // ExampleTarget returns the method and the target that a read example of the spec sends. The replay stub uses it to
 // key each canned reply, so a test sees the same request that the engine would send. It binds the example request with
 // the rules of the operation catalog, so an example that the catalog would refuse is refused here too.
-func ExampleTarget(s *spec.Spec, o spec.Operation, values map[string]any) (string, string, error) {
+func ExampleTarget(model *spec.Spec, operation spec.Operation, values map[string]any) (string, string, error) {
 	raw := make(map[string]any, len(values))
 	for k, v := range values {
 		raw[k] = plainValue(v)
 	}
-	args, err := operations.Bind(rowOf(o), raw)
+	args, err := operations.Bind(rowOf(operation), raw)
 	if err != nil {
 		return "", "", err
 	}
-	req, err := renderRequest(s.Endpoint.BasePath, o, args, nil)
+	req, err := renderRequest(model.Endpoint.BasePath, operation, args, nil)
 	if err != nil {
 		return "", "", err
 	}
@@ -274,24 +274,24 @@ func ExampleTarget(s *spec.Spec, o spec.Operation, values map[string]any) (strin
 // maximum takes the widest range, which only an Int parameter reads.
 func rowOf(o spec.Operation) operations.Row {
 	row := operations.Row{ID: domain.OperationID(o.ID), Summary: o.Summary}
-	for _, p := range o.Params {
+	for _, specParam := range o.Params {
 		param := operations.Param{
-			Name:     p.Name,
-			Kind:     operations.Kind(p.Type),
-			Required: p.Required || p.In == "path",
+			Name:     specParam.Name,
+			Kind:     operations.Kind(specParam.Type),
+			Required: specParam.Required || specParam.In == "path",
 			Min:      math.MinInt,
 			Max:      math.MaxInt,
-			Values:   p.Values,
-			Help:     p.Help,
+			Values:   specParam.Values,
+			Help:     specParam.Help,
 		}
-		if p.Default != nil {
-			param.Default = plainValue(p.Default)
+		if specParam.Default != nil {
+			param.Default = plainValue(specParam.Default)
 		}
-		if p.Min != nil {
-			param.Min = *p.Min
+		if specParam.Min != nil {
+			param.Min = *specParam.Min
 		}
-		if p.Max != nil {
-			param.Max = *p.Max
+		if specParam.Max != nil {
+			param.Max = *specParam.Max
 		}
 		row.Params = append(row.Params, param)
 	}

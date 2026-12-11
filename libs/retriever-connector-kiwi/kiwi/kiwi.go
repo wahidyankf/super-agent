@@ -101,24 +101,35 @@ func New(src domain.Source, creds ports.Credentials, opts ...Option) *Gateway {
 	return build(src, src.Endpoint().String(), &http.Client{Transport: productionTransport()}, creds, opts)
 }
 
-// defaultTransport is the process default transport that productionTransport copies. It is a variable so a unit test
-// replaces the default without touching the process-wide http.DefaultTransport.
-var defaultTransport = func() http.RoundTripper { return http.DefaultTransport }
+// The timeouts of a transport built from no default, the same as those of the standard default transport.
+const (
+	dialTimeout         = 30 * time.Second
+	dialKeepAlive       = 30 * time.Second
+	tlsHandshakeTimeout = 10 * time.Second
+	idleConnTimeout     = 90 * time.Second
+)
 
-// productionTransport copies the default transport and turns its proxy lookup off. The copy keeps the default dial, TLS,
-// and idle timeouts, and the shared default is unchanged.
+// productionTransport copies the process default transport and turns its proxy lookup off. The copy keeps the default
+// dial, TLS, and idle timeouts, and the shared default is unchanged.
 func productionTransport() *http.Transport {
-	if def, ok := defaultTransport().(*http.Transport); ok {
+	return transportFrom(http.DefaultTransport)
+}
+
+// transportFrom copies base, an HTTP transport, with no proxy lookup. A base that is not an *http.Transport has no
+// settings to copy, so the transport is built from the same timeouts as the standard default. A unit test passes its
+// own base, so it never replaces the process default.
+func transportFrom(base http.RoundTripper) *http.Transport {
+	if def, ok := base.(*http.Transport); ok {
 		tr := def.Clone()
 		tr.Proxy = nil
 		return tr
 	}
 	return &http.Transport{
 		Proxy:                 nil,
-		DialContext:           (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		DialContext:           (&net.Dialer{Timeout: dialTimeout, KeepAlive: dialKeepAlive}).DialContext,
 		ForceAttemptHTTP2:     true,
-		TLSHandshakeTimeout:   10 * time.Second,
-		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   tlsHandshakeTimeout,
+		IdleConnTimeout:       idleConnTimeout,
 		ExpectContinueTimeout: time.Second,
 	}
 }
@@ -136,13 +147,13 @@ func NewWithBase(src domain.Source, connectBase string, httpClient *http.Client,
 // CheckBaseURL reports whether baseURL can be a Kiwi connection base: an HTTPS URL with a host and no user information.
 // It returns ErrHTTPSRequired for any other scheme.
 func CheckBaseURL(baseURL string) error {
-	u, err := url.Parse(baseURL)
+	parsed, err := url.Parse(baseURL)
 	switch {
 	case err != nil:
 		return errInvalidBaseURL
-	case u.Scheme != "https":
+	case parsed.Scheme != "https":
 		return domain.ErrHTTPSRequired
-	case u.Host == "" || u.User != nil:
+	case parsed.Host == "" || parsed.User != nil:
 		return errInvalidBaseURL
 	}
 	return nil
@@ -162,7 +173,7 @@ func build(src domain.Source, base string, httpClient *http.Client, creds ports.
 	client.CheckRedirect = refuseRedirects
 	host := src.Endpoint().Host()
 	client.Transport = hardenTransport(client.Transport, host)
-	g := &Gateway{
+	gateway := &Gateway{
 		base:       strings.TrimRight(base, "/"),
 		host:       host,
 		endpoint:   strings.TrimRight(src.Endpoint().String(), "/"),
@@ -171,26 +182,38 @@ func build(src domain.Source, base string, httpClient *http.Client, creds ports.
 		credential: src.Credential(),
 		minDelay:   defaultMinDelay,
 		timeout:    defaultTimeout,
-		now:        time.Now,
+		now:        time.Now, //nolint:forbidigo // the default clock of the gateway; the WithClock option replaces it
 		sleep:      sleepContext,
 		limit:      context.WithTimeout,
 	}
 	for _, opt := range opts {
-		opt(g)
+		opt(gateway)
 	}
-	return g
+	return gateway
+}
+
+// sleepContext waits for d or until ctx ends, whichever comes first.
+func sleepContext(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d) //nolint:forbidigo // the default sleep of the gateway; the WithSleep option replaces it
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err() //nolint:wrapcheck // a cancelled caller gets its own context error back, unchanged
+	case <-timer.C:
+		return nil
+	}
 }
 
 // hardenTransport returns a copy of rt with no proxy lookup and with host as its TLS server name. The copy is made so the
 // caller's transport is unchanged. A nil rt means a copy of the default transport. A round tripper that is not an
 // *http.Transport has no proxy or TLS settings of its own, so it is returned as it is.
-func hardenTransport(rt http.RoundTripper, host string) http.RoundTripper {
-	if rt == nil {
-		rt = productionTransport()
+func hardenTransport(transport http.RoundTripper, host string) http.RoundTripper {
+	if transport == nil {
+		transport = productionTransport()
 	}
-	tr, ok := rt.(*http.Transport)
+	tr, ok := transport.(*http.Transport)
 	if !ok {
-		return rt
+		return transport
 	}
 	clone := tr.Clone()
 	clone.Proxy = nil

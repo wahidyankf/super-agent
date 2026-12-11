@@ -45,5 +45,7 @@ and path. It names each variable by name and shows no value.
 - [testdata/](./testdata/README.md) holds the bundled example spec that the tests embed.
 - [scripts/](./scripts/README.md) holds the coverage exclusions that this module's gate reads.
 
+Read [architecture.md](./architecture.md) for the dependency rule of the module and the checks that hold it.
+
 Read [connector spec fields](../../docs/reference/connector-spec-fields.md) for each field and its rule, and
 [library layering](../../docs/explanation/library-layering.md) for the imports this module may make.

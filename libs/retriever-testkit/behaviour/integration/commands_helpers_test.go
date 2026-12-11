@@ -43,28 +43,28 @@ type commandRun struct {
 // to its host. startCommandRun returns once body has taken its signal wait, which it does after the stub has started.
 func startCommandRun(t *testing.T, body func(stdout, stderr io.Writer, notify commandNotify) int) *commandRun {
 	t.Helper()
-	pr, pw := io.Pipe()
-	r := &commandRun{pipe: pr, stdout: bufio.NewReader(pr), stderr: &bytes.Buffer{}, done: make(chan int, 1)}
+	pr, pipeWriter := io.Pipe()
+	run := &commandRun{pipe: pr, stdout: bufio.NewReader(pr), stderr: &bytes.Buffer{}, done: make(chan int, 1)}
 	waiting := make(chan struct{})
 	notify := func(parent context.Context, _ ...os.Signal) (context.Context, context.CancelFunc) {
 		ctx, cancel := context.WithCancel(parent)
-		r.stop = cancel
+		run.stop = cancel
 		close(waiting)
 		return ctx, cancel
 	}
 	go func() {
-		code := body(pw, r.stderr, notify)
-		pw.Close()
-		r.done <- code
+		code := body(pipeWriter, run.stderr, notify)
+		_ = pipeWriter.Close() //nolint:errcheck // the Close of a pipe writer always returns nil
+		run.done <- code
 	}()
 	select {
 	case <-waiting:
-	case code := <-r.done:
-		t.Fatalf("the command returned %d before it waited for its stop signal: %s", code, r.stderr.String())
+	case code := <-run.done:
+		t.Fatalf("the command returned %d before it waited for its stop signal: %s", code, run.stderr.String())
 	case <-time.After(commandWait):
 		t.Fatalf("the command did not start within %v", commandWait)
 	}
-	return r
+	return run
 }
 
 // readLine returns the first line the command printed, failing the test if none arrives in time.
@@ -95,7 +95,7 @@ func (r *commandRun) readLine(t *testing.T) string {
 // run can reach its wait.
 func (r *commandRun) finish(t *testing.T) int {
 	t.Helper()
-	go func() { _, _ = io.Copy(io.Discard, r.pipe) }()
+	go func() { _, _ = io.Copy(io.Discard, r.pipe) }() //nolint:errcheck // it only drains the pipe so run can reach its wait
 	r.stop()
 	select {
 	case code := <-r.done:

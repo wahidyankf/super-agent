@@ -7,8 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // wikiYAML is the fixture of the replay tests. It names example hosts only.
@@ -88,30 +89,56 @@ func fixture(t *testing.T) *spec.Spec {
 	return res.Spec
 }
 
-// get sends one GET request through the stub, as the engine does, and returns the reply.
-func get(t *testing.T, stub *replay.Stub, target string) (*http.Response, error) {
+// reply is what a test reads from one round trip through the stub: the status, the header, and the whole body.
+type reply struct {
+	header http.Header
+	body   []byte
+	status int
+}
+
+// roundTrip sends one request through the stub, as the engine does. It reads and closes the body of the reply, so no
+// test holds an open body, and it fails the test when the body cannot be read or closed.
+func roundTrip(t *testing.T, stub *replay.Stub, req *http.Request) (reply, error) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodGet, "https://docs.example.test"+target, nil)
+	resp, err := stub.RoundTrip(req)
+	if err != nil {
+		return reply{}, err
+	}
+	body, err := io.ReadAll(resp.Body)
+	if closeErr := resp.Body.Close(); closeErr != nil {
+		t.Fatalf("close the body: %v", closeErr)
+	}
+	if err != nil {
+		t.Fatalf("read the body: %v", err)
+	}
+	return reply{header: resp.Header, body: body, status: resp.StatusCode}, nil
+}
+
+// get sends one GET request through the stub and returns the reply.
+func get(t *testing.T, stub *replay.Stub, target string) (reply, error) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://docs.example.test"+target, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return stub.RoundTrip(req)
+	return roundTrip(t, stub, req)
 }
 
 // TestStubAnswersAnExampleWithItsCannedReply checks the canned status, header, and body of a read example.
 func TestStubAnswersAnExampleWithItsCannedReply(t *testing.T) {
+	t.Parallel()
+
 	stub, err := replay.New(fixture(t))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	resp, err := get(t, stub, "/v1/docs?limit=20")
+	got, err := get(t, stub, "/v1/docs?limit=20")
 	if err != nil {
 		t.Fatalf("RoundTrip: %v", err)
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != 200 || resp.Header.Get("X-Example-Reply") != "1" {
-		t.Fatalf("status %d header %q, want 200 and the canned header", resp.StatusCode, resp.Header.Get("X-Example-Reply"))
+	body := got.body
+	if got.status != http.StatusOK || got.header.Get("X-Example-Reply") != "1" {
+		t.Fatalf("status %d header %q, want 200 and the canned header", got.status, got.header.Get("X-Example-Reply"))
 	}
 	if !strings.Contains(string(body), `"doc-1"`) {
 		t.Fatalf("body = %s, want the canned document", body)
@@ -120,6 +147,8 @@ func TestStubAnswersAnExampleWithItsCannedReply(t *testing.T) {
 
 // TestStubRecordsEveryRequestAndCountsTheUnmatched checks the record of requests and the count of refused matches.
 func TestStubRecordsEveryRequestAndCountsTheUnmatched(t *testing.T) {
+	t.Parallel()
+
 	stub, err := replay.New(fixture(t))
 	if err != nil {
 		t.Fatal(err)
@@ -128,7 +157,7 @@ func TestStubRecordsEveryRequestAndCountsTheUnmatched(t *testing.T) {
 		t.Fatalf("an unmatched request err = %v, want ErrNoExchange", err)
 	}
 	reqs := stub.Requests()
-	if len(reqs) != 1 || reqs[0].Path != "/v1/docs" || reqs[0].Query != "limit=99" || reqs[0].Method != "GET" {
+	if len(reqs) != 1 || reqs[0].Path != "/v1/docs" || reqs[0].Query != "limit=99" || reqs[0].Method != http.MethodGet {
 		t.Fatalf("requests = %+v, want the one unmatched GET", reqs)
 	}
 	if stub.Unmatched() != 1 {
@@ -138,29 +167,32 @@ func TestStubRecordsEveryRequestAndCountsTheUnmatched(t *testing.T) {
 
 // TestStubScriptRepeatsItsLastReply checks that each scripted reply is used once, and the last one repeats.
 func TestStubScriptRepeatsItsLastReply(t *testing.T) {
+	t.Parallel()
+
 	stub, err := replay.New(fixture(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	stub.Script("GET", "/v1/docs?limit=7",
-		replay.Reply{Status: 500},
-		replay.Reply{Status: 503},
+		replay.Reply{Status: 500, Header: nil, Body: nil},
+		replay.Reply{Status: 503, Header: nil, Body: nil},
 	)
 	want := []int{500, 503, 503}
-	for i, status := range want {
-		resp, err := get(t, stub, "/v1/docs?limit=7")
+	for index, status := range want {
+		got, err := get(t, stub, "/v1/docs?limit=7")
 		if err != nil {
-			t.Fatalf("request %d: %v", i, err)
+			t.Fatalf("request %d: %v", index, err)
 		}
-		resp.Body.Close()
-		if resp.StatusCode != status {
-			t.Fatalf("request %d status = %d, want %d", i, resp.StatusCode, status)
+		if got.status != status {
+			t.Fatalf("request %d status = %d, want %d", index, got.status, status)
 		}
 	}
 }
 
 // TestStubFailReturnsTheError checks a scripted transport failure, and that the request is still recorded.
 func TestStubFailReturnsTheError(t *testing.T) {
+	t.Parallel()
+
 	stub, err := replay.New(fixture(t))
 	if err != nil {
 		t.Fatal(err)
@@ -177,11 +209,13 @@ func TestStubFailReturnsTheError(t *testing.T) {
 
 // TestStubDrainsARequestBody checks that the stub reads and closes a request body, as a round tripper must.
 func TestStubDrainsARequestBody(t *testing.T) {
+	t.Parallel()
+
 	stub, err := replay.New(fixture(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, err := http.NewRequest(http.MethodPost, "https://docs.example.test/v1/folders", strings.NewReader(`{"title":"x"}`))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://docs.example.test/v1/folders", strings.NewReader(`{"title":"x"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +224,8 @@ func TestStubDrainsARequestBody(t *testing.T) {
 		t.Fatalf("a write with no script err = %v, want ErrNoExchange", err)
 	}
 	if resp != nil {
-		t.Fatal("an unmatched request returned a reply")
+		closeErr := resp.Body.Close()
+		t.Fatalf("an unmatched request returned a reply (closing its body: %v)", closeErr)
 	}
 	if stub.Requests()[0].Method != http.MethodPost {
 		t.Fatal("the write was not recorded with its method")
@@ -200,23 +235,24 @@ func TestStubDrainsARequestBody(t *testing.T) {
 // TestStubServesAWriteExample checks that a write example answers its request, and that the stub records the body that the
 // write sent.
 func TestStubServesAWriteExample(t *testing.T) {
+	t.Parallel()
+
 	stub, err := replay.New(fixture(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, err := http.NewRequest(http.MethodPost, "https://docs.example.test/v1/docs", strings.NewReader(`{"title":"First document"}`))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://docs.example.test/v1/docs", strings.NewReader(`{"title":"First document"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err := stub.RoundTrip(req)
+	got, err := roundTrip(t, stub, req)
 	if err != nil {
 		t.Fatalf("a write example err = %v, want a reply", err)
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusCreated {
-		t.Fatalf("status = %d, want 201", resp.StatusCode)
+	if got.status != http.StatusCreated {
+		t.Fatalf("status = %d, want 201", got.status)
 	}
-	body, _ := io.ReadAll(resp.Body)
+	body := got.body
 	if string(body) != `{"id":"doc-2"}` {
 		t.Fatalf("body = %s, want the canned reply", body)
 	}
@@ -228,6 +264,8 @@ func TestStubServesAWriteExample(t *testing.T) {
 
 // TestStubNewRefusesAnExampleThatDoesNotBind checks that an example whose request the catalog refuses fails New.
 func TestStubNewRefusesAnExampleThatDoesNotBind(t *testing.T) {
+	t.Parallel()
+
 	s := fixture(t)
 	s.Operations[0].Examples[0].Request["limit"] = "many"
 	if _, err := replay.New(s); err == nil {
@@ -237,6 +275,8 @@ func TestStubNewRefusesAnExampleThatDoesNotBind(t *testing.T) {
 
 // TestStubNewRefusesAnExampleOfAnUnknownParameter checks an example whose request names a parameter of another name.
 func TestStubNewRefusesAnExampleOfAnUnknownParameter(t *testing.T) {
+	t.Parallel()
+
 	s := fixture(t)
 	s.Operations[0].Examples[0].Request["page"] = 2
 	if _, err := replay.New(s); err == nil {
@@ -246,18 +286,19 @@ func TestStubNewRefusesAnExampleOfAnUnknownParameter(t *testing.T) {
 
 // TestStubEmptyBodyWhenTheExampleHasNone checks a canned reply with no body.
 func TestStubEmptyBodyWhenTheExampleHasNone(t *testing.T) {
+	t.Parallel()
+
 	s := fixture(t)
 	s.Operations[0].Examples[0].Response.Body = nil
 	stub, err := replay.New(s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err := get(t, stub, "/v1/docs?limit=20")
+	got, err := get(t, stub, "/v1/docs?limit=20")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
+	body := got.body
 	if len(body) != 0 {
 		t.Fatalf("body = %q, want none", body)
 	}

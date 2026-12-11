@@ -11,11 +11,12 @@ import (
 
 // @scenario specs/libs/retriever-plugin/behaviours/pinning-and-start.feature: A plugin whose bytes differ from the pin fails the call with the pin-mismatch error before any process starts
 func TestPinMismatchFailsBeforeAnyProcessStarts(t *testing.T) {
+	t.Parallel()
+
 	files := newMemFiles([]byte("#!/bin/sh\necho v2\n"))
 	cmd := newFakeCommand(okFrame(`{"ok":true}`))
 	_, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, cmd, never))
-	var pin plugin.PinMismatchError
-	if !errors.As(err, &pin) {
+	if _, ok := errors.AsType[plugin.PinMismatchError](err); !ok {
 		t.Fatalf("Call error = %#v, want the pin-mismatch error", err)
 	}
 	if cmd.builds != 0 {
@@ -25,7 +26,9 @@ func TestPinMismatchFailsBeforeAnyProcessStarts(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/pinning-and-start.feature: Replacing the original plugin file after the check does not change what runs
 func TestReplacingTheOriginalAfterTheCheckChangesNothing(t *testing.T) {
-	files := newMemFiles(pluginBody)
+	t.Parallel()
+
+	files := newMemFiles(pluginBody())
 	files.onCopy = func(f *memFiles) {
 		f.files[pluginPath] = []byte("#!/bin/sh\necho swapped\n")
 	}
@@ -36,13 +39,15 @@ func TestReplacingTheOriginalAfterTheCheckChangesNothing(t *testing.T) {
 	if cmd.path != copyPath {
 		t.Fatalf("the process ran %q, want the checked copy %q", cmd.path, copyPath)
 	}
-	if string(files.files[copyPath]) != string(pluginBody) {
+	if string(files.files[copyPath]) != string(pluginBody()) {
 		t.Fatalf("the checked copy holds %q, want the pinned bytes", files.files[copyPath])
 	}
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/pinning-and-start.feature: A setup failure before the process runs is a start error with exit status 2
 func TestASetupFailureBeforeTheProcessRunsIsAStartError(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		setup func(f *memFiles, c *fakeCommand)
@@ -54,11 +59,13 @@ func TestASetupFailureBeforeTheProcessRunsIsAStartError(t *testing.T) {
 		{"wiring the error pipe", func(_ *memFiles, c *fakeCommand) { c.stderrErr = errors.New("boom") }},
 		{"starting the process", func(_ *memFiles, c *fakeCommand) { c.startErr = errors.New("boom") }},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			files := newMemFiles(pluginBody)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			files := newMemFiles(pluginBody())
 			cmd := newFakeCommand(okFrame(`{"ok":true}`))
-			tc.setup(files, cmd)
+			testCase.setup(files, cmd)
 			_, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, cmd, never))
 			var start plugin.StartError
 			if !errors.As(err, &start) {
@@ -74,7 +81,9 @@ func TestASetupFailureBeforeTheProcessRunsIsAStartError(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/pinning-and-start.feature: A plugin that exits at once before answering is reported as having answered nothing, with exit status 2
 func TestAPluginThatExitsAtOnceIsReportedAsAnsweringNothing(t *testing.T) {
-	files := newMemFiles(pluginBody)
+	t.Parallel()
+
+	files := newMemFiles(pluginBody())
 	cmd := newFakeCommand("")
 	_, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, cmd, never))
 	var protocol plugin.ProtocolError
@@ -89,7 +98,9 @@ func TestAPluginThatExitsAtOnceIsReportedAsAnsweringNothing(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/pinning-and-start.feature: A plugin that answers but never exits is killed after the grace period
 func TestAPluginThatNeverExitsIsKilledAfterTheGracePeriod(t *testing.T) {
-	files := newMemFiles(pluginBody)
+	t.Parallel()
+
+	files := newMemFiles(pluginBody())
 	cmd := newFakeCommand(okFrame(`{"ok":true}`))
 	cmd.holdWait = true
 	reply, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, cmd, graceFires))
@@ -106,7 +117,9 @@ func TestAPluginThatNeverExitsIsKilledAfterTheGracePeriod(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/pinning-and-start.feature: A plugin that exits promptly after its reply is never killed
 func TestAPluginThatExitsPromptlyIsNeverKilled(t *testing.T) {
-	files := newMemFiles(pluginBody)
+	t.Parallel()
+
+	files := newMemFiles(pluginBody())
 	cmd := newFakeCommand(okFrame(`{"ok":true}`))
 	if _, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, cmd, never)); err != nil {
 		t.Fatalf("Call error = %v, want nil", err)
@@ -118,12 +131,13 @@ func TestAPluginThatExitsPromptlyIsNeverKilled(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/pinning-and-start.feature: Killing a plugin ends its whole process group
 func TestKillingAPluginEndsItsProcessGroup(t *testing.T) {
-	files := newMemFiles(pluginBody)
+	t.Parallel()
+
+	files := newMemFiles(pluginBody())
 	cmd := newFakeCommand("")
 	cmd.holdStdout = true
 	_, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, cmd, fired))
-	var timeout plugin.TimeoutError
-	if !errors.As(err, &timeout) {
+	if _, ok := errors.AsType[plugin.TimeoutError](err); !ok {
 		t.Fatalf("Call error = %#v, want the timeout that kills the plugin", err)
 	}
 	// The host ends the process through the group command, which reaches every process the plugin started.
@@ -134,31 +148,41 @@ func TestKillingAPluginEndsItsProcessGroup(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/pinning-and-start.feature: A stable code for a pin, protocol, or start failure is kept in every command that reports it
 func TestAStableCodeIsKeptForEachFailure(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		failure func(t *testing.T) error
 		code    string
 	}{
 		{"pin", func(t *testing.T) error {
+			t.Helper()
+
 			files := newMemFiles([]byte("#!/bin/sh\necho v2\n"))
 			_, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, newFakeCommand(""), never))
 			return err
 		}, plugin.PinMismatchCode},
 		{"protocol", func(t *testing.T) error {
-			files := newMemFiles(pluginBody)
+			t.Helper()
+
+			files := newMemFiles(pluginBody())
 			_, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, newFakeCommand(""), never))
 			return err
 		}, plugin.ProtocolCode},
 		{"start", func(t *testing.T) error {
-			files := newMemFiles(pluginBody)
+			t.Helper()
+
+			files := newMemFiles(pluginBody())
 			files.copyErr = errors.New("boom")
 			_, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, newFakeCommand(""), never))
 			return err
 		}, plugin.StartFailedCode},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			err := tc.failure(t)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := testCase.failure(t)
 			coded, ok := err.(interface {
 				Code() string
 				ErrorCode() string
@@ -166,8 +190,8 @@ func TestAStableCodeIsKeptForEachFailure(t *testing.T) {
 			if !ok {
 				t.Fatalf("error %#v carries no stable code", err)
 			}
-			if coded.Code() != tc.code || coded.ErrorCode() != tc.code {
-				t.Fatalf("codes = %q and %q, want %q in both", coded.Code(), coded.ErrorCode(), tc.code)
+			if coded.Code() != testCase.code || coded.ErrorCode() != testCase.code {
+				t.Fatalf("codes = %q and %q, want %q in both", coded.Code(), coded.ErrorCode(), testCase.code)
 			}
 		})
 	}

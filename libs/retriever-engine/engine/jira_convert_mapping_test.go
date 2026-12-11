@@ -65,6 +65,8 @@ operations:
 // TestAJiraReadMapsTimeDateAndTitle checks that a read naming the Jira converters is served: the timestamp answers
 // in UTC, the date passes through, and the title stays one line, in a plain field and in a nested record.
 func TestAJiraReadMapsTimeDateAndTitle(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, jiraYAML))
 	stub.Script("GET", "/v1/issues/doc-1", page(`{"fields":{"updated":"2026-11-02T09:15:00.000+0700","duedate":"2026-12-01","summary":"First issue","notes":"a note"}}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
@@ -99,8 +101,10 @@ func TestAJiraReadMapsTimeDateAndTitle(t *testing.T) {
 // TestAJiraTitleStripsABidiOverride checks that a bidi override in a title reaches no output: the field holds the
 // visible text only.
 func TestAJiraTitleStripsABidiOverride(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, jiraYAML))
-	stub.Script("GET", "/v1/issues/doc-1", page(`{"fields":{"updated":"2026-11-02T09:15:00.000+0700","duedate":"2026-12-01","summary":"a‮b"}}`))
+	stub.Script("GET", "/v1/issues/doc-1", page(`{"fields":{"updated":"2026-11-02T09:15:00.000+0700","duedate":"2026-12-01","summary":"a\u202eb"}}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
 	if err != nil {
 		t.Fatalf("Read() error = %v, want nil", err)
@@ -113,18 +117,20 @@ func TestAJiraTitleStripsABidiOverride(t *testing.T) {
 // TestAJiraBadDateMapsToEmptyWithTheFieldPresent checks that a broken date keeps its row: the field is present and
 // empty instead of failing the read.
 func TestAJiraBadDateMapsToEmptyWithTheFieldPresent(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, jiraYAML))
 	stub.Script("GET", "/v1/issues/doc-1", page(`{"fields":{"updated":"yesterday","duedate":"2026","summary":"First issue"}}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
 	if err != nil {
 		t.Fatalf("Read() error = %v, want nil", err)
 	}
-	got, ok := rec.Get("updated")
-	if !ok || got != "" {
-		t.Fatalf("updated = (%#v, %v), want (\"\", true)", got, ok)
+	got, found := rec.Get("updated")
+	if !found || got != "" {
+		t.Fatalf("updated = (%#v, %v), want (\"\", true)", got, found)
 	}
-	due, ok := rec.Get("due")
-	if !ok || due != "" {
-		t.Fatalf("due = (%#v, %v), want (\"\", true)", due, ok)
+	due, found := rec.Get("due")
+	if !found || due != "" {
+		t.Fatalf("due = (%#v, %v), want (\"\", true)", due, found)
 	}
 }

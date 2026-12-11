@@ -9,9 +9,10 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // postReadOps are three reads over POST, appended to the wiki fixture of the engine tests. The find read sends one declared
@@ -109,22 +110,24 @@ const postReadOps = `  - id: example-wiki.docs.find
           id: doc-1
 `
 
-// postWiki is the wiki fixture with the three POST reads appended. The base fixture keeps its operations, so no other test
+// postWiki returns the wiki fixture with the three POST reads appended. The base fixture keeps its operations, so no other test
 // changes.
-var postWiki = wikiYAML + postReadOps
+func postWiki() string {
+	return wikiYAML + postReadOps
+}
 
 // postPath is the target of the find read, which sends no query.
 const postPath = "/v1/docs/find"
 
 // opIndex returns the index of the operation of the id in a spec model, and fails the test when it is absent.
-func opIndex(t *testing.T, s *spec.Spec, id string) int {
+func opIndex(t *testing.T, s *spec.Spec, opID string) int {
 	t.Helper()
 	for i, op := range s.Operations {
-		if op.ID == id {
+		if op.ID == opID {
 			return i
 		}
 	}
-	t.Fatalf("the model has no operation %s", id)
+	t.Fatalf("the model has no operation %s", opID)
 	return -1
 }
 
@@ -141,7 +144,9 @@ func jsonBody(t *testing.T, r replay.Request) map[string]any {
 // TestPostReadSendsItsDeclaredSlotAsJSON checks that a POST read sends its one declared slot as a JSON value, once, with the
 // content type that the engine sets.
 func TestPostReadSendsItsDeclaredSlotAsJSON(t *testing.T) {
-	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, postWiki))
+	t.Parallel()
+
+	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, postWiki()))
 	rec, err := eng.Read(context.Background(), "example-wiki.docs.find", domain.NewArgs(map[string]any{"collection_id": "col-1"}))
 	if err != nil {
 		t.Fatalf("the POST read failed: %v", err)
@@ -165,7 +170,9 @@ func TestPostReadSendsItsDeclaredSlotAsJSON(t *testing.T) {
 // TestPostReadSendsFixedJSONContentType checks that the request of a POST read carries the content type application/json,
 // which the engine sets itself, and no other content type.
 func TestPostReadSendsFixedJSONContentType(t *testing.T) {
-	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, postWiki))
+	t.Parallel()
+
+	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, postWiki()))
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.find", domain.NewArgs(map[string]any{"collection_id": "col-1"})); err != nil {
 		t.Fatalf("the POST read failed: %v", err)
 	}
@@ -177,6 +184,8 @@ func TestPostReadSendsFixedJSONContentType(t *testing.T) {
 // TestPostReadBodyOnlyFromDeclaredSlots checks that a value which looks like a slot, or like JSON, stays a literal value of
 // the one declared slot, and that an argument the spec does not declare never reaches the body.
 func TestPostReadBodyOnlyFromDeclaredSlots(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		value string
@@ -186,20 +195,22 @@ func TestPostReadBodyOnlyFromDeclaredSlots(t *testing.T) {
 		{"a value with a quote that would close a JSON string", `col-1","injected":"yes`},
 	}
 	// The note read takes a Text slot, which accepts any printable value, so each value reaches the body as it was given.
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			eng, stub, _ := newStubEngine(t, loadSpecFrom(t, postWiki))
-			args := domain.NewArgs(map[string]any{"text": tc.value})
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			eng, stub, _ := newStubEngine(t, loadSpecFrom(t, postWiki()))
+			args := domain.NewArgs(map[string]any{"text": testCase.value})
 			if _, err := eng.Read(context.Background(), "example-wiki.docs.note", args); err != nil {
 				t.Fatalf("the POST read failed: %v", err)
 			}
 			body := jsonBody(t, stub.Requests()[0])
-			if len(body) != 1 || body["text"] != tc.value {
+			if len(body) != 1 || body["text"] != testCase.value {
 				t.Fatalf("body = %v; want the value as one literal text", body)
 			}
 		})
 	}
-	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, postWiki))
+	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, postWiki()))
 	_, err := eng.Read(context.Background(), "example-wiki.docs.find",
 		domain.NewArgs(map[string]any{"collection_id": "col-1", "other": "x"}))
 	if !errors.Is(err, domain.ErrUnknownArgument) {
@@ -213,9 +224,11 @@ func TestPostReadBodyOnlyFromDeclaredSlots(t *testing.T) {
 // TestPostReadBodyIsCappedAtSixtyFourKiB checks the size limit of the body of a POST read at its exact edge. A body of
 // 65536 bytes is sent, and one byte more fails before any request.
 func TestPostReadBodyIsCappedAtSixtyFourKiB(t *testing.T) {
+	t.Parallel()
+
 	const overhead = len(`{"text":""}`)
 	atLimit := strings.Repeat("a", spec.MaxPostBodyBytes-overhead)
-	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, postWiki))
+	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, postWiki()))
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.note", domain.NewArgs(map[string]any{"text": atLimit})); err != nil {
 		t.Fatalf("a body of exactly 64 KiB was refused: %v", err)
 	}
@@ -223,7 +236,7 @@ func TestPostReadBodyIsCappedAtSixtyFourKiB(t *testing.T) {
 		t.Fatalf("requests = %d; want 1", n)
 	}
 	over := strings.Repeat("a", spec.MaxPostBodyBytes-overhead+1)
-	eng, stub, _ = newStubEngine(t, loadSpecFrom(t, postWiki))
+	eng, stub, _ = newStubEngine(t, loadSpecFrom(t, postWiki()))
 	_, err := eng.Read(context.Background(), "example-wiki.docs.note", domain.NewArgs(map[string]any{"text": over}))
 	if !errors.Is(err, engine.ErrBodyLimit) {
 		t.Fatalf("err = %v; want ErrBodyLimit for one byte over 64 KiB", err)
@@ -236,7 +249,9 @@ func TestPostReadBodyIsCappedAtSixtyFourKiB(t *testing.T) {
 // TestPostReadBodyIsCappedAtEightLevels checks the depth limit of the rendered body. The template nests eight levels, which
 // passes, but the list that its slot fills adds a ninth, so the read fails before any request.
 func TestPostReadBodyIsCappedAtEightLevels(t *testing.T) {
-	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, postWiki))
+	t.Parallel()
+
+	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, postWiki()))
 	_, err := eng.Read(context.Background(), "example-wiki.docs.nest", domain.NewArgs(map[string]any{"ids": []string{"col-1"}}))
 	if !errors.Is(err, engine.ErrBodyLimit) {
 		t.Fatalf("err = %v; want ErrBodyLimit for a ninth level", err)
@@ -249,6 +264,8 @@ func TestPostReadBodyIsCappedAtEightLevels(t *testing.T) {
 // TestNewRechecksTheAccessMatrix checks that the engine constructor refuses a model that breaks the matrix or the rules of
 // a POST read, even when the model was built by hand and never validated. Each case is refused before any request.
 func TestNewRechecksTheAccessMatrix(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		mutate func(*spec.Spec, int)
@@ -271,9 +288,11 @@ func TestNewRechecksTheAccessMatrix(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			model := loadSpecFrom(t, postWiki)
+			t.Parallel()
+
+			model := loadSpecFrom(t, postWiki())
 			tc.mutate(model, opIndex(t, model, "example-wiki.docs.find"))
-			stub, err := replay.New(loadSpecFrom(t, postWiki))
+			stub, err := replay.New(loadSpecFrom(t, postWiki()))
 			if err != nil {
 				t.Fatalf("build the replay stub: %v", err)
 			}

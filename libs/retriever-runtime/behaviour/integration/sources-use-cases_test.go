@@ -12,6 +12,7 @@ import (
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-runtime/registry"
 	"github.com/wahidyankf/super-agent/libs/retriever-runtime/sources"
 )
@@ -35,21 +36,25 @@ func exportService(t *testing.T, markdown string) sources.Service {
 
 // @scenario specs/libs/retriever-runtime/behaviours/sources-use-cases.feature: An export writes the Markdown under a file name made from the ID
 func TestAnExportWritesTheMarkdownUnderAFileNameMadeFromTheID(t *testing.T) {
+	t.Parallel()
+
 	cases := []string{"doc-1", "doc-2"}
-	for _, id := range cases {
-		t.Run(id, func(t *testing.T) {
+	for _, ident := range cases {
+		t.Run(ident, func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			location, err := sources.ExportDocument(context.Background(), exportService(t, "# Notes"), realSink(dir),
-				domain.KindOutline, nil, id)
+				domain.KindOutline, nil, ident)
 			if err != nil {
 				t.Fatalf("ExportDocument error = %v", err)
 			}
-			if want := filepath.Join(dir, id+".md"); location != want {
+			if want := filepath.Join(dir, ident+".md"); location != want {
 				t.Fatalf("location = %q, want %q", location, want)
 			}
-			data, err := os.ReadFile(filepath.Join(dir, id+".md"))
+			data, err := os.ReadFile(filepath.Join(dir, ident+".md"))
 			if err != nil || string(data) != "# Notes" {
-				t.Fatalf("file %s.md holds %q, error %v; want the body", id, data, err)
+				t.Fatalf("file %s.md holds %q, error %v; want the body", ident, data, err)
 			}
 		})
 	}
@@ -57,6 +62,8 @@ func TestAnExportWritesTheMarkdownUnderAFileNameMadeFromTheID(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/sources-use-cases.feature: An export whose file write fails returns the write error
 func TestAnExportWhoseFileWriteFailsReturnsTheWriteError(t *testing.T) {
+	t.Parallel()
+
 	// A regular file where the export folder should be makes the sink's folder step fail on the real disk.
 	blocker := filepath.Join(t.TempDir(), "blocker")
 	writeFiles(t, filepath.Dir(blocker), map[string]string{"blocker": "not a folder"})

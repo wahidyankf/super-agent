@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptrace"
 	"strconv"
@@ -16,7 +17,7 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // reply is the part of one exchange that the classifier reads: the status, the Retry-After value, and the body of a
@@ -56,48 +57,59 @@ func retryWait(wait time.Duration) time.Duration {
 // message, and the body carries it in its message field. The match is equality with the declared constant only, and
 // the message never reaches an error: the failure names the method, never the body. A 404 with any other body falls
 // through to the mapped reason, so a missing object keeps its own failure.
-func unavailableMethod(o spec.Operation, rep reply) bool {
-	if rep.status != http.StatusNotFound || o.Response.UnavailableMessage == "" {
+func unavailableMethod(operation spec.Operation, rep reply) bool {
+	if rep.status != http.StatusNotFound || operation.Response.UnavailableMessage == "" {
 		return false
 	}
 	var body struct {
 		Message string `json:"message"`
 	}
-	return json.Unmarshal(rep.body, &body) == nil && body.Message == o.Response.UnavailableMessage
+	return json.Unmarshal(rep.body, &body) == nil && body.Message == operation.Response.UnavailableMessage
 }
 
-func (e *Engine) sendFull(ctx context.Context, o spec.Operation, r request) (any, int, error) {
-	write := o.Access != "read"
+func (e *Engine) sendFull(ctx context.Context, operation spec.Operation, r request) (any, int, error) {
+	write := operation.Access != accessRead
 	for attempt := 0; ; attempt++ {
-		rep, err := e.exchange(ctx, o, r, write)
+		rep, err := e.exchange(ctx, operation, r, write)
 		if err != nil {
 			return nil, 0, err
 		}
-		if unavailableMethod(o, rep) {
-			return nil, rep.status, domain.OperationUnavailableError{Method: o.Method}
+		if unavailableMethod(operation, rep) {
+			return nil, rep.status, domain.OperationUnavailableError{Method: operation.Method}
 		}
-		wait, retry, err := classify(o, rep.status, rep.retryAfter)
+		wait, retry, err := classify(operation, rep.status, rep.retryAfter)
 		if retry {
-			if attempt >= maxRetries {
-				return nil, rep.status, domain.ErrSourceRateLimited
-			}
-			if err := e.ports.Clock.Sleep(ctx, retryWait(wait)); err != nil {
-				return nil, rep.status, err
+			if waitErr := e.awaitRetry(ctx, attempt, wait); waitErr != nil {
+				return nil, rep.status, waitErr
 			}
 			continue
 		}
 		if err != nil {
-			if write && unusableWriteReply(rep.status) {
-				return nil, rep.status, domain.ErrWriteOutcomeUnknown
-			}
-			return nil, rep.status, err
+			return nil, rep.status, failedReplyError(err, write, rep.status)
 		}
-		root, err := decodeReplyFor(o, rep.body)
+		root, err := decodeReplyFor(operation, rep.body)
 		if err != nil && write {
 			return nil, rep.status, domain.ErrWriteOutcomeUnknown
 		}
 		return root, rep.status, err
 	}
+}
+
+// awaitRetry waits the retry delay of a rate limit. Once the retries are spent, it fails as rate limited instead.
+func (e *Engine) awaitRetry(ctx context.Context, attempt int, wait time.Duration) error {
+	if attempt >= maxRetries {
+		return domain.ErrSourceRateLimited
+	}
+	return e.ports.Clock.Sleep(ctx, retryWait(wait))
+}
+
+// failedReplyError returns the error of a failed reply. A write whose reply cannot tell what the source did has an
+// unknown outcome.
+func failedReplyError(err error, write bool, status int) error {
+	if write && unusableWriteReply(status) {
+		return domain.ErrWriteOutcomeUnknown
+	}
+	return err
 }
 
 // exchange sends one request once. It reads the key for this request, sets the authorization header, and runs the
@@ -106,7 +118,7 @@ func (e *Engine) sendFull(ctx context.Context, o spec.Operation, r request) (any
 // outcome. A connection that never opened means the request did not leave, so that failure is known. The 404 body of
 // an operation that declares an unavailable message is read too, up to the cap, so the classifier can compare its
 // exact message; every other failed reply keeps no body.
-func (e *Engine) exchange(ctx context.Context, o spec.Operation, r request, write bool) (reply, error) {
+func (e *Engine) exchange(ctx context.Context, operation spec.Operation, outgoing request, write bool) (reply, error) {
 	key, err := e.ports.Credentials.APIKey(e.src.Credential())
 	if err != nil {
 		return reply{}, err
@@ -118,23 +130,8 @@ func (e *Engine) exchange(ctx context.Context, o spec.Operation, r request, writ
 	trace := &httptrace.ClientTrace{
 		GotConn: func(httptrace.GotConnInfo) { connected.Store(true) },
 	}
-	var body io.Reader
-	if r.body != nil {
-		body = bytes.NewReader(r.body)
-	}
-	req, err := http.NewRequestWithContext(httptrace.WithClientTrace(tctx, trace), r.method, e.base+r.target, body)
+	req, err := e.newRequest(httptrace.WithClientTrace(tctx, trace), outgoing, key)
 	if err != nil {
-		return reply{}, fmt.Errorf("the request could not be built: %w", err)
-	}
-	req.Header = http.Header{}
-	for name, values := range r.header {
-		req.Header[name] = values
-	}
-	req.Header.Set("Accept", "application/json")
-	if r.body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	if err := e.authenticate(req, key); err != nil {
 		return reply{}, err
 	}
 	resp, err := e.client.Do(req)
@@ -146,30 +143,67 @@ func (e *Engine) exchange(ctx context.Context, o spec.Operation, r request, writ
 		}
 		return reply{}, transportError(ctx, err, secret)
 	}
-	defer resp.Body.Close()
-	rep := reply{status: resp.StatusCode, retryAfter: resp.Header.Get("Retry-After")}
-	if write {
+	defer resp.Body.Close() //nolint:errcheck // the reply is read before the close, so a close fault changes nothing
+	return e.readReply(ctx, operation, resp, write, secret)
+}
+
+// newRequest builds the request of one exchange: the method, the target on the base of the source, the body, the
+// fixed headers, and the key.
+func (e *Engine) newRequest(ctx context.Context, outgoing request, key domain.ApiKey) (*http.Request, error) {
+	var body io.Reader
+	if outgoing.body != nil {
+		body = bytes.NewReader(outgoing.body)
+	}
+	req, err := http.NewRequestWithContext(ctx, outgoing.method, e.base+outgoing.target, body)
+	if err != nil {
+		return nil, fmt.Errorf("the request could not be built: %w", err)
+	}
+	req.Header = http.Header{}
+	maps.Copy(req.Header, outgoing.header)
+	req.Header.Set("Accept", "application/json")
+	if outgoing.body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if authErr := e.authenticate(req, key); authErr != nil {
+		return nil, authErr
+	}
+	return req, nil
+}
+
+// readReply reads the reply of one exchange. A write reads its whole reply, up to the cap, whatever its status, and a
+// failed read is an unknown outcome. A failed read reply goes to readFailedReply. A good read reply is read whole, up
+// to the cap.
+func (e *Engine) readReply(ctx context.Context, operation spec.Operation, resp *http.Response, write bool, secret string) (reply, error) {
+	rep := reply{status: resp.StatusCode, retryAfter: resp.Header.Get("Retry-After"), body: nil}
+	switch {
+	case write:
 		raw, err := readCapped(resp.Body, e.maxReply)
 		if err != nil {
 			return reply{}, domain.ErrWriteOutcomeUnknown
 		}
 		rep.body = raw
 		return rep, nil
-	}
-	if rep.status < 200 || rep.status >= 300 {
-		if rep.status == http.StatusNotFound && o.Response.UnavailableMessage != "" {
-			raw, err := readCapped(resp.Body, e.maxReply)
-			if err != nil {
-				return reply{}, transportError(ctx, err, secret)
-			}
-			rep.body = raw
-		}
-		return rep, nil
+	case rep.status < 200 || rep.status >= 300:
+		return e.readFailedReply(ctx, operation, resp.Body, rep, secret)
 	}
 	raw, err := readCapped(resp.Body, e.maxReply)
 	if errors.Is(err, domain.ErrReplyTooLarge) {
 		return reply{}, err
 	}
+	if err != nil {
+		return reply{}, transportError(ctx, err, secret)
+	}
+	rep.body = raw
+	return rep, nil
+}
+
+// readFailedReply keeps no body of a failed reply, except the 404 of an operation that declares an unavailable
+// message, which is read up to the cap so the classifier can compare its exact message.
+func (e *Engine) readFailedReply(ctx context.Context, operation spec.Operation, body io.Reader, rep reply, secret string) (reply, error) {
+	if rep.status != http.StatusNotFound || operation.Response.UnavailableMessage == "" {
+		return rep, nil
+	}
+	raw, err := readCapped(body, e.maxReply)
 	if err != nil {
 		return reply{}, transportError(ctx, err, secret)
 	}
@@ -201,7 +235,7 @@ func (e *Engine) authenticate(req *http.Request, key domain.ApiKey) error {
 func readCapped(r io.Reader, limit int) ([]byte, error) {
 	raw, err := io.ReadAll(io.LimitReader(r, int64(limit)+1))
 	if err != nil {
-		return nil, err
+		return nil, err //nolint:wrapcheck // the callers map it with errors.Is and redact its text
 	}
 	if len(raw) > limit {
 		return nil, domain.ErrReplyTooLarge
@@ -212,38 +246,49 @@ func readCapped(r io.Reader, limit int) ([]byte, error) {
 // classify maps the status of a reply to its outcome. It returns the wait and true when the read should retry after
 // the wait, a nil error for a success, and otherwise the closed error of the reply. A redirect is refused before the
 // spec's own mapping, and a rate limit is handled before it too.
-func classify(o spec.Operation, status int, retryAfter string) (time.Duration, bool, error) {
+func classify(operation spec.Operation, status int, retryAfter string) (time.Duration, bool, error) {
 	switch {
 	case status >= 300 && status < 400:
 		return 0, false, domain.ErrRedirected
 	case status == http.StatusTooManyRequests:
-		n, ok := parseRetryAfter(retryAfter)
-		if !ok {
-			return 0, false, domain.ErrSourceRateLimited
-		}
-		if n > maxRetryAfter {
-			return 0, false, domain.ErrRetryAfterTooLong
-		}
-		return time.Duration(n) * time.Second, true, nil
+		return rateLimitWait(retryAfter)
 	case status >= 200 && status < 300:
 		return 0, false, nil
 	}
-	if reason, ok := o.Response.Errors[strconv.Itoa(status)]; ok {
-		return 0, false, reasonError(reason, o.Method)
+	if reason, ok := operation.Response.Errors[strconv.Itoa(status)]; ok {
+		return 0, false, reasonError(reason, operation.Method)
 	}
+	return 0, false, statusError(status)
+}
+
+// rateLimitWait reads the Retry-After header of a rate-limited reply. A header that does not parse fails as rate
+// limited, and a wait over the cap fails as too long; any other wait is retried.
+func rateLimitWait(retryAfter string) (time.Duration, bool, error) {
+	seconds, ok := parseRetryAfter(retryAfter)
+	if !ok {
+		return 0, false, domain.ErrSourceRateLimited
+	}
+	if seconds > maxRetryAfter {
+		return 0, false, domain.ErrRetryAfterTooLong
+	}
+	return time.Duration(seconds) * time.Second, true, nil
+}
+
+// statusError maps a failed status that the spec does not name to its error.
+func statusError(status int) error {
 	switch {
 	case status == http.StatusUnauthorized:
-		return 0, false, domain.ErrKeyRejected
+		return domain.ErrKeyRejected
 	case status == http.StatusForbidden:
-		return 0, false, domain.ErrAccessDenied
+		return domain.ErrAccessDenied
 	case status == http.StatusBadRequest:
-		return 0, false, domain.ErrBadRequest
+		return domain.ErrBadRequest
 	case status == http.StatusNotFound:
-		return 0, false, domain.ErrNotFound
+		return domain.ErrNotFound
 	case status >= 500 && status < 600:
-		return 0, false, domain.ErrUpstreamFailure
+		return domain.ErrUpstreamFailure
 	}
-	return 0, false, domain.ErrUnexpectedResponse
+	return domain.ErrUnexpectedResponse
 }
 
 // reasonError returns the closed error that a spec names for a status. A reason the engine does not know is an
@@ -274,16 +319,16 @@ func reasonError(reason, method string) error {
 // parseRetryAfter reads a Retry-After value as a count of whole seconds. A value that is not digits is not usable. A
 // value too large to count is returned one past the limit, so it is refused as too long.
 func parseRetryAfter(value string) (int, bool) {
-	s := strings.TrimSpace(value)
-	if s == "" {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
 		return 0, false
 	}
-	for _, c := range s {
+	for _, c := range trimmed {
 		if c < '0' || c > '9' {
 			return 0, false
 		}
 	}
-	n, err := strconv.Atoi(s)
+	n, err := strconv.Atoi(trimmed)
 	if err != nil {
 		return maxRetryAfter + 1, true
 	}
@@ -299,7 +344,7 @@ func transportError(ctx context.Context, err error, secret string) error {
 	case errors.Is(err, ErrNetworkRefused):
 		return err
 	case ctx.Err() != nil:
-		return ctx.Err()
+		return ctx.Err() //nolint:wrapcheck // the caller's own cancellation is returned as it is
 	default:
 		return fmt.Errorf("%w: %s", domain.ErrUnreachable, redact(err.Error(), secret))
 	}

@@ -20,7 +20,7 @@ Eight Go modules sit in this repository: the app and seven libraries. Each modul
 ## Modules
 
 Every module path is `github.com/wahidyankf/super-agent/` followed by the module's directory. Every module declares
-`go 1.27.0` and `toolchain go1.27.4`.
+`go 1.27.0` and `toolchain go1.27.5`.
 
 | Directory                       | Nx project                 | Type tag         | Source tag    |
 | ------------------------------- | -------------------------- | ---------------- | ------------- |

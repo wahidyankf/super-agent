@@ -4,7 +4,8 @@ Stub servers, an in-memory file tree, a shared source contract suite, and synthe
 stub answers over loopback TLS and records every request, so a test can assert what the client sent. None of them holds
 a real key, and the request log never holds a secret value.
 
-Only tests import this module, and no production code does. Its own production code imports the contract alone.
+Only tests import this module, and no production code does. Its own production code imports the contract alone. Read
+[architecture.md](./architecture.md) for the dependency rule of each package and the checks that hold it.
 
 - [outlinestub/](outlinestub/README.md): a fake Outline API with replay fixtures, scripted faults, and a request log.
 - [kiwistub/](kiwistub/README.md): a fake Kiwi TCMS JSON-RPC server.

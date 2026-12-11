@@ -204,37 +204,37 @@ func text(r spec.Result) string {
 // requireAccepted fails the test unless the document passes every rule and has a model.
 func requireAccepted(t *testing.T, doc string) spec.Result {
 	t.Helper()
-	r := validate(doc)
-	if !r.Valid() {
-		t.Fatalf("the spec is refused; want accepted. findings:\n%s", text(r))
+	result := validate(doc)
+	if !result.Valid() {
+		t.Fatalf("the spec is refused; want accepted. findings:\n%s", text(result))
 	}
-	if r.Spec == nil {
+	if result.Spec == nil {
 		t.Fatal("an accepted spec has no model")
 	}
-	return r
+	return result
 }
 
 // requireRefused fails the test unless the document is refused, with no model and only the stable code.
 func requireRefused(t *testing.T, doc string) spec.Result {
 	t.Helper()
-	r := validate(doc)
-	if r.Valid() {
+	result := validate(doc)
+	if result.Valid() {
 		t.Fatal("the spec is accepted; want refused")
 	}
-	if r.Spec != nil {
+	if result.Spec != nil {
 		t.Fatal("a refused spec has a model")
 	}
-	for _, f := range r.Findings {
+	for _, f := range result.Findings {
 		if f.Code != spec.CodeSpecInvalid {
 			t.Fatalf("finding code = %q; want %q", f.Code, spec.CodeSpecInvalid)
 		}
 	}
-	return r
+	return result
 }
 
 // requireRefusedAt fails the test unless the document is refused with a finding at exactly path. An empty path names
 // the whole document.
-func requireRefusedAt(t *testing.T, doc string, path string) spec.Result {
+func requireRefusedAt(t *testing.T, doc, path string) spec.Result {
 	t.Helper()
 	r := requireRefused(t, doc)
 	if !hasFinding(r, path) {

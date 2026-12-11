@@ -53,7 +53,7 @@ func (i Identity) GoString() string {
 
 // Format writes the redacted text for every verb. It takes precedence over String and GoString.
 func (i Identity) Format(f fmt.State, _ rune) {
-	fmt.Fprint(f, redacted)
+	fmt.Fprint(f, redacted) //nolint:errcheck // fmt.State reports no failure that a formatter could act on.
 }
 
 // MarshalJSON encodes the redacted text as a JSON string.

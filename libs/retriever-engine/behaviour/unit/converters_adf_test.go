@@ -9,11 +9,14 @@ import (
 	"unicode/utf8"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 )
 
 // wireADFOps are the operations of the ADF bindings: a read with a plain ADF field and a nested ADF field, and a write
 // whose reply holds an ADF field. The examples are the replies the fixture would give.
+//
+//nolint:dupword // a reply field named body holds the ADF body
 const wireADFOps = `  - id: example-wiki.docs.adf
     summary: Get one document with its ADF body as Markdown.
     access: read
@@ -113,6 +116,8 @@ func quoteJSON(text string) string {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-adf.feature: An ADF read maps the document to Markdown in a plain field and in a nested record
 func TestADFReadMapsTheDocumentInPlainAndNestedFields(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, wireADFOps)
 	rt := rebindReplies(rebindJSON(200, `{"title":"First document",`+
 		`"body":{"type":"doc","version":1,"content":[`+wireParagraph("Hello")+`]},`+
@@ -134,6 +139,8 @@ func TestADFReadMapsTheDocumentInPlainAndNestedFields(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-adf.feature: An ADF write maps the reply document to Markdown
 func TestADFWriteMapsTheReplyDocument(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, wireADFOps)
 	rt := rebindReplies(rebindJSON(201, `{"body":{"type":"doc","version":1,"content":[`+wireParagraph("Draft")+`]}}`))
 	eng := rebindEngine(t, s, rt, &rebindClock{})
@@ -150,6 +157,8 @@ func TestADFWriteMapsTheReplyDocument(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-adf.feature: An ADF field missing from the reply maps to null like any other optional field
 func TestADFMissingOptionalFieldIsNull(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, wireADFOps)
 	rt := rebindReplies(rebindJSON(200, `{"title":"First document"}`))
 	eng := rebindEngine(t, s, rt, &rebindClock{})
@@ -167,6 +176,8 @@ func TestADFMissingOptionalFieldIsNull(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-adf.feature: A reply value that is not an ADF document fails the read without naming the value
 func TestADFValueThatIsNotADocumentFailsWithoutNamingIt(t *testing.T) {
+	t.Parallel()
+
 	const planted = "98765"
 	s := rebindSpec(t, wireADFOps)
 	rt := rebindReplies(rebindJSON(200, `{"title":"First document","body":`+planted+`}`))
@@ -184,6 +195,8 @@ func TestADFValueThatIsNotADocumentFailsWithoutNamingIt(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-adf.feature: Each block node on the allow-list renders as its Markdown form
 func TestADFBlockNodesRenderAsMarkdown(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		node string
 		json string
@@ -197,14 +210,16 @@ func TestADFBlockNodesRenderAsMarkdown(t *testing.T) {
 		{"blockquote", `{"type":"blockquote","content":[` + wireParagraph("Quoted words") + `]}`, "> Quoted words"},
 		{"rule", `{"type":"rule"}`, "---"},
 	}
-	for _, c := range cases {
-		t.Run(c.node, func(t *testing.T) {
-			out, err := engine.RenderADF(wireADFDoc(c.json))
+	for _, item := range cases {
+		t.Run(item.node, func(t *testing.T) {
+			t.Parallel()
+
+			out, err := engine.RenderADF(wireADFDoc(item.json))
 			if err != nil {
 				t.Fatalf("RenderADF: %v", err)
 			}
-			if !strings.Contains(out, c.want) {
-				t.Fatalf("output %q does not hold the Markdown form %q", out, c.want)
+			if !strings.Contains(out, item.want) {
+				t.Fatalf("output %q does not hold the Markdown form %q", out, item.want)
 			}
 		})
 	}
@@ -214,6 +229,8 @@ func TestADFBlockNodesRenderAsMarkdown(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-adf.feature: Each inline node and mark on the allow-list renders as its Markdown form
 func TestADFInlineNodesAndMarksRenderAsMarkdown(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		inline string
 		json   string
@@ -229,15 +246,17 @@ func TestADFInlineNodesAndMarksRenderAsMarkdown(t *testing.T) {
 		{"status", `{"type":"status","attrs":{"text":"In progress"}}`, "[In progress]"},
 		{"date", `{"type":"date","attrs":{"timestamp":"1767225600000"}}`, "2026-01-01"},
 	}
-	for _, c := range cases {
-		t.Run(c.inline, func(t *testing.T) {
-			doc := `{"type":"paragraph","content":[` + c.json + `]}`
+	for _, item := range cases {
+		t.Run(item.inline, func(t *testing.T) {
+			t.Parallel()
+
+			doc := `{"type":"paragraph","content":[` + item.json + `]}`
 			out, err := engine.RenderADF(wireADFDoc(doc))
 			if err != nil {
 				t.Fatalf("RenderADF: %v", err)
 			}
-			if !strings.Contains(out, c.want) {
-				t.Fatalf("output %q does not hold the Markdown form %q", out, c.want)
+			if !strings.Contains(out, item.want) {
+				t.Fatalf("output %q does not hold the Markdown form %q", out, item.want)
 			}
 		})
 	}
@@ -247,6 +266,8 @@ func TestADFInlineNodesAndMarksRenderAsMarkdown(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-adf.feature: Text with markup in an ADF document is escaped and cleaned in the output
 func TestADFTextMarkupIsEscapedAndControlsRemoved(t *testing.T) {
+	t.Parallel()
+
 	out, err := engine.RenderADF(wireADFDoc(wireParagraph("*bold* [x](y) <tag> \u0001hidden")))
 	if err != nil {
 		t.Fatalf("RenderADF: %v", err)
@@ -265,6 +286,8 @@ func TestADFTextMarkupIsEscapedAndControlsRemoved(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-adf.feature: Input that is not JSON, or is JSON that is not a node, fails as an unexpected response
 func TestADFInputThatIsNotADocumentNodeFails(t *testing.T) {
+	t.Parallel()
+
 	for _, raw := range []string{"not json", "42", "[1,2]"} {
 		_, err := engine.RenderADF(json.RawMessage(raw))
 		if !errors.Is(err, domain.ErrUnexpectedResponse) {
@@ -277,6 +300,8 @@ func TestADFInputThatIsNotADocumentNodeFails(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-adf.feature: A tree deeper than the depth limit renders what fits and ends with the truncation marker
 func TestADFTreeDeeperThanTheLimitIsCut(t *testing.T) {
+	t.Parallel()
+
 	const deep = "deep-text"
 	nested := strings.Repeat(`{"type":"blockquote","content":[`, 40) + wireParagraph(deep) + strings.Repeat("]}", 40)
 	out, err := engine.RenderADF(wireADFDoc(wireParagraph("top") + "," + nested))
@@ -298,6 +323,8 @@ func TestADFTreeDeeperThanTheLimitIsCut(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-adf.feature: More nodes than the node limit render what fits and say so
 func TestADFMoreNodesThanTheLimitSayItStopped(t *testing.T) {
+	t.Parallel()
+
 	const piece = `{"type":"paragraph","content":[{"type":"text","text":"p"}]}`
 	doc := `{"type":"doc","content":[` + strings.Repeat(piece+",", 100009) + piece + `]}`
 	out, err := engine.RenderADF(json.RawMessage(doc))
@@ -316,6 +343,8 @@ func TestADFMoreNodesThanTheLimitSayItStopped(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-adf.feature: A text longer than the output cap is cut at a whole character below the cap with the marker
 func TestADFTextOverTheOutputCapIsCutAtAWholeCharacter(t *testing.T) {
+	t.Parallel()
+
 	text := strings.Repeat("é", 600000)
 	out, err := engine.RenderADF(wireADFDoc(wireParagraph(text)))
 	if err != nil {
@@ -336,6 +365,8 @@ func TestADFTextOverTheOutputCapIsCutAtAWholeCharacter(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-adf.feature: A code block that does not fit the output is dropped whole and never written half-open
 func TestADFCodeBlockThatDoesNotFitIsDropped(t *testing.T) {
+	t.Parallel()
+
 	const capRoom = 1 << 20
 	// The paragraph leaves 100 bytes of room under the output cap, which is less than the code block needs.
 	text := strings.Repeat("a", capRoom-13-2-100)

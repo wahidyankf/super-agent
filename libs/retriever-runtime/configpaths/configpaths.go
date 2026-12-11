@@ -105,74 +105,86 @@ const (
 // the catalog, the env file, and the connectors folder of the profile the --profile flag or the RETRIEVER_PROFILE
 // variable names. An explicit path flag or variable is then a usage error, and a run with no choice fails with the
 // profile_required code before any file is read.
-func Resolve(in Inputs) (Paths, error) {
-	profilesDir, present, err := profilesFolder(in)
-	if err != nil {
-		return Paths{}, err
-	}
+func Resolve(inputs Inputs) (Paths, error) {
+	profilesDir, present := profilesFolder(inputs)
 	if present {
-		return resolveProfiled(in, profilesDir)
+		return resolveProfiled(inputs, profilesDir)
 	}
-	if in.ProfileFlag != "" || in.Getenv(profileVar) != "" {
-		return Paths{}, profileError{code: ProfileInvalidCode,
-			rule: "no profiles are configured: --profile needs a profiles folder"}
+	if inputs.ProfileFlag != "" || inputs.Getenv(profileVar) != "" {
+		return Paths{}, profileError{
+			code: ProfileInvalidCode,
+			rule: "no profiles are configured: --profile needs a profiles folder",
+		}
 	}
-	catalog, err := resolveOne(in, in.CatalogFlag, catalogVar, catalogName)
+	catalog, err := resolveOne(inputs, inputs.CatalogFlag, catalogVar, catalogName)
 	if err != nil {
 		return Paths{}, err
 	}
-	envFile, err := resolveOne(in, in.EnvFileFlag, envFileVar, envFileName)
+	envFile, err := resolveOne(inputs, inputs.EnvFileFlag, envFileVar, envFileName)
 	if err != nil {
 		return Paths{}, err
 	}
-	connectors, err := resolveConnectors(in)
+	connectors, err := resolveConnectors(inputs)
 	if err != nil {
 		return Paths{}, err
 	}
-	return Paths{Catalog: catalog, EnvFile: envFile, Connectors: connectors}, nil
+	return Paths{Catalog: catalog, EnvFile: envFile, Connectors: connectors, Profile: ""}, nil
 }
 
 // profilesFolder returns the profiles folder of the user configuration folder and whether it is a real folder. A nil
 // folder check means the caller reads the single catalog, so no folder exists. When the environment names no user
 // configuration folder, there is no profiles folder to consider: the legacy rules below refuse only if they need the
 // folder. The working directory is never read.
-func profilesFolder(in Inputs) (dir string, present bool, err error) {
-	if in.IsDir == nil {
-		return "", false, nil
+func profilesFolder(inputs Inputs) (string, bool) {
+	if inputs.IsDir == nil {
+		return "", false
 	}
+	base, known := configBase(inputs)
+	if !known {
+		return "", false
+	}
+	dir := filepath.Join(base, userFolderName, profilesName)
+	return dir, inputs.IsDir(dir)
+}
+
+// configBase returns the user configuration folder and whether the environment names one at all.
+func configBase(in Inputs) (string, bool) {
 	base, err := userConfigBase(in)
-	if err != nil {
-		return "", false, nil
-	}
-	dir = filepath.Join(base, userFolderName, profilesName)
-	return dir, in.IsDir(dir), nil
+	return base, err == nil
 }
 
 // resolveProfiled resolves the three paths of the active profile inside profilesDir. The flag wins over the variable.
 // The resolution checks only the profiles folder and the profile folder: it reads no catalog file, no working
 // directory, and no other profile's folder.
-func resolveProfiled(in Inputs, profilesDir string) (Paths, error) {
-	if in.CatalogFlag != "" || in.EnvFileFlag != "" || in.ConnectorsFlag != "" ||
-		in.Getenv(catalogVar) != "" || in.Getenv(envFileVar) != "" {
-		return Paths{}, profileError{code: ProfileInvalidCode,
-			rule: "explicit catalog paths are refused when profiles exist: pass --profile <name>"}
+func resolveProfiled(inputs Inputs, profilesDir string) (Paths, error) {
+	if explicitPaths(inputs) {
+		return Paths{}, profileError{
+			code: ProfileInvalidCode,
+			rule: "explicit catalog paths are refused when profiles exist: pass --profile <name>",
+		}
 	}
-	name := in.ProfileFlag
+	name := inputs.ProfileFlag
 	if name == "" {
-		name = in.Getenv(profileVar)
+		name = inputs.Getenv(profileVar)
 	}
 	if name == "" {
-		return Paths{}, profileError{code: ProfileRequiredCode,
-			rule: "no profile was selected: pass --profile <name> or set RETRIEVER_PROFILE"}
+		return Paths{}, profileError{
+			code: ProfileRequiredCode,
+			rule: "no profile was selected: pass --profile <name> or set RETRIEVER_PROFILE",
+		}
 	}
 	if !validProfileName(name) {
-		return Paths{}, profileError{code: ProfileInvalidCode,
-			rule: "invalid profile name " + strconv.Quote(name) + ": use lowercase letters, digits, and single hyphens"}
+		return Paths{}, profileError{
+			code: ProfileInvalidCode,
+			rule: "invalid profile name " + strconv.Quote(name) + ": use lowercase letters, digits, and single hyphens",
+		}
 	}
 	profileDir := filepath.Join(profilesDir, name)
-	if in.IsSymlink != nil && in.IsSymlink(profileDir) {
-		return Paths{}, profileError{code: ProfileInvalidCode,
-			rule: "the profile folder is a symbolic link, which is refused"}
+	if inputs.IsSymlink != nil && inputs.IsSymlink(profileDir) {
+		return Paths{}, profileError{
+			code: ProfileInvalidCode,
+			rule: "the profile folder is a symbolic link, which is refused",
+		}
 	}
 	return Paths{
 		Catalog:    filepath.Join(profileDir, catalogName),
@@ -180,6 +192,13 @@ func resolveProfiled(in Inputs, profilesDir string) (Paths, error) {
 		Connectors: filepath.Join(profileDir, connectorsName),
 		Profile:    name,
 	}, nil
+}
+
+// explicitPaths reports whether a flag or a variable names a catalog, env file, or connectors path, which a profile
+// run refuses.
+func explicitPaths(inputs Inputs) bool {
+	return inputs.CatalogFlag != "" || inputs.EnvFileFlag != "" || inputs.ConnectorsFlag != "" ||
+		inputs.Getenv(catalogVar) != "" || inputs.Getenv(envFileVar) != ""
 }
 
 // validProfileName reports whether name is a lowercase slug of letters, digits, and single hyphens: it starts and ends
@@ -205,30 +224,30 @@ func resolveConnectors(in Inputs) (string, error) {
 	if in.ConnectorsFlag != "" {
 		return absolute(in, in.ConnectorsFlag)
 	}
-	base, err := userConfigBase(in)
-	if err != nil {
+	base, known := configBase(in)
+	if !known {
 		return "", nil
 	}
 	return filepath.Join(base, userFolderName, connectorsName), nil
 }
 
 // resolveOne applies the four rules to one file.
-func resolveOne(in Inputs, flag, variable, name string) (string, error) {
+func resolveOne(inputs Inputs, flag, variable, name string) (string, error) {
 	if flag != "" {
-		return absolute(in, flag)
+		return absolute(inputs, flag)
 	}
-	if value := in.Getenv(variable); value != "" {
-		return absolute(in, value)
+	if value := inputs.Getenv(variable); value != "" {
+		return absolute(inputs, value)
 	}
-	wd, err := in.Getwd()
+	wd, err := inputs.Getwd()
 	if err != nil || wd == "" {
 		return "", ErrRefused
 	}
 	local := filepath.Join(wd, name)
-	if in.Exists(local) {
+	if inputs.Exists(local) {
 		return local, nil
 	}
-	base, err := userConfigBase(in)
+	base, err := userConfigBase(inputs)
 	if err != nil {
 		return "", err
 	}

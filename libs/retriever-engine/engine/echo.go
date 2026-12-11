@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // checkEchoValue runs the key echo of a read of one object: the text at the echo pointer must equal the request

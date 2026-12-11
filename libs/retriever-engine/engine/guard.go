@@ -12,8 +12,10 @@ import (
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 )
 
-// sharedSpace is the carrier-grade NAT range, which is not public and is not in the standard private ranges.
-var sharedSpace = netip.MustParsePrefix("100.64.0.0/10")
+// sharedSpace returns the carrier-grade NAT range, which is not public and is not in the standard private ranges.
+func sharedSpace() netip.Prefix {
+	return netip.MustParsePrefix("100.64.0.0/10")
+}
 
 // GuardedTransport returns the transport that the engine builds for its own requests, over the network port n. Each
 // connection is dialed through the network guard, so a caller can check the guard on its own. An IP literal, a local
@@ -40,18 +42,18 @@ func guardedTransport(n Network, allowPrivate bool, roots *x509.CertPool) *http.
 // guardDial connects to the host of address. It refuses an IP literal and a local name before any lookup. It looks up
 // the host once, checks every address it gets, and dials the first address that connects. It never dials the host
 // name, so the address it connects to is the address it checked.
-func guardDial(ctx context.Context, network, address string, n Network, allowPrivate bool) (net.Conn, error) {
+func guardDial(ctx context.Context, network, address string, netPort Network, allowPrivate bool) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, ErrNetworkRefused
 	}
-	if _, err := netip.ParseAddr(host); err == nil {
+	if _, parseErr := netip.ParseAddr(host); parseErr == nil {
 		return nil, ErrNetworkRefused
 	}
 	if isLocalName(host) {
 		return nil, ErrNetworkRefused
 	}
-	addrs, err := n.Lookup(ctx, host)
+	addrs, err := netPort.Lookup(ctx, host)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +67,7 @@ func guardDial(ctx context.Context, network, address string, n Network, allowPri
 	}
 	var last error
 	for _, a := range addrs {
-		conn, err := n.Dial(ctx, network, net.JoinHostPort(a.Unmap().String(), port))
+		conn, err := netPort.Dial(ctx, network, net.JoinHostPort(a.Unmap().String(), port))
 		if err == nil {
 			return conn, nil
 		}
@@ -84,18 +86,18 @@ func isLocalName(host string) bool {
 // checkAddress reports whether the engine may dial an address. An unspecified address and a multicast address are
 // always refused. A private, loopback, link-local, or shared-space address is refused unless the catalog allows
 // private networks.
-func checkAddress(a netip.Addr, allowPrivate bool) error {
-	if !a.IsValid() {
+func checkAddress(addr netip.Addr, allowPrivate bool) error {
+	if !addr.IsValid() {
 		return ErrNetworkRefused
 	}
-	a = a.Unmap()
-	if a.IsUnspecified() || a.IsMulticast() {
+	addr = addr.Unmap()
+	if addr.IsUnspecified() || addr.IsMulticast() {
 		return ErrNetworkRefused
 	}
 	if allowPrivate {
 		return nil
 	}
-	if a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast() || sharedSpace.Contains(a) {
+	if addr.IsLoopback() || addr.IsPrivate() || addr.IsLinkLocalUnicast() || sharedSpace().Contains(addr) {
 		return ErrNetworkRefused
 	}
 	return nil

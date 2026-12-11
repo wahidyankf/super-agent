@@ -5,8 +5,6 @@ package integration_test
 import (
 	"context"
 	"errors"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -14,6 +12,7 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	plugin "github.com/wahidyankf/super-agent/libs/retriever-plugin"
 )
 
@@ -34,6 +33,8 @@ func TestARealPluginSeesExactlyItsOwnCredentialAndDeclaredIdentity(t *testing.T)
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/real-process.feature: The output of a real plugin that echoes its environment holds no secret
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestTheOutputOfARealPluginThatEchoesItsEnvironmentHoldsNoSecret(t *testing.T) {
 	reply, err := plugin.Call(context.Background(), helperConfig(t, 10*time.Second), "env", nil, plugin.Seams{})
 	if err != nil {
@@ -51,6 +52,8 @@ func TestTheOutputOfARealPluginThatEchoesItsEnvironmentHoldsNoSecret(t *testing.
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/real-process.feature: A real silent plugin is killed at the time limit and the run exits with 124
+//
+//nolint:paralleltest // the 500 ms limit must cover the start of a real shell, which parallel load can outlast.
 func TestARealSilentPluginIsKilledAtTheTimeLimitAndTheRunExits124(t *testing.T) {
 	dir := t.TempDir()
 	pidFile := filepath.Join(dir, "pid")
@@ -75,34 +78,24 @@ func TestARealSilentPluginIsKilledAtTheTimeLimitAndTheRunExits124(t *testing.T) 
 
 // @scenario specs/libs/retriever-plugin/behaviours/real-process.feature: A real plugin whose bytes differ from the pin starts no process
 func TestARealPluginWhoseBytesDifferFromThePinStartsNoProcess(t *testing.T) {
-	dir := t.TempDir()
-	marker := filepath.Join(dir, "started")
-	script := writeScript(t, dir, "plugin", "#!/bin/sh\ntouch '"+marker+"'\n")
-	ref, err := domain.NewPluginRef(script, strings.Repeat("f", 64))
-	if err != nil {
-		t.Fatalf("NewPluginRef: %v", err)
-	}
-	cfg := plugin.Config{Plugin: ref, CredentialEnv: "EXAMPLE_WIKI_API_KEY", CredentialValue: "credential-sentinel-9f2a", Timeout: 10 * time.Second}
-	_, err = plugin.Call(context.Background(), cfg, "env", nil, plugin.Seams{})
-	var pin plugin.PinMismatchError
-	if !errors.As(err, &pin) {
-		t.Fatalf("Call error = %#v, want the pin-mismatch error", err)
-	}
-	if _, statErr := os.Stat(marker); !errors.Is(statErr, fs.ErrNotExist) {
-		t.Fatal("the plugin ran although its bytes differ from the pin")
-	}
+	t.Parallel()
+
+	assertAMismatchedPinStartsNoProcess(t, strings.Repeat("f", 64))
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/real-process.feature: A real plugin that floods its output past 1 MiB fails the call
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestARealPluginThatFloodsItsOutputPast1MiBFailsTheCall(t *testing.T) {
 	_, err := plugin.Call(context.Background(), helperConfig(t, 10*time.Second), "flood", nil, plugin.Seams{})
-	var protocol plugin.ProtocolError
-	if !errors.As(err, &protocol) {
+	if _, ok := errors.AsType[plugin.ProtocolError](err); !ok {
 		t.Fatalf("Call error = %#v, want the frame refusal", err)
 	}
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/real-process.feature: A real plugin that exits with status 127 at once makes the run exit with 2 and never 127
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestARealPluginThatExitsWith127AtOnceMakesTheRunExitWith2(t *testing.T) {
 	dir := t.TempDir()
 	// The plugin reads its request before it exits, so the write never races the exit.
@@ -118,6 +111,8 @@ func TestARealPluginThatExitsWith127AtOnceMakesTheRunExitWith2(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/real-process.feature: A source served through the real fixture plugin maps its collections onto domain values
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestASourceServedThroughTheRealFixturePluginMapsItsCollections(t *testing.T) {
 	gw := gatewayFor(t, helperPath, false, &fixedCredentials{})
 	got, err := gw.ListCollections(context.Background())

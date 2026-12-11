@@ -7,7 +7,7 @@
     "lint": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "go vet -tags 'integration e2e' ./... && test -z \"$(gofmt -l .)\" && go tool golangci-lint run ./... && sh ../../scripts/go-placeholder-check.sh",
+        "command": "go vet -tags 'integration e2e' ./... && test -z \"$(gofmt -l .)\" && go tool golangci-lint run ./... && go tool nilaway -tags 'integration e2e' -include-pkgs=github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi ./... && sh ../../scripts/go-placeholder-check.sh",
         "cwd": "libs/retriever-connector-kiwi"
       },
       "cache": true,
@@ -38,6 +38,17 @@
       },
       "cache": true,
       "inputs": ["{projectRoot}/**/*.go", "{projectRoot}/go.mod", "{projectRoot}/go.sum"]
+    },
+    "deps:audit": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "go tool govulncheck ./...",
+        "cwd": "libs/retriever-connector-kiwi"
+      },
+      "cache": false,
+      "metadata": {
+        "description": "Reads the Go vulnerability database at vuln.go.dev, so it needs the network and stays out of the cached path."
+      }
     },
     "test:unit": {
       "executor": "nx:run-commands",

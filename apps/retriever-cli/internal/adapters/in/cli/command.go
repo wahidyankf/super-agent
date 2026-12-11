@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -70,47 +71,83 @@ func (l *leaf) flagNamed(name string) *flag {
 	return nil
 }
 
+// The usage mistakes that the parser finds. Each message names the token or the flag after the sentinel's text.
+var (
+	errUnrecognizedArgument = errors.New("unrecognized argument")
+	errTakesNoValue         = errors.New("does not take a value")
+	errMissingValue         = errors.New("missing value for")
+	errMissingArguments     = errors.New("missing arguments")
+	errProfileRepeated      = errors.New("the --profile flag takes one value")
+)
+
 // parse reads a leaf's tokens. Long flags may appear anywhere; a bare "--" ends option parsing. Positional counts are
 // checked against the leaf's declaration.
 func (l *leaf) parse(tokens []string) (*invocation, error) {
-	inv := &invocation{values: map[string]string{}, switches: map[string]bool{}}
+	inv := &invocation{values: map[string]string{}, switches: map[string]bool{}, rt: nil, positional: nil}
 
-	for i := 0; i < len(tokens); i++ {
-		tok := tokens[i]
+	for idx := 0; idx < len(tokens); idx++ {
+		tok := tokens[idx]
 		if tok == "--" {
-			inv.positional = append(inv.positional, tokens[i+1:]...)
+			inv.positional = append(inv.positional, tokens[idx+1:]...)
 			break
 		}
 		if !strings.HasPrefix(tok, "-") || tok == "-" {
 			inv.positional = append(inv.positional, tok)
 			continue
 		}
-
-		name, value, hasValue := strings.Cut(tok, "=")
-		f := l.flagNamed(name)
-		if f == nil {
-			return nil, fmt.Errorf("unrecognized argument: %s", tok)
+		last, err := l.readFlag(inv, tokens, idx)
+		if err != nil {
+			return nil, err
 		}
-		if f.meta == "" {
-			if hasValue {
-				return nil, fmt.Errorf("%s does not take a value", name)
-			}
-			inv.switches[f.name] = true
-			continue
-		}
-		if !hasValue {
-			if i+1 >= len(tokens) {
-				return nil, fmt.Errorf("missing value for %s", name)
-			}
-			i++
-			value = tokens[i]
-		}
-		inv.values[f.name] = value
+		idx = last
 	}
+	if err := l.checkArity(inv); err != nil {
+		return nil, err
+	}
+	return inv, nil
+}
 
+// readFlag reads the flag token at tokens[idx] into inv: a switch, or a flag with its value after "=" or in the next
+// token. It returns the index of the last token it used.
+func (l *leaf) readFlag(inv *invocation, tokens []string, idx int) (int, error) {
+	tok := tokens[idx]
+	name, value, hasValue := strings.Cut(tok, "=")
+	flg := l.flagNamed(name)
+	if flg == nil {
+		return idx, fmt.Errorf("%w: %s", errUnrecognizedArgument, tok)
+	}
+	if flg.meta == "" {
+		if hasValue {
+			return idx, fmt.Errorf("%s %w", name, errTakesNoValue)
+		}
+		inv.switches[flg.name] = true
+		return idx, nil
+	}
+	if !hasValue {
+		next, err := nextValue(tokens, idx, name)
+		if err != nil {
+			return idx, err
+		}
+		idx++
+		value = next
+	}
+	inv.values[flg.name] = value
+	return idx, nil
+}
+
+// nextValue returns the token after tokens[idx], the value of the flag name. A flag at the end has no value.
+func nextValue(tokens []string, idx int, name string) (string, error) {
+	if idx+1 >= len(tokens) {
+		return "", fmt.Errorf("%w %s", errMissingValue, name)
+	}
+	return tokens[idx+1], nil
+}
+
+// checkArity checks the positional arguments and the required flags of inv against the leaf's declaration.
+func (l *leaf) checkArity(inv *invocation) error {
 	need := len(l.positional)
 	if !l.variadic && len(inv.positional) > need {
-		return nil, fmt.Errorf("unrecognized argument: %s", inv.positional[need])
+		return fmt.Errorf("%w: %s", errUnrecognizedArgument, inv.positional[need])
 	}
 	var missing []string
 	if len(inv.positional) < need {
@@ -122,9 +159,9 @@ func (l *leaf) parse(tokens []string) (*invocation, error) {
 		}
 	}
 	if len(missing) > 0 {
-		return nil, fmt.Errorf("missing arguments: %s", strings.Join(missing, " "))
+		return fmt.Errorf("%w: %s", errMissingArguments, strings.Join(missing, " "))
 	}
-	return inv, nil
+	return nil
 }
 
 func angled(names []string) string {
@@ -151,19 +188,19 @@ type globals struct {
 }
 
 // format returns the output format the --output flag selects. Text is the default, and json is the machine-readable mode.
-func (g globals) format() domain.OutputFormat {
+func (g *globals) format() domain.OutputFormat {
 	return formatFor(g.output)
 }
 
 // splitGlobals removes the global options from argv and returns what is left. A value that is missing is an error.
 func splitGlobals(argv []string) (globals, []string, error) {
-	var g globals
-	var rest []string
+	var glob globals
+	rest := make([]string, 0, len(argv))
 
-	for i := 0; i < len(argv); i++ {
-		tok := argv[i]
+	for idx := 0; idx < len(argv); idx++ {
+		tok := argv[idx]
 		if tok == "--" {
-			rest = append(rest, argv[i:]...)
+			rest = append(rest, argv[idx:]...)
 			break
 		}
 
@@ -171,42 +208,62 @@ func splitGlobals(argv []string) (globals, []string, error) {
 		switch name {
 		case "-o", "--output", "--color", "--catalog", "--env-file", "--connectors-dir", "--profile":
 			if !hasValue {
-				if i+1 >= len(argv) {
-					return g, nil, fmt.Errorf("missing value for %s", name)
+				next, err := nextValue(argv, idx, name)
+				if err != nil {
+					return glob, nil, err
 				}
-				i++
-				value = argv[i]
+				idx++
+				value = next
 			}
-			switch name {
-			case "--color":
-				g.color = value
-			case "--catalog":
-				g.catalog = value
-			case "--env-file":
-				g.envFile = value
-			case "--connectors-dir":
-				g.connectors = value
-			case "--profile":
-				if g.profileGiven {
-					return g, nil, fmt.Errorf("the --profile flag takes one value")
-				}
-				g.profileGiven = true
-				g.profile = value
-			default:
-				g.output = value
+			if err := glob.set(name, value); err != nil {
+				return glob, nil, err
 			}
 		case "-V", "--version":
-			g.version = true
+			glob.version = true
 		case "-h", "--help":
-			g.help = true
+			glob.help = true
 		default:
 			rest = append(rest, tok)
 		}
 	}
-	return g, rest, nil
+	return glob, rest, nil
 }
 
+// set stores the value of one valued global option. A second --profile is an error, even with the same value.
+func (g *globals) set(name, value string) error {
+	switch name {
+	case "--color":
+		g.color = value
+	case "--catalog":
+		g.catalog = value
+	case "--env-file":
+		g.envFile = value
+	case "--connectors-dir":
+		g.connectors = value
+	case "--profile":
+		if g.profileGiven {
+			return errProfileRepeated
+		}
+		g.profileGiven = true
+		g.profile = value
+	default:
+		g.output = value
+	}
+	return nil
+}
+
+// The literal words that several help rows and messages share.
+const (
+	toolName   = "retriever"
+	helpFlags  = "-h, --help"
+	helpText   = "show help"
+	sourceName = "--source"
+	idMeta     = "<id>"
+)
+
 // Exit statuses that every help page lists, with the meaning each one carries for the command.
+//
+//nolint:gochecknoglobals // read-only help rows; an array cannot be a constant.
 var (
 	statusCompleted = [2]string{"0", "the command completed"}
 	statusNoMatch   = [2]string{"1", "the search matched no item; an empty result is still printed"}
@@ -218,44 +275,44 @@ var (
 )
 
 // writeHelp prints the help page for c, whose full path is path.
-func writeHelp(w io.Writer, path []string, c *command) {
+func writeHelp(out io.Writer, path []string, cmd *command) {
 	switch {
-	case c.leaf != nil:
-		fmt.Fprintf(w, "USAGE: %s\n\n%s\n", c.leaf.usage, c.summary)
-		if len(c.leaf.positional) > 0 {
-			rows := make([][2]string, len(c.leaf.positional))
-			for i, p := range c.leaf.positional {
+	case cmd.leaf != nil:
+		printf(out, "USAGE: %s\n\n%s\n", cmd.leaf.usage, cmd.summary)
+		if len(cmd.leaf.positional) > 0 {
+			rows := make([][2]string, len(cmd.leaf.positional))
+			for i, p := range cmd.leaf.positional {
 				rows[i] = [2]string{"<" + p + ">", ""}
 			}
-			writeList(w, "ARGUMENTS", rows)
+			writeList(out, "ARGUMENTS", rows)
 		}
-		rows := [][2]string{}
-		for _, f := range c.leaf.flags {
+		rows := make([][2]string, 0, len(cmd.leaf.flags)+1)
+		for _, f := range cmd.leaf.flags {
 			label := f.name
 			if f.meta != "" {
 				label += " " + f.meta
 			}
 			rows = append(rows, [2]string{label, f.help})
 		}
-		rows = append(rows, [2]string{"-h, --help", "show help"})
-		writeList(w, "OPTIONS", rows)
-		if len(c.children) > 0 {
-			writeList(w, "SUBCOMMANDS", childRows(c))
+		rows = append(rows, [2]string{helpFlags, helpText})
+		writeList(out, "OPTIONS", rows)
+		if len(cmd.children) > 0 {
+			writeList(out, "SUBCOMMANDS", childRows(cmd))
 		}
-		writeList(w, "EXIT STATUS", exitRows(c))
+		writeList(out, "EXIT STATUS", exitRows(cmd))
 
 	case len(path) == 1:
-		fmt.Fprintf(w, "USAGE: retriever <subcommand> [options]\n")
-		writeList(w, "SUBCOMMANDS", childRows(c))
-		writeList(w, "OPTIONS", globalOptionRows())
-		writeList(w, "EXIT STATUS", exitRows(c))
-		fmt.Fprintf(w, "\nUse 'retriever <subcommand> --help' for more information on a subcommand.\n")
+		printf(out, "USAGE: retriever <subcommand> [options]\n")
+		writeList(out, "SUBCOMMANDS", childRows(cmd))
+		writeList(out, "OPTIONS", globalOptionRows())
+		writeList(out, "EXIT STATUS", exitRows(cmd))
+		printf(out, "\nUse 'retriever <subcommand> --help' for more information on a subcommand.\n")
 
 	default:
-		fmt.Fprintf(w, "USAGE: %s <subcommand> [options]\n\n%s\n", strings.Join(path, " "), c.summary)
-		writeList(w, "SUBCOMMANDS", childRows(c))
-		writeList(w, "OPTIONS", [][2]string{{"-h, --help", "show help"}})
-		writeList(w, "EXIT STATUS", exitRows(c))
+		printf(out, "USAGE: %s <subcommand> [options]\n\n%s\n", strings.Join(path, " "), cmd.summary)
+		writeList(out, "SUBCOMMANDS", childRows(cmd))
+		writeList(out, "OPTIONS", [][2]string{{helpFlags, helpText}})
+		writeList(out, "EXIT STATUS", exitRows(cmd))
 	}
 }
 
@@ -269,19 +326,19 @@ func globalOptionRows() [][2]string {
 		{"--connectors-dir <path>", "folder of connector spec files (default: the connectors folder of the user configuration folder)"},
 		{"--profile <name>", "active profile (default: RETRIEVER_PROFILE); with a profiles folder one profile is required, and explicit paths are refused"},
 		{"-V, --version", "print the retriever version and the alpha notice, then exit"},
-		{"-h, --help", "show help"},
+		{helpFlags, helpText},
 	}
 }
 
 // exitRows returns the exit statuses a help page lists. Every command lists the statuses it can return, and a command that
 // searches also lists 1 for an empty result (CLI convention 001 and 008).
-func exitRows(c *command) [][2]string {
+func exitRows(cmd *command) [][2]string {
 	rows := [][2]string{statusCompleted}
-	if c.leaf != nil && c.leaf.noMatch {
+	if cmd.leaf != nil && cmd.leaf.noMatch {
 		rows = append(rows, statusNoMatch)
 	}
 	rows = append(rows, statusFailed, statusTimedOut, statusRefused)
-	if c.leaf != nil && c.leaf.signals {
+	if cmd.leaf != nil && cmd.leaf.signals {
 		rows = append(rows, statusInterrupt, statusTerm)
 	}
 	return rows
@@ -295,17 +352,17 @@ func childRows(c *command) [][2]string {
 	return rows
 }
 
-func writeList(w io.Writer, heading string, rows [][2]string) {
+func writeList(out io.Writer, heading string, rows [][2]string) {
 	width := 0
 	for _, r := range rows {
 		width = max(width, len(r[0]))
 	}
-	fmt.Fprintf(w, "\n%s:\n", heading)
+	printf(out, "\n%s:\n", heading)
 	for _, r := range rows {
 		if r[1] == "" {
-			fmt.Fprintf(w, "  %s\n", r[0])
+			printf(out, "  %s\n", r[0])
 			continue
 		}
-		fmt.Fprintf(w, "  %-*s  %s\n", width, r[0], r[1])
+		printf(out, "  %-*s  %s\n", width, r[0], r[1])
 	}
 }

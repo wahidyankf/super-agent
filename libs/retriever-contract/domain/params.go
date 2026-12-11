@@ -87,17 +87,20 @@ func ValidateEmail(raw string) error {
 	if raw == "" || utf8.RuneCountInString(raw) > MaxEmailLength {
 		return ErrInvalidEmail
 	}
-	for _, r := range raw {
-		if unicode.IsSpace(r) || unicode.IsControl(r) {
-			return ErrInvalidEmail
-		}
+	if strings.ContainsFunc(raw, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return ErrInvalidEmail
 	}
 	local, host, ok := strings.Cut(raw, "@")
-	if !ok || local == "" || strings.Contains(host, "@") || !strings.Contains(host, ".") ||
-		strings.HasPrefix(host, ".") || strings.HasSuffix(host, ".") {
+	if !ok || local == "" || !validEmailHost(host) {
 		return ErrInvalidEmail
 	}
 	return nil
+}
+
+// validEmailHost reports whether host is the host of an e-mail address: no second "@", and a dot inside it.
+func validEmailHost(host string) bool {
+	return !strings.Contains(host, "@") && strings.Contains(host, ".") &&
+		!strings.HasPrefix(host, ".") && !strings.HasSuffix(host, ".")
 }
 
 // ValidateText accepts at most MaxTextBytes bytes. An empty text is allowed.
@@ -122,7 +125,7 @@ func ValidateIndex(raw string) error {
 	if raw == "" || len(raw) > MaxIndexLength {
 		return ErrInvalidIndex
 	}
-	for i := 0; i < len(raw); i++ {
+	for i := range len(raw) {
 		if raw[i] < 0x20 || raw[i] > 0x7e {
 			return ErrInvalidIndex
 		}

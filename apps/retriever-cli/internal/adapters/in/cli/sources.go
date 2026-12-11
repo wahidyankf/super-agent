@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"fmt"
 	"io"
 	"strings"
 
@@ -14,19 +13,19 @@ import (
 // endpoint or a credential name. The active profile is named in both modes, so a caller sees which profile answered.
 // JSON mode prints the same fields as one document.
 func sourcesList(inv *invocation) error {
-	rt := inv.rt
-	if rt.setupErr != nil {
-		return setupError{err: rt.setupErr}
+	rtm := inv.rt
+	if rtm.setupErr != nil {
+		return setupError{err: rtm.setupErr}
 	}
 	filter, err := sourceFilter(inv)
 	if err != nil {
 		return err
 	}
-	rows := sources.ListSources(rt.service.Catalog, filter)
-	if rt.format == domain.FormatJSON {
-		return writeJSON(rt.out, sourcesJSON{SchemaVersion: sourcesSchemaVersion, Profile: rt.service.Profile, Sources: sourceRowsJSON(rows)})
+	rows := sources.ListSources(rtm.service.Catalog, filter)
+	if rtm.format == domain.FormatJSON {
+		return writeJSON(rtm.out, sourcesJSON{SchemaVersion: sourcesSchemaVersion, Profile: rtm.service.Profile, Sources: sourceRowsJSON(rows)})
 	}
-	writeSourceRows(rt.out, rows, rt.service.Profile)
+	writeSourceRows(rtm.out, rows, rtm.service.Profile)
 	return nil
 }
 
@@ -79,16 +78,16 @@ func sourceFilter(inv *invocation) (domain.SourceFilter, error) {
 // writeSourceRows prints the count line, then one row per source. The first three columns are padded to their
 // widest value and separated by two spaces. Tags come last, comma-joined, or "-" when there are none. A non-empty
 // profile is named in the count line, so the text names the profile that answered.
-func writeSourceRows(w io.Writer, rows []domain.SourceSummary, profile string) {
+func writeSourceRows(out io.Writer, rows []domain.SourceSummary, profile string) {
 	suffix := ""
 	if profile != "" {
 		suffix = " (profile: " + profile + ")"
 	}
 	switch len(rows) {
 	case 1:
-		fmt.Fprintf(w, "1 source%s\n", suffix)
+		printf(out, "1 source%s\n", suffix)
 	default:
-		fmt.Fprintf(w, "%d sources%s\n", len(rows), suffix)
+		printf(out, "%d sources%s\n", len(rows), suffix)
 	}
 	idW, kindW := 0, 0
 	for _, r := range rows {
@@ -100,6 +99,6 @@ func writeSourceRows(w io.Writer, rows []domain.SourceSummary, profile string) {
 		if tags == "" {
 			tags = "-"
 		}
-		fmt.Fprintf(w, "  %-*s  %-*s  %s\n", idW, r.ID, kindW, r.Kind, tags)
+		printf(out, "  %-*s  %-*s  %s\n", idW, r.ID, kindW, r.Kind, tags)
 	}
 }

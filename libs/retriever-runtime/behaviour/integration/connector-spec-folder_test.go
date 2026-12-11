@@ -24,6 +24,8 @@ func digestOf(text string) string {
 
 // @scenario specs/libs/retriever-runtime/behaviours/connector-spec-folder.feature: Every YAML spec file of the folder is read in name order with its digest
 func TestEveryYAMLSpecFileOfTheFolderIsReadInNameOrderWithItsDigest(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"b.yml": "kind: b\n", "a.yaml": "kind: a\n"})
 	files, err := specfolder.Read(os.DirFS(dir), specSizeLimit)
@@ -40,6 +42,8 @@ func TestEveryYAMLSpecFileOfTheFolderIsReadInNameOrderWithItsDigest(t *testing.T
 
 // @scenario specs/libs/retriever-runtime/behaviours/connector-spec-folder.feature: Entries that are not YAML spec files are skipped
 func TestEntriesThatAreNotYAMLSpecFilesAreSkipped(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"a.yml": "kind: a\n", "notes.txt": "notes", "readme": "readme"})
 	files, err := specfolder.Read(os.DirFS(dir), specSizeLimit)
@@ -53,6 +57,8 @@ func TestEntriesThatAreNotYAMLSpecFilesAreSkipped(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/connector-spec-folder.feature: An empty folder has no spec files
 func TestAnEmptyFolderHasNoSpecFiles(t *testing.T) {
+	t.Parallel()
+
 	files, err := specfolder.Read(os.DirFS(t.TempDir()), specSizeLimit)
 	if err != nil || len(files) != 0 {
 		t.Fatalf("Read = %d files, error %v; want none and no error", len(files), err)
@@ -61,24 +67,32 @@ func TestAnEmptyFolderHasNoSpecFiles(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/connector-spec-folder.feature: A spec file that is a symbolic link or a folder refuses the whole read
 func TestASpecFileThatIsASymbolicLinkOrAFolderRefusesTheWholeRead(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		setup func(t *testing.T, dir string)
 	}{
 		{"symbolic link", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeFiles(t, dir, map[string]string{"real.yml": "kind: a\n"})
 			if err := os.Symlink(filepath.Join(dir, "real.yml"), filepath.Join(dir, "bad.yml")); err != nil {
 				t.Fatalf("symlink: %v", err)
 			}
 		}},
 		{"folder", func(t *testing.T, dir string) {
-			if err := os.Mkdir(filepath.Join(dir, "bad.yml"), 0o755); err != nil {
+			t.Helper()
+
+			if err := os.Mkdir(filepath.Join(dir, "bad.yml"), 0o750); err != nil {
 				t.Fatalf("mkdir: %v", err)
 			}
 		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			tc.setup(t, dir)
 			files, err := specfolder.Read(os.DirFS(dir), specSizeLimit)
@@ -92,6 +106,8 @@ func TestASpecFileThatIsASymbolicLinkOrAFolderRefusesTheWholeRead(t *testing.T) 
 
 // @scenario specs/libs/retriever-runtime/behaviours/connector-spec-folder.feature: A spec file over the size limit refuses the read and names the file
 func TestASpecFileOverTheSizeLimitRefusesTheReadAndNamesTheFile(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"big.yml": strings.Repeat("x", specSizeLimit+1)})
 	files, err := specfolder.Read(os.DirFS(dir), specSizeLimit)
@@ -103,6 +119,8 @@ func TestASpecFileOverTheSizeLimitRefusesTheReadAndNamesTheFile(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/connector-spec-folder.feature: A spec file of exactly the size limit is read
 func TestASpecFileOfExactlyTheSizeLimitIsRead(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"edge.yml": strings.Repeat("x", specSizeLimit)})
 	files, err := specfolder.Read(os.DirFS(dir), specSizeLimit)
@@ -113,6 +131,8 @@ func TestASpecFileOfExactlyTheSizeLimitIsRead(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/connector-spec-folder.feature: A folder that does not exist returns the no-folder error without a path
 func TestAFolderThatDoesNotExistReturnsTheNoFolderErrorWithoutAPath(t *testing.T) {
+	t.Parallel()
+
 	missing := filepath.Join(t.TempDir(), "connectors")
 	_, err := specfolder.Read(os.DirFS(missing), specSizeLimit)
 	wantError(t, err, "the connectors folder does not exist")
@@ -123,6 +143,8 @@ func TestAFolderThatDoesNotExistReturnsTheNoFolderErrorWithoutAPath(t *testing.T
 
 // @scenario specs/libs/retriever-runtime/behaviours/connector-spec-folder.feature: A folder that cannot be read returns the unreadable error, no path
 func TestAFolderThatCannotBeReadReturnsTheUnreadableErrorWithoutAPath(t *testing.T) {
+	t.Parallel()
+
 	// A regular file where the folder should be exists, and it cannot be listed as a folder.
 	file := filepath.Join(t.TempDir(), "connectors")
 	writeFiles(t, filepath.Dir(file), map[string]string{"connectors": "not a folder"})

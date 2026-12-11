@@ -13,8 +13,9 @@ import (
 	"net/http"
 	"sync"
 
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // ErrNoExchange is the error that the stub returns for a request that matches no script and no read example.
@@ -59,25 +60,25 @@ var _ http.RoundTripper = (*Stub)(nil)
 // examples name the same method and target, the first one answers, because a request is matched by its method and target.
 func New(s *spec.Spec) (*Stub, error) {
 	stub := &Stub{examples: map[string]Reply{}, scripts: map[string][]step{}}
-	for _, o := range s.Operations {
-		for _, ex := range o.Examples {
-			method, target, err := engine.ExampleTarget(s, o, ex.Request)
+	for _, operation := range s.Operations {
+		for _, example := range operation.Examples {
+			method, target, err := engine.ExampleTarget(s, operation, example.Request)
 			if err != nil {
-				return nil, fmt.Errorf("the example of %s does not bind: %w", o.ID, err)
+				return nil, fmt.Errorf("the example of %s does not bind: %w", operation.ID, err)
 			}
 			key := method + " " + target
 			if _, seen := stub.examples[key]; seen {
 				continue
 			}
-			body, err := encodeBody(ex.Response.Body)
+			body, err := encodeBody(example.Response.Body)
 			if err != nil {
-				return nil, fmt.Errorf("the example of %s has a body that does not encode: %w", o.ID, err)
+				return nil, fmt.Errorf("the example of %s has a body that does not encode: %w", operation.ID, err)
 			}
 			header := http.Header{}
-			for name, value := range ex.Response.Headers {
+			for name, value := range example.Response.Headers {
 				header.Set(name, value)
 			}
-			stub.examples[key] = Reply{Status: ex.Response.Status, Header: header, Body: body}
+			stub.examples[key] = Reply{Status: example.Response.Status, Header: header, Body: body}
 		}
 	}
 	return stub, nil
@@ -88,7 +89,7 @@ func encodeBody(body any) ([]byte, error) {
 	if body == nil {
 		return nil, nil
 	}
-	return json.Marshal(body)
+	return json.Marshal(body) //nolint:wrapcheck // New wraps it with the operation ID
 }
 
 // Script sets the replies for one method and target, and it replaces any earlier script for that key. The replies are
@@ -96,14 +97,14 @@ func encodeBody(body any) ([]byte, error) {
 func (s *Stub) Script(method, target string, replies ...Reply) {
 	steps := make([]step, 0, len(replies))
 	for _, r := range replies {
-		steps = append(steps, step{reply: r})
+		steps = append(steps, step{reply: r, err: nil})
 	}
 	s.setScript(method, target, steps)
 }
 
 // Fail sets a transport error for one method and target, which every later request to that key returns.
 func (s *Stub) Fail(method, target string, err error) {
-	s.setScript(method, target, []step{{err: err}})
+	s.setScript(method, target, []step{{err: err, reply: Reply{Status: 0, Header: nil, Body: nil}}})
 }
 
 // setScript replaces the steps of one key.
@@ -119,8 +120,9 @@ func (s *Stub) setScript(method, target string, steps []step) {
 func (s *Stub) RoundTrip(req *http.Request) (*http.Response, error) {
 	var body []byte
 	if req.Body != nil {
-		body, _ = io.ReadAll(req.Body)
-		_ = req.Body.Close()
+		// The record keeps whatever the body gave, so a read or close fault of a test's body is not an error here.
+		body, _ = io.ReadAll(req.Body) //nolint:errcheck // a short read is recorded as it is
+		_ = req.Body.Close()           //nolint:errcheck // the body is already drained
 	}
 	target := req.URL.EscapedPath()
 	if req.URL.RawQuery != "" {

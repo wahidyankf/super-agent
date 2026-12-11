@@ -5,6 +5,7 @@ package e2e_test
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -29,7 +30,7 @@ const (
 func commandBinary(t *testing.T, pkg string) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), pkg)
-	cmd := exec.Command("go", "build", "-o", bin, "./"+pkg)
+	cmd := exec.CommandContext(context.Background(), "go", "build", "-o", bin, "./"+pkg)
 	cmd.Dir = filepath.Join("..", "..")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build %s: %v: %s", pkg, err, out)
@@ -47,15 +48,14 @@ type result struct {
 // runCommand runs bin with args and env, and waits for it to end. A nil env inherits the environment of the test.
 func runCommand(t *testing.T, env []string, bin string, args ...string) result {
 	t.Helper()
-	cmd := exec.Command(bin, args...)
+	cmd := exec.CommandContext(context.Background(), bin, args...)
 	cmd.Env = env
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	code := 0
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 		code = exitErr.ExitCode()
 	} else if err != nil {
 		t.Fatalf("run %s: %v", bin, err)
@@ -74,7 +74,7 @@ type running struct {
 // startCommand starts bin with args and env, and reads the line that announces its address.
 func startCommand(t *testing.T, env []string, bin string, args ...string) *running {
 	t.Helper()
-	cmd := exec.Command(bin, args...)
+	cmd := exec.CommandContext(context.Background(), bin, args...)
 	cmd.Env = env
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -82,22 +82,22 @@ func startCommand(t *testing.T, env []string, bin string, args ...string) *runni
 	}
 	stderr := &bytes.Buffer{}
 	cmd.Stderr = stderr
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("start %s: %v", bin, err)
+	if startErr := cmd.Start(); startErr != nil {
+		t.Fatalf("start %s: %v", bin, startErr)
 	}
-	r := &running{cmd: cmd, stderr: stderr}
+	run := &running{cmd: cmd, stderr: stderr}
 	t.Cleanup(func() {
-		if !r.ended {
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
+		if !run.ended {
+			_ = cmd.Process.Kill() //nolint:errcheck // the process may have ended already; Wait reaps it either way
+			_ = cmd.Wait()         //nolint:errcheck // the process was killed, so its exit status says nothing
 		}
 	})
 	line, err := bufio.NewReader(stdout).ReadString('\n')
 	if err != nil {
 		t.Fatalf("read the announcement of %s: %v; stderr: %s", bin, err, stderr.String())
 	}
-	r.announce = strings.TrimSpace(line)
-	return r
+	run.announce = strings.TrimSpace(line)
+	return run
 }
 
 // stop sends the interrupt that a user sends, waits for the command to return, and gives its exit status.
@@ -108,8 +108,7 @@ func (r *running) stop(t *testing.T) int {
 	}
 	err := r.cmd.Wait()
 	r.ended = true
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 		return exitErr.ExitCode()
 	}
 	if err != nil {

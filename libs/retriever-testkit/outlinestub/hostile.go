@@ -15,19 +15,19 @@ func HostileReply(body []byte, key string, value any) ([]byte, error) {
 		return nil, fmt.Errorf("the reply is not JSON: %w", err)
 	}
 	inject(root, key, value)
-	return json.Marshal(root)
+	return json.Marshal(root) //nolint:wrapcheck // root was decoded from JSON and holds only JSON values, so it encodes
 }
 
-// inject sets key in every object under v, and walks into every list.
-func inject(v any, key string, value any) {
-	switch x := v.(type) {
+// inject sets key in every object under node, and walks into every list.
+func inject(node any, key string, value any) {
+	switch typed := node.(type) {
 	case map[string]any:
-		x[key] = value
-		for _, child := range x {
+		typed[key] = value
+		for _, child := range typed {
 			inject(child, key, value)
 		}
 	case []any:
-		for _, item := range x {
+		for _, item := range typed {
 			inject(item, key, value)
 		}
 	}

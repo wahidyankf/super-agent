@@ -9,12 +9,12 @@ import (
 // TestSeamAllowedMethods returns the closed list of Kiwi methods the adapter may call, in sorted order. It reads the table
 // that every call checks, so a unit binding can assert the table without reaching into the package.
 func TestSeamAllowedMethods() []string {
-	return sortedMethods(allowedMethods)
+	return sortedMethods(allowedMethods())
 }
 
 // TestSeamWriteMethods returns the allowed methods that change Kiwi, in sorted order.
 func TestSeamWriteMethods() []string {
-	return sortedMethods(writeMethods)
+	return sortedMethods(writeMethods())
 }
 
 // TestSeamGuardArguments returns the refusal of the argument guard for params, at any depth. Every request passes this

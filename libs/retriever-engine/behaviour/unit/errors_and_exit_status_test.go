@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 )
 
@@ -15,6 +16,8 @@ import (
 //
 // @scenario specs/libs/retriever-engine/behaviours/errors-and-exit-status.feature: A failure carries a stable code that names its source kind and its reason
 func TestFailureCarriesTheCodeOfItsKindAndReason(t *testing.T) {
+	t.Parallel()
+
 	model := rebindSpec(t, wireNetOps)
 	rt := rebindReplies(rebindJSON(http.StatusNotFound, `{}`))
 	_, err := wireRun(t, model, rt, "example-wiki.docs.get", wireNetDocArgs())
@@ -30,6 +33,8 @@ func TestFailureCarriesTheCodeOfItsKindAndReason(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/errors-and-exit-status.feature: A refused network connection carries a code that names the connector area
 func TestRefusedNetworkCarriesTheConnectorCode(t *testing.T) {
+	t.Parallel()
+
 	model := rebindSpec(t, wireNetOps)
 	n := &wireNetwork{answers: wireAnswers(ipv4Text(10, 0, 0, 1))}
 	_, err := wireNetEngine(t, model, n).Read(context.Background(), "example-wiki.docs.get", wireNetDocArgs())
@@ -49,6 +54,8 @@ func TestRefusedNetworkCarriesTheConnectorCode(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/errors-and-exit-status.feature: A failure of kind <outcome> maps to exit status <status>
 func TestExitStatusOfEachFailureKind(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		outcome string
 		reply   rebindReply
@@ -59,15 +66,17 @@ func TestExitStatusOfEachFailureKind(t *testing.T) {
 		{"any other failure", rebindJSON(http.StatusNotFound, `{}`), 2},
 	}
 	model := rebindSpec(t, wireNetOps)
-	for _, c := range cases {
-		t.Run(c.outcome, func(t *testing.T) {
-			rt := rebindReplies(c.reply)
+	for _, item := range cases {
+		t.Run(item.outcome, func(t *testing.T) {
+			t.Parallel()
+
+			rt := rebindReplies(item.reply)
 			_, err := wireRun(t, model, rt, "example-wiki.docs.get", wireNetDocArgs())
 			if err == nil {
 				t.Fatal("the read did not fail")
 			}
-			if got := engine.ExitStatus(err); got != c.status {
-				t.Fatalf("exit status = %d, want %d", got, c.status)
+			if got := engine.ExitStatus(err); got != item.status {
+				t.Fatalf("exit status = %d, want %d", got, item.status)
 			}
 		})
 	}

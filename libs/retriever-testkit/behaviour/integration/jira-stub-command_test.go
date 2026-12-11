@@ -4,6 +4,7 @@ package integration_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -20,7 +21,7 @@ import (
 // jiraCommandHost returns the real host of the Jira command with the signal wait the test passes. Its files, clock, TLS
 // server, and record file are real.
 func jiraCommandHost(notify commandNotify) jiracmd.Host {
-	h := jiracmd.Real
+	h := jiracmd.Real()
 	h.Notify = notify
 	return h
 }
@@ -33,7 +34,7 @@ func jiraBasicHeader(email, token string) string {
 // jiraCallAs sends one GET of jiraMyself to base with the Basic header of the account, through client, and returns the status.
 func jiraCallAs(t *testing.T, client *http.Client, base, email, token string) int {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodGet, base+jiraMyself, nil)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, base+jiraMyself, nil)
 	if err != nil {
 		t.Fatalf("build the request: %v", err)
 	}
@@ -42,13 +43,17 @@ func jiraCallAs(t *testing.T, client *http.Client, base, email, token string) in
 	if err != nil {
 		t.Fatalf("GET %s: %v", jiraMyself, err)
 	}
-	defer resp.Body.Close()
-	_, _ = io.ReadAll(resp.Body)
+	defer closeReply(t, resp)
+	if _, err := io.ReadAll(resp.Body); err != nil {
+		t.Fatalf("read the reply: %v", err)
+	}
 	return resp.StatusCode
 }
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub-command.feature: A config file supplies the account and the token in place of the flags
 func TestJiraCommandConfigFileSuppliesTheAccountOverRealTLS(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	config := filepath.Join(dir, "stub.json")
 	data, err := json.Marshal(jirastub.Config{Email: "config@example.test", Token: "config-token"})
@@ -58,25 +63,27 @@ func TestJiraCommandConfigFileSuppliesTheAccountOverRealTLS(t *testing.T) {
 	if err := os.WriteFile(config, data, 0o600); err != nil {
 		t.Fatalf("write the config file: %v", err)
 	}
-	ca := filepath.Join(dir, "ca.pem")
-	r := startCommandRun(t, func(stdout, stderr io.Writer, notify commandNotify) int {
-		return jiracmd.Run([]string{"-ca-file", ca, "-config", config}, stdout, stderr, jiraCommandHost(notify))
+	authority := filepath.Join(dir, "ca.pem")
+	commandRun := startCommandRun(t, func(stdout, stderr io.Writer, notify commandNotify) int {
+		return jiracmd.Run([]string{"-ca-file", authority, "-config", config}, stdout, stderr, jiraCommandHost(notify))
 	})
-	base, found := strings.CutPrefix(r.readLine(t), "jira stub listening on ")
+	base, found := strings.CutPrefix(commandRun.readLine(t), "jira stub listening on ")
 	if !found {
 		t.Fatalf("the announcement lacks its prefix: %q", base)
 	}
 
-	if status := jiraCallAs(t, commandCAClient(t, ca), base, "config@example.test", "config-token"); status != http.StatusOK {
+	if status := jiraCallAs(t, commandCAClient(t, authority), base, "config@example.test", "config-token"); status != http.StatusOK {
 		t.Fatalf("the stub answered %d to the config account, want 200", status)
 	}
-	if status := r.finish(t); status != 0 {
+	if status := commandRun.finish(t); status != 0 {
 		t.Fatalf("status %d after the stop signal, want 0", status)
 	}
 }
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub-command.feature: A config file that cannot be read or parsed is refused with its error
 func TestJiraCommandRefusesAConfigFileThatCannotBeReadOrParsedFromDisk(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		content []byte
@@ -86,19 +93,21 @@ func TestJiraCommandRefusesAConfigFileThatCannotBeReadOrParsedFromDisk(t *testin
 		{name: "cannot be read", absent: true, message: "read the config file"},
 		{name: "is not valid JSON", content: []byte("{not json"), message: "parse the config file"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			config := filepath.Join(dir, "stub.json")
-			if !tc.absent {
-				if err := os.WriteFile(config, tc.content, 0o600); err != nil {
+			if !testCase.absent {
+				if err := os.WriteFile(config, testCase.content, 0o600); err != nil {
 					t.Fatalf("write the config file: %v", err)
 				}
 			}
 			var out, errOut bytes.Buffer
-			status := jiracmd.Run([]string{"-ca-file", filepath.Join(dir, "ca.pem"), "-config", config}, &out, &errOut, jiracmd.Real)
-			if status != 1 || !strings.HasPrefix(errOut.String(), tc.message) {
-				t.Fatalf("status %d and stderr %q, want 1 with an error that starts with %q", status, errOut.String(), tc.message)
+			status := jiracmd.Run([]string{"-ca-file", filepath.Join(dir, "ca.pem"), "-config", config}, &out, &errOut, jiracmd.Real())
+			if status != 1 || !strings.HasPrefix(errOut.String(), testCase.message) {
+				t.Fatalf("status %d and stderr %q, want 1 with an error that starts with %q", status, errOut.String(), testCase.message)
 			}
 			if out.Len() != 0 {
 				t.Fatalf("the command announced %q before refusing the config", out.String())
@@ -109,17 +118,19 @@ func TestJiraCommandRefusesAConfigFileThatCannotBeReadOrParsedFromDisk(t *testin
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub-command.feature: The record file holds one JSON line for each request and never the token
 func TestJiraCommandRecordFileHoldsOneLineAndNeverTheTokenOverRealTLS(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
-	ca := filepath.Join(dir, "ca.pem")
+	authority := filepath.Join(dir, "ca.pem")
 	record := filepath.Join(dir, "requests.jsonl")
-	r := startCommandRun(t, func(stdout, stderr io.Writer, notify commandNotify) int {
-		return jiracmd.Run([]string{"-ca-file", ca, "-email", jiraEmail, "-token", jiraToken, "-record", record}, stdout, stderr, jiraCommandHost(notify))
+	commandRun := startCommandRun(t, func(stdout, stderr io.Writer, notify commandNotify) int {
+		return jiracmd.Run([]string{"-ca-file", authority, "-email", jiraEmail, "-token", jiraToken, "-record", record}, stdout, stderr, jiraCommandHost(notify))
 	})
-	base, _ := strings.CutPrefix(r.readLine(t), "jira stub listening on ")
-	if status := jiraCallAs(t, commandCAClient(t, ca), base, jiraEmail, jiraToken); status != http.StatusOK {
+	base, _ := strings.CutPrefix(commandRun.readLine(t), "jira stub listening on ")
+	if status := jiraCallAs(t, commandCAClient(t, authority), base, jiraEmail, jiraToken); status != http.StatusOK {
 		t.Fatalf("the stub answered %d to the synthetic account, want 200", status)
 	}
-	if status := r.finish(t); status != 0 {
+	if status := commandRun.finish(t); status != 0 {
 		t.Fatalf("status %d after the stop signal, want 0", status)
 	}
 
@@ -137,26 +148,30 @@ func TestJiraCommandRecordFileHoldsOneLineAndNeverTheTokenOverRealTLS(t *testing
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub-command.feature: The command writes the certificate, then announces its address
 func TestJiraCommandWritesTheCertificateBeforeAnnouncingItsAddress(t *testing.T) {
-	ca := filepath.Join(t.TempDir(), "ca.pem")
-	r := startCommandRun(t, func(stdout, stderr io.Writer, notify commandNotify) int {
-		return jiracmd.Run([]string{"-ca-file", ca, "-email", jiraEmail, "-token", jiraToken}, stdout, stderr, jiraCommandHost(notify))
+	t.Parallel()
+
+	authority := filepath.Join(t.TempDir(), "ca.pem")
+	commandRun := startCommandRun(t, func(stdout, stderr io.Writer, notify commandNotify) int {
+		return jiracmd.Run([]string{"-ca-file", authority, "-email", jiraEmail, "-token", jiraToken}, stdout, stderr, jiraCommandHost(notify))
 	})
 	// The certificate is written before the announcement, so the file exists by the time the line is read.
-	line := r.readLine(t)
+	line := commandRun.readLine(t)
 	if !strings.HasPrefix(line, "jira stub listening on https://127.0.0.1:") {
 		t.Fatalf("the announcement is %q, want a loopback TLS address", line)
 	}
-	data, err := os.ReadFile(ca)
+	data, err := os.ReadFile(authority)
 	if err != nil || !bytes.Contains(data, []byte("BEGIN CERTIFICATE")) {
 		t.Fatalf("the certificate file = %v, want a PEM certificate by the announcement", err)
 	}
-	if status := r.finish(t); status != 0 {
+	if status := commandRun.finish(t); status != 0 {
 		t.Fatalf("status %d after the stop signal, want 0", status)
 	}
 }
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub-command.feature: A clean run exits 0, and a failed run prints its error and exits 1
 func TestJiraCommandCleanRunExitsZeroAndFailedRunExitsOneOverRealFiles(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	clean := startCommandRun(t, func(stdout, stderr io.Writer, notify commandNotify) int {
 		return jiracmd.Run([]string{"-ca-file", filepath.Join(dir, "ca.pem"), "-email", jiraEmail, "-token", jiraToken}, stdout, stderr, jiraCommandHost(notify))

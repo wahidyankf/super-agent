@@ -7,17 +7,17 @@ import (
 	"syscall"
 )
 
-// signalCause is the cancellation cause that names the signal which ended a session.
-type signalCause struct {
+// signalCauseError is the cancellation cause that names the signal which ended a session.
+type signalCauseError struct {
 	sig os.Signal
 }
 
 // Error names the signal, so a log line that carries the cause reads as a signal and not as a failure.
-func (c signalCause) Error() string { return "received " + c.sig.String() }
+func (c signalCauseError) Error() string { return "received " + c.sig.String() }
 
 // SignalCause returns the cancellation cause for sig. A caller that owns the context in Deps cancels it with this cause
 // to end serve or mcp as if the process had received sig.
-func SignalCause(sig os.Signal) error { return signalCause{sig: sig} }
+func SignalCause(sig os.Signal) error { return signalCauseError{sig: sig} }
 
 // withSignals returns a context that ends when parent ends, or when SIGINT or SIGTERM arrives. A signal cancels the
 // context with its SignalCause. The notify and stop functions are the signal source (os/signal in the process, a double
@@ -40,8 +40,7 @@ func withSignals(parent context.Context, notify func(chan<- os.Signal, ...os.Sig
 // endedBySignal reports the status of a session that a signal ended: 130 for an interrupt and 143 for SIGTERM. The
 // second result is false when no signal ended the context.
 func endedBySignal(ctx context.Context) (int, bool) {
-	var c signalCause
-	if errors.As(context.Cause(ctx), &c) {
+	if c, ok := errors.AsType[signalCauseError](context.Cause(ctx)); ok {
 		return signalExitStatus(c.sig), true
 	}
 	return 0, false

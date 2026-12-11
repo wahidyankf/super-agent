@@ -4,19 +4,23 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"net"
+	"net" //nolint:depguard // net.Conn is the type the Network port dials; the test opens no socket
+	"net/http"
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // TestAListOperationSendsOneDeclaredRequestAndMapsItsFields is the first scenario of pull request 3: a list operation
 // against the replay stub sends one request with the declared method, path, and header, and the result holds the
 // mapped fields.
 func TestAListOperationSendsOneDeclaredRequestAndMapsItsFields(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	rec, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(map[string]any{"limit": 20}))
 	if err != nil {
@@ -26,16 +30,7 @@ func TestAListOperationSendsOneDeclaredRequestAndMapsItsFields(t *testing.T) {
 	if len(reqs) != 1 {
 		t.Fatalf("the stub received %d requests, want 1", len(reqs))
 	}
-	r := reqs[0]
-	if r.Method != "GET" || r.Path != "/v1/docs" || r.Query != "limit=20" {
-		t.Fatalf("request = %s %s?%s, want GET /v1/docs?limit=20", r.Method, r.Path, r.Query)
-	}
-	if got := r.Header.Get("X-Example-Client"); got != "retriever" {
-		t.Fatalf("declared header = %q, want retriever", got)
-	}
-	if got := r.Header.Get("Authorization"); got != "Bearer "+fixtureKey {
-		t.Fatalf("Authorization header is not the bearer form of the key")
-	}
+	checkDeclaredListRequest(t, reqs[0])
 	if !rec.IsList() || len(rec.Items()) != 1 {
 		t.Fatalf("the result is not a list of one item")
 	}
@@ -47,8 +42,25 @@ func TestAListOperationSendsOneDeclaredRequestAndMapsItsFields(t *testing.T) {
 	}
 }
 
+// checkDeclaredListRequest checks the one request of the list read: its method, path, and query, its declared header,
+// and the bearer form of the key.
+func checkDeclaredListRequest(t *testing.T, request replay.Request) {
+	t.Helper()
+	if request.Method != http.MethodGet || request.Path != "/v1/docs" || request.Query != "limit=20" {
+		t.Fatalf("request = %s %s?%s, want GET /v1/docs?limit=20", request.Method, request.Path, request.Query)
+	}
+	if got := request.Header.Get("X-Example-Client"); got != "retriever" {
+		t.Fatalf("declared header = %q, want retriever", got)
+	}
+	if got := request.Header.Get("Authorization"); got != "Bearer "+fixtureKey {
+		t.Fatalf("Authorization header is not the bearer form of the key")
+	}
+}
+
 // TestAnObjectReadMapsEachDeclaredField checks an object read that the replay stub answers with its canned body.
 func TestAnObjectReadMapsEachDeclaredField(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	rec, err := eng.Read(context.Background(), "example-wiki.docs.search", domain.NewArgs(map[string]any{"note": "first"}))
 	if err != nil {
@@ -67,6 +79,8 @@ func TestAnObjectReadMapsEachDeclaredField(t *testing.T) {
 
 // TestPagingOffsetCollectsEachPageUntilAShortPage reads three offset pages, the last one short.
 func TestPagingOffsetCollectsEachPageUntilAShortPage(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	stub.Script("GET", "/v1/docs/page?limit=2&offset=0", page(`{"items":[{"id":"doc-1"},{"id":"doc-2"}]}`))
 	stub.Script("GET", "/v1/docs/page?limit=2&offset=2", page(`{"items":[{"id":"doc-3"},{"id":"doc-4"}]}`))
@@ -89,6 +103,8 @@ func TestPagingOffsetCollectsEachPageUntilAShortPage(t *testing.T) {
 // TestPagingStopsAtTheSpecPageCap checks that a spec which lowers max_pages gets only that many pages, and that the
 // result says more rows exist.
 func TestPagingStopsAtTheSpecPageCap(t *testing.T) {
+	t.Parallel()
+
 	s := loadSpecFrom(t, lowered(t, "limits:\n  timeout_seconds: 20\n  max_pages: 5", "limits:\n  timeout_seconds: 20\n  max_pages: 2"))
 	eng, stub, _ := newStubEngine(t, s)
 	stub.Script("GET", "/v1/docs/page?limit=2&offset=0", page(`{"items":[{"id":"doc-1"},{"id":"doc-2"}]}`))
@@ -112,6 +128,8 @@ func TestPagingStopsAtTheSpecPageCap(t *testing.T) {
 
 // TestCursorPagingFollowsTheNextCursorUntilItIsNull reads two cursor pages.
 func TestCursorPagingFollowsTheNextCursorUntilItIsNull(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	stub.Script("GET", "/v1/docs?limit=20", page(`{"items":[{"id":"doc-1"}],"next_cursor":"c2"}`))
 	stub.Script("GET", "/v1/docs?cursor=c2&limit=20", page(`{"items":[{"id":"doc-2"}],"next_cursor":null}`))
@@ -129,6 +147,8 @@ func TestCursorPagingFollowsTheNextCursorUntilItIsNull(t *testing.T) {
 
 // TestCursorPagingStopsAtTheCapWithoutAContinuation reads a cursor list that never ends, so the cap stops it.
 func TestCursorPagingStopsAtTheCapWithoutAContinuation(t *testing.T) {
+	t.Parallel()
+
 	s := loadSpecFrom(t, lowered(t, "      max_pages: 5\n      cursor_param", "      max_pages: 2\n      cursor_param"))
 	eng, stub, _ := newStubEngine(t, s)
 	stub.Script("GET", "/v1/docs?limit=20", page(`{"items":[{"id":"doc-1"}],"next_cursor":"c2"}`))
@@ -145,6 +165,8 @@ func TestCursorPagingStopsAtTheCapWithoutAContinuation(t *testing.T) {
 
 // TestGatewayListCollectionsReadsTheRoleOperation checks the role read that lists collections.
 func TestGatewayListCollectionsReadsTheRoleOperation(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	stub.Script("GET", "/v1/collections", page(`{"items":[{"id":"col-1","name":"Handbook"}]}`))
 	cols, err := eng.ListCollections(context.Background())
@@ -158,6 +180,8 @@ func TestGatewayListCollectionsReadsTheRoleOperation(t *testing.T) {
 
 // TestGatewayReadsWithoutARoleAreUnsupported checks the gateway reads that the spec does not serve.
 func TestGatewayReadsWithoutARoleAreUnsupported(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	col, err := domain.NewCollectionID("col-1")
 	if err != nil {
@@ -180,6 +204,8 @@ func TestGatewayReadsWithoutARoleAreUnsupported(t *testing.T) {
 
 // TestAWriteOperationIsRefusedBeforeAnyRequest checks that the reader refuses a change, and sends nothing.
 func TestAWriteOperationIsRefusedBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	_, err := eng.Read(context.Background(), "example-wiki.docs.create", domain.NewArgs(map[string]any{"title": "x"}))
 	if !errors.Is(err, domain.ErrWrongOperationClass) {
@@ -192,6 +218,8 @@ func TestAWriteOperationIsRefusedBeforeAnyRequest(t *testing.T) {
 
 // TestAnUnknownOperationIsUnsupported checks an operation the spec does not declare.
 func TestAnUnknownOperationIsUnsupported(t *testing.T) {
+	t.Parallel()
+
 	eng, _, _ := newStubEngine(t, loadSpec(t))
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.nothing", domain.NewArgs(nil)); !errors.Is(err, domain.ErrUnsupportedOperation) {
 		t.Fatalf("err = %v, want ErrUnsupportedOperation", err)
@@ -201,6 +229,8 @@ func TestAnUnknownOperationIsUnsupported(t *testing.T) {
 // TestAConverterIsUnsupportedBeforeAnyRequest checks that a read needing a converter of a later pull request fails
 // closed, and sends nothing.
 func TestAConverterIsUnsupportedBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	_, err := eng.Read(context.Background(), "example-wiki.docs.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
 	if !errors.Is(err, domain.ErrUnsupportedOperation) {
@@ -214,6 +244,8 @@ func TestAConverterIsUnsupportedBeforeAnyRequest(t *testing.T) {
 // TestS2_AnUndeclaredArgumentIsRefusedBeforeAnyRequest checks that a name the spec does not declare never reaches a
 // request.
 func TestS2_AnUndeclaredArgumentIsRefusedBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	_, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(map[string]any{"undeclared": "x"}))
 	if !errors.Is(err, domain.ErrUnknownArgument) {
@@ -227,6 +259,8 @@ func TestS2_AnUndeclaredArgumentIsRefusedBeforeAnyRequest(t *testing.T) {
 // TestS2_ARequestCarriesOnlyTheDeclaredHeaders checks that the request holds the headers of the spec, the accept header,
 // and the authorization header, and nothing else that the environment could add.
 func TestS2_ARequestCarriesOnlyTheDeclaredHeaders(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil)); err != nil {
 		t.Fatalf("Read: %v", err)
@@ -249,6 +283,8 @@ func TestS2_ARequestCarriesOnlyTheDeclaredHeaders(t *testing.T) {
 // TestAMissingPathArgumentIsRefusedBeforeAnyRequest checks that a required path parameter must be set, and that a
 // value of the wrong type is refused by its kind, before any request leaves.
 func TestAMissingPathArgumentIsRefusedBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.get", domain.NewArgs(nil)); !errors.Is(err, domain.ErrMissingArgument) {
 		t.Fatalf("a missing path argument = %v, want ErrMissingArgument", err)
@@ -264,6 +300,8 @@ func TestAMissingPathArgumentIsRefusedBeforeAnyRequest(t *testing.T) {
 // TestTheTimeLimitIsTheSpecLimitWhenLowerAndTheDefaultOtherwise checks the time limit of a request. A spec may lower
 // the 30 second default, and it never raises it.
 func TestTheTimeLimitIsTheSpecLimitWhenLowerAndTheDefaultOtherwise(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		doc  string
@@ -273,14 +311,16 @@ func TestTheTimeLimitIsTheSpecLimitWhenLowerAndTheDefaultOtherwise(t *testing.T)
 		{"a spec limit lowered to three seconds", lowered(t, "timeout_seconds: 20", "timeout_seconds: 3"), "3s"},
 		{"no spec limit, so the default", lowered(t, "limits:\n  timeout_seconds: 20\n  max_pages: 5\n", ""), "30s"},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			eng, _, clock := newStubEngineFrom(t, loadSpecFrom(t, c.doc))
+	for _, item := range cases {
+		t.Run(item.name, func(t *testing.T) {
+			t.Parallel()
+
+			eng, _, clock := newStubEngineFrom(t, loadSpecFrom(t, item.doc))
 			if _, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil)); err != nil {
 				t.Fatalf("Read: %v", err)
 			}
-			if got := clock.limitsSeen()[0].String(); got != c.want {
-				t.Fatalf("time limit = %s, want %s", got, c.want)
+			if got := clock.limitsSeen()[0].String(); got != item.want {
+				t.Fatalf("time limit = %s, want %s", got, item.want)
 			}
 		})
 	}
@@ -288,7 +328,9 @@ func TestTheTimeLimitIsTheSpecLimitWhenLowerAndTheDefaultOtherwise(t *testing.T)
 
 // TestNewRefusesAnotherKind checks that a source of another kind is not bound to the spec.
 func TestNewRefusesAnotherKind(t *testing.T) {
-	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: "example-wiki"}, domain.KindDefinition{Name: "other-wiki"})
+	t.Parallel()
+
+	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false}, domain.KindDefinition{Name: "other-wiki", Display: "", UsesIdentity: false})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,6 +346,8 @@ func TestNewRefusesAnotherKind(t *testing.T) {
 
 // TestNewRefusesAHostOutsideTheSuffixOfTheSpec checks the host-suffix rule of the spec.
 func TestNewRefusesAHostOutsideTheSuffixOfTheSpec(t *testing.T) {
+	t.Parallel()
+
 	src := testSourceAt(t, "https://docs.example.invalid")
 	if _, err := engine.New(loadSpec(t), src, stubPortsFor(t, loadSpec(t))); !errors.Is(err, domain.ErrInvalidEndpoint) {
 		t.Fatalf("err = %v, want ErrInvalidEndpoint", err)
@@ -312,9 +356,11 @@ func TestNewRefusesAHostOutsideTheSuffixOfTheSpec(t *testing.T) {
 
 // TestNewRefusesAnUnconfiguredEngine checks each port the engine needs before it may run.
 func TestNewRefusesAnUnconfiguredEngine(t *testing.T) {
-	s := loadSpec(t)
+	t.Parallel()
+
+	model := loadSpec(t)
 	src := testSource(t)
-	stub, err := replay.New(s)
+	stub, err := replay.New(model)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,13 +371,15 @@ func TestNewRefusesAnUnconfiguredEngine(t *testing.T) {
 		p    engine.Ports
 	}{
 		{"no spec", nil, engine.Ports{Credentials: &fakeCredentials{}, Clock: clock, Transport: stub}},
-		{"no credentials port", s, engine.Ports{Clock: clock, Transport: stub}},
-		{"no clock", s, engine.Ports{Credentials: &fakeCredentials{}, Transport: stub}},
-		{"no transport and no dialer", s, engine.Ports{Credentials: &fakeCredentials{}, Clock: clock}},
-		{"no transport and no lookup", s, engine.Ports{Credentials: &fakeCredentials{}, Clock: clock, Network: engine.Network{Dial: noDial}}},
+		{"no credentials port", model, engine.Ports{Clock: clock, Transport: stub}},
+		{"no clock", model, engine.Ports{Credentials: &fakeCredentials{}, Transport: stub}},
+		{"no transport and no dialer", model, engine.Ports{Credentials: &fakeCredentials{}, Clock: clock}},
+		{"no transport and no lookup", model, engine.Ports{Credentials: &fakeCredentials{}, Clock: clock, Network: engine.Network{Dial: noDial}}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			if _, err := engine.New(c.s, src, c.p); !errors.Is(err, engine.ErrNotConfigured) {
 				t.Fatalf("err = %v, want ErrNotConfigured", err)
 			}
@@ -341,19 +389,23 @@ func TestNewRefusesAnUnconfiguredEngine(t *testing.T) {
 
 // TestNewRefusesBasicAuthWithoutIdentities checks that basic authentication needs the identity port.
 func TestNewRefusesBasicAuthWithoutIdentities(t *testing.T) {
-	s := basicSpec(t)
-	stub, err := replay.New(s)
+	t.Parallel()
+
+	model := basicSpec(t)
+	stub, err := replay.New(model)
 	if err != nil {
 		t.Fatal(err)
 	}
 	p := engine.Ports{Credentials: &fakeCredentials{}, Clock: &fakeClock{}, Transport: stub}
-	if _, err := engine.New(s, basicSource(t), p); !errors.Is(err, engine.ErrNotConfigured) {
+	if _, err := engine.New(model, basicSource(t), p); !errors.Is(err, engine.ErrNotConfigured) {
 		t.Fatalf("err = %v, want ErrNotConfigured", err)
 	}
 }
 
 // TestBasicAuthSendsTheIdentityAndTheKey checks the basic form of the authorization header.
 func TestBasicAuthSendsTheIdentityAndTheKey(t *testing.T) {
+	t.Parallel()
+
 	s := basicSpec(t)
 	stub, err := replay.New(s)
 	if err != nil {
@@ -377,6 +429,8 @@ func TestBasicAuthSendsTheIdentityAndTheKey(t *testing.T) {
 
 // TestHeaderAuthSendsTheKeyInTheDeclaredHeader checks the header form of authentication.
 func TestHeaderAuthSendsTheKeyInTheDeclaredHeader(t *testing.T) {
+	t.Parallel()
+
 	doc := replaceIn(t, wikiYAML, "type: bearer", "type: header")
 	doc = replaceIn(t, doc, "  credential_env: EXAMPLE_WIKI_API_KEY", "  credential_env: EXAMPLE_WIKI_API_KEY\n  header_name: X-Example-Token")
 	s := loadSpecFrom(t, doc)
@@ -395,6 +449,8 @@ func TestHeaderAuthSendsTheKeyInTheDeclaredHeader(t *testing.T) {
 // TestNewRefusesAModelThatTheSpecWouldRefuse checks that a model edited by hand is refused by the same rules the spec
 // applies: a partial slot, a reserved header, and a pointer that does not start with a slash.
 func TestNewRefusesAModelThatTheSpecWouldRefuse(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		edit func(*spec.Spec)
@@ -410,6 +466,8 @@ func TestNewRefusesAModelThatTheSpecWouldRefuse(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			s := loadSpec(t)
 			c.edit(s)
 			_, err := engine.New(s, testSource(t), stubPortsFor(t, loadSpec(t))) // the stub of the pristine fixture, not of the edited model
@@ -422,6 +480,8 @@ func TestNewRefusesAModelThatTheSpecWouldRefuse(t *testing.T) {
 
 // TestNewAcceptsTheFixtureWithoutEdit checks that the engine accepts the validated fixture as it is.
 func TestNewAcceptsTheFixtureWithoutEdit(t *testing.T) {
+	t.Parallel()
+
 	if _, err := engine.New(loadSpec(t), testSource(t), stubPortsFor(t, loadSpec(t))); err != nil {
 		t.Fatalf("New on the fixture: %v", err)
 	}
@@ -464,7 +524,7 @@ func basicSource(t *testing.T) domain.Source {
 // testSourceOfKind returns a source of the given kind on the documentation host.
 func testSourceOfKind(t *testing.T, kind domain.SourceKind) domain.Source {
 	t.Helper()
-	id, err := domain.NewSourceID("wiki-other")
+	sourceID, err := domain.NewSourceID("wiki-other")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -480,13 +540,13 @@ func testSourceOfKind(t *testing.T, kind domain.SourceKind) domain.Source {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return domain.NewSource(id, kind, tags, endpoint, cred)
+	return domain.NewSource(sourceID, kind, tags, endpoint, cred)
 }
 
 // testSourceAt returns a source of the fixture kind on the given endpoint.
 func testSourceAt(t *testing.T, endpointURL string) domain.Source {
 	t.Helper()
-	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: "example-wiki"})
+	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -498,7 +558,7 @@ func testSourceAt(t *testing.T, endpointURL string) domain.Source {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := domain.NewSourceID("wiki-main")
+	sourceID, err := domain.NewSourceID("wiki-main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -510,7 +570,7 @@ func testSourceAt(t *testing.T, endpointURL string) domain.Source {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return domain.NewSource(id, kind, tags, endpoint, cred)
+	return domain.NewSource(sourceID, kind, tags, endpoint, cred)
 }
 
 // noDial is a dialer that the test never expects to be called.
@@ -520,5 +580,5 @@ func noDial(context.Context, string, string) (net.Conn, error) {
 
 // page returns a 200 reply with the given JSON body.
 func page(body string) replay.Reply {
-	return replay.Reply{Status: 200, Body: []byte(body)}
+	return replay.Reply{Status: 200, Body: []byte(body), Header: nil}
 }

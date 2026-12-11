@@ -180,7 +180,7 @@ var rows = []Row{
 		Effect:      domain.EffectRead,
 		OpensWorld:  true,
 		Params: withPage(
-			documentIDParam("the document ID, from list_documents"),
+			documentIDParam(),
 			queryParam("the group name to search for"),
 			permissionParam(documentPermissions...),
 		),
@@ -216,7 +216,7 @@ var rows = []Row{
 		Effect:      domain.EffectRead,
 		OpensWorld:  true,
 		Params: withPage(
-			documentIDParam("the document ID, from list_documents"),
+			documentIDParam(),
 			queryParam("the user name to search for"),
 			permissionParam(documentPermissions...),
 		),
@@ -257,7 +257,7 @@ var rows = []Row{
 		Effect:      domain.EffectRead,
 		OpensWorld:  true,
 		Params: withPage(
-			documentIDParam("the document ID, from list_documents"),
+			documentIDParam(),
 			queryParam("the user name to search for"),
 			uuidParam("userId", "only this user, by the user's UUID"),
 		),
@@ -665,8 +665,8 @@ func collectionIDParam() Param {
 }
 
 // documentIDParam is the required document of a read of one document's members, by its ID.
-func documentIDParam(help string) Param {
-	return Param{Name: "documentId", Kind: KindDocumentID, Required: true, Help: help}
+func documentIDParam() Param {
+	return Param{Name: "documentId", Kind: KindDocumentID, Required: true, Help: "the document ID, from list_documents"}
 }
 
 // uuidParam is an optional UUID parameter.

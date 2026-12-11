@@ -3,10 +3,13 @@
 package integration_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,29 +19,44 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	plugin "github.com/wahidyankf/super-agent/libs/retriever-plugin"
 )
 
 // helperPath is the fixture plugin: one program whose behaviour the request method selects. TestMain builds it once.
+//
+//nolint:gochecknoglobals // TestMain builds the fixture once, and every test of the package reads its path.
 var helperPath string
 
 // TestMain builds the fixture plugin into a folder of its own, runs the tests, and removes the folder.
 func TestMain(m *testing.M) {
+	os.Exit(runWithFixture(m))
+}
+
+// runWithFixture builds the fixture plugin, runs the tests, removes the fixture folder, and returns the exit code. A
+// failed setup logs its reason and returns 1.
+func runWithFixture(m *testing.M) int {
 	dir, err := os.MkdirTemp("", "retriever-plugin-fixture-")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "make the fixture folder: %v\n", err)
-		os.Exit(1)
+		log.Printf("make the fixture folder: %v", err)
+		return 1
 	}
+	defer removeFixture(dir)
 	helperPath = filepath.Join(dir, "plugintest")
-	out, err := exec.Command("go", "build", "-o", helperPath, "../../testdata/plugin-helper.go").CombinedOutput()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "build the fixture plugin: %v\n%s", err, out)
-		_ = os.RemoveAll(dir)
-		os.Exit(1)
+	build := exec.CommandContext(context.Background(), "go", "build", "-o", helperPath, "../../testdata/plugin-helper.go")
+	if out, buildErr := build.CombinedOutput(); buildErr != nil {
+		log.Printf("build the fixture plugin: %v\n%s", buildErr, out)
+		return 1
 	}
-	code := m.Run()
-	_ = os.RemoveAll(dir)
-	os.Exit(code)
+	return m.Run()
+}
+
+// removeFixture removes the fixture folder after the run. A failure leaves a folder in the temporary area, so it is
+// logged and does not change the exit code of the tests.
+func removeFixture(dir string) {
+	if err := os.RemoveAll(dir); err != nil {
+		log.Printf("remove the fixture folder: %v", err)
+	}
 }
 
 // realFiles is the production plugin.Files over the real disk. It records every private folder it makes, and afterCopy
@@ -121,6 +139,8 @@ func helperConfig(t *testing.T, timeout time.Duration) plugin.Config {
 		CredentialEnv:   "EXAMPLE_WIKI_API_KEY",
 		CredentialValue: "credential-sentinel-9f2a",
 		Timeout:         timeout,
+		IdentityEnv:     "",
+		IdentityValue:   "",
 	}
 }
 
@@ -156,7 +176,7 @@ func wikiSource(t *testing.T, path string, withIdentity bool) domain.Source {
 // wikiSourceWithRef returns the outline source "docs" served by the plugin ref, with the identity name when set.
 func wikiSourceWithRef(t *testing.T, ref domain.PluginRef, withIdentity bool) domain.Source {
 	t.Helper()
-	id, err := domain.NewSourceID("docs")
+	ident, err := domain.NewSourceID("docs")
 	if err != nil {
 		t.Fatalf("NewSourceID: %v", err)
 	}
@@ -172,7 +192,7 @@ func wikiSourceWithRef(t *testing.T, ref domain.PluginRef, withIdentity bool) do
 	if err != nil {
 		t.Fatalf("NewTagSet: %v", err)
 	}
-	src := domain.NewSource(id, domain.KindOutline, tags, endpoint, credential).WithPlugin(ref)
+	src := domain.NewSource(ident, domain.KindOutline, tags, endpoint, credential).WithPlugin(ref)
 	if withIdentity {
 		identity, err := domain.NewIdentityRef("EXAMPLE_WIKI_EMAIL")
 		if err != nil {
@@ -234,4 +254,25 @@ func readPID(path string) int {
 		return 0
 	}
 	return pid
+}
+
+// assertAMismatchedPinStartsNoProcess pins a marker-writing script to pin, which its bytes do not match, and checks
+// that Call fails with the pin-mismatch error and the script never ran.
+func assertAMismatchedPinStartsNoProcess(t *testing.T, pin string) {
+	t.Helper()
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "started")
+	script := writeScript(t, dir, "plugin", "#!/bin/sh\ntouch '"+marker+"'\n")
+	ref, err := domain.NewPluginRef(script, pin)
+	if err != nil {
+		t.Fatalf("NewPluginRef: %v", err)
+	}
+	cfg := plugin.Config{Plugin: ref, CredentialEnv: "EXAMPLE_WIKI_API_KEY", CredentialValue: "credential-sentinel-9f2a", Timeout: 10 * time.Second, IdentityEnv: "", IdentityValue: ""}
+	_, err = plugin.Call(context.Background(), cfg, "env", nil, plugin.Seams{})
+	if _, ok := errors.AsType[plugin.PinMismatchError](err); !ok {
+		t.Fatalf("Call error = %#v, want the pin-mismatch error", err)
+	}
+	if _, statErr := os.Stat(marker); !errors.Is(statErr, fs.ErrNotExist) {
+		t.Fatal("the plugin ran although its bytes differ from the pin")
+	}
 }

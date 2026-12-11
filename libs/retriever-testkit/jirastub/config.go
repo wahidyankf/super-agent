@@ -3,7 +3,14 @@ package jirastub
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
+)
+
+// issueIDBase and projectIDBase start the numeric IDs of the numbered issues and projects.
+const (
+	issueIDBase   = 20000
+	projectIDBase = 30000
 )
 
 // Config is everything a stub holds: the synthetic credentials, the dataset, the faults, and the cookie. The end-to-end
@@ -11,18 +18,18 @@ import (
 // configured. A nil Fault means no fault is set. FaultLeft counts the replies the fault still applies to, where zero with
 // a fault set means every reply, as SetFault does.
 type Config struct {
-	Email     string
-	Token     string
-	Account   Account
-	Projects  []Project
-	Issues    []Issue
-	Comments  map[string][]Comment
-	Fault     *Fault
-	FaultLeft int
-	Cookie    string
+	Email     string               `json:"Email"`
+	Token     string               `json:"Token"`
+	Account   Account              `json:"Account"`
+	Projects  []Project            `json:"Projects"`
+	Issues    []Issue              `json:"Issues"`
+	Comments  map[string][]Comment `json:"Comments"`
+	Fault     *Fault               `json:"Fault"`
+	FaultLeft int                  `json:"FaultLeft"`
+	Cookie    string               `json:"Cookie"`
 	// RawDescriptions holds, by issue key, each description that is not valid JSON. The issue itself carries a nil
 	// description in Issues, because a JSON encoder cannot write such a description, and ApplyConfig puts it back.
-	RawDescriptions map[string]string
+	RawDescriptions map[string]string `json:"RawDescriptions"`
 }
 
 // splitRawDescriptions returns a copy of issues with each description that is not valid JSON removed, and the removed text
@@ -30,16 +37,16 @@ type Config struct {
 func splitRawDescriptions(issues []Issue) ([]Issue, map[string]string) {
 	out := append([]Issue(nil), issues...)
 	var raw map[string]string
-	for i := range out {
-		d := out[i].Description
-		if len(d) == 0 || json.Valid(d) {
+	for index := range out {
+		rawMessage := out[index].Description
+		if len(rawMessage) == 0 || json.Valid(rawMessage) {
 			continue
 		}
 		if raw == nil {
 			raw = map[string]string{}
 		}
-		raw[out[i].Key] = string(d)
-		out[i].Description = nil
+		raw[out[index].Key] = string(rawMessage)
+		out[index].Description = nil
 	}
 	return out, raw
 }
@@ -49,7 +56,7 @@ func (s *Stub) Config() Config {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	issues, raw := splitRawDescriptions(s.issues)
-	c := Config{
+	config := Config{
 		Email:           s.email,
 		Token:           s.token,
 		Account:         s.account,
@@ -62,36 +69,36 @@ func (s *Stub) Config() Config {
 	}
 	if s.hasFault {
 		f := s.fault
-		c.Fault = &f
+		config.Fault = &f
 	}
-	return c
+	return config
 }
 
 // ApplyConfig replaces everything the stub holds with c. A fault in c with FaultLeft of zero applies to every reply.
-func (s *Stub) ApplyConfig(c Config) {
-	s.SetCredentials(c.Email, c.Token)
-	s.SetAccount(c.Account)
-	s.SetProjects(c.Projects)
-	issues := append([]Issue(nil), c.Issues...)
+func (s *Stub) ApplyConfig(config Config) {
+	s.SetCredentials(config.Email, config.Token)
+	s.SetAccount(config.Account)
+	s.SetProjects(config.Projects)
+	issues := append([]Issue(nil), config.Issues...)
 	for i := range issues {
-		if raw, ok := c.RawDescriptions[issues[i].Key]; ok {
+		if raw, ok := config.RawDescriptions[issues[i].Key]; ok {
 			issues[i].Description = json.RawMessage(raw)
 		}
 	}
 	s.SetIssues(issues)
-	s.SetComments(c.Comments)
+	s.SetComments(config.Comments)
 	s.mu.Lock()
-	s.cookie = c.Cookie // the Set-Cookie value, as Config reports it
+	s.cookie = config.Cookie // the Set-Cookie value, as Config reports it
 	s.mu.Unlock()
-	if c.Fault == nil {
+	if config.Fault == nil {
 		s.ClearFault()
 		return
 	}
-	if c.FaultLeft == 0 {
-		s.SetFault(*c.Fault)
+	if config.FaultLeft == 0 {
+		s.SetFault(*config.Fault)
 		return
 	}
-	s.SetFaultFirst(c.FaultLeft, *c.Fault)
+	s.SetFaultFirst(config.FaultLeft, *config.Fault)
 }
 
 // NewIssue returns one open task of the project in key, with the description as given. A nil description is the JSON null.
@@ -102,9 +109,13 @@ func NewIssue(key, summary string, description json.RawMessage) Issue {
 		description = json.RawMessage(`null`)
 	}
 	return Issue{
-		ID: fmt.Sprintf("%d", 20000+atoi(number)), Key: key, Summary: summary, Type: "Task", Status: "To Do",
+		ID: strconv.Itoa(issueIDBase + atoi(number)), Key: key, Summary: summary, Type: "Task", Status: "To Do",
 		Priority: "Medium", Reporter: "Fixture Author", Created: "2026-11-05T11:00:00.000+0700",
 		Updated: "2026-11-05T12:00:00.000+0700", Labels: []string{}, Description: description,
+		Resolution: "",
+		Assignee:   "",
+		Parent:     "",
+		Due:        "",
 	}
 }
 
@@ -123,7 +134,7 @@ func NumberedProjects(n int) []Project {
 	out := make([]Project, 0, n)
 	for i := 1; i <= n; i++ {
 		out = append(out, Project{
-			ID: fmt.Sprintf("%d", 30000+i), Key: fmt.Sprintf("PRJ%d", i), Name: fmt.Sprintf("Numbered project %d", i),
+			ID: strconv.Itoa(projectIDBase + i), Key: fmt.Sprintf("PRJ%d", i), Name: fmt.Sprintf("Numbered project %d", i),
 			Type: "software", Style: "classic",
 		})
 	}

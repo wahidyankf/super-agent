@@ -7,13 +7,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi/kiwi"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/retriever-testkit/kiwistub"
+
+	"github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi/kiwi"
 )
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/methods-and-errors.feature: The method table holds exactly the ten allowed methods and no removal or authentication method
 func TestMethodTableHoldsTenMethodsAndNoRemovalOrAuth(t *testing.T) {
+	t.Parallel()
+
 	list := kiwi.TestSeamAllowedMethods()
 	if len(list) != 10 {
 		t.Fatalf("the table holds %d methods, want 10: %v", len(list), list)
@@ -29,6 +32,8 @@ func TestMethodTableHoldsTenMethodsAndNoRemovalOrAuth(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/methods-and-errors.feature: Exactly three allowed methods change Kiwi, and only those three carry the write failure rule
 func TestExactlyThreeAllowedMethodsChangeKiwi(t *testing.T) {
+	t.Parallel()
+
 	allowed := setOf(kiwi.TestSeamAllowedMethods())
 	writes := kiwi.TestSeamWriteMethods()
 	if len(writes) != 3 {
@@ -46,6 +51,8 @@ func TestExactlyThreeAllowedMethodsChangeKiwi(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/methods-and-errors.feature: A method outside the allowed list never reaches the network
 func TestMethodOutsideAllowedListNeverReachesTheNetwork(t *testing.T) {
+	t.Parallel()
+
 	r := newRig(t, sampleDataset())
 	_, err := r.gw.TestSeamCall(context.Background(), "TestCase.remove", map[string]any{"query": map[string]any{}})
 	if err == nil {
@@ -58,6 +65,8 @@ func TestMethodOutsideAllowedListNeverReachesTheNetwork(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/methods-and-errors.feature: An argument that Kiwi refuses is refused by the adapter at any depth before the request leaves
 func TestForbiddenArgumentKeyIsRefusedAtAnyDepth(t *testing.T) {
+	t.Parallel()
+
 	params := map[string]any{"query": map[string]any{"deep": []any{map[string]any{"token": "x"}}}}
 	if err := kiwi.TestSeamGuardArguments(params); !errors.Is(err, domain.ErrBadRequest) {
 		t.Errorf("the guard did not refuse the nested key: %v", err)
@@ -74,6 +83,8 @@ func TestForbiddenArgumentKeyIsRefusedAtAnyDepth(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/methods-and-errors.feature: A value that JSON cannot hold is refused before any request
 func TestValueThatJSONCannotHoldIsRefusedBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+
 	r := newRig(t, sampleDataset())
 	params := map[string]any{"query": map[string]any{"when": func() {}}}
 	if _, err := r.gw.TestSeamCall(context.Background(), "Product.filter", params); err == nil {
@@ -86,27 +97,29 @@ func TestValueThatJSONCannotHoldIsRefusedBeforeAnyRequest(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/methods-and-errors.feature: Every request that the adapter sends passes the argument guard
 func TestEveryRequestPassesTheGuardAndEveryAllowedMethodRuns(t *testing.T) {
-	r := newRig(t, sampleDataset())
+	t.Parallel()
+
+	rig := newRig(t, sampleDataset())
 	ctx := context.Background()
-	_, err := r.gw.ListCollections(ctx)
+	_, err := rig.gw.ListCollections(ctx)
 	must(t, err)
-	_, err = treeOf(r.gw, "product-1")
+	_, err = treeOf(rig.gw, "product-1")
 	must(t, err)
-	_, err = docOf(r.gw, "plan-2")
+	_, err = docOf(rig.gw, "plan-2")
 	must(t, err)
-	_, err = docOf(r.gw, "case-12")
+	_, err = docOf(rig.gw, "case-12")
 	must(t, err)
-	_, err = r.gw.Write(ctx, domain.OpKiwiTestCasesCreate, domain.NewArgs(map[string]any{
+	_, err = rig.gw.Write(ctx, domain.OpKiwiTestCasesCreate, domain.NewArgs(map[string]any{
 		"summary": "New case", "product": "product-1", "category": "Functional", "priority": "P1", "status": "CONFIRMED", "text": "Body",
 	}))
 	must(t, err)
-	_, err = r.gw.Write(ctx, domain.OpKiwiTestCasesUpdate, domain.NewArgs(map[string]any{"documentId": "case-12", "summary": "Renamed"}))
+	_, err = rig.gw.Write(ctx, domain.OpKiwiTestCasesUpdate, domain.NewArgs(map[string]any{"documentId": "case-12", "summary": "Renamed"}))
 	must(t, err)
-	_, err = r.gw.Write(ctx, domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{"planId": "plan-1", "caseId": "case-13"}))
+	_, err = rig.gw.Write(ctx, domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{"planId": "plan-1", "caseId": "case-13"}))
 	must(t, err)
 
 	seen := map[string]bool{}
-	for _, req := range r.stub.Requests() {
+	for _, req := range rig.stub.Requests() {
 		if err := kiwi.TestSeamGuardArguments(req.Params); err != nil {
 			t.Errorf("the %s request was refused by the guard: %v", req.Method, err)
 		}
@@ -121,6 +134,8 @@ func TestEveryRequestPassesTheGuardAndEveryAllowedMethodRuns(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/methods-and-errors.feature: An HTTP status of <status> on a <call> call fails with <error>
 func TestHTTPStatusFailsEachCallWithItsError(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		status int
 		call   string
@@ -136,6 +151,8 @@ func TestHTTPStatusFailsEachCallWithItsError(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(fmt.Sprintf("%d %s", row.status, row.call), func(t *testing.T) {
+			t.Parallel()
+
 			r := newRig(t, sampleDataset())
 			r.stub.SetFault(kiwistub.Fault{Status: row.status})
 			if err := callOf(r.gw, row.call); !errors.Is(err, row.want) {
@@ -147,6 +164,8 @@ func TestHTTPStatusFailsEachCallWithItsError(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/methods-and-errors.feature: A JSON-RPC error code and its message map to one error each
 func TestJSONRPCErrorCodeAndMessageMapToOneErrorEach(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		code    int
 		message string
@@ -163,6 +182,8 @@ func TestJSONRPCErrorCodeAndMessageMapToOneErrorEach(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.message, func(t *testing.T) {
+			t.Parallel()
+
 			r := newRig(t, sampleDataset())
 			r.stub.SetMethodError("Product.filter", row.code, row.message)
 			if _, err := r.gw.ListCollections(context.Background()); !errors.Is(err, row.want) {
@@ -174,6 +195,8 @@ func TestJSONRPCErrorCodeAndMessageMapToOneErrorEach(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/methods-and-errors.feature: No error text carries the key, even when the reply echoes it
 func TestNoErrorTextCarriesTheKey(t *testing.T) {
+	t.Parallel()
+
 	r := newRig(t, sampleDataset())
 	r.stub.SetMethodError("Product.filter", -32603, "authentication failed for "+sentinelKey)
 	_, err := r.gw.ListCollections(context.Background())
@@ -190,6 +213,8 @@ func TestNoErrorTextCarriesTheKey(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/methods-and-errors.feature: A missing key is named by its variable and nothing is sent
 func TestMissingKeyIsNamedByItsVariableAndNothingIsSent(t *testing.T) {
+	t.Parallel()
+
 	clock := newFakeClock()
 	stub := kiwistub.New(sentinelKey, kiwistub.WithDataset(sampleDataset()), kiwistub.WithClock(clock.Now))
 	gw := hermeticGateway(t, stub.RoundTripper(), missingCreds{}, clock)
@@ -205,19 +230,21 @@ func TestMissingKeyIsNamedByItsVariableAndNothingIsSent(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/methods-and-errors.feature: Every failure the adapter returns names Kiwi as its kind
 func TestEveryFailureNamesKiwiAsItsKind(t *testing.T) {
-	r := newRig(t, sampleDataset())
-	r.stub.SetFault(kiwistub.Fault{Status: 500})
+	t.Parallel()
+
+	rig := newRig(t, sampleDataset())
+	rig.stub.SetFault(kiwistub.Fault{Status: 500})
 	ctx := context.Background()
-	errs := []error{}
-	_, err := r.gw.ListCollections(ctx)
+	errs := make([]error, 0, 5)
+	_, err := rig.gw.ListCollections(ctx)
 	errs = append(errs, err)
-	_, err = treeOf(r.gw, "product-1")
+	_, err = treeOf(rig.gw, "product-1")
 	errs = append(errs, err)
-	_, err = docOf(r.gw, "plan-2")
+	_, err = docOf(rig.gw, "plan-2")
 	errs = append(errs, err)
-	_, err = r.gw.Read(ctx, "kiwi.unknown", domain.NewArgs(nil))
+	_, err = rig.gw.Read(ctx, "kiwi.unknown", domain.NewArgs(nil))
 	errs = append(errs, err)
-	_, err = r.gw.Write(ctx, domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{"planId": "plan-2", "caseId": "case-12"}))
+	_, err = rig.gw.Write(ctx, domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{"planId": "plan-2", "caseId": "case-12"}))
 	errs = append(errs, err)
 	for i, e := range errs {
 		if e == nil || !isKiwiKind(e) {

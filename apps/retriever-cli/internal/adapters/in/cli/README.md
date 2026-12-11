@@ -13,6 +13,7 @@ Production files:
 - `environment.go` builds the lookup of the source keys that the composition root passes in as `getenv`. It reads only
   the variables that the sources name.
 - `failure.go` writes the failure body, in text or JSON.
+- `print.go` holds the write helpers. A failed write is left to the closed-pipe check that `Run` wraps the output in.
 - `sources.go` holds the `sources` and `document` commands.
 - `outline.go`, `outline_read.go`, and `outline_write.go` hold the `outline` commands, split by read and write.
   `outline_read.go` also adds one command group for each loaded connector spec kind, named by the kind. A spec operation
@@ -21,5 +22,6 @@ Production files:
 - `signals.go` gives the cancellation cause that ends `serve` or `mcp` as if the process had received a signal.
 - `pipe.go` maps a closed standard output or standard error to the status of a process that ends by `SIGPIPE`.
 
-Tests sit beside the code. `environment_test.go` reads the real environment, so it carries the `integration` build tag.
-The untagged tests use the fake services in `outline_fakes_test.go` and `service_fakes_test.go`.
+Tests sit beside the code. `environment_internal_test.go` reads the real environment, so it carries the `integration`
+build tag. The untagged tests use the fake services in `outline_fakes_internal_test.go` and
+`service_fakes_internal_test.go`. `typed_values_internal_test.go` holds the type-assertion helper of the tests.

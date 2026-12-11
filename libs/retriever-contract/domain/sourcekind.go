@@ -16,12 +16,18 @@ type SourceKind struct {
 }
 
 // KindOutline is the Outline wiki kind.
-var KindOutline = SourceKind{value: "outline", display: "Outline"}
+//
+//nolint:gochecknoglobals // the built-in kinds are released contract values; nothing assigns them after package load.
+var KindOutline = SourceKind{value: "outline", display: "Outline", usesIdentity: false}
 
 // KindKiwi is the Kiwi TCMS kind, the test case management system of Example Org.
-var KindKiwi = SourceKind{value: "kiwi", display: "Kiwi"}
+//
+//nolint:gochecknoglobals // the built-in kinds are released contract values; nothing assigns them after package load.
+var KindKiwi = SourceKind{value: "kiwi", display: "Kiwi", usesIdentity: false}
 
 // KindJira is the Jira Cloud kind, read only, of Example Org.
+//
+//nolint:gochecknoglobals // the built-in kinds are released contract values; nothing assigns them after package load.
 var KindJira = SourceKind{value: "jira", display: "Jira", usesIdentity: true}
 
 // kindNamePattern is the slug shape of a kind name. A name is the first word of a command path and the area of an error

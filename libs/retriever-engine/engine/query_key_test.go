@@ -7,8 +7,9 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // queryKeyOffsetYAML is an offset read whose page parameters travel under wire aliases: limit as maxResults and
@@ -165,6 +166,8 @@ operations:
 // TestQueryKeyTravelsUnderTheAliasServesTheExample reads the aliased offset operation through the replay stub. The
 // example binds by catalog name, the wire carries the aliases, and the mapped record is unchanged.
 func TestQueryKeyTravelsUnderTheAliasServesTheExample(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, queryKeyOffsetYAML))
 	rec, err := eng.Read(context.Background(), "example-wiki.issues.search",
 		domain.NewArgs(map[string]any{"limit": 2, "offset": 0}))
@@ -182,6 +185,8 @@ func TestQueryKeyTravelsUnderTheAliasServesTheExample(t *testing.T) {
 // TestQueryKeyAliasServesOffsetPaging walks two aliased offset pages. The engine must advance the aliased offset and
 // stop at the short page, sending maxResults and startAt on every request.
 func TestQueryKeyAliasServesOffsetPaging(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, queryKeyOffsetYAML))
 	stub.Script("GET", "/v1/issues/search?maxResults=2&startAt=0",
 		page(`{"issues":[{"key":"EXAMPLE-1"},{"key":"EXAMPLE-2"}]}`))
@@ -207,6 +212,8 @@ func TestQueryKeyAliasServesOffsetPaging(t *testing.T) {
 // TestQueryKeyAliasServesCursorPaging walks two aliased cursor pages. The second request must carry the cursor under
 // its alias nextPage, never under the catalog name pageToken.
 func TestQueryKeyAliasServesCursorPaging(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, queryKeyCursorYAML))
 	stub.Script("GET", "/v1/docs?limit=20", page(`{"items":[{"id":"doc-1"}],"next_cursor":"c2"}`))
 	stub.Script("GET", "/v1/docs?limit=20&nextPage=c2", page(`{"items":[{"id":"doc-2"}],"next_cursor":null}`))
@@ -225,6 +232,8 @@ func TestQueryKeyAliasServesCursorPaging(t *testing.T) {
 // TestQueryKeyAliasServesPageAllFilters reads every page-all page with an aliased filter. The filter travels as jql
 // while the fixed paging keys stay limit and offset.
 func TestQueryKeyAliasServesPageAllFilters(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, queryKeyPageAllYAML))
 	stub.Script("GET", "/v1/docs/all?jql=project+%3D+EXAMPLE&limit=2&offset=0",
 		page(`{"items":[{"id":"doc-1"},{"id":"doc-2"}]}`))
@@ -251,6 +260,8 @@ func TestQueryKeyAliasServesPageAllFilters(t *testing.T) {
 // TestNewRefusesAHandBuiltAliasModel checks that the engine constructor refuses a model that the spec would refuse:
 // an alias on a path parameter never reaches a request.
 func TestNewRefusesAHandBuiltAliasModel(t *testing.T) {
+	t.Parallel()
+
 	s := loadSpecFrom(t, queryKeyOffsetYAML)
 	s.Operations[0].Params[0].In = "path"
 	if _, err := engine.New(s, testSource(t), stubPortsFor(t, loadSpecFrom(t, queryKeyOffsetYAML))); !errors.Is(err, spec.ErrInvalid) {

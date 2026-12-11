@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // Host is the DNS name of the stub. Its certificate is valid for this name and for the loopback address, so a client that
@@ -40,18 +40,18 @@ type Server struct {
 
 // Start starts a server that answers the examples of model. It registers the shutdown with t, so the caller needs no
 // cleanup. A model that the replay stub refuses fails the test.
-func Start(t testing.TB, model *spec.Spec) *Server {
-	t.Helper()
+func Start(tb testing.TB, model *spec.Spec) *Server {
+	tb.Helper()
 	stub, err := replay.New(model)
 	if err != nil {
-		t.Fatalf("replay.New: %v", err)
+		tb.Fatalf("replay.New: %v", err)
 	}
-	cert, roots := certificate(t)
+	cert, roots := certificate(tb)
 	s := &Server{Roots: roots, stub: stub}
 	s.srv = httptest.NewUnstartedServer(http.HandlerFunc(s.serve))
 	s.srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
 	s.srv.StartTLS()
-	t.Cleanup(s.srv.Close)
+	tb.Cleanup(s.srv.Close)
 	return s
 }
 
@@ -71,29 +71,29 @@ func (s *Server) Sent() []replay.Request {
 }
 
 // serve answers one request from the replay stub. A request with no exchange gets a 404, and the stub records it.
-func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
+func (s *Server) serve(writer http.ResponseWriter, r *http.Request) {
 	s.hits.Add(1)
 	resp, err := s.stub.RoundTrip(r)
 	if err != nil {
-		http.Error(w, "no canned exchange", http.StatusNotFound)
+		http.Error(writer, "no canned exchange", http.StatusNotFound)
 		return
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // the replay body is in memory, so its Close cannot fail.
 	for name, values := range resp.Header {
 		for _, value := range values {
-			w.Header().Add(name, value)
+			writer.Header().Add(name, value)
 		}
 	}
-	w.WriteHeader(resp.StatusCode)
-	_, _ = io.Copy(w, resp.Body)
+	writer.WriteHeader(resp.StatusCode)
+	_, _ = io.Copy(writer, resp.Body) //nolint:errcheck // a client that hangs up mid-reply fails on its side; the stub has no one to tell.
 }
 
 // certificate makes a self-signed certificate for Host and the loopback address, and the pool that trusts it.
-func certificate(t testing.TB) (tls.Certificate, *x509.CertPool) {
-	t.Helper()
+func certificate(tb testing.TB) (tls.Certificate, *x509.CertPool) {
+	tb.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		t.Fatalf("GenerateKey: %v", err)
+		tb.Fatalf("GenerateKey: %v", err)
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
@@ -107,11 +107,11 @@ func certificate(t testing.TB) (tls.Certificate, *x509.CertPool) {
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
-		t.Fatalf("CreateCertificate: %v", err)
+		tb.Fatalf("CreateCertificate: %v", err)
 	}
 	leaf, err := x509.ParseCertificate(der)
 	if err != nil {
-		t.Fatalf("ParseCertificate: %v", err)
+		tb.Fatalf("ParseCertificate: %v", err)
 	}
 	pool := x509.NewCertPool()
 	pool.AddCert(leaf)

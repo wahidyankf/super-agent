@@ -19,7 +19,7 @@ import (
 func lookup(r io.Reader, variable string) (string, error) {
 	var value string
 	scanner := bufio.NewScanner(r)
-	for n := 1; scanner.Scan(); n++ {
+	for lineNo := 1; scanner.Scan(); lineNo++ {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -28,11 +28,11 @@ func lookup(r io.Reader, variable string) (string, error) {
 		key, raw, ok := strings.Cut(line, "=")
 		key = strings.TrimSpace(key)
 		if !ok || key == "" {
-			return "", lineError(n, "expected NAME=VALUE")
+			return "", lineError(lineNo, "expected NAME=VALUE")
 		}
 		parsed, err := parseValue(strings.TrimSpace(raw))
 		if err != nil {
-			return "", lineError(n, err.Error())
+			return "", lineError(lineNo, err.Error())
 		}
 		if key == variable {
 			value = parsed
@@ -68,11 +68,11 @@ func parseValue(raw string) (string, error) {
 	quote := raw[0]
 	end := strings.IndexByte(raw[1:], quote)
 	if end < 0 {
-		return "", errors.New("unclosed quote")
+		return "", errUnclosedQuote
 	}
 	rest := strings.TrimSpace(raw[end+2:])
 	if rest != "" && rest[0] != '#' {
-		return "", errors.New("text after a closing quote")
+		return "", errTextAfterQuote
 	}
 	return raw[1 : end+1], nil
 }
@@ -87,7 +87,16 @@ func commentStart(raw string) int {
 	return -1
 }
 
+// The faults of a value of the env file. Each names the broken rule and never the value.
+var (
+	errUnclosedQuote  = errors.New("unclosed quote")
+	errTextAfterQuote = errors.New("text after a closing quote")
+)
+
+// errEnvFileLine starts the error of a malformed line, which goes on with the line number and the reason.
+var errEnvFileLine = errors.New("local env file line")
+
 // lineError reports a malformed line by its number. It never includes the line text.
 func lineError(n int, reason string) error {
-	return fmt.Errorf("local env file line %d: %s", n, reason)
+	return fmt.Errorf("%w %d: %s", errEnvFileLine, n, reason)
 }

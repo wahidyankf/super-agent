@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // docOperation returns a hand-built read of one object with the document layout of the tests: the title, one line
@@ -74,6 +74,8 @@ func withoutValue(name string) domain.Record {
 // TestEscapeTextEscapesEveryMarkdownPunctuationMark checks the moved escape: each mark that can start Markdown
 // structure is backslash-escaped, exactly as the Jira connector escapes it.
 func TestEscapeTextEscapesEveryMarkdownPunctuationMark(t *testing.T) {
+	t.Parallel()
+
 	for _, mark := range []string{"\\", "`", "*", "_", "[", "]", "<", ">", "#", "|", "~", "!", "&"} {
 		if got := escapeText("a" + mark + "b"); got != "a\\"+mark+"b" {
 			t.Errorf("escapeText(a%sb) = %q, want the mark escaped", mark, got)
@@ -84,6 +86,8 @@ func TestEscapeTextEscapesEveryMarkdownPunctuationMark(t *testing.T) {
 // TestEscapeTextMarksOnlyAtLineStart checks the line-start marks of the moved escape: a leading dash is escaped,
 // and leading spaces are dropped so the value cannot open an indented code block.
 func TestEscapeTextMarksOnlyAtLineStart(t *testing.T) {
+	t.Parallel()
+
 	if got := escapeText("- item"); got != "\\- item" {
 		t.Fatalf("escapeText(- item) = %q, want the escaped dash", got)
 	}
@@ -98,6 +102,8 @@ func TestEscapeTextMarksOnlyAtLineStart(t *testing.T) {
 // TestEscapeTextStripsHiddenCharacters checks the moved escape on hidden characters: controls, zero-width marks,
 // and direction overrides are gone, and the text stays literal.
 func TestEscapeTextStripsHiddenCharacters(t *testing.T) {
+	t.Parallel()
+
 	if got := escapeText("a\x01b\u200bc\u202ed"); got != "abcd" {
 		t.Fatalf("escapeText with hidden characters = %q, want them stripped", got)
 	}
@@ -106,8 +112,10 @@ func TestEscapeTextStripsHiddenCharacters(t *testing.T) {
 // TestRenderDocumentFailsOnAMissingTitle checks that a record without the title field fails: the title is never
 // optional.
 func TestRenderDocumentFailsOnAMissingTitle(t *testing.T) {
+	t.Parallel()
+
 	o := docOperation()
-	if _, err := renderDocument(o, domain.NewRecord(), intPtr(1<<20)); err == nil {
+	if _, err := renderDocument(o, domain.NewRecord(), new(1<<20)); err == nil {
 		t.Fatal("a document with no title was rendered")
 	}
 }
@@ -115,7 +123,9 @@ func TestRenderDocumentFailsOnAMissingTitle(t *testing.T) {
 // TestRenderDocumentFailsOnAMisshapedValue checks that a non-text title, line, pair, or body value fails the
 // read naming the field, never the value.
 func TestRenderDocumentFailsOnAMisshapedValue(t *testing.T) {
-	o := docOperation()
+	t.Parallel()
+
+	operation := docOperation()
 	cases := map[string]domain.Record{
 		"title": withValue("title", 7),
 		"name":  withValue("name", 7),
@@ -125,7 +135,7 @@ func TestRenderDocumentFailsOnAMisshapedValue(t *testing.T) {
 		"body":  withValue("desc", 7),
 	}
 	for name, rec := range cases {
-		if _, err := renderDocument(o, rec, intPtr(1<<20)); err == nil {
+		if _, err := renderDocument(operation, rec, new(1<<20)); err == nil {
 			t.Fatalf("a document with a misshaped %s was rendered", name)
 		} else if strings.Contains(err.Error(), "7") {
 			t.Fatalf("the failure echoes the value: %q", err.Error())
@@ -136,9 +146,11 @@ func TestRenderDocumentFailsOnAMisshapedValue(t *testing.T) {
 // TestRenderDocumentJoinsOnlyAListOfStrings checks that a joined line fails on a value that is not a list of
 // strings: a text, or a list with a non-text element.
 func TestRenderDocumentJoinsOnlyAListOfStrings(t *testing.T) {
+	t.Parallel()
+
 	o := docOperation()
 	for _, tags := range []any{"oops", []any{"ok", 7}} {
-		if _, err := renderDocument(o, withValue("tags", tags), intPtr(1<<20)); err == nil {
+		if _, err := renderDocument(o, withValue("tags", tags), new(1<<20)); err == nil {
 			t.Fatalf("a document with tags %v was rendered", tags)
 		}
 	}
@@ -147,8 +159,10 @@ func TestRenderDocumentJoinsOnlyAListOfStrings(t *testing.T) {
 // TestRenderDocumentRendersMissingVerbatimAsEmpty checks that a missing verbatim value is empty: the line is
 // emitted with no value.
 func TestRenderDocumentRendersMissingVerbatimAsEmpty(t *testing.T) {
+	t.Parallel()
+
 	o := docOperation()
-	got, err := renderDocument(o, withoutValue("key"), intPtr(1<<20))
+	got, err := renderDocument(o, withoutValue("key"), new(1<<20))
 	if err != nil {
 		t.Fatalf("renderDocument() error = %v, want nil", err)
 	}
@@ -159,8 +173,10 @@ func TestRenderDocumentRendersMissingVerbatimAsEmpty(t *testing.T) {
 
 // TestRenderDocumentRendersABlankBodyAsEmpty checks that a blank description renders the empty constant.
 func TestRenderDocumentRendersABlankBodyAsEmpty(t *testing.T) {
+	t.Parallel()
+
 	o := docOperation()
-	got, err := renderDocument(o, withValue("desc", ""), intPtr(1<<20))
+	got, err := renderDocument(o, withValue("desc", ""), new(1<<20))
 	if err != nil {
 		t.Fatalf("renderDocument() error = %v, want nil", err)
 	}
@@ -172,8 +188,10 @@ func TestRenderDocumentRendersABlankBodyAsEmpty(t *testing.T) {
 // TestRenderDocumentRendersAPairWithoutAName checks the bare-key pair: an empty name renders the key alone, with no
 // parentheses.
 func TestRenderDocumentRendersAPairWithoutAName(t *testing.T) {
+	t.Parallel()
+
 	o := docOperation()
-	got, err := renderDocument(o, withValue("pname", nil), intPtr(1<<20))
+	got, err := renderDocument(o, withValue("pname", nil), new(1<<20))
 	if err != nil {
 		t.Fatalf("renderDocument() error = %v, want nil", err)
 	}
@@ -184,8 +202,10 @@ func TestRenderDocumentRendersAPairWithoutAName(t *testing.T) {
 
 // TestRenderDocumentOverBudgetIsTooLarge checks that a document past the shared budget fails instead of rendering.
 func TestRenderDocumentOverBudgetIsTooLarge(t *testing.T) {
+	t.Parallel()
+
 	o := docOperation()
-	if _, err := renderDocument(o, withValue("title", "A title that does not fit"), intPtr(4)); err == nil {
+	if _, err := renderDocument(o, withValue("title", "A title that does not fit"), new(4)); err == nil {
 		t.Fatal("a document past the budget was rendered")
 	}
 }

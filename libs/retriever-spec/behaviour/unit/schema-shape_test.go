@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
+
 	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
@@ -21,22 +22,22 @@ func schemaDocument(t *testing.T) map[string]any {
 
 // findEnum returns the first enum array in a decoded JSON value that holds the given text, or nil.
 func findEnum(v any, holds string) []any {
-	switch x := v.(type) {
+	switch node := v.(type) {
 	case map[string]any:
-		if enum, ok := x["enum"].([]any); ok {
+		if enum, ok := node["enum"].([]any); ok {
 			for _, item := range enum {
 				if item == holds {
 					return enum
 				}
 			}
 		}
-		for _, child := range x {
+		for _, child := range node {
 			if found := findEnum(child, holds); found != nil {
 				return found
 			}
 		}
 	case []any:
-		for _, child := range x {
+		for _, child := range node {
 			if found := findEnum(child, holds); found != nil {
 				return found
 			}
@@ -47,6 +48,8 @@ func findEnum(v any, holds string) []any {
 
 // @scenario specs/libs/retriever-spec/behaviours/schema-shape.feature: A document with a wrong or unknown top-level or operation field is refused at that field
 func TestDocumentWithWrongOrUnknownFieldIsRefusedAtThatField(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		doc  string
@@ -60,6 +63,8 @@ func TestDocumentWithWrongOrUnknownFieldIsRefusedAtThatField(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			requireRefusedAt(t, c.doc, c.path)
 		})
 	}
@@ -67,6 +72,8 @@ func TestDocumentWithWrongOrUnknownFieldIsRefusedAtThatField(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/schema-shape.feature: An operation that lacks a required part is refused at the part it lacks
 func TestOperationThatLacksARequiredPartIsRefusedAtThePartItLacks(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		doc  string
@@ -75,12 +82,16 @@ func TestOperationThatLacksARequiredPartIsRefusedAtThePartItLacks(t *testing.T) 
 		{"the second operation has no summary", mutate(t, exampleWiki, "    summary: Read one document.\n", ""), "/operations/1/summary"},
 		{"the fourth operation has no example", mutate(t, exampleWiki, docsDeleteExample, ""), "/operations/3/examples"},
 		{"the spec has no operation at all", strings.Replace(header(), "operations:\n", "operations: []\n", 1), "/operations"},
-		{"a header of the second operation is a number, not text", mutate(t, exampleWiki,
-			"    path: /docs/{id}\n    params:", "    path: /docs/{id}\n    headers:\n      X-Tenant: 5\n    params:"),
-			"/operations/1/headers/X-Tenant"},
+		{
+			"a header of the second operation is a number, not text", mutate(t, exampleWiki,
+				"    path: /docs/{id}\n    params:", "    path: /docs/{id}\n    headers:\n      X-Tenant: 5\n    params:"),
+			"/operations/1/headers/X-Tenant",
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			requireRefusedAt(t, c.doc, c.path)
 		})
 	}
@@ -88,6 +99,8 @@ func TestOperationThatLacksARequiredPartIsRefusedAtThePartItLacks(t *testing.T) 
 
 // @scenario specs/libs/retriever-spec/behaviours/schema-shape.feature: A value outside its closed list is refused at the field that holds it
 func TestValueOutsideItsClosedListIsRefusedAtTheField(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		doc  string
@@ -95,10 +108,12 @@ func TestValueOutsideItsClosedListIsRefusedAtTheField(t *testing.T) {
 	}{
 		{"a response field uses a converter the spec does not know", mutate(t, exampleWiki,
 			"convert: markdown-from-html", "convert: nope-convert"), "/operations/1/response/fields/body/convert"},
-		{"an enum parameter has no values", mutate(t, exampleWiki,
-			"      - name: limit\n        type: Limit\n        in: query\n        required: false\n        default: 20",
-			"      - name: limit\n        type: Enum\n        in: query\n        required: false\n        values: []"),
-			"/operations/0/params/1/values"},
+		{
+			"an enum parameter has no values", mutate(t, exampleWiki,
+				"      - name: limit\n        type: Limit\n        in: query\n        required: false\n        default: 20",
+				"      - name: limit\n        type: Enum\n        in: query\n        required: false\n        values: []"),
+			"/operations/0/params/1/values",
+		},
 		{"a parameter kind is not in the operation catalog", mutate(t, exampleWiki,
 			"      - name: limit\n        type: Limit", "      - name: limit\n        type: Bogus"), "/operations/0/params/1/type"},
 		{"an example reply has a status of 99, below 100", mutate(t, exampleWiki,
@@ -106,6 +121,8 @@ func TestValueOutsideItsClosedListIsRefusedAtTheField(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			requireRefusedAt(t, c.doc, c.path)
 		})
 	}
@@ -113,6 +130,8 @@ func TestValueOutsideItsClosedListIsRefusedAtTheField(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/schema-shape.feature: An auth block whose fields do not match its type is refused
 func TestAuthBlockWhoseFieldsDoNotMatchItsTypeIsRefused(t *testing.T) {
+	t.Parallel()
+
 	const bearer = "auth:\n  type: bearer\n  credential_env: EXAMPLE_WIKI_API_KEY\n"
 	cases := []struct {
 		name string
@@ -126,6 +145,8 @@ func TestAuthBlockWhoseFieldsDoNotMatchItsTypeIsRefused(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			requireRefusedAt(t, c.doc, c.path)
 		})
 	}
@@ -133,6 +154,8 @@ func TestAuthBlockWhoseFieldsDoNotMatchItsTypeIsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/schema-shape.feature: A paged read without a stop rule, or with a cap above the limit, is refused
 func TestPagedReadWithoutStopRuleOrWithCapAboveLimitIsRefused(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		doc  string
@@ -147,6 +170,8 @@ func TestPagedReadWithoutStopRuleOrWithCapAboveLimitIsRefused(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			requireRefusedAt(t, c.doc, c.path)
 		})
 	}
@@ -154,12 +179,16 @@ func TestPagedReadWithoutStopRuleOrWithCapAboveLimitIsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/schema-shape.feature: A command-line name that is not a lower-case slug is refused at the operation
 func TestCommandLineNameThatIsNotALowerCaseSlugIsRefused(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, exampleWiki, "    path: /docs\n    params:", "    path: /docs\n    cli: Not A Slug\n    params:")
 	requireRefusedAt(t, doc, "/operations/0/cli")
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/schema-shape.feature: The schema of the spec is a JSON Schema document of draft 2020-12
 func TestSchemaIsAJSONSchemaDocumentOfDraft202012(t *testing.T) {
+	t.Parallel()
+
 	doc := schemaDocument(t)
 	if got := doc["$schema"]; got != "https://json-schema.org/draft/2020-12/schema" {
 		t.Fatalf("$schema = %v; want the draft 2020-12 dialect", got)
@@ -168,10 +197,15 @@ func TestSchemaIsAJSONSchemaDocumentOfDraft202012(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/schema-shape.feature: The schema of the spec fixes the version to the number 1
 func TestSchemaFixesTheVersionToTheNumberOne(t *testing.T) {
+	t.Parallel()
+
 	doc := schemaDocument(t)
-	props, _ := doc["properties"].(map[string]any)
-	version, _ := props["version"].(map[string]any)
-	if version["const"] != float64(1) {
+	props, ok := doc["properties"].(map[string]any)
+	if !ok {
+		t.Fatalf("the schema properties = %v; want an object", doc["properties"])
+	}
+	version, ok := props["version"].(map[string]any)
+	if !ok || version["const"] != float64(1) {
 		t.Fatalf("version schema = %v; want const 1", version)
 	}
 	requireAccepted(t, exampleWiki)
@@ -180,6 +214,8 @@ func TestSchemaFixesTheVersionToTheNumberOne(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/schema-shape.feature: Changing the bytes of one schema copy does not change what the next read returns
 func TestChangingOneSchemaCopyDoesNotChangeTheNextRead(t *testing.T) {
+	t.Parallel()
+
 	original := string(spec.Schema())
 	held := spec.Schema()
 	for i := range held {
@@ -192,6 +228,8 @@ func TestChangingOneSchemaCopyDoesNotChangeTheNextRead(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/schema-shape.feature: The schema lists the parameter kinds of the operation catalog
 func TestSchemaListsTheParameterKindsOfTheOperationCatalog(t *testing.T) {
+	t.Parallel()
+
 	// CollectionID is held only by the parameter kind list. The path parameter types hold no such kind, so the search
 	// cannot land on that smaller list whatever order the map walk visits it in.
 	enum := findEnum(schemaDocument(t), "CollectionID")
@@ -200,7 +238,11 @@ func TestSchemaListsTheParameterKindsOfTheOperationCatalog(t *testing.T) {
 	}
 	allowed := make(map[string]bool, len(enum))
 	for _, item := range enum {
-		allowed[item.(string)] = true
+		name, ok := item.(string)
+		if !ok {
+			t.Fatalf("the parameter kind list holds %v, which is not text", item)
+		}
+		allowed[name] = true
 	}
 	// The catalog exports its rows but no list of its kinds, so this checks every kind that a row uses.
 	for _, row := range operations.BuiltinCatalog().Rows() {

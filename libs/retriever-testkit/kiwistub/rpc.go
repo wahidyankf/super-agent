@@ -2,44 +2,65 @@ package kiwistub
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 )
 
 // dispatch runs one JSON-RPC method against the dataset and returns its result or its error. The caller holds the lock.
 // The method names and the reply fields are the ten methods of the Kiwi adapter's allowlist.
-func (s *Stub) dispatch(method string, p map[string]any) (any, *rpcErr) {
+func (s *Stub) dispatch(method string, params map[string]any) (any, *rpcErr) {
+	if rows, ok := s.tableOf(method); ok {
+		return s.filter(query(params), rows()), nil
+	}
 	switch method {
-	case "Product.filter":
-		return s.filter(query(p), s.productRows()), nil
-	case "TestPlan.filter":
-		return s.filter(query(p), s.planRows()), nil
 	case "TestCase.filter":
-		q := query(p)
-		if plan, ok := q["plan"]; ok {
-			delete(q, "plan")
-			return s.filter(q, s.caseRows(s.casesOfPlan(plan))), nil
-		}
-		return s.filter(q, s.caseRows(s.data.Cases)), nil
+		return s.filterCases(query(params)), nil
 	case "TestCase.sortkeys":
-		plan, ok := query(p)["plan"]
-		if !ok {
-			return nil, &rpcErr{code: -32602, message: "Invalid params"}
-		}
-		return s.sortkeys(plan), nil
-	case "Category.filter":
-		return s.filter(query(p), s.categoryRows()), nil
-	case "Priority.filter":
-		return s.filter(query(p), s.priorityRows()), nil
-	case "TestCaseStatus.filter":
-		return s.filter(query(p), s.statusRows()), nil
+		return s.sortkeysOf(params)
 	case "TestCase.create":
-		return s.createCase(values(p))
+		return s.createCase(values(params))
 	case "TestCase.update":
-		return s.updateCase(p)
+		return s.updateCase(params)
 	case "TestPlan.add_case":
-		return s.addCase(p)
+		return s.addCase(params)
 	}
 	return nil, &rpcErr{code: -32601, message: "Method not found"}
+}
+
+// tableOf returns the rows of a filter method that reads one table as it is, and reports whether method is one.
+func (s *Stub) tableOf(method string) (func() []map[string]any, bool) {
+	switch method {
+	case "Product.filter":
+		return s.productRows, true
+	case "TestPlan.filter":
+		return s.planRows, true
+	case "Category.filter":
+		return s.categoryRows, true
+	case "Priority.filter":
+		return s.priorityRows, true
+	case "TestCaseStatus.filter":
+		return s.statusRows, true
+	}
+	return nil, false
+}
+
+// filterCases answers TestCase.filter. A plan in the query selects the cases of that plan, in their plan order.
+func (s *Stub) filterCases(q map[string]any) []any {
+	if plan, ok := q["plan"]; ok {
+		delete(q, "plan")
+		return s.filter(q, s.caseRows(s.casesOfPlan(plan)))
+	}
+	return s.filter(q, s.caseRows(s.data.Cases))
+}
+
+// sortkeysOf answers TestCase.sortkeys, which needs a plan in its query.
+func (s *Stub) sortkeysOf(params map[string]any) (any, *rpcErr) {
+	plan, ok := query(params)["plan"]
+	if !ok {
+		return nil, &rpcErr{code: -32602, message: "Invalid params"}
+	}
+	return s.sortkeys(plan), nil
 }
 
 // query returns a fresh copy of the named query object, so a filter never changes the recorded params.
@@ -56,9 +77,7 @@ func values(p map[string]any) map[string]any {
 func copyObject(v any) map[string]any {
 	out := map[string]any{}
 	if m, ok := v.(map[string]any); ok {
-		for key, value := range m {
-			out[key] = value
-		}
+		maps.Copy(out, m)
 	}
 	return out
 }
@@ -131,17 +150,14 @@ func (s *Stub) caseRows(cases []Case) []map[string]any {
 
 // casesOfPlan returns the cases that belong to the plan the value names.
 func (s *Stub) casesOfPlan(plan any) []Case {
-	n, ok := num(plan)
+	count, ok := num(plan)
 	if !ok {
 		return nil
 	}
 	var out []Case
 	for _, c := range s.data.Cases {
-		for _, p := range c.Plans {
-			if p == n {
-				out = append(out, c)
-				break
-			}
+		if slices.Contains(c.Plans, count) {
+			out = append(out, c)
 		}
 	}
 	return out
@@ -194,48 +210,58 @@ func (s *Stub) nextCaseID() int {
 }
 
 // createCase adds a case from the values of TestCase.create. The summary is required, as Kiwi requires it.
-func (s *Stub) createCase(v map[string]any) (any, *rpcErr) {
-	summary, ok := v["summary"].(string)
+func (s *Stub) createCase(value map[string]any) (any, *rpcErr) {
+	summary, ok := value["summary"].(string)
 	if !ok {
 		return nil, &rpcErr{code: -32603, message: "This field is required: summary."}
 	}
-	c := Case{ID: s.nextCaseID(), Summary: summary}
-	applyCaseValues(&c, v)
-	s.data.Cases = append(s.data.Cases, c)
-	return map[string]any{"id": c.ID, "summary": c.Summary}, nil
+	created := Case{
+		ID:       s.nextCaseID(),
+		Summary:  summary,
+		Text:     "",
+		Plans:    nil,
+		Sortkey:  0,
+		Status:   0,
+		Priority: 0,
+		Category: 0,
+		Legacy:   Legacy{},
+	}
+	applyCaseValues(&created, value)
+	s.data.Cases = append(s.data.Cases, created)
+	return map[string]any{"id": created.ID, "summary": created.Summary}, nil
 }
 
 // updateCase changes the given fields of one case. A case that does not exist is a Kiwi not-found message.
-func (s *Stub) updateCase(p map[string]any) (any, *rpcErr) {
-	id, ok := num(p["case_id"])
+func (s *Stub) updateCase(params map[string]any) (any, *rpcErr) {
+	caseID, ok := num(params["case_id"])
 	if !ok {
 		return nil, &rpcErr{code: -32602, message: "Invalid params"}
 	}
 	for i := range s.data.Cases {
-		if s.data.Cases[i].ID == id {
-			applyCaseValues(&s.data.Cases[i], values(p))
-			return map[string]any{"id": id, "summary": s.data.Cases[i].Summary}, nil
+		if s.data.Cases[i].ID == caseID {
+			applyCaseValues(&s.data.Cases[i], values(params))
+			return map[string]any{"id": caseID, "summary": s.data.Cases[i].Summary}, nil
 		}
 	}
 	return nil, &rpcErr{code: -32603, message: "TestCase matching query does not exist."}
 }
 
 // applyCaseValues sets the fields a create or an update names. A field the values do not name keeps its value.
-func applyCaseValues(c *Case, v map[string]any) {
-	if s, ok := v["summary"].(string); ok {
-		c.Summary = s
+func applyCaseValues(item *Case, value map[string]any) {
+	if s, ok := value["summary"].(string); ok {
+		item.Summary = s
 	}
-	if t, ok := v["text"].(string); ok {
-		c.Text = t
+	if t, ok := value["text"].(string); ok {
+		item.Text = t
 	}
-	if n, ok := num(v["category"]); ok {
-		c.Category = n
+	if n, ok := num(value["category"]); ok {
+		item.Category = n
 	}
-	if n, ok := num(v["priority"]); ok {
-		c.Priority = n
+	if n, ok := num(value["priority"]); ok {
+		item.Priority = n
 	}
-	if n, ok := num(v["case_status"]); ok {
-		c.Status = n
+	if n, ok := num(value["case_status"]); ok {
+		item.Status = n
 	}
 }
 
@@ -249,16 +275,14 @@ func (s *Stub) addCase(p map[string]any) (any, *rpcErr) {
 	if !s.hasPlan(planID) {
 		return nil, &rpcErr{code: -32603, message: "Plan does not exist"}
 	}
-	for i := range s.data.Cases {
-		if s.data.Cases[i].ID != caseID {
+	for index := range s.data.Cases {
+		if s.data.Cases[index].ID != caseID {
 			continue
 		}
-		for _, member := range s.data.Cases[i].Plans {
-			if member == planID {
-				return map[string]any{"plan_id": planID, "case_id": caseID}, nil
-			}
+		if slices.Contains(s.data.Cases[index].Plans, planID) {
+			return map[string]any{"plan_id": planID, "case_id": caseID}, nil
 		}
-		s.data.Cases[i].Plans = append(s.data.Cases[i].Plans, planID)
+		s.data.Cases[index].Plans = append(s.data.Cases[index].Plans, planID)
 		return map[string]any{"plan_id": planID, "case_id": caseID}, nil
 	}
 	return nil, &rpcErr{code: -32603, message: "TestCase matching query does not exist."}

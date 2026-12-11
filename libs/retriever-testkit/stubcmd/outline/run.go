@@ -25,6 +25,9 @@ import (
 	"github.com/wahidyankf/super-agent/libs/retriever-testkit/outlinestub"
 )
 
+// caFileMode keeps the written CA file to its owner.
+const caFileMode = 0o600
+
 // errNoCAFile reports a run that names no -ca-file.
 var errNoCAFile = errors.New("the -ca-file flag is required")
 
@@ -49,13 +52,15 @@ type Host struct {
 	Notify    func(parent context.Context, signals ...os.Signal) (context.Context, context.CancelFunc)
 }
 
-// Real is the host of a process: the real files, clock, loopback socket, and stop signals.
-var Real = Host{
-	ReadFile:  os.ReadFile,
-	WriteFile: os.WriteFile,
-	Now:       time.Now,
-	Serve:     serveTLSWith(net.Listen, time.Now),
-	Notify:    signal.NotifyContext,
+// Real returns the host of a process: the real files, clock, loopback socket, and stop signals.
+func Real() Host {
+	return Host{
+		ReadFile:  os.ReadFile,
+		WriteFile: os.WriteFile,
+		Now:       time.Now,
+		Serve:     serveTLSWith(net.Listen, time.Now),
+		Notify:    signal.NotifyContext,
+	}
 }
 
 // serveTLSWith returns the Serve seam that starts h over TLS on the listener that listen opens, with a certificate dated by
@@ -95,14 +100,14 @@ func readDocuments(readFile func(name string) ([]byte, error), path string) ([]o
 
 // start serves the stub over TLS through h.Serve, and writes the certificate to cfg.caFile. A fault on collections.list
 // applies when cfg.listStatus is set. The caller stops the returned server.
-func start(cfg config, h Host) (Started, error) {
+func start(cfg config, host Host) (Started, error) {
 	if cfg.listStatus > 0 && cfg.documentStatus > 0 {
 		return Started{}, errTwoFaults
 	}
 	stub := outlinestub.New(
 		outlinestub.WithCollections(cfg.collections...),
 		outlinestub.WithDocuments(cfg.documents...),
-		outlinestub.WithClock(h.Now),
+		outlinestub.WithClock(host.Now),
 	)
 	if cfg.listStatus > 0 {
 		stub.SetFault(outlinestub.Fault{Method: "collections.list", Status: cfg.listStatus})
@@ -110,12 +115,12 @@ func start(cfg config, h Host) (Started, error) {
 	if cfg.documentStatus > 0 {
 		stub.SetFault(outlinestub.Fault{Method: "documents.info", Status: cfg.documentStatus})
 	}
-	server, err := h.Serve(stub)
+	server, err := host.Serve(stub)
 	if err != nil {
 		return Started{}, fmt.Errorf("start the TLS stub: %w", err)
 	}
 	certificate := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.DER})
-	if err := h.WriteFile(cfg.caFile, certificate, 0o600); err != nil {
+	if err := host.WriteFile(cfg.caFile, certificate, caFileMode); err != nil {
 		server.Stop()
 		return Started{}, fmt.Errorf("write the CA file: %w", err)
 	}
@@ -124,7 +129,7 @@ func start(cfg config, h Host) (Started, error) {
 
 // serve parses the flags, starts the stub, prints its address to stdout, and waits until ctx is done. Flag diagnostics go
 // to stderr.
-func serve(ctx context.Context, args []string, stdout, stderr io.Writer, h Host) error {
+func serve(ctx context.Context, args []string, stdout, stderr io.Writer, host Host) error {
 	flags := flag.NewFlagSet("outlinestubcmd", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	var collections collectionFlag
@@ -134,7 +139,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer, h Host)
 	documentsFile := flags.String("documents-file", "", "a JSON file of the documents the stub holds")
 	flags.Var(&collections, "collection", "one collection as id=name; repeat it in listing order")
 	if err := flags.Parse(args); err != nil {
-		return err
+		return err //nolint:wrapcheck // the flag package names the flag, and the command prints its error as it is
 	}
 	if *caFile == "" {
 		return errNoCAFile
@@ -142,7 +147,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer, h Host)
 
 	var documents []outlinestub.Document
 	if *documentsFile != "" {
-		docs, err := readDocuments(h.ReadFile, *documentsFile)
+		docs, err := readDocuments(host.ReadFile, *documentsFile)
 		if err != nil {
 			return err
 		}
@@ -155,13 +160,13 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer, h Host)
 		documents:      documents,
 		listStatus:     *listStatus,
 		documentStatus: *documentStatus,
-	}, h)
+	}, host)
 	if err != nil {
 		return err
 	}
 	defer server.Stop()
 
-	fmt.Fprintf(stdout, "outline stub listening on %s\n", server.URL)
+	fmt.Fprintf(stdout, "outline stub listening on %s\n", server.URL) //nolint:errcheck // a caller that cannot read the line never connects
 
 	<-ctx.Done()
 	return nil
@@ -173,7 +178,7 @@ func Run(args []string, stdout, stderr io.Writer, h Host) int {
 	ctx, stop := h.Notify(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := serve(ctx, args, stdout, stderr, h); err != nil {
-		fmt.Fprintln(stderr, err)
+		fmt.Fprintln(stderr, err) //nolint:errcheck // the status already reports the failure
 		return 1
 	}
 	return 0

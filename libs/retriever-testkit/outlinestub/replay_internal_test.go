@@ -9,15 +9,18 @@ import (
 	"testing/fstest"
 )
 
-// panicOf runs f and returns the text of the panic it raised, if any.
-func panicOf(f func()) (message string, panicked bool) {
-	defer func() {
-		if r := recover(); r != nil {
-			message, panicked = fmt.Sprint(r), true
-		}
+// panicOf runs action and returns the text of the panic it raised, and whether it raised one.
+func panicOf(action func()) (string, bool) {
+	message, panicked := "", false
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				message, panicked = fmt.Sprint(r), true
+			}
+		}()
+		action()
 	}()
-	f()
-	return "", false
+	return message, panicked
 }
 
 // unreadableFS opens every file of files, and it fails every read of the named file. It is an in-memory file system,
@@ -45,12 +48,14 @@ type brokenFile struct {
 func (brokenFile) Read([]byte) (int, error) { return 0, errFixtureUnreadable }
 
 func TestLoadFixturesDecodesEachFileUnderItsNameWithoutTheExtension(t *testing.T) {
+	t.Parallel()
+
 	fsys := fstest.MapFS{
 		"testdata/one.json": {Data: []byte(`{"a":1}`)},
 		"testdata/two.json": {Data: []byte(`{"b":"x"}`)},
 	}
 
-	got := loadFixtures(fsys, "testdata")
+	got := loadFixtures(fsys)
 
 	if len(got) != 2 {
 		t.Fatalf("loaded %d fixtures, want 2", len(got))
@@ -61,7 +66,9 @@ func TestLoadFixturesDecodesEachFileUnderItsNameWithoutTheExtension(t *testing.T
 }
 
 func TestLoadFixturesStopsWhenTheDirectoryCannotBeListed(t *testing.T) {
-	msg, panicked := panicOf(func() { loadFixtures(fstest.MapFS{}, "testdata") })
+	t.Parallel()
+
+	msg, panicked := panicOf(func() { loadFixtures(fstest.MapFS{}) })
 
 	if !panicked || !strings.HasPrefix(msg, "outlinestub: read fixtures:") {
 		t.Fatalf("loadFixtures with no directory panicked %v with %q, want the read failure", panicked, msg)
@@ -69,6 +76,8 @@ func TestLoadFixturesStopsWhenTheDirectoryCannotBeListed(t *testing.T) {
 }
 
 func TestLoadFixturesStopsWhenAFixtureCannotBeRead(t *testing.T) {
+	t.Parallel()
+
 	fsys := unreadableFS{
 		files: fstest.MapFS{
 			"testdata/one.json": {Data: []byte(`{"a":1}`)},
@@ -76,7 +85,7 @@ func TestLoadFixturesStopsWhenAFixtureCannotBeRead(t *testing.T) {
 		unreadable: "testdata/one.json",
 	}
 
-	msg, panicked := panicOf(func() { loadFixtures(fsys, "testdata") })
+	msg, panicked := panicOf(func() { loadFixtures(fsys) })
 
 	if !panicked || !strings.Contains(msg, "read fixture one.json") || !strings.Contains(msg, errFixtureUnreadable.Error()) {
 		t.Fatalf("an unreadable fixture panicked %v with %q, want the read failure of one.json", panicked, msg)
@@ -84,11 +93,13 @@ func TestLoadFixturesStopsWhenAFixtureCannotBeRead(t *testing.T) {
 }
 
 func TestLoadFixturesStopsOnAFixtureThatIsNotJSON(t *testing.T) {
+	t.Parallel()
+
 	fsys := fstest.MapFS{
 		"testdata/broken.json": {Data: []byte(`{"a":`)},
 	}
 
-	msg, panicked := panicOf(func() { loadFixtures(fsys, "testdata") })
+	msg, panicked := panicOf(func() { loadFixtures(fsys) })
 
 	if !panicked || !strings.Contains(msg, "decode fixture broken.json") {
 		t.Fatalf("a broken fixture panicked %v with %q, want the decode failure of broken.json", panicked, msg)
@@ -96,6 +107,8 @@ func TestLoadFixturesStopsOnAFixtureThatIsNotJSON(t *testing.T) {
 }
 
 func TestEmbeddedFixturesAreAllLoaded(t *testing.T) {
+	t.Parallel()
+
 	for _, name := range []string{"collections.list", "documents.info", "error-401", "error-500"} {
 		if _, ok := fixtures[name]; !ok {
 			t.Errorf("the embedded fixture %q is not loaded", name)
@@ -104,6 +117,8 @@ func TestEmbeddedFixturesAreAllLoaded(t *testing.T) {
 }
 
 func TestFixtureTopStopsOnAnUnknownFixture(t *testing.T) {
+	t.Parallel()
+
 	msg, panicked := panicOf(func() { fixtureTop("no-such-fixture") })
 
 	if !panicked || msg != `outlinestub: unknown fixture "no-such-fixture"` {
@@ -112,6 +127,8 @@ func TestFixtureTopStopsOnAnUnknownFixture(t *testing.T) {
 }
 
 func TestFixtureObjectReadsAnObjectOrOneElementOfAList(t *testing.T) {
+	t.Parallel()
+
 	first := fixtureObject("collections.list", "data", 0)
 	if first["id"] != "fixture-collection-0001" {
 		t.Fatalf("element 0 = %v, want the fixture collection", first)
@@ -123,6 +140,7 @@ func TestFixtureObjectReadsAnObjectOrOneElementOfAList(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // it adds an entry to the package's fixture table, so it runs alone
 func TestFixtureObjectStopsOnAKeyOrElementThatIsNotThere(t *testing.T) {
 	fixtures["scalar-list"] = map[string]any{"items": []any{"text"}, "name": "plain"}
 	t.Cleanup(func() { delete(fixtures, "scalar-list") })
@@ -134,25 +152,34 @@ func TestFixtureObjectStopsOnAKeyOrElementThatIsNotThere(t *testing.T) {
 		index   int
 		want    string
 	}{
-		{name: "a missing key", fixture: "collections.list", key: "absent", index: 0,
-			want: `outlinestub: fixture "collections.list" lacks "absent"`},
-		{name: "an object read of a list", fixture: "collections.list", key: "data", index: -1,
-			want: `outlinestub: fixture "collections.list" key "data" is not an object`},
-		{name: "a list element past the end", fixture: "collections.list", key: "data", index: 99,
-			want: `outlinestub: fixture "collections.list" key "data" lacks element 99`},
-		{name: "a list read of a scalar", fixture: "scalar-list", key: "name", index: 0,
-			want: `outlinestub: fixture "scalar-list" key "name" lacks element 0`},
+		{
+			name: "a missing key", fixture: "collections.list", key: "absent", index: 0,
+			want: `outlinestub: fixture "collections.list" lacks "absent"`,
+		},
+		{
+			name: "an object read of a list", fixture: "collections.list", key: "data", index: -1,
+			want: `outlinestub: fixture "collections.list" key "data" is not an object`,
+		},
+		{
+			name: "a list element past the end", fixture: "collections.list", key: "data", index: 99,
+			want: `outlinestub: fixture "collections.list" key "data" lacks element 99`,
+		},
+		{
+			name: "a list read of a scalar", fixture: "scalar-list", key: "name", index: 0,
+			want: `outlinestub: fixture "scalar-list" key "name" lacks element 0`,
+		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			msg, panicked := panicOf(func() { fixtureObject(tc.fixture, tc.key, tc.index) })
-			if !panicked || msg != tc.want {
-				t.Fatalf("fixtureObject panicked %v with %q, want %q", panicked, msg, tc.want)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			msg, panicked := panicOf(func() { fixtureObject(testCase.fixture, testCase.key, testCase.index) })
+			if !panicked || msg != testCase.want {
+				t.Fatalf("fixtureObject panicked %v with %q, want %q", panicked, msg, testCase.want)
 			}
 		})
 	}
 }
 
+//nolint:paralleltest // it adds an entry to the package's fixture table, so it runs alone
 func TestFixtureObjectStopsOnAListElementThatIsNotAnObject(t *testing.T) {
 	fixtures["scalar-list"] = map[string]any{"items": []any{"text"}}
 	t.Cleanup(func() { delete(fixtures, "scalar-list") })
@@ -165,6 +192,8 @@ func TestFixtureObjectStopsOnAListElementThatIsNotAnObject(t *testing.T) {
 }
 
 func TestJSONReplyStopsOnAValueThatCannotBeEncoded(t *testing.T) {
+	t.Parallel()
+
 	msg, panicked := panicOf(func() { jsonReply(200, map[string]any{"channel": make(chan int)}, nil) })
 
 	if !panicked || !strings.HasPrefix(msg, "outlinestub: encode reply:") {
@@ -173,6 +202,8 @@ func TestJSONReplyStopsOnAValueThatCannotBeEncoded(t *testing.T) {
 }
 
 func TestJSONReplySetsTheContentTypeAndKeepsAGivenHeader(t *testing.T) {
+	t.Parallel()
+
 	header := map[string][]string{"Retry-After": {"4"}}
 
 	rep := jsonReply(202, map[string]any{"ok": true}, header)
@@ -186,6 +217,8 @@ func TestJSONReplySetsTheContentTypeAndKeepsAGivenHeader(t *testing.T) {
 }
 
 func TestErrorBodyUsesItsOwnFixtureOrTheGenericOneWithTheStatusReplaced(t *testing.T) {
+	t.Parallel()
+
 	own := errorBody(401)
 	if own["status"] != 401 || own["message"] != "Authentication required" || own["ok"] != false {
 		t.Fatalf("error body for 401 = %v, want its own fixture with status 401", own)
@@ -201,6 +234,8 @@ func TestErrorBodyUsesItsOwnFixtureOrTheGenericOneWithTheStatusReplaced(t *testi
 }
 
 func TestErrorBodyDoesNotChangeTheFixtureItCopies(t *testing.T) {
+	t.Parallel()
+
 	before := fixtureTop("error-401")["status"]
 
 	errorBody(401)["status"] = 999
@@ -211,6 +246,8 @@ func TestErrorBodyDoesNotChangeTheFixtureItCopies(t *testing.T) {
 }
 
 func TestEndpointNotFoundCarriesTheRouterMessageAndStatus(t *testing.T) {
+	t.Parallel()
+
 	rep := endpointNotFound()
 
 	if rep.status != 404 {
@@ -222,6 +259,8 @@ func TestEndpointNotFoundCarriesTheRouterMessageAndStatus(t *testing.T) {
 }
 
 func TestWindowClampsAPageToTheHeldItems(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		total, offset, limit int
 		wantStart, wantEnd   int
@@ -241,6 +280,8 @@ func TestWindowClampsAPageToTheHeldItems(t *testing.T) {
 }
 
 func TestCloneObjectCopiesTheTopLevelOnly(t *testing.T) {
+	t.Parallel()
+
 	template := map[string]any{"a": 1, "b": "two"}
 
 	clone := cloneObject(template)

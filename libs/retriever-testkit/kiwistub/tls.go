@@ -16,9 +16,15 @@ import (
 	"time"
 )
 
-// CatalogHosts are the endpoint hosts of the test catalogs. The adapter checks the TLS name of its source's endpoint, so
+// caFileMode keeps the written CA file to its owner. maxRequestBytes is the most of a request body the stub reads.
+const (
+	caFileMode      = 0o600
+	maxRequestBytes = 1 << 20
+)
+
+// CatalogHosts returns the endpoint hosts of the test catalogs. The adapter checks the TLS name of its source's endpoint, so
 // the certificate of a started stub is valid for each of these names and for the loopback addresses.
-var CatalogHosts = []string{"kiwi.example.test", "kiwi-archive.example.test"}
+func CatalogHosts() []string { return []string{"kiwi.example.test", "kiwi-archive.example.test"} }
 
 // errNotStarted reports a call that needs a started TLS server.
 var errNotStarted = errors.New("kiwistub: the stub is not started")
@@ -51,8 +57,8 @@ func (s *Stub) makeCertificate() (tls.Certificate, *x509.Certificate, error) {
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
 		IsCA:                  true,
-		DNSNames:              CatalogHosts,
-		IPAddresses:           []net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback},
+		DNSNames:              CatalogHosts(),
+		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1"), net.IPv6loopback},
 	}
 	der, err := s.sys.sign(s.sys.random, template, template, &key.PublicKey, key)
 	if err != nil {
@@ -60,7 +66,7 @@ func (s *Stub) makeCertificate() (tls.Certificate, *x509.Certificate, error) {
 	}
 	leaf, err := x509.ParseCertificate(der)
 	if err != nil {
-		return tls.Certificate{}, nil, err
+		return tls.Certificate{}, nil, fmt.Errorf("parse the stub certificate: %w", err)
 	}
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: leaf}, leaf, nil
 }
@@ -78,19 +84,19 @@ func (s *Stub) Start() error {
 	if err != nil {
 		return fmt.Errorf("make the TLS certificate: %w", err)
 	}
-	ln, err := s.sys.listen("tcp", "127.0.0.1:0")
+	listener, err := s.sys.listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return fmt.Errorf("listen on loopback: %w", err)
 	}
-	server := &http.Server{
+	server := &http.Server{ //nolint:gosec // G112: a loopback test server; a slow client is the test itself
 		Handler:   s,
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
 	}
-	s.server, s.leaf, s.url = server, leaf, "https://"+ln.Addr().String()
+	s.server, s.leaf, s.url = server, leaf, "https://"+listener.Addr().String()
 	go func() {
 		// Serve returns when Close stops the server, or when the listener fails. A failed listener surfaces to the
 		// client as a transport error, so the error is not kept here.
-		_ = server.Serve(tls.NewListener(ln, server.TLSConfig))
+		_ = server.Serve(tls.NewListener(listener, server.TLSConfig)) //nolint:errcheck // Close ends Serve; a failed listener reaches the client as a transport error
 	}()
 	return nil
 }
@@ -114,7 +120,7 @@ func (s *Stub) WriteCAFile(path string) error {
 	if pemBytes == nil {
 		return errNotStarted
 	}
-	return s.sys.writeFile(path, pemBytes, 0o600)
+	return s.sys.writeFile(path, pemBytes, caFileMode)
 }
 
 // Client returns an HTTP client that trusts the stub's certificate and uses no proxy. It is for tests that connect to a
@@ -134,40 +140,40 @@ func (s *Stub) Client() (*http.Client, error) {
 // Close stops a started stub. It is a no-op for a stub that was never started.
 func (s *Stub) Close() {
 	if s.server != nil {
-		_ = s.server.Close()
+		_ = s.server.Close() //nolint:errcheck // Close reports nothing, so a failed close has no one to tell
 	}
 }
 
 // ServeHTTP answers one request of the TLS server.
-func (s *Stub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+func (s *Stub) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
+	body, _ := io.ReadAll(io.LimitReader(req.Body, maxRequestBytes)) //nolint:errcheck // a body cut short is answered as it reads
 	s.begin()
 	defer s.end()
 	rep := s.answerWire(wire{
-		verb: r.Method, path: r.URL.Path, host: r.Host, auth: r.Header.Get("Authorization"),
-		contentType: r.Header.Get("Content-Type"), secure: r.TLS != nil, body: body,
+		verb: req.Method, path: req.URL.Path, host: req.Host, auth: req.Header.Get("Authorization"),
+		contentType: req.Header.Get("Content-Type"), secure: req.TLS != nil, body: body,
 	})
 	if rep.hold {
 		s.runHoldHook()
-		<-r.Context().Done()
+		<-req.Context().Done()
 		return
 	}
 	if rep.drop {
-		if hijacker, ok := w.(http.Hijacker); ok {
+		if hijacker, ok := writer.(http.Hijacker); ok {
 			if conn, _, err := hijacker.Hijack(); err == nil {
-				_ = conn.Close()
+				_ = conn.Close() //nolint:errcheck // the connection is dropped on purpose, and a failed close drops it too
 			}
 		}
 		return
 	}
 	for key, values := range rep.header {
 		for _, v := range values {
-			w.Header().Add(key, v)
+			writer.Header().Add(key, v)
 		}
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(rep.status)
-	_, _ = w.Write(rep.body)
+	writer.Header().Set("Content-Type", "application/json")
+	writer.WriteHeader(rep.status)
+	_, _ = writer.Write(rep.body) //nolint:errcheck // the client sees a failed write as its own error
 }
 
 // RoundTripper returns a transport that answers in process, with no socket. Tests build the adapter's client from it, so
@@ -185,8 +191,8 @@ type inProcess struct {
 func (p inProcess) RoundTrip(req *http.Request) (*http.Response, error) {
 	var body []byte
 	if req.Body != nil {
-		body, _ = io.ReadAll(req.Body)
-		_ = req.Body.Close()
+		body, _ = io.ReadAll(req.Body) //nolint:errcheck // a body cut short is answered as it reads
+		_ = req.Body.Close()           //nolint:errcheck // the body is already read, so the close only frees it
 	}
 	p.s.begin()
 	defer p.s.end()
@@ -197,7 +203,7 @@ func (p inProcess) RoundTrip(req *http.Request) (*http.Response, error) {
 	if rep.hold {
 		p.s.runHoldHook()
 		<-req.Context().Done()
-		return nil, req.Context().Err()
+		return nil, req.Context().Err() //nolint:wrapcheck // the caller's own cancellation is returned as it is
 	}
 	if rep.drop {
 		return nil, errDropped

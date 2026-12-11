@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // truncatedField is the output field that the truncated block computes on each item of a cursor read with the

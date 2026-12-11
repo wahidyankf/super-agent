@@ -19,8 +19,8 @@ func (g *Gateway) Write(ctx context.Context, op domain.OperationID, args domain.
 
 // write binds the arguments with the catalog's rules and runs the operation. A name is turned into an ID before the one
 // write is sent, so a name that matches nothing, or too much, sends no write at all.
-func (g *Gateway) write(ctx context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
-	row, ok := operations.Lookup(op)
+func (g *Gateway) write(ctx context.Context, operation domain.OperationID, args domain.Args) (domain.Record, error) {
+	row, ok := operations.Lookup(operation)
 	if !ok {
 		return domain.Record{}, domain.ErrUnsupportedOperation
 	}
@@ -31,7 +31,7 @@ func (g *Gateway) write(ctx context.Context, op domain.OperationID, args domain.
 	if err != nil {
 		return domain.Record{}, err
 	}
-	switch op {
+	switch operation { //nolint:exhaustive // the Kiwi write rows only; the default refuses every other operation
 	case domain.OpKiwiTestCasesCreate:
 		return g.createCase(ctx, bound)
 	case domain.OpKiwiTestCasesUpdate:
@@ -44,35 +44,29 @@ func (g *Gateway) write(ctx context.Context, op domain.OperationID, args domain.
 
 // createCase resolves the category, priority, and optional status names inside the product, then creates the case. Its
 // reply must name the new case, or the outcome is unknown.
-func (g *Gateway) createCase(ctx context.Context, a domain.Args) (domain.Record, error) {
-	product, err := parseProductID(a.String("product"))
+func (g *Gateway) createCase(ctx context.Context, args domain.Args) (domain.Record, error) {
+	product, err := parseProductID(args.String("product"))
 	if err != nil {
 		return domain.Record{}, err
 	}
-	category, err := resolveName[wireCategory](ctx, g, methodCategoryFilter,
-		map[string]any{"product": product, "name": a.String("category")},
-		func(r wireCategory) int { return r.ID })
+	category, err := g.categoryID(ctx, product, args.String("category"))
 	if err != nil {
 		return domain.Record{}, err
 	}
-	priority, err := resolveName[wirePriority](ctx, g, methodPriorityFilter,
-		map[string]any{"value": a.String("priority")},
-		func(r wirePriority) int { return r.ID })
+	priority, err := g.priorityID(ctx, args.String("priority"))
 	if err != nil {
 		return domain.Record{}, err
 	}
-	values := map[string]any{"summary": a.String("summary"), "category": category, "priority": priority}
-	if a.Has("status") {
-		status, err := resolveName[wireStatus](ctx, g, methodTestCaseStatusFilter,
-			map[string]any{"name": a.String("status")},
-			func(r wireStatus) int { return r.ID })
-		if err != nil {
-			return domain.Record{}, err
+	values := map[string]any{"summary": args.String("summary"), "category": category, "priority": priority}
+	if args.Has("status") {
+		status, statusErr := g.statusID(ctx, args.String("status"))
+		if statusErr != nil {
+			return domain.Record{}, statusErr
 		}
 		values["case_status"] = status
 	}
-	if a.Has("text") {
-		values["text"] = a.String("text")
+	if args.Has("text") {
+		values["text"] = args.String("text")
 	}
 	raw, err := g.call(ctx, methodTestCaseCreate, map[string]any{"values": values})
 	if err != nil {
@@ -84,65 +78,97 @@ func (g *Gateway) createCase(ctx context.Context, a domain.Args) (domain.Record,
 	}
 	return domain.NewRecord(
 		field("id", caseID(reply.ID)),
-		field("title", title(a.String("summary"))),
+		field("title", title(args.String("summary"))),
 		field("url", g.caseURL(reply.ID)),
 	), nil
 }
 
+// categoryID resolves a category name inside one product to its one ID.
+func (g *Gateway) categoryID(ctx context.Context, product int, name string) (int, error) {
+	return resolveName[wireCategory](ctx, g, methodCategoryFilter,
+		map[string]any{"product": product, nameKey: name},
+		func(r wireCategory) int { return r.ID })
+}
+
+// priorityID resolves a priority value to its one ID.
+func (g *Gateway) priorityID(ctx context.Context, value string) (int, error) {
+	return resolveName[wirePriority](ctx, g, methodPriorityFilter,
+		map[string]any{"value": value},
+		func(r wirePriority) int { return r.ID })
+}
+
+// statusID resolves a case status name to its one ID.
+func (g *Gateway) statusID(ctx context.Context, name string) (int, error) {
+	return resolveName[wireStatus](ctx, g, methodTestCaseStatusFilter,
+		map[string]any{nameKey: name},
+		func(r wireStatus) int { return r.ID })
+}
+
+// nameKey is the filter key of a name lookup.
+const nameKey = "name"
+
 // updateCase changes the named fields of one case. The case must exist, and a name must resolve to one ID, before the
 // write is sent. The reply must name the same case, or the outcome is unknown.
-func (g *Gateway) updateCase(ctx context.Context, a domain.Args) (domain.Record, error) {
-	n, err := parseCaseID(a.String("documentId"))
+func (g *Gateway) updateCase(ctx context.Context, args domain.Args) (domain.Record, error) {
+	caseNumber, err := parseCaseID(args.String("documentId"))
 	if err != nil {
 		return domain.Record{}, err
 	}
-	existing, err := filterRows[wireCase](ctx, g, methodTestCaseFilter, map[string]any{"id": n})
+	existing, err := filterRows[wireCase](ctx, g, methodTestCaseFilter, map[string]any{"id": caseNumber})
 	if err != nil {
 		return domain.Record{}, err
 	}
 	if len(existing) == 0 {
 		return domain.Record{}, domain.ErrDocumentNotFound
 	}
-	values := map[string]any{}
+	values, err := g.caseChanges(ctx, args)
+	if err != nil {
+		return domain.Record{}, err
+	}
 	summary := existing[0].Summary
-	if a.Has("summary") {
-		summary = a.String("summary")
-		values["summary"] = summary
+	if args.Has("summary") {
+		summary = args.String("summary")
 	}
-	if a.Has("text") {
-		values["text"] = a.String("text")
-	}
-	if a.Has("status") {
-		status, err := resolveName[wireStatus](ctx, g, methodTestCaseStatusFilter,
-			map[string]any{"name": a.String("status")},
-			func(r wireStatus) int { return r.ID })
-		if err != nil {
-			return domain.Record{}, err
-		}
-		values["case_status"] = status
-	}
-	if a.Has("priority") {
-		priority, err := resolveName[wirePriority](ctx, g, methodPriorityFilter,
-			map[string]any{"value": a.String("priority")},
-			func(r wirePriority) int { return r.ID })
-		if err != nil {
-			return domain.Record{}, err
-		}
-		values["priority"] = priority
-	}
-	raw, err := g.call(ctx, methodTestCaseUpdate, map[string]any{"case_id": n, "values": values})
+	raw, err := g.call(ctx, methodTestCaseUpdate, map[string]any{"case_id": caseNumber, "values": values})
 	if err != nil {
 		return domain.Record{}, err
 	}
 	reply, err := decodeOne[wireWrite](raw)
-	if err != nil || reply.ID != n {
+	if err != nil || reply.ID != caseNumber {
 		return domain.Record{}, domain.ErrWriteOutcomeUnknown
 	}
 	return domain.NewRecord(
-		field("id", caseID(n)),
+		field("id", caseID(caseNumber)),
 		field("title", title(summary)),
-		field("url", g.caseURL(n)),
+		field("url", g.caseURL(caseNumber)),
 	), nil
+}
+
+// caseChanges returns the fields of a case update: the summary and the text as given, and the status and the priority
+// resolved to their IDs, in that order.
+func (g *Gateway) caseChanges(ctx context.Context, args domain.Args) (map[string]any, error) {
+	values := map[string]any{}
+	if args.Has("summary") {
+		values["summary"] = args.String("summary")
+	}
+	if args.Has("text") {
+		values["text"] = args.String("text")
+	}
+	if args.Has("status") {
+		status, err := g.statusID(ctx, args.String("status"))
+		if err != nil {
+			return nil, err
+		}
+		values["case_status"] = status
+	}
+	if args.Has("priority") {
+		priority, err := g.priorityID(ctx, args.String("priority"))
+		if err != nil {
+			return nil, err
+		}
+		values["priority"] = priority
+	}
+	return values, nil
 }
 
 // addCase adds one case to one plan. Kiwi's reply is only checked for its presence, since the names of both ends are the
@@ -156,7 +182,7 @@ func (g *Gateway) addCase(ctx context.Context, a domain.Args) (domain.Record, er
 	if err != nil {
 		return domain.Record{}, err
 	}
-	if _, err := g.call(ctx, methodTestPlanAddCase, map[string]any{"plan_id": planNo, "case_id": caseNo}); err != nil {
+	if _, err = g.call(ctx, methodTestPlanAddCase, map[string]any{"plan_id": planNo, "case_id": caseNo}); err != nil {
 		return domain.Record{}, err
 	}
 	return domain.NewRecord(

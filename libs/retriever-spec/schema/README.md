@@ -29,5 +29,5 @@ validator library reports a name-level failure at a location that a later field 
 ## Changing the file
 
 A change to this file needs a change to the Go rules that a test pins. The test in
-[corpus_test.go](../corpus_test.go) runs each valid and refused document through the schema and the Go validation, and
+[corpus_internal_test.go](../corpus_internal_test.go) runs each valid and refused document through the schema and the Go validation, and
 it fails when the two disagree about a row.

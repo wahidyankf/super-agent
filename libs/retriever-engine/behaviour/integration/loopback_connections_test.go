@@ -4,15 +4,10 @@ package integration_test
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"errors"
 	"io"
-	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -23,8 +18,9 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // loopHost is the documentation host of the bindings. The test resolver maps it to the loopback address.
@@ -101,44 +97,14 @@ const loopOps = `  - id: example-wiki.docs.get
 `
 
 // loopSpec returns the validated spec of the bindings, with the time limit set to timeoutSeconds.
-func loopSpec(t *testing.T, timeoutSeconds string, ops string) *spec.Spec {
+func loopSpec(t *testing.T, timeoutSeconds string) *spec.Spec {
 	t.Helper()
-	doc := strings.Replace(loopHeader, "timeout_seconds: 20", "timeout_seconds: "+timeoutSeconds, 1) + ops
+	doc := strings.Replace(loopHeader, "timeout_seconds: 20", "timeout_seconds: "+timeoutSeconds, 1) + loopOps
 	res := spec.Validate([]byte(doc))
 	if !res.Valid() {
 		t.Fatalf("the bound spec is refused: %v", res.Err())
 	}
 	return res.Spec
-}
-
-// loopSource returns a source of the example kind on the documentation host.
-func loopSource(t *testing.T) domain.Source {
-	t.Helper()
-	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: "example-wiki"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	kind, err := kinds.Kind("example-wiki")
-	if err != nil {
-		t.Fatal(err)
-	}
-	id, err := domain.NewSourceID("wiki-main")
-	if err != nil {
-		t.Fatal(err)
-	}
-	endpoint, err := domain.NewEndpoint("https://" + loopHost)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cred, err := domain.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
-	if err != nil {
-		t.Fatal(err)
-	}
-	tags, err := domain.NewTagSet()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return domain.NewSource(id, kind, tags, endpoint, cred)
 }
 
 // loopCredentials is the credentials port of the bindings. It returns the fake key.
@@ -202,53 +168,23 @@ func (lb *loopServer) received() []loopRequest {
 	return append([]loopRequest(nil), lb.reqs...)
 }
 
-// loopCertificate makes a self-signed certificate for the documentation host and the loopback address.
-func loopCertificate(t *testing.T) (tls.Certificate, *x509.CertPool) {
-	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: loopHost},
-		DNSNames:     []string{loopHost},
-		IPAddresses:  []net.IP{net.IPv4(127, 0, 0, 1)},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	leaf, err := x509.ParseCertificate(der)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pool := x509.NewCertPool()
-	pool.AddCert(leaf)
-	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, pool
-}
-
 // startLoopServer starts the HTTPS server on 127.0.0.1 with the handler. The server stops when the test ends.
-func startLoopServer(t *testing.T, h http.HandlerFunc) *loopServer {
+func startLoopServer(t *testing.T, handler http.HandlerFunc) *loopServer {
 	t.Helper()
-	cert, roots := loopCertificate(t)
-	lb := &loopServer{roots: roots}
-	lb.srv = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		lb.mu.Lock()
-		lb.reqs = append(lb.reqs, loopRequest{method: r.Method, auth: r.Header.Get("Authorization"), tls: r.TLS != nil, body: string(body)})
-		lb.mu.Unlock()
-		h(w, r)
+	cert, roots := reintgCertificate(t)
+	loopback := &loopServer{roots: roots}
+	loopback.srv = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body) //nolint:errcheck // a body cut short is recorded as it is
+		loopback.mu.Lock()
+		loopback.reqs = append(loopback.reqs, loopRequest{method: r.Method, auth: r.Header.Get("Authorization"), tls: r.TLS != nil, body: string(body)})
+		loopback.mu.Unlock()
+		handler(w, r)
 	}))
-	lb.srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
-	lb.srv.StartTLS()
-	t.Cleanup(lb.srv.Close)
-	lb.port = lb.srv.Listener.Addr().String()
-	return lb
+	loopback.srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+	loopback.srv.StartTLS()
+	t.Cleanup(loopback.srv.Close)
+	loopback.port = loopback.srv.Listener.Addr().String()
+	return loopback
 }
 
 // loopNetwork returns the network port of a binding. The documentation host resolves to answer, and a dial to the checked
@@ -273,17 +209,17 @@ func (lb *loopServer) network(answer string) engine.Network {
 
 // loopEngine builds an engine for a spec over the real dialer and the server. The roots are the server's when trusted is
 // true, and the system roots otherwise.
-func loopEngine(t *testing.T, s *spec.Spec, lb *loopServer, trusted bool, opts ...engine.Option) *engine.Engine {
+func loopEngine(t *testing.T, model *spec.Spec, loopback *loopServer, trusted bool, opts ...engine.Option) *engine.Engine {
 	t.Helper()
 	ports := engine.Ports{
 		Credentials: loopCredentials{},
 		Clock:       loopClock{},
-		Network:     lb.network("127.0.0.1"),
+		Network:     loopback.network("127.0.0.1"),
 	}
 	if trusted {
-		ports.Roots = lb.roots
+		ports.Roots = loopback.roots
 	}
-	eng, err := engine.New(s, loopSource(t), ports, opts...)
+	eng, err := engine.New(model, reintgSource(t), ports, opts...)
 	if err != nil {
 		t.Fatalf("build the engine: %v", err)
 	}
@@ -305,15 +241,17 @@ func loopTitleArgs() domain.Args {
 //
 // @scenario specs/libs/retriever-engine/behaviours/loopback-connections.feature: A read to a loopback test server is refused without the catalog setting and the server receives no request
 func TestReadToLoopbackIsRefusedWithoutTheCatalogSetting(t *testing.T) {
-	lb := startLoopServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"title":"First document"}`))
+	t.Parallel()
+
+	loopback := startLoopServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"title":"First document"}`)) //nolint:errcheck // the client sees a failed write as its own error
 	})
-	s := loopSpec(t, "20", loopOps)
-	_, err := loopEngine(t, s, lb, true).Read(context.Background(), "example-wiki.docs.get", loopDocArgs())
+	s := loopSpec(t, "20")
+	_, err := loopEngine(t, s, loopback, true).Read(context.Background(), "example-wiki.docs.get", loopDocArgs())
 	if !errors.Is(err, engine.ErrNetworkRefused) {
 		t.Fatalf("err = %v, want the network refusal", err)
 	}
-	if n := lb.count(); n != 0 {
+	if n := loopback.count(); n != 0 {
 		t.Fatalf("the server received %d requests, want none", n)
 	}
 }
@@ -323,18 +261,20 @@ func TestReadToLoopbackIsRefusedWithoutTheCatalogSetting(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/loopback-connections.feature: A read to a loopback test server connects over TLS with the catalog setting and sends the key in the authorization header
 func TestReadToLoopbackConnectsOverTLSWithTheCatalogSetting(t *testing.T) {
-	lb := startLoopServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"title":"First document"}`))
+	t.Parallel()
+
+	loopback := startLoopServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"title":"First document"}`)) //nolint:errcheck // the client sees a failed write as its own error
 	})
-	s := loopSpec(t, "20", loopOps)
-	rec, err := loopEngine(t, s, lb, true, engine.AllowPrivateNetwork()).Read(context.Background(), "example-wiki.docs.get", loopDocArgs())
+	s := loopSpec(t, "20")
+	rec, err := loopEngine(t, s, loopback, true, engine.AllowPrivateNetwork()).Read(context.Background(), "example-wiki.docs.get", loopDocArgs())
 	if err != nil {
 		t.Fatalf("the read fails: %v", err)
 	}
 	if got := rec.Str("title"); got != "First document" {
 		t.Fatalf("title = %q, want the reply", got)
 	}
-	reqs := lb.received()
+	reqs := loopback.received()
 	if len(reqs) != 1 {
 		t.Fatalf("the server received %d requests, want one", len(reqs))
 	}
@@ -350,15 +290,17 @@ func TestReadToLoopbackConnectsOverTLSWithTheCatalogSetting(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/loopback-connections.feature: A real 302 reply to a read is refused and the server receives one request
 func TestRealRedirectIsRefusedAndNotFollowed(t *testing.T) {
-	lb := startLoopServer(t, func(w http.ResponseWriter, r *http.Request) {
+	t.Parallel()
+
+	loopback := startLoopServer(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "https://"+loopHost+"/v1/elsewhere", http.StatusFound)
 	})
-	s := loopSpec(t, "20", loopOps)
-	_, err := loopEngine(t, s, lb, true, engine.AllowPrivateNetwork()).Read(context.Background(), "example-wiki.docs.get", loopDocArgs())
+	s := loopSpec(t, "20")
+	_, err := loopEngine(t, s, loopback, true, engine.AllowPrivateNetwork()).Read(context.Background(), "example-wiki.docs.get", loopDocArgs())
 	if !errors.Is(err, domain.ErrRedirected) {
 		t.Fatalf("err = %v, want ErrRedirected", err)
 	}
-	if n := lb.count(); n != 1 {
+	if n := loopback.count(); n != 1 {
 		t.Fatalf("the server received %d requests, want exactly one", n)
 	}
 }
@@ -367,15 +309,17 @@ func TestRealRedirectIsRefusedAndNotFollowed(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/loopback-connections.feature: A real stall hits the spec time limit and exits with the timeout status without a second request
 func TestRealStallHitsTheTimeLimitWithOneRequest(t *testing.T) {
-	lb := startLoopServer(t, func(_ http.ResponseWriter, r *http.Request) {
+	t.Parallel()
+
+	loopback := startLoopServer(t, func(_ http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
 	})
-	s := loopSpec(t, "1", loopOps)
-	_, err := loopEngine(t, s, lb, true, engine.AllowPrivateNetwork()).Read(context.Background(), "example-wiki.docs.get", loopDocArgs())
+	s := loopSpec(t, "1")
+	_, err := loopEngine(t, s, loopback, true, engine.AllowPrivateNetwork()).Read(context.Background(), "example-wiki.docs.get", loopDocArgs())
 	if got := engine.ExitStatus(err); got != engine.ExitTimedOut {
 		t.Fatalf("exit status = %d (err %v), want the timeout status %d", got, err, engine.ExitTimedOut)
 	}
-	if n := lb.count(); n != 1 {
+	if n := loopback.count(); n != 1 {
 		t.Fatalf("the server received %d requests, want exactly one", n)
 	}
 }
@@ -385,17 +329,19 @@ func TestRealStallHitsTheTimeLimitWithOneRequest(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/loopback-connections.feature: A write whose connection times out after the request reached a local server is an unknown outcome and is sent once
 func TestWriteTimeoutAfterTheRequestLeftIsAnUnknownOutcome(t *testing.T) {
+	t.Parallel()
+
 	release := make(chan struct{})
-	lb := startLoopServer(t, func(_ http.ResponseWriter, _ *http.Request) {
+	loopback := startLoopServer(t, func(_ http.ResponseWriter, _ *http.Request) {
 		<-release
 	})
 	t.Cleanup(func() { close(release) })
-	s := loopSpec(t, "1", loopOps)
-	_, err := loopEngine(t, s, lb, true, engine.AllowPrivateNetwork()).Write(context.Background(), "example-wiki.docs.create", loopTitleArgs())
+	s := loopSpec(t, "1")
+	_, err := loopEngine(t, s, loopback, true, engine.AllowPrivateNetwork()).Write(context.Background(), "example-wiki.docs.create", loopTitleArgs())
 	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
 		t.Fatalf("err = %v, want ErrWriteOutcomeUnknown", err)
 	}
-	if n := lb.count(); n != 1 {
+	if n := loopback.count(); n != 1 {
 		t.Fatalf("the server received %d requests, want exactly one", n)
 	}
 }
@@ -404,16 +350,18 @@ func TestWriteTimeoutAfterTheRequestLeftIsAnUnknownOutcome(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/loopback-connections.feature: A write over TLS to a local server is sent once, carries the key in the authorization header, and maps its declared field
 func TestWriteOverTLSIsSentOnceAndMapped(t *testing.T) {
-	lb := startLoopServer(t, func(w http.ResponseWriter, _ *http.Request) {
+	t.Parallel()
+
+	loopback := startLoopServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusCreated)
-		_, _ = w.Write([]byte(`{"id":"doc-1"}`))
+		_, _ = w.Write([]byte(`{"id":"doc-1"}`)) //nolint:errcheck // the client sees a failed write as its own error
 	})
-	s := loopSpec(t, "20", loopOps)
-	rec, err := loopEngine(t, s, lb, true, engine.AllowPrivateNetwork()).Write(context.Background(), "example-wiki.docs.create", loopTitleArgs())
+	s := loopSpec(t, "20")
+	rec, err := loopEngine(t, s, loopback, true, engine.AllowPrivateNetwork()).Write(context.Background(), "example-wiki.docs.create", loopTitleArgs())
 	if err != nil {
 		t.Fatalf("the write fails: %v", err)
 	}
-	reqs := lb.received()
+	reqs := loopback.received()
 	if len(reqs) != 1 {
 		t.Fatalf("the server received %d requests, want exactly one", len(reqs))
 	}
@@ -429,15 +377,17 @@ func TestWriteOverTLSIsSentOnceAndMapped(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/loopback-connections.feature: A TLS handshake that fails against a local server is a known failure and the write is not sent
 func TestWriteHandshakeFailureIsUnreachableAndNotSent(t *testing.T) {
-	lb := startLoopServer(t, func(w http.ResponseWriter, _ *http.Request) {
+	t.Parallel()
+
+	loopback := startLoopServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusCreated)
 	})
-	s := loopSpec(t, "20", loopOps)
-	_, err := loopEngine(t, s, lb, false, engine.AllowPrivateNetwork()).Write(context.Background(), "example-wiki.docs.create", loopTitleArgs())
+	s := loopSpec(t, "20")
+	_, err := loopEngine(t, s, loopback, false, engine.AllowPrivateNetwork()).Write(context.Background(), "example-wiki.docs.create", loopTitleArgs())
 	if !errors.Is(err, domain.ErrUnreachable) {
 		t.Fatalf("err = %v, want ErrUnreachable", err)
 	}
-	if n := lb.count(); n != 0 {
+	if n := loopback.count(); n != 0 {
 		t.Fatalf("the server received %d requests, want none", n)
 	}
 }

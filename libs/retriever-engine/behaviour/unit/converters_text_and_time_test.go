@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // wireCapped returns a validated spec of the rebind header with the reply cap set to capBytes, followed by the operations.
@@ -147,13 +147,15 @@ func wireEditorBody(words string) string {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-text-and-time.feature: Editor data in a reply maps to the plain words of the data, one block per line, with the mention label
 func TestEditorDataMapsToPlainWordsWithMentionLabels(t *testing.T) {
-	s := rebindSpec(t, wireEditorOps)
+	t.Parallel()
+
+	model := rebindSpec(t, wireEditorOps)
 	body := `{"data":{"id":"c1","data":{"type":"doc","content":[` +
 		wireParagraph("Hello") + `,` +
 		`{"type":"paragraph","content":[{"type":"text","text":"Hi "},{"type":"mention","attrs":{"label":"Ana"}}]}` +
 		`]}}}`
 	rt := rebindReplies(rebindJSON(200, body))
-	eng := rebindEngine(t, s, rt, &rebindClock{})
+	eng := rebindEngine(t, model, rt, &rebindClock{})
 	rec, err := eng.Read(context.Background(), "example-wiki.comments.get", domain.NewArgs(map[string]any{"id": "c1"}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
@@ -171,6 +173,8 @@ func TestEditorDataMapsToPlainWordsWithMentionLabels(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-text-and-time.feature: A reply with no editor data maps the raw text unchanged through the fallback pointer
 func TestEditorRawTextPassesThroughTheFallbackPointer(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, wireEditorOps)
 	rt := rebindReplies(rebindJSON(200, `{"data":{"id":"c1","text":"Nice"}}`))
 	eng := rebindEngine(t, s, rt, &rebindClock{})
@@ -187,6 +191,8 @@ func TestEditorRawTextPassesThroughTheFallbackPointer(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-text-and-time.feature: An editor-data field that is <state> maps to null with no partial text
 func TestEditorDataThatIsMissingOrNullMapsToNull(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		state string
 		body  string
@@ -196,6 +202,8 @@ func TestEditorDataThatIsMissingOrNullMapsToNull(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.state, func(t *testing.T) {
+			t.Parallel()
+
 			s := rebindSpec(t, wireEditorOps)
 			rt := rebindReplies(rebindJSON(200, c.body))
 			eng := rebindEngine(t, s, rt, &rebindClock{})
@@ -214,6 +222,8 @@ func TestEditorDataThatIsMissingOrNullMapsToNull(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-text-and-time.feature: An editor-data field holding <value> fails the read as unexpected
 func TestEditorDataHoldingAScalarFailsAsUnexpected(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		value string
 		body  string
@@ -223,6 +233,8 @@ func TestEditorDataHoldingAScalarFailsAsUnexpected(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.value, func(t *testing.T) {
+			t.Parallel()
+
 			s := rebindSpec(t, wireEditorOps)
 			rt := rebindReplies(rebindJSON(200, c.body))
 			eng := rebindEngine(t, s, rt, &rebindClock{})
@@ -239,6 +251,8 @@ func TestEditorDataHoldingAScalarFailsAsUnexpected(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-text-and-time.feature: A converted editor text past the budget fails the read
 func TestEditorTextOverTheBudgetFailsTheRead(t *testing.T) {
+	t.Parallel()
+
 	text := strings.Repeat("a", 200)
 	body := wireEditorBody(text)
 	s := wireCapped(t, len(body), wireEditorOps)
@@ -254,6 +268,8 @@ func TestEditorTextOverTheBudgetFailsTheRead(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-text-and-time.feature: An address field maps to the host name of the address without the path, query, port, or user name
 func TestHostnameConverterKeepsOnlyTheHostName(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, wireHostOps)
 	userInfo := "user" + ":" + "secret"
 	rt := rebindReplies(rebindJSON(200, `{"items":[{"id":"h1","url":"https://`+userInfo+`@hooks.example.test:8443/x?y=1"}]}`))
@@ -271,6 +287,8 @@ func TestHostnameConverterKeepsOnlyTheHostName(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-text-and-time.feature: An address field that is <state> maps to the empty text
 func TestHostnameConverterGivesEmptyTextForAGap(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		state string
 		body  string
@@ -280,6 +298,8 @@ func TestHostnameConverterGivesEmptyTextForAGap(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.state, func(t *testing.T) {
+			t.Parallel()
+
 			s := rebindSpec(t, wireHostOps)
 			rt := rebindReplies(rebindJSON(200, c.body))
 			eng := rebindEngine(t, s, rt, &rebindClock{})
@@ -299,6 +319,8 @@ func TestHostnameConverterGivesEmptyTextForAGap(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-text-and-time.feature: A Jira read maps the timestamp in UTC, the date as it is, and the title as one line
 func TestJiraReadMapsTimestampDateAndTitle(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, wireJiraOps)
 	body := `{"fields":{"updated":"2026-11-02T09:15:00.000+0700","duedate":"2026-12-01","summary":"First\r\nissue"}}`
 	rt := rebindReplies(rebindJSON(200, body))
@@ -323,13 +345,15 @@ func TestJiraReadMapsTimestampDateAndTitle(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-text-and-time.feature: A Jira title counts its limit in characters and keeps its visible text
 func TestJiraTitleCountsCharactersAndKeepsVisibleText(t *testing.T) {
-	s := rebindSpec(t, wireJiraOps)
+	t.Parallel()
+
+	model := rebindSpec(t, wireJiraOps)
 	long, err := json.Marshal(strings.Repeat("é", 300))
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt := rebindReplies(rebindJSON(200, `{"fields":{"summary":`+string(long)+`}}`))
-	eng := rebindEngine(t, s, rt, &rebindClock{})
+	rebindTransport := rebindReplies(rebindJSON(200, `{"fields":{"summary":`+string(long)+`}}`))
+	eng := rebindEngine(t, model, rebindTransport, &rebindClock{})
 	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
@@ -338,12 +362,12 @@ func TestJiraTitleCountsCharactersAndKeepsVisibleText(t *testing.T) {
 		t.Fatalf("title holds %d characters, want at most 255", got)
 	}
 
-	tricky, err := json.Marshal("Line one\nLine two\u0007‮RTL")
+	tricky, err := json.Marshal("Line one\nLine two\u0007\u202eRTL")
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt = rebindReplies(rebindJSON(200, `{"fields":{"summary":`+string(tricky)+`}}`))
-	eng = rebindEngine(t, s, rt, &rebindClock{})
+	rebindTransport = rebindReplies(rebindJSON(200, `{"fields":{"summary":`+string(tricky)+`}}`))
+	eng = rebindEngine(t, model, rebindTransport, &rebindClock{})
 	rec, err = eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
@@ -358,6 +382,8 @@ func TestJiraTitleCountsCharactersAndKeepsVisibleText(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-text-and-time.feature: A Jira date that is a bare year maps to the empty text with the field present
 func TestJiraDateThatIsAYearGivesEmptyTextAndKeepsTheField(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, wireJiraOps)
 	rt := rebindReplies(rebindJSON(200, `{"fields":{"duedate":"2026"}}`))
 	eng := rebindEngine(t, s, rt, &rebindClock{})
@@ -375,6 +401,8 @@ func TestJiraDateThatIsAYearGivesEmptyTextAndKeepsTheField(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-text-and-time.feature: A Jira converter that receives a value of another shape maps it to the empty text and keeps the row
 func TestJiraConvertersGiveEmptyTextForAValueOfAnotherShape(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, wireJiraOps)
 	for _, shape := range []string{"5", "true", `{"a":1}`, `["x"]`} {
 		body := `{"fields":{"updated":` + shape + `,"duedate":` + shape + `,"summary":` + shape + `}}`
@@ -396,6 +424,8 @@ func TestJiraConvertersGiveEmptyTextForAValueOfAnotherShape(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-text-and-time.feature: A Jira converter with a missing or null value maps to the empty text
 func TestJiraConvertersGiveEmptyTextForAMissingOrNullValue(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, wireJiraOps)
 	for _, body := range []string{`{"fields":{}}`, `{"fields":{"updated":null,"duedate":null,"summary":null}}`} {
 		eng := rebindEngine(t, s, rebindReplies(rebindJSON(200, body)), &rebindClock{})
@@ -417,6 +447,8 @@ func TestJiraConvertersGiveEmptyTextForAMissingOrNullValue(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/converters-text-and-time.feature: A converted Jira text past the budget fails the read
 func TestJiraTextOverTheBudgetFailsTheRead(t *testing.T) {
+	t.Parallel()
+
 	title := strings.Repeat("\U0001F600", 255)
 	body := `{"fields":{"summary":"` + title + `"}}`
 	s := wireCapped(t, len(body)+3, wireJiraOps)

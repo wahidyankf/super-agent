@@ -58,6 +58,8 @@ operations:
 // TestAStringsFieldMapsAListOfStrings checks the strings format: each element
 // of the reply list maps to the output field, in order.
 func TestAStringsFieldMapsAListOfStrings(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, stringsYAML))
 	stub.Script("GET", "/v1/hooks", page(`{"items":[{"id":"h1","events":["documents.update","documents.create"],"settings":{"channel":"#gen","aliases":["a","b"]}}]}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.hooks.list", domain.NewArgs(nil))
@@ -69,16 +71,23 @@ func TestAStringsFieldMapsAListOfStrings(t *testing.T) {
 		t.Fatalf("items = %d, want 1", len(items))
 	}
 	got, _ := items[0].Get("events")
-	list, ok := got.([]any)
-	if !ok || len(list) != 2 || list[0] != "documents.update" || list[1] != "documents.create" {
+	list, found := got.([]any)
+	if !found || len(list) != 2 || list[0] != "documents.update" || list[1] != "documents.create" {
 		t.Fatalf("events = %#v, want the two reply strings in order", got)
 	}
-	settings, ok := items[0].Get("settings")
-	if !ok {
+	checkStringsSettings(t, items[0])
+}
+
+// checkStringsSettings checks the nested settings record of the hook: its channel text, and its aliases as a list of
+// strings in order.
+func checkStringsSettings(t *testing.T, item domain.Record) {
+	t.Helper()
+	settings, found := item.Get("settings")
+	if !found {
 		t.Fatal("settings is missing")
 	}
-	settingsRec, ok := settings.(domain.Record)
-	if !ok {
+	settingsRec, found := settings.(domain.Record)
+	if !found {
 		t.Fatalf("settings = %#v, want a record", settings)
 	}
 	if got, _ := settingsRec.Get("channel"); got != "#gen" {
@@ -95,6 +104,8 @@ func TestAStringsFieldMapsAListOfStrings(t *testing.T) {
 // holding a non-string under a strings field fails the read, so no partial
 // record is returned.
 func TestAStringsFieldWithANonStringElementFailsTheRead(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, stringsYAML))
 	stub.Script("GET", "/v1/hooks", page(`{"items":[{"id":"h1","events":["documents.update",7]}]}`))
 	if _, err := eng.Read(context.Background(), "example-wiki.hooks.list", domain.NewArgs(nil)); !errors.Is(err, domain.ErrUnexpectedResponse) {
@@ -105,6 +116,8 @@ func TestAStringsFieldWithANonStringElementFailsTheRead(t *testing.T) {
 // TestAStringsFieldHoldingNoListFailsTheRead checks that a reply value that is
 // not a list under a strings field fails the read.
 func TestAStringsFieldHoldingNoListFailsTheRead(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, stringsYAML))
 	stub.Script("GET", "/v1/hooks", page(`{"items":[{"id":"h1","events":{"name":"documents.update"}}]}`))
 	if _, err := eng.Read(context.Background(), "example-wiki.hooks.list", domain.NewArgs(nil)); !errors.Is(err, domain.ErrUnexpectedResponse) {
@@ -116,6 +129,8 @@ func TestAStringsFieldHoldingNoListFailsTheRead(t *testing.T) {
 // to null like any other missing optional field, so the record still holds
 // every declared field.
 func TestAStringsFieldMissingMapsToNull(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, stringsYAML))
 	stub.Script("GET", "/v1/hooks", page(`{"items":[{"id":"h1"}]}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.hooks.list", domain.NewArgs(nil))

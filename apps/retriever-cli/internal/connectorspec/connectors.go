@@ -15,12 +15,17 @@ import (
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/retriever-runtime/specfolder"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // commandWords are the first words of the built-in commands. A spec kind may not take one, because the kind is the first
 // word of a command path.
+//
+//nolint:gochecknoglobals // a read-only list of reserved words; nothing assigns it after package load.
 var commandWords = []string{"connector", "document", "help", "mcp", "retriever", "serve", "sources"}
+
+// kindPath is the JSON pointer of the kind field, which every kind rule names.
+const kindPath = "/kind"
 
 // Rules of a kind that a spec may not use. They are fixed words, so the text never names a value.
 const (
@@ -47,6 +52,12 @@ func (e *Error) Error() string {
 		where = "(document)"
 	}
 	return fmt.Sprintf("connector spec file %s: %s: %s", e.File, where, e.Rule)
+}
+
+// SpecFile returns the name of the refused file. It marks the error as a refused spec file, so an inbound adapter can
+// recognise it without importing this package.
+func (e *Error) SpecFile() string {
+	return e.File
 }
 
 // ErrorCode returns the stable code of a refused spec, retriever.connector.spec_invalid.
@@ -92,7 +103,13 @@ func isReserved(kind string) bool {
 // Load validates each spec file in the order given, and it builds the Set from the files that pass. The first failure
 // stops the load and is returned as an *Error, which names the file and the field, and never a value.
 func Load(files []specfolder.File) (Set, error) {
-	set := Set{Digests: map[string]string{}}
+	set := Set{
+		Digests:    map[string]string{},
+		Specs:      nil,
+		Kinds:      domain.KindSet{},
+		Operations: operations.Catalog{},
+		CLIRows:    nil,
+	}
 	var defs []domain.KindDefinition
 	var rows []operations.Row
 	cliPaths := map[string]bool{}
@@ -103,22 +120,31 @@ func Load(files []specfolder.File) (Set, error) {
 			first := res.Findings[0]
 			return Set{}, &Error{File: file.Name, Path: first.Path, Rule: first.Rule}
 		}
-		m := res.Spec
-		if isReserved(m.Kind) {
-			return Set{}, &Error{File: file.Name, Path: "/kind", Rule: ruleKindReserved}
+		model := res.Spec
+		if isReserved(model.Kind) {
+			return Set{}, &Error{File: file.Name, Path: kindPath, Rule: ruleKindReserved}
 		}
-		if _, taken := set.Digests[m.Kind]; taken {
-			return Set{}, &Error{File: file.Name, Path: "/kind", Rule: ruleKindDuplicate}
+		if _, taken := set.Digests[model.Kind]; taken {
+			return Set{}, &Error{File: file.Name, Path: kindPath, Rule: ruleKindDuplicate}
 		}
-		specRows, cliRows, err := rowsOf(file.Name, m, cliPaths, toolNames)
+		specRows, cliRows, err := rowsOf(file.Name, model, cliPaths, toolNames)
 		if err != nil {
 			return Set{}, err
 		}
 		rows = append(rows, specRows...)
 		set.CLIRows = append(set.CLIRows, cliRows...)
-		set.Specs = append(set.Specs, Spec{File: file.Name, Digest: file.Digest, Model: m})
-		set.Digests[m.Kind] = file.Digest
-		defs = append(defs, domain.KindDefinition{Name: m.Kind, UsesIdentity: m.Auth.Type == "basic"})
+		set.Specs = append(set.Specs, Spec{
+			File:   file.Name,
+			Digest: file.Digest,
+			Model:  model,
+			Kind:   domain.SourceKind{},
+		})
+		set.Digests[model.Kind] = file.Digest
+		defs = append(defs, domain.KindDefinition{
+			Name:         model.Kind,
+			UsesIdentity: model.Auth.Type == "basic",
+			Display:      "",
+		})
 	}
 	set.Kinds = kindSet(defs)
 	for i := range set.Specs {
@@ -210,20 +236,20 @@ func kindOf(row operations.Row) string {
 // no field. cliPaths and toolNames hold the names of the operations loaded so far, and they are updated here.
 func rowsOf(file string, m *spec.Spec, cliPaths, toolNames map[string]bool) ([]operations.Row, []operations.Row, error) {
 	var rows, cliRows []operations.Row
-	for i, op := range m.Operations {
+	for i, oper := range m.Operations {
 		base := fmt.Sprintf("/operations/%d", i)
-		row := rowOf(m.Kind, op)
+		row := rowOf(m.Kind, oper)
 		if row.IsList() && len(row.Fields) == 0 {
 			return nil, nil, &Error{File: file, Path: base + "/response/fields", Rule: ruleListFieldEmpty}
 		}
-		if op.CLI.Enabled {
+		if oper.CLI.Enabled {
 			if cliPaths[row.CLI] {
 				return nil, nil, &Error{File: file, Path: base + "/cli", Rule: ruleCommandTaken}
 			}
 			cliPaths[row.CLI] = true
 			cliRows = append(cliRows, row)
 		}
-		if op.MCP.Enabled {
+		if oper.MCP.Enabled {
 			if toolNames[row.Tool] {
 				return nil, nil, &Error{File: file, Path: base + "/mcp", Rule: ruleToolTaken}
 			}
@@ -239,23 +265,23 @@ func rowsOf(file string, m *spec.Spec, cliPaths, toolNames map[string]bool) ([]o
 // rowOf returns the catalog row of one spec operation. Its command path starts with the kind, so the catalog can resolve
 // the kind of every row, even one whose command the spec turns off. Its tool name is set here, and the caller clears it
 // when the spec turns the tool off.
-func rowOf(kind string, op spec.Operation) operations.Row {
+func rowOf(kind string, oper spec.Operation) operations.Row {
 	row := operations.Row{
-		ID:          domain.OperationID(op.ID),
-		CLI:         kind + " " + commandPath(kind, op),
-		Tool:        toolName(op),
-		Summary:     op.Summary,
-		Description: op.Summary,
-		Effect:      effectOf(op),
+		ID:          domain.OperationID(oper.ID),
+		CLI:         kind + " " + commandPath(kind, oper),
+		Tool:        toolName(oper),
+		Summary:     oper.Summary,
+		Description: oper.Summary,
+		Effect:      effectOf(oper),
 		OpensWorld:  true,
-		Fields:      slices.Sorted(maps.Keys(op.Response.Fields)),
+		Fields:      slices.Sorted(maps.Keys(oper.Response.Fields)),
 		// A POST read is announced with write hints until its source pins the spec. WithPinned clears the flag then.
-		WriteHints: op.ReadOverPost,
+		WriteHints: oper.ReadOverPost,
 	}
-	for _, p := range op.Params {
+	for _, p := range oper.Params {
 		row.Params = append(row.Params, paramOf(p))
 	}
-	if op.Response.Items != "" {
+	if oper.Response.Items != "" {
 		row.ListKey = "items"
 		row.Noun = "items"
 		row.Columns = row.Fields
@@ -282,53 +308,53 @@ func toolName(op spec.Operation) string {
 
 // effectOf returns the effect of an operation from its access label and its method, so the MCP hints follow the label.
 // A read has no effect. A delete and an admin operation are destructive. A POST adds, and a PUT or a PATCH updates.
-func effectOf(op spec.Operation) domain.Effect {
+func effectOf(oper spec.Operation) domain.Effect {
 	switch {
-	case op.Access == "read":
+	case oper.Access == "read":
 		return domain.EffectRead
-	case op.Access == "admin", op.Method == "DELETE":
+	case oper.Access == "admin", oper.Method == "DELETE": //nolint:usestdlibvars // net/http stays out of this package.
 		return domain.EffectDestructive
-	case op.Method == "POST":
+	case oper.Method == "POST": //nolint:usestdlibvars // net/http stays out of this package; see the architecture test.
 		return domain.EffectAdditive
 	}
 	return domain.EffectUpdate
 }
 
 // paramOf returns the catalog parameter of one spec parameter. A missing bound is the widest one, as the engine has it.
-func paramOf(p spec.Param) operations.Param {
+func paramOf(prm spec.Param) operations.Param {
 	param := operations.Param{
-		Name:     p.Name,
-		Kind:     operations.Kind(p.Type),
-		Required: p.Required || p.In == "path",
+		Name:     prm.Name,
+		Kind:     operations.Kind(prm.Type),
+		Required: prm.Required || prm.In == "path",
 		Min:      math.MinInt,
 		Max:      math.MaxInt,
-		Values:   p.Values,
-		Help:     p.Help,
+		Values:   prm.Values,
+		Help:     prm.Help,
 	}
-	if p.Default != nil {
-		param.Default = plainValue(p.Default)
+	if prm.Default != nil {
+		param.Default = plainValue(prm.Default)
 	}
-	if p.Min != nil {
-		param.Min = *p.Min
+	if prm.Min != nil {
+		param.Min = *prm.Min
 	}
-	if p.Max != nil {
-		param.Max = *p.Max
+	if prm.Max != nil {
+		param.Max = *prm.Max
 	}
 	return param
 }
 
 // plainValue returns a default as a plain Go value. The spec reader keeps numbers as json.Number, so an integer default
 // becomes an int and any other number becomes a float.
-func plainValue(v any) any {
-	n, ok := v.(json.Number)
+func plainValue(value any) any {
+	num, ok := value.(json.Number)
 	if !ok {
-		return v
+		return value
 	}
-	if i, err := n.Int64(); err == nil {
+	if i, err := num.Int64(); err == nil {
 		return int(i)
 	}
-	if f, err := n.Float64(); err == nil {
+	if f, err := num.Float64(); err == nil {
 		return f
 	}
-	return v
+	return value
 }

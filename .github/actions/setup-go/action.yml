@@ -4,7 +4,7 @@ inputs:
   go-version:
     description: "Go toolchain version. Keep it equal to the toolchain line of each Go module."
     required: false
-    default: "1.27.4"
+    default: "1.27.5"
   cache-dependency-path:
     description: "Dependency-file glob, or one glob per line, used as the module-cache key; empty leaves the setup-go cache off"
     required: false

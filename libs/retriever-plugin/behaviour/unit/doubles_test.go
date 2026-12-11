@@ -11,13 +11,14 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	plugin "github.com/wahidyankf/super-agent/libs/retriever-plugin"
 )
 
-// pluginPath is the absolute path the catalog names for the plugin, and pluginBody is the content that the pin checks.
+// pluginPath is the absolute path the catalog names for the plugin, and pluginBody() is the content that the pin checks.
 const pluginPath = "/opt/plugins/wiki"
 
-var pluginBody = []byte("#!/bin/sh\necho v1\n")
+func pluginBody() []byte { return []byte("#!/bin/sh\necho v1\n") }
 
 // copyPath is the private copy that Call runs: the first private folder, then the name plugin.
 const copyPath = "/private/1/plugin"
@@ -33,10 +34,10 @@ func pinOf(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// checkedRef returns the reference to the plugin whose pin matches pluginBody.
+// checkedRef returns the reference to the plugin whose pin matches pluginBody().
 func checkedRef(t *testing.T) domain.PluginRef {
 	t.Helper()
-	ref, err := domain.NewPluginRef(pluginPath, pinOf(pluginBody))
+	ref, err := domain.NewPluginRef(pluginPath, pinOf(pluginBody()))
 	if err != nil {
 		t.Fatalf("NewPluginRef: %v", err)
 	}
@@ -52,6 +53,8 @@ func callConfig(t *testing.T, timeout time.Duration) plugin.Config {
 		CredentialEnv:   "EXAMPLE_WIKI_API_KEY",
 		CredentialValue: "credential-sentinel-9f2a",
 		Timeout:         timeout,
+		IdentityEnv:     "",
+		IdentityValue:   "",
 	}
 }
 
@@ -214,14 +217,14 @@ type fakeStdin struct {
 	c *fakeCommand
 }
 
-func (s *fakeStdin) Write(p []byte) (int, error) {
+func (s *fakeStdin) Write(path []byte) (int, error) {
 	if s.c.writeErr != nil {
 		return 0, s.c.writeErr
 	}
 	s.c.mu.Lock()
-	s.c.frames = append(s.c.frames, append([]byte(nil), p...))
+	s.c.frames = append(s.c.frames, append([]byte(nil), path...))
 	s.c.mu.Unlock()
-	return len(p), nil
+	return len(path), nil
 }
 
 func (s *fakeStdin) Close() error { return s.c.closeErr }
@@ -247,7 +250,7 @@ type fakeProc struct {
 	readErr  error
 }
 
-func (p *fakeProc) Write(frame []byte) error { return p.writeErr }
+func (p *fakeProc) Write(_ []byte) error { return p.writeErr }
 
 func (p *fakeProc) Read() ([]byte, error) {
 	if p.readErr != nil {
@@ -324,7 +327,7 @@ func (c *fakeCredentials) Identity(ref domain.IdentityRef) (domain.Identity, err
 // identity name when withIdentity is set.
 func wikiSource(t *testing.T, withPlugin, withIdentity bool) domain.Source {
 	t.Helper()
-	id, err := domain.NewSourceID("docs")
+	ident, err := domain.NewSourceID("docs")
 	if err != nil {
 		t.Fatalf("NewSourceID: %v", err)
 	}
@@ -340,7 +343,7 @@ func wikiSource(t *testing.T, withPlugin, withIdentity bool) domain.Source {
 	if err != nil {
 		t.Fatalf("NewTagSet: %v", err)
 	}
-	src := domain.NewSource(id, domain.KindOutline, tags, endpoint, credential)
+	src := domain.NewSource(ident, domain.KindOutline, tags, endpoint, credential)
 	if withIdentity {
 		identity, err := domain.NewIdentityRef("EXAMPLE_WIKI_EMAIL")
 		if err != nil {
@@ -367,7 +370,7 @@ func gatewayOver(
 	t.Helper()
 	started := &[]*fakeCommand{}
 	creds := &fakeCredentials{apiKey: "credential-sentinel-9f2a", address: "name@example.test"}
-	gw := &plugin.Gateway{
+	gateway := &plugin.Gateway{
 		Source:      wikiSource(t, true, withIdentity),
 		Credentials: creds,
 		Identities:  creds,
@@ -383,5 +386,5 @@ func gatewayOver(
 		},
 		Timeout: time.Second,
 	}
-	return gw, started
+	return gateway, started
 }

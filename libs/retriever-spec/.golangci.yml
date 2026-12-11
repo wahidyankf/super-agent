@@ -1,0 +1,250 @@
+# Strict golangci-lint configuration for github.com/wahidyankf/super-agent/libs/retriever-spec.
+# It is the strict shared rule set with this module's path, its reviewed imports, and the repository's hermetic
+# unit-test rules (C21) and placeholder ban (C18). Suppression comments need a linter name and a reason (nolintlint).
+# Every exclusion below is narrow and says why it exists.
+version: "2"
+
+run:
+  build-tags: [integration, e2e]
+  tests: true
+  modules-download-mode: readonly
+  relative-path-mode: gomod
+  allow-serial-runners: true
+
+severity:
+  default: error
+
+formatters:
+  enable: [gofumpt, goimports]
+  settings:
+    gofumpt:
+      extra:
+        group-params: true
+    goimports:
+      local-prefixes: [github.com/wahidyankf/super-agent/libs/retriever-spec]
+  exclusions:
+    generated: disable
+    paths: ["^local-tmp/", "^worktrees/"]
+
+linters:
+  default: all
+  disable:
+    - exhaustruct # deprecated; exhaustruct_v5 replaces it
+    - gomodguard # deprecated; gomodguard_v2 replaces it
+    - wsl # deprecated; wsl_v5 replaces it
+    - wsl_v5 # blank-line cuddling is style churn; gofumpt owns whitespace
+    - funcorder # methods are ordered by flow
+    - lll # gofmt does not wrap lines
+    # nlreturn asks for a blank line before each return and branch statement. That is whitespace style, the same check
+    # as the return and branch rules of wsl_v5, disabled above; gofumpt owns whitespace, and the rule finds no defect.
+    # Enabling it reported 2760 findings over the eight modules, each one a missing blank line.
+    - nlreturn
+    - noinlineerr # inline error check keeps the error in its smallest scope
+    - tagliatelle # JSON names are wire contracts
+  settings:
+    godot:
+      # A behaviour test names its scenario in a reference comment, which must hold the scenario name exactly as the
+      # feature file writes it, so a period there would break the reference.
+      exclude: ["^ @scenario specs/"]
+    errcheck:
+      check-blank: true
+      check-type-assertions: true
+      disable-default-exclusions: true
+      exclude-functions:
+        - (fmt.State).Write
+        - (*strings.Builder).Write
+        - (*strings.Builder).WriteByte
+        - (*strings.Builder).WriteRune
+        - (*strings.Builder).WriteString
+        - (*bytes.Buffer).Write
+        - (*bytes.Buffer).WriteByte
+        - (*bytes.Buffer).WriteString
+        - fmt.Fprintf(*strings.Builder)
+    exhaustive:
+      check: [switch, mapliteral, typeswitch]
+    exhaustruct_v5:
+      # explicit-mode checks only the closed types named below, whose every field is a decision at each construction, so
+      # a literal must set each field, a zero value included. This module names the parse result and its findings, and
+      # the spec nodes whose every key is required. It also names the closed types it builds from the contract. A type
+      # with optional fields (the spec model nodes, the operation rows and parameters, a source with its identity and
+      # plugin), a set of injected ports where nil means the default, and a type that holds a mutex stay open. An error
+      # return may give the empty value, which carries no field by design.
+      explicit-mode: true
+      allow-empty-returns: true
+      # A kind, an endpoint, and the credential and identity references keep the empty literal as their unset value,
+      # which the catalog rules compare a source against, so that literal stays allowed.
+      allow-empty-patterns:
+        - 'github\.com/wahidyankf/super-agent/libs/retriever-contract/domain\.(SourceKind|Endpoint|CredentialRef|IdentityRef)'
+      enforce-patterns:
+        - 'github\.com/wahidyankf/super-agent/libs/retriever-spec\.(Result|InvalidError|Finding|Surface|Fallback|Merge|MergeList|DocPair|Echo|Truncated|Resolve)'
+        - 'github\.com/wahidyankf/super-agent/libs/retriever-contract/domain\.(Field|TreeNode|SourceDocument|KindDefinition|SourceSummary|Collection|Page|CatalogError|SourceKind|IdentityRef|Endpoint|CredentialRef)'
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^(print|println)$
+        - pattern: ^fmt\.Print(f|ln)?$
+        - pattern: ^os\.Exit$
+          msg: "only main ends the process"
+        - pattern: ^time\.(Now|Since|Until|Sleep|After|AfterFunc|NewTimer|NewTicker|Tick)$
+          msg: "core-clock: the domain and application take time from a port"
+        # The hermetic unit-test rules (C21) and the placeholder ban (C18). The exclusions below keep them on
+        # untagged test files only.
+        - pattern: '^time\.(Now|Since|Until|Sleep|After|AfterFunc|NewTimer|NewTicker|Tick)$'
+          msg: a unit test reads no clock and waits on no timer; inject a clock double
+        - pattern: '^context\.(WithTimeout|WithDeadline|WithTimeoutCause|WithDeadlineCause)$'
+          msg: a unit test starts no real deadline; bound the call with t.Context() or an injected clock
+        - pattern: '^os\.(Getenv|Setenv|LookupEnv|Unsetenv|Clearenv|Environ|ExpandEnv)$'
+          msg: a unit test reads no environment; inject the value
+        - pattern: '^os\.(MkdirTemp|CreateTemp|MkdirAll|Mkdir|WriteFile|ReadFile|ReadDir|Stat|Lstat|Symlink|Link|Readlink|Remove|RemoveAll|Rename|Chmod|Chown|Lchown|Chtimes|OpenFile|Create|Open|Truncate|DirFS|CopyFS)$'
+          msg: a unit test touches no file system; inject a double
+        - pattern: '^filepath\.(Walk|WalkDir|Glob|Abs|EvalSymlinks)$'
+          msg: a unit test walks no file system; inject a double
+        - pattern: '^ioutil\.'
+          pkg: "^io/ioutil$"
+          msg: a unit test touches no file system; inject a double
+        - pattern: '^os\.(Chdir|Getwd|TempDir|Executable|Hostname|Getpid|Getppid|Getuid|Getgid|UserHomeDir|UserConfigDir|UserCacheDir)$'
+          msg: a unit test reads no host state; inject the value
+        - pattern: '^testing\.(T|B|F|TB)\.(Setenv|TempDir|Chdir)$'
+          msg: a unit test uses no environment, temporary directory, or working directory; inject a double
+        - pattern: '^testing\.(T|B|F|TB)\.(Skip|Skipf|SkipNow)$'
+          msg: a skipped test reports a pass over work that did not run (C18); remove the skip
+        - pattern: '^os\.(FindProcess|Kill|StartProcess|Pipe)$'
+          msg: a unit test signals and starts no process; inject a double
+        - pattern: '^exec\.(Command|CommandContext|LookPath)$'
+          pkg: "^os/exec$"
+          msg: a unit test starts no process; inject a runner double
+        - pattern: '^signal\.(Notify|NotifyContext|Stop|Ignore|Reset)$'
+          pkg: "^os/signal$"
+          msg: a unit test registers no signal handler; inject the signal source
+        - pattern: '^syscall\.(Kill|Exec|ForkExec|Getpid)$'
+          msg: a unit test signals no process; inject a double
+        - pattern: '^rand\.'
+          pkg: "^(math/rand|math/rand/v2|crypto/rand)$"
+          msg: a unit test reads no randomness; inject a deterministic source
+        - pattern: '^net\.(Listen|ListenPacket|ListenConfig|ListenTCP|ListenUDP|ListenUnix|ListenUnixgram|ListenMulticastUDP|ListenIP|Dial|DialTimeout|DialTCP|DialUDP|DialIP|DialUnix|Dialer|Lookup.*|Resolver|DefaultResolver|Interfaces|InterfaceAddrs)$'
+          pkg: "^net$"
+          msg: a unit test opens no socket and makes no lookup; inject a double
+        - pattern: '^http\.(ListenAndServe|ListenAndServeTLS|Serve|ServeTLS|Get|Post|Head|PostForm|DefaultClient|DefaultTransport)$'
+          pkg: "^net/http$"
+          msg: a unit test makes no network request; inject a RoundTripper double
+        - pattern: '^httptest\.(NewServer|NewTLSServer|NewUnstartedServer)$'
+          pkg: "^net/http/httptest$"
+          msg: a unit test starts no listening server; inject an in-memory transport
+    funlen: {}
+    cyclop: {}
+    gocognit: {}
+    goconst:
+      ignore-tests: true
+    gomoddirectives:
+      replace-local: true
+    govet:
+      enable-all: true
+      # fieldalignment only reorders struct fields. Every finding it reports here (378 over the eight modules) is about
+      # the pointer bytes the garbage collector scans, and none saves padding. Among the reordered structs are JSON wire
+      # types, whose field order is the key order of the encoded output, and rule tables kept in reading order.
+      disable: [fieldalignment]
+    ireturn:
+      allow: [anon, error, empty, stdlib, generic]
+    misspell: {}
+    nolintlint:
+      allow-unused: false
+      require-explanation: true
+      require-specific: true
+    paralleltest:
+      check-cleanup: true
+    revive:
+      enable-default-rules: true
+      severity: error
+      rules:
+        - name: exported
+          severity: error
+    staticcheck:
+      checks: [all]
+    wrapcheck:
+      # The repository's own errors are typed domain errors that carry their meaning, and the Go standard wraps an
+      # error only where its meaning changes. Errors from the standard library and other modules are still checked.
+      ignore-package-globs: ["github.com/wahidyankf/super-agent/*"]
+    testpackage:
+      skip-regexp: _internal_test\.go$
+    depguard:
+      rules:
+        production:
+          list-mode: strict
+          files: [$all, "!$test"]
+          allow:
+            [
+              "$gostd",
+              "github.com/wahidyankf/super-agent/libs/retriever-spec",
+              "github.com/santhosh-tekuri/jsonschema/v6",
+              "github.com/wahidyankf/super-agent/libs/retriever-contract",
+              "go.yaml.in/yaml/v3",
+            ]
+        tests:
+          list-mode: strict
+          files: [$test]
+          # With go.yaml.in/yaml/v3 in the list, depguard's $gostd stops matching go/ast, go/parser, and
+          # go/token, which share its "go" prefix, so the architecture test's parser packages are named.
+          allow:
+            [
+              "$gostd",
+              "go/ast",
+              "go/parser",
+              "go/token",
+              "github.com/wahidyankf/super-agent/libs/retriever-spec",
+              "github.com/santhosh-tekuri/jsonschema/v6",
+              "github.com/wahidyankf/super-agent/libs/retriever-contract",
+              "go.yaml.in/yaml/v3",
+            ]
+        unit-scope:
+          files:
+            [
+              "$test",
+              "!**/*_integration_test.go",
+              "!**/*_e2e_test.go",
+              "!**/*_integration_internal_test.go",
+              "!**/*_e2e_internal_test.go",
+              "!**/behaviour/integration/**",
+              "!**/behaviour/e2e/**",
+            ]
+          deny:
+            - { pkg: os/exec, desc: "unit scope starts no process; inject a runner double" }
+            - { pkg: net$, desc: "unit scope opens no socket" }
+            - { pkg: database/sql$, desc: "unit scope opens no database" }
+            - { pkg: math/rand$, desc: "unit scope is deterministic" }
+            - { pkg: math/rand/v2$, desc: "unit scope is deterministic" }
+            - { pkg: crypto/rand$, desc: "unit scope is deterministic" }
+  exclusions:
+    generated: disable
+    warn-unused: true
+    rules:
+      - path: (_test\.go$|(^|/)tests/)
+        linters: [err113, wrapcheck, mnd]
+      # core-clock judges only the pure packages; adapters and the composition root read the real clock.
+      - path-except: ^
+        linters: [forbidigo]
+        text: core-clock
+      # Only the process entry point may end the process.
+      - path: (^|/)(cmd/[^/]+/)?main\.go$
+        linters: [forbidigo]
+        text: only main ends the process
+      - path: _test\.go$
+        linters: [forbidigo]
+        text: core-clock|only main ends the process
+      # The hermetic rules judge unit tests only: production code reaches the outside world behind its adapters.
+      - path-except: _test\.go$
+        linters: [forbidigo]
+        text: a unit test|a skipped test
+      # A file with the integration or e2e build tag is not a unit test, so the hermetic rules skip it.
+      - path: _(integration|e2e)(_internal)?_test\.go$|(^|/)behaviour/(integration|e2e)/
+        linters: [forbidigo]
+        text: a unit test|a skipped test
+      # Test code runs the binaries it built and reads the files it wrote; no suppression comment is needed.
+      # Each rule is named; never widen this to non-test paths.
+      - path: (_test\.go$|(^|/)tests/)
+        linters: [gosec]
+        text: "G204:|G304:|G302:|G306:|G101:|G122:|G703:"
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false

@@ -9,9 +9,10 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // wikiYAML is the spec fixture that every engine test reads. It names example hosts only.
@@ -60,7 +61,7 @@ func replaceIn(t *testing.T, doc, from, to string) string {
 // testSource returns a source of the fixture kind, on a documentation host, with the fixture credential name.
 func testSource(t *testing.T) domain.Source {
 	t.Helper()
-	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: "example-wiki"})
+	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +69,7 @@ func testSource(t *testing.T) domain.Source {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := domain.NewSourceID("wiki-main")
+	sourceID, err := domain.NewSourceID("wiki-main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +85,7 @@ func testSource(t *testing.T) domain.Source {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return domain.NewSource(id, kind, tags, endpoint, cred)
+	return domain.NewSource(sourceID, kind, tags, endpoint, cred)
 }
 
 // fakeCredentials is the credentials port of a test. It returns the fixture key for any name.
@@ -156,14 +157,14 @@ func stubPorts(stub *replay.Stub, clock *fakeClock) engine.Ports {
 }
 
 // newStubEngine builds an engine for the spec over a replay stub, and returns both.
-func newStubEngine(t *testing.T, s *spec.Spec) (*engine.Engine, *replay.Stub, *fakeClock) {
+func newStubEngine(t *testing.T, model *spec.Spec) (*engine.Engine, *replay.Stub, *fakeClock) {
 	t.Helper()
-	stub, err := replay.New(s)
+	stub, err := replay.New(model)
 	if err != nil {
 		t.Fatalf("build the replay stub: %v", err)
 	}
 	clock := &fakeClock{}
-	eng, err := engine.New(s, testSource(t), stubPorts(stub, clock))
+	eng, err := engine.New(model, testSource(t), stubPorts(stub, clock))
 	if err != nil {
 		t.Fatalf("build the engine: %v", err)
 	}

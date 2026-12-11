@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
@@ -29,11 +31,17 @@ func commandTree() *command {
 // gets a group of its own, named by the kind.
 func commandTreeWith(cat operations.Catalog, specRows []operations.Row) *command {
 	tree := baseCommandTree()
-	outline := tree.child("outline")
-	attachOperations(outline, domain.KindOutline, operations.RowsOf(domain.KindOutline))
-	outline.children = append(outline.children, treeAlias())
-	attachOperations(tree.child("kiwi"), domain.KindKiwi, operations.RowsOf(domain.KindKiwi))
-	attachOperations(tree.child("jira"), domain.KindJira, operations.RowsOf(domain.KindJira))
+	// baseCommandTree always holds the three built-in groups; the checks keep a missing one from being written through.
+	if outline := tree.child("outline"); outline != nil {
+		attachOperations(outline, domain.KindOutline, operations.RowsOf(domain.KindOutline))
+		outline.children = append(outline.children, treeAlias())
+	}
+	if kiwi := tree.child("kiwi"); kiwi != nil {
+		attachOperations(kiwi, domain.KindKiwi, operations.RowsOf(domain.KindKiwi))
+	}
+	if jira := tree.child("jira"); jira != nil {
+		attachOperations(jira, domain.KindJira, operations.RowsOf(domain.KindJira))
+	}
 	attachSpecKinds(tree, cat, specRows)
 	return tree
 }
@@ -78,13 +86,13 @@ func attachOperations(group *command, kind domain.SourceKind, rows []operations.
 	for _, row := range rows {
 		words := row.Path()[1:]
 		node := group
-		for i, word := range words {
+		for idx, word := range words {
 			next := node.child(word)
 			if next == nil {
 				next = &command{name: word, summary: kind.Display() + " " + word + " commands"}
 				node.children = append(node.children, next)
 			}
-			if i == len(words)-1 {
+			if idx == len(words)-1 {
 				next.summary = row.Summary
 				next.leaf = readLeaf(kind, row, row.CLI)
 				if word == "list" && node.name == legacyRunnableGroup {
@@ -111,25 +119,25 @@ func readLeaf(kind domain.SourceKind, row operations.Row, path string) *leaf {
 		names = []string{positional}
 		usage.WriteString(" <" + positional + ">")
 	}
-	for _, p := range row.Params {
-		if p.Name == positional {
+	for _, param := range row.Params {
+		if param.Name == positional {
 			continue
 		}
-		f := flag{name: "--" + kebab(p.Name), meta: metaOf(p), help: p.Help}
-		flags = append(flags, f)
-		if p.Required {
+		flg := flag{name: "--" + kebab(param.Name), meta: metaOf(param), help: param.Help}
+		flags = append(flags, flg)
+		if param.Required {
 			// The first required parameter is the positional one. Any other required parameter is a flag the command
 			// cannot run without, so the usage line shows it bare, and parse names it when it is missing.
-			required = append(required, f.name)
-			usage.WriteString(" " + f.name + " " + f.meta)
+			required = append(required, flg.name)
+			usage.WriteString(" " + flg.name + " " + flg.meta)
 			continue
 		}
-		usage.WriteString(" [" + f.name + " " + f.meta + "]")
+		usage.WriteString(" [" + flg.name + " " + flg.meta + "]")
 	}
 	source := sourceFlagFor(kind)
 	run := func(inv *invocation) error { return runRead(inv, row, kind) }
 	if row.Effect != domain.EffectRead {
-		source = writeSourceFlag
+		source = writeSourceFlag()
 		run = func(inv *invocation) error { return runWrite(inv, row, kind) }
 	}
 	flags = append(flags, source)
@@ -146,38 +154,38 @@ func readLeaf(kind domain.SourceKind, row operations.Row, path string) *leaf {
 
 // kebab turns a camelCase parameter name into its flag name, such as collectionId into collection-id.
 func kebab(name string) string {
-	var b strings.Builder
-	for i, r := range name {
-		if r >= 'A' && r <= 'Z' {
+	var builder strings.Builder
+	for i, char := range name {
+		if char >= 'A' && char <= 'Z' {
 			if i > 0 {
-				b.WriteByte('-')
+				builder.WriteByte('-')
 			}
-			b.WriteRune(r + ('a' - 'A'))
+			builder.WriteRune(char + ('a' - 'A'))
 			continue
 		}
-		b.WriteRune(r)
+		builder.WriteRune(char)
 	}
-	return b.String()
+	return builder.String()
 }
 
 // metaOf returns the placeholder a flag shows for a parameter of the given kind.
-func metaOf(p operations.Param) string {
-	switch p.Kind {
+func metaOf(param operations.Param) string {
+	switch param.Kind { //nolint:exhaustive // every other kind shows the generic placeholder below.
 	case operations.KindLimit, operations.KindOffset, operations.KindInt:
 		return "<n>"
 	case operations.KindScore:
 		return "<-1..1>"
 	case operations.KindCollectionID, operations.KindDocumentID, operations.KindID, operations.KindCollectionUUID,
 		operations.KindShareID:
-		return "<id>"
+		return idMeta
 	case operations.KindUUID:
 		return "<uuid>"
 	case operations.KindUUIDList:
 		return "<uuid,...>"
 	case operations.KindEnum:
-		return "<" + strings.Join(p.Values, "|") + ">"
+		return "<" + strings.Join(param.Values, "|") + ">"
 	case operations.KindEnumList:
-		return "<" + strings.Join(p.Values, "|") + ",...>"
+		return "<" + strings.Join(param.Values, "|") + ",...>"
 	}
 	return "<value>"
 }
@@ -187,16 +195,16 @@ func metaOf(p operations.Param) string {
 func rawArgs(inv *invocation, row operations.Row) map[string]any {
 	raw := map[string]any{}
 	positional := row.Positional()
-	for _, p := range row.Params {
-		if p.Name == positional {
+	for _, param := range row.Params {
+		if param.Name == positional {
 			if len(inv.positional) > 0 {
-				raw[p.Name] = inv.positional[0]
+				raw[param.Name] = inv.positional[0]
 			}
 			continue
 		}
-		flagName := "--" + kebab(p.Name)
+		flagName := "--" + kebab(param.Name)
 		if value, ok := inv.values[flagName]; ok {
-			raw[p.Name] = value
+			raw[param.Name] = value
 		}
 	}
 	return raw
@@ -205,8 +213,8 @@ func rawArgs(inv *invocation, row operations.Row) map[string]any {
 // runRead runs one catalog row against the selected source and prints its Record in the requested format. A search
 // that matches nothing exits 1, after it has printed the empty result (CLI contract 001).
 func runRead(inv *invocation, row operations.Row, kind domain.SourceKind) error {
-	rt := inv.rt
-	service, err := rt.outlineWiring()
+	rtm := inv.rt
+	service, err := rtm.outlineWiring()
 	if err != nil {
 		return withKind(kind, err)
 	}
@@ -214,15 +222,15 @@ func runRead(inv *invocation, row operations.Row, kind domain.SourceKind) error 
 	if err != nil {
 		return withKind(kind, err)
 	}
-	if rt.format == domain.FormatJSON {
-		if err := writeJSON(rt.stdout, jsonDocument(row, rec)); err != nil {
+	if rtm.format == domain.FormatJSON {
+		if err := writeJSON(rtm.stdout, jsonDocument(row, rec)); err != nil {
 			return err
 		}
 	} else {
-		writeText(rt.stdout, row, rec)
+		writeText(rtm.stdout, row, rec)
 	}
 	if row.NoMatch && len(rec.Items()) == 0 {
-		return exitStatus{code: exitNegative}
+		return exitStatusError{code: exitNegative, err: nil}
 	}
 	return nil
 }
@@ -232,9 +240,7 @@ func runRead(inv *invocation, row operations.Row, kind domain.SourceKind) error 
 func jsonDocument(row operations.Row, rec domain.Record) map[string]any {
 	doc := map[string]any{"schemaVersion": schemaVersion}
 	if !rec.IsList() {
-		for k, v := range recordMap(rec) {
-			doc[k] = v
-		}
+		maps.Copy(doc, recordMap(rec))
 		return doc
 	}
 	items := make([]any, 0, len(rec.Items()))
@@ -258,16 +264,16 @@ func jsonDocument(row operations.Row, rec domain.Record) map[string]any {
 
 // writeContinuation names the offset of the next page of a paged list that may hold more rows. A short page names none. A
 // row with a notice prints the notice instead, because its list has no offset to go on to.
-func writeContinuation(w io.Writer, row operations.Row, rec domain.Record) {
+func writeContinuation(out io.Writer, row operations.Row, rec domain.Record) {
 	page, ok := rec.Page()
 	if !ok || !page.HasMore {
 		return
 	}
 	if row.Notice != "" {
-		fmt.Fprintln(w, row.Notice)
+		printf(out, "%s\n", row.Notice)
 		return
 	}
-	fmt.Fprintf(w, "More rows may follow. Next page: --offset %d\n", page.NextOffset)
+	printf(out, "More rows may follow. Next page: --offset %d\n", page.NextOffset)
 }
 
 // recordMap returns the fields of a Record as a map, with nested records as maps too.
@@ -286,7 +292,7 @@ func recordMap(rec domain.Record) map[string]any {
 // writeText prints a Record as text. A row with a body prints only that field, so a document is its Markdown. A list
 // prints its count line and one row per item, or, for a tree, one indented line per item. An object prints one
 // "name: value" line per field, with nested fields named by their path, such as user.name.
-func writeText(w io.Writer, row operations.Row, rec domain.Record) {
+func writeText(out io.Writer, row operations.Row, rec domain.Record) {
 	switch {
 	case row.Body != "":
 		text, _ := rec.Get(row.Body)
@@ -294,14 +300,14 @@ func writeText(w io.Writer, row operations.Row, rec domain.Record) {
 		if !strings.HasSuffix(s, "\n") {
 			s += "\n"
 		}
-		fmt.Fprint(w, s)
+		printf(out, "%s", s)
 	case row.IsList() && row.Indent != "":
-		writeTree(w, row, rec.Items())
+		writeTree(out, row, rec.Items())
 	case row.IsList():
-		writeRows(w, row, rec.Items())
-		writeContinuation(w, row, rec)
+		writeRows(out, row, rec.Items())
+		writeContinuation(out, row, rec)
 	default:
-		writeFields(w, "", rec)
+		writeFields(out, "", rec)
 	}
 }
 
@@ -310,50 +316,52 @@ func writeText(w io.Writer, row operations.Row, rec domain.Record) {
 const maxIndentDepth = 16
 
 // writeTree prints a tree as one line per item, indented by its depth. An empty tree says so.
-func writeTree(w io.Writer, row operations.Row, items []domain.Record) {
+func writeTree(out io.Writer, row operations.Row, items []domain.Record) {
 	if len(items) == 0 {
-		fmt.Fprintf(w, "No %s\n", row.Noun)
+		printf(out, "No %s\n", row.Noun)
 		return
 	}
 	for _, item := range items {
 		depth, _ := item.Get(row.Indent)
-		n, _ := depth.(int)
-		n = min(max(n, 0), maxIndentDepth)
-		fmt.Fprintf(w, "%s%s\n", strings.Repeat("  ", n), joinColumns(row, item, row.Columns, "  "))
+		level := 0
+		if value, isInt := depth.(int); isInt {
+			level = min(max(value, 0), maxIndentDepth)
+		}
+		printf(out, "%s%s\n", strings.Repeat("  ", level), joinColumns(item, row.Columns, "  "))
 	}
 }
 
 // writeRows prints the count line of a list, then one row per item. The first column is padded to the widest value,
 // so the other columns line up. A quiet row prints nothing for an empty list, and a row with a detail field prints that
 // field's text under its line.
-func writeRows(w io.Writer, row operations.Row, items []domain.Record) {
+func writeRows(out io.Writer, row operations.Row, items []domain.Record) {
 	if row.Quiet && len(items) == 0 {
 		return
 	}
-	fmt.Fprintf(w, "%s\n", countLine(row.Noun, len(items)))
+	printf(out, "%s\n", countLine(row.Noun, len(items)))
 	width := 0
 	for _, item := range items {
 		width = max(width, len(columnValue(item, row.Columns[0])))
 	}
 	for _, item := range items {
 		first := columnValue(item, row.Columns[0])
-		fmt.Fprintf(w, "  %-*s  %s\n", width, first, joinColumns(row, item, row.Columns[1:], "  "))
+		printf(out, "  %-*s  %s\n", width, first, joinColumns(item, row.Columns[1:], "  "))
 		if row.Detail != "" {
-			writeDetail(w, item, row.Detail)
+			writeDetail(out, item, row.Detail)
 		}
 	}
 }
 
 // writeDetail prints the text of one field under a row, each line indented by four spaces, so a comment's Markdown follows
 // the line that names it. A field with no text prints nothing.
-func writeDetail(w io.Writer, item domain.Record, field string) {
+func writeDetail(out io.Writer, item domain.Record, field string) {
 	value, _ := item.Get(field)
 	text := strings.TrimRight(scalarText(value), "\n")
 	if text == "" {
 		return
 	}
-	for _, line := range strings.Split(text, "\n") {
-		fmt.Fprintln(w, strings.TrimRight("    "+line, " "))
+	for line := range strings.SplitSeq(text, "\n") {
+		printf(out, "%s\n", strings.TrimRight("    "+line, " "))
 	}
 }
 
@@ -366,7 +374,7 @@ func countLine(noun string, n int) string {
 }
 
 // joinColumns returns the values of the named columns of one item, joined by sep.
-func joinColumns(row operations.Row, item domain.Record, columns []string, sep string) string {
+func joinColumns(item domain.Record, columns []string, sep string) string {
 	parts := make([]string, 0, len(columns))
 	for _, c := range columns {
 		parts = append(parts, columnValue(item, c))
@@ -383,66 +391,60 @@ func columnValue(item domain.Record, name string) string {
 // writeFields prints the fields of an object, one "name: value" line each. A nested object is printed with its own
 // field names after a dot. A field name is sanitized as a value is: some names are the server's own, such as the event
 // types of a user's notification settings (finding M2). JSON output keeps the names as they are.
-func writeFields(w io.Writer, prefix string, rec domain.Record) {
-	for _, f := range rec.Fields() {
-		name := sanitizeTerminal(f.Name)
-		if nested, ok := f.Value.(domain.Record); ok {
-			writeFields(w, prefix+name+".", nested)
+func writeFields(out io.Writer, prefix string, rec domain.Record) {
+	for _, field := range rec.Fields() {
+		name := sanitizeTerminal(field.Name)
+		if nested, ok := field.Value.(domain.Record); ok {
+			writeFields(out, prefix+name+".", nested)
 			continue
 		}
-		fmt.Fprintf(w, "%s%s: %s\n", prefix, name, scalarText(f.Value))
+		printf(out, "%s%s: %s\n", prefix, name, scalarText(field.Value))
 	}
 }
 
 // scalarText returns a scalar field value as text, with its terminal controls removed. nil is the empty text.
-func scalarText(v any) string {
-	switch x := v.(type) {
+func scalarText(value any) string {
+	switch typed := value.(type) {
 	case nil:
 		return ""
 	case string:
-		return sanitizeTerminal(x)
+		return sanitizeTerminal(typed)
 	case int:
-		return strconv.Itoa(x)
+		return strconv.Itoa(typed)
 	case bool:
-		return strconv.FormatBool(x)
+		return strconv.FormatBool(typed)
 	}
-	return sanitizeTerminal(fmt.Sprint(v))
+	return sanitizeTerminal(fmt.Sprint(value))
 }
 
 // sanitizeTerminal replaces each terminal control in wiki text with U+FFFD, so a title or a body cannot set the
 // terminal title, clear the screen, or move the cursor. A control is a C0 control, DEL, or a C1 control. A line feed and a
 // tab stay, because a body keeps its lines and its indentation. JSON output does not use it: a JSON string escapes its
 // controls already.
-func sanitizeTerminal(s string) string {
+func sanitizeTerminal(str string) string {
 	clean := true
-	for _, r := range s {
+	for _, r := range str {
 		if isTerminalControl(r) {
 			clean = false
 			break
 		}
 	}
 	if clean {
-		return s
+		return str
 	}
-	var b strings.Builder
-	b.Grow(len(s))
-	for _, r := range s {
+	var builder strings.Builder
+	builder.Grow(len(str))
+	for _, r := range str {
 		if isTerminalControl(r) {
-			b.WriteRune(utf8.RuneError)
+			builder.WriteRune(utf8.RuneError)
 			continue
 		}
-		b.WriteRune(r)
+		builder.WriteRune(r)
 	}
-	return b.String()
+	return builder.String()
 }
 
 // isTerminalControl reports whether a rune would be acted on by a terminal and is not a line feed or a tab.
 func isTerminalControl(r rune) bool {
-	switch {
-	case r == '\n' || r == '\t':
-		return false
-	case r < 0x20, r == 0x7f, r >= 0x80 && r <= 0x9f:
-		return true
-	}
-	return false
+	return r != '\n' && r != '\t' && unicode.IsControl(r)
 }

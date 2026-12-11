@@ -5,6 +5,7 @@ package unit_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
@@ -41,9 +42,9 @@ func wantText(t *testing.T, err error, text string) {
 }
 
 // wantSentinel fails the test unless err matches the sentinel and its text is the sentinel's text.
-func wantSentinel(t *testing.T, err error, sentinel error) {
+func wantSentinel(t *testing.T, err, sentinel error) {
 	t.Helper()
-	if !errors.Is(err, sentinel) {
+	if err == nil || !errors.Is(err, sentinel) {
 		t.Fatalf("error = %v, want it to match %v", err, sentinel)
 	}
 	if got, want := err.Error(), sentinel.Error(); got != want {
@@ -120,11 +121,11 @@ func outlineSource(t *testing.T, id, host, credential string, tags ...string) do
 		credentialOf(t, credential))
 }
 
-// kiwiSource returns a valid Kiwi source with the given ID, host, credential name, and tags.
-func kiwiSource(t *testing.T, id, host, credential string, tags ...string) domain.Source {
+// kiwiSource returns a valid Kiwi source with the given ID and tags, on the Kiwi host with the Kiwi credential name.
+func kiwiSource(t *testing.T, id string, tags ...string) domain.Source {
 	t.Helper()
-	return domain.NewSource(sourceIDOf(t, id), domain.KindKiwi, tagsOf(t, tags...), endpointOf(t, host),
-		credentialOf(t, credential))
+	return domain.NewSource(sourceIDOf(t, id), domain.KindKiwi, tagsOf(t, tags...), endpointOf(t, kiwiHost),
+		credentialOf(t, kiwiKey))
 }
 
 // jiraSource returns a valid Jira source with the given ID, host, credential name, and identity name.
@@ -153,13 +154,5 @@ func idsOf(sources []domain.Source) []string {
 
 // sameStrings reports whether two lists hold the same texts in the same order.
 func sameStrings(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
+	return slices.Equal(a, b)
 }

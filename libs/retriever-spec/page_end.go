@@ -25,34 +25,43 @@ const (
 // constructor both call it, so a model built by hand meets the same refusals as a document. Each finding names the
 // field path and a fixed rule.
 func CheckPageEnd(s *Spec) []Finding {
-	var fs []Finding
-	for i, op := range s.Operations {
-		fs = append(fs, checkPageEnd(op, "/operations/"+strconv.Itoa(i))...)
+	findings := make([]Finding, 0, len(s.Operations))
+	for i, operation := range s.Operations {
+		findings = append(findings, checkPageEnd(operation, "/operations/"+strconv.Itoa(i))...)
 	}
-	return fs
+	return findings
 }
 
 // checkPageEnd checks the page-end block of one operation against its own parameters and pagination rule.
-func checkPageEnd(op Operation, base string) []Finding {
-	var fs []Finding
-	pag := op.Pagination
-	if pag != nil && pag.Style != "offset" && pag.Style != "cursor" {
-		if pag.LastPointer != "" {
-			fs = append(fs, finding(base+"/pagination/last_pointer", rulePageEndStyle))
-		}
+func checkPageEnd(operation Operation, base string) []Finding {
+	var findings []Finding
+	pag := operation.Pagination
+	if pag != nil {
+		findings = append(findings, checkPageEndStyle(operation, base, pag)...)
+	}
+	if operation.Response.Truncated != nil && (pag == nil || pag.Style != styleCursor || pag.LastPointer == "") {
+		findings = append(findings, finding(base+"/response/truncated", ruleTruncatedRule))
+	}
+	return findings
+}
+
+// checkPageEndStyle checks the last flag and the cut of a pagination rule: both ride an offset or cursor walk, and the
+// cut names a parameter of the operation.
+func checkPageEndStyle(operation Operation, base string, pag *Pagination) []Finding {
+	if pag.Style == styleOffset || pag.Style == styleCursor {
 		if pag.CutToLimit != "" {
-			fs = append(fs, finding(base+"/pagination/cut_to_limit", rulePageEndStyle))
+			return checkCutToLimit(operation, base, pag)
 		}
+		return nil
 	}
-	if pag != nil && (pag.Style == "offset" || pag.Style == "cursor") && pag.CutToLimit != "" {
-		fs = append(fs, checkCutToLimit(op, base, pag)...)
+	var findings []Finding
+	if pag.LastPointer != "" {
+		findings = append(findings, finding(base+"/pagination/last_pointer", rulePageEndStyle))
 	}
-	if op.Response.Truncated != nil {
-		if pag == nil || pag.Style != "cursor" || pag.LastPointer == "" {
-			fs = append(fs, finding(base+"/response/truncated", ruleTruncatedRule))
-		}
+	if pag.CutToLimit != "" {
+		findings = append(findings, finding(base+"/pagination/cut_to_limit", rulePageEndStyle))
 	}
-	return fs
+	return findings
 }
 
 // checkCutToLimit checks that the cut names a Limit or Int parameter of the operation, which the engine reads for the

@@ -8,8 +8,9 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // The reply safeguards of these bindings read each canned reply of the in-memory transport. Every test builds its reply in
@@ -45,8 +46,10 @@ const replyEchoDoc = `  - id: example-wiki.docs.one
           title: First document
 `
 
-// replyCapHeader is the header of the bindings with a lowered reply cap of 256 bytes.
-var replyCapHeader = strings.Replace(rebindHeader, "limits:\n  timeout_seconds: 20\n", "limits:\n  timeout_seconds: 20\n  max_reply_bytes: 256\n", 1)
+// replyCapHeader returns the header of the bindings with a lowered reply cap of 256 bytes.
+func replyCapHeader() string {
+	return strings.Replace(rebindHeader, "limits:\n  timeout_seconds: 20\n", "limits:\n  timeout_seconds: 20\n  max_reply_bytes: 256\n", 1)
+}
 
 // replyTitleJSON returns a reply of exactly size bytes whose title is padded with letters.
 func replyTitleJSON(t *testing.T, size int) string {
@@ -68,6 +71,8 @@ func replyTitleJSON(t *testing.T, size int) string {
 // error.
 // @scenario specs/libs/retriever-engine/behaviours/reply-safeguards-and-echo.feature: A reply one byte over the default 10 MiB cap fails with the reply-size error
 func TestReplySafeguards_ReplyOneByteOverDefaultCapRefused(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc(""))
 	tr := rebindReplies(rebindJSON(http.StatusOK, strings.Repeat(" ", 10<<20+1)))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -81,7 +86,9 @@ func TestReplySafeguards_ReplyOneByteOverDefaultCapRefused(t *testing.T) {
 // cap, which is read, and to a reply one byte more, which fails with the reply-size error.
 // @scenario specs/libs/retriever-engine/behaviours/reply-safeguards-and-echo.feature: A spec that lowers the reply cap reads a reply of exactly the cap and refuses one byte more
 func TestReplySafeguards_LoweredCapReadsExactAndRefusesOneMore(t *testing.T) {
-	s := rebindDoc(t, replyCapHeader+readsObjectDoc(""))
+	t.Parallel()
+
+	s := rebindDoc(t, replyCapHeader()+readsObjectDoc(""))
 	tr := rebindReplies(
 		rebindJSON(http.StatusOK, replyTitleJSON(t, 256)),
 		rebindJSON(http.StatusOK, replyTitleJSON(t, 257)),
@@ -99,6 +106,8 @@ func TestReplySafeguards_LoweredCapReadsExactAndRefusesOneMore(t *testing.T) {
 // panic.
 // @scenario specs/libs/retriever-engine/behaviours/reply-safeguards-and-echo.feature: A reply nested past the depth cap fails as unexpected and does not panic
 func TestReplySafeguards_TooDeepReplyUnexpectedNoPanic(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc(""))
 	deep := `{"title":"First document","deep":` + strings.Repeat("[", 70) + strings.Repeat("]", 70) + `}`
 	tr := rebindReplies(rebindJSON(http.StatusOK, deep))
@@ -112,6 +121,8 @@ func TestReplySafeguards_TooDeepReplyUnexpectedNoPanic(t *testing.T) {
 // TestReplySafeguards_TooManyNodesUnexpected binds a reply with more nodes than the token cap to an unexpected response.
 // @scenario specs/libs/retriever-engine/behaviours/reply-safeguards-and-echo.feature: A reply with more nodes than the token cap fails as unexpected
 func TestReplySafeguards_TooManyNodesUnexpected(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc(""))
 	wide := `{"title":"First document","items":[` + strings.Repeat("0,", 1<<20) + `0]}`
 	tr := rebindReplies(rebindJSON(http.StatusOK, wide))
@@ -125,12 +136,16 @@ func TestReplySafeguards_TooManyNodesUnexpected(t *testing.T) {
 // TestReplySafeguards_NotOneWholeJSONValueUnexpected binds a reply that is not one whole JSON value to an unexpected response.
 // @scenario specs/libs/retriever-engine/behaviours/reply-safeguards-and-echo.feature: A reply that is not one whole JSON value fails as unexpected
 func TestReplySafeguards_NotOneWholeJSONValueUnexpected(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct{ shape, body string }{
 		{shape: "two JSON values one after another", body: `{"title":"a"}{"title":"b"}`},
 		{shape: "text that is not JSON", body: `not json at all`},
 	}
 	for _, row := range rows {
 		t.Run(row.shape, func(t *testing.T) {
+			t.Parallel()
+
 			s := rebindSpec(t, readsObjectDoc(""))
 			tr := rebindReplies(rebindJSON(http.StatusOK, row.body))
 			eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -145,6 +160,8 @@ func TestReplySafeguards_NotOneWholeJSONValueUnexpected(t *testing.T) {
 // a text with no bell and no null byte, and the line feed kept.
 // @scenario specs/libs/retriever-engine/behaviours/reply-safeguards-and-echo.feature: A mapped text keeps its line feeds and loses its bell and null characters
 func TestReplySafeguards_ControlCharactersStrippedExceptLineFeed(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc(""))
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"a\u0007b\u0000c\nd"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -165,6 +182,8 @@ func TestReplySafeguards_ControlCharactersStrippedExceptLineFeed(t *testing.T) {
 // panic.
 // @scenario specs/libs/retriever-engine/behaviours/reply-safeguards-and-echo.feature: A hostile reply shape in a list read fails as unexpected and never panics
 func TestReplySafeguards_HostileListShapeUnexpected(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsListDoc)
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"items":{"id":"doc-1"},"next_cursor":null}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -178,6 +197,8 @@ func TestReplySafeguards_HostileListShapeUnexpected(t *testing.T) {
 // the output budget of one reply, to the reply-size error.
 // @scenario specs/libs/retriever-engine/behaviours/reply-safeguards-and-echo.feature: Mapped text that would pass the output budget fails the read
 func TestReplySafeguards_MappedTextOverOutputBudgetRefused(t *testing.T) {
+	t.Parallel()
+
 	doc := readsObjectDoc("        body:\n          pointer: /body\n        second:\n          pointer: /body\n")
 	s := rebindSpec(t, doc)
 	big := strings.Repeat("a", 6<<20)
@@ -192,6 +213,8 @@ func TestReplySafeguards_MappedTextOverOutputBudgetRefused(t *testing.T) {
 // TestReplySafeguards_NumberDecodedWithoutLoss binds a number with many digits to the exact number in the mapped field.
 // @scenario specs/libs/retriever-engine/behaviours/reply-safeguards-and-echo.feature: A number in a reply is decoded without loss
 func TestReplySafeguards_NumberDecodedWithoutLoss(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc("        count:\n          pointer: /count\n"))
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document","count":12345678901234567890123}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -208,15 +231,17 @@ func TestReplySafeguards_NumberDecodedWithoutLoss(t *testing.T) {
 // reply that echoes the key to a record with no key.
 // @scenario specs/libs/retriever-engine/behaviours/reply-safeguards-and-echo.feature: A reply that echoes the key of a failed read keeps the key out of the error and the reply
 func TestReplySafeguards_KeyKeptOutOfErrorAndReply(t *testing.T) {
-	s := rebindSpec(t, readsObjectDoc(""))
+	t.Parallel()
+
+	model := rebindSpec(t, readsObjectDoc(""))
 	failing := rebindReplies(rebindReply{err: errors.New("the connection to the source failed with " + rebindKey)})
-	eng := rebindEngine(t, s, failing, &rebindClock{})
+	eng := rebindEngine(t, model, failing, &rebindClock{})
 	_, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
 	if err == nil || strings.Contains(err.Error(), rebindKey) {
 		t.Fatalf("the error is %v, want a failure with no key in it", err)
 	}
 	echoing := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document","echo":"`+rebindKey+`"}`))
-	eng = rebindEngine(t, s, echoing, &rebindClock{})
+	eng = rebindEngine(t, model, echoing, &rebindClock{})
 	rec, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
 	if err != nil {
 		t.Fatalf("the read fails: %v", err)
@@ -229,6 +254,8 @@ func TestReplySafeguards_KeyKeptOutOfErrorAndReply(t *testing.T) {
 // TestReplySafeguards_MatchingKeyEchoServesRead binds a key echo that equals the request argument to the mapped record.
 // @scenario specs/libs/retriever-engine/behaviours/reply-safeguards-and-echo.feature: A key echo that matches the request key serves the read
 func TestReplySafeguards_MatchingKeyEchoServesRead(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, replyEchoDoc)
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"id":"doc-1","title":"First document"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -245,6 +272,8 @@ func TestReplySafeguards_MatchingKeyEchoServesRead(t *testing.T) {
 // unexpected response naming the echo path, with neither key shown.
 // @scenario specs/libs/retriever-engine/behaviours/reply-safeguards-and-echo.feature: A key echo that does not match a text value at its pointer fails as unexpected
 func TestReplySafeguards_MismatchedKeyEchoUnexpected(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct{ reply, body string }{
 		{reply: "holds a different key", body: `{"id":"doc-2","title":"First document"}`},
 		{reply: "holds a number", body: `{"id":5,"title":"First document"}`},
@@ -252,6 +281,8 @@ func TestReplySafeguards_MismatchedKeyEchoUnexpected(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.reply, func(t *testing.T) {
+			t.Parallel()
+
 			s := rebindSpec(t, replyEchoDoc)
 			tr := rebindReplies(rebindJSON(http.StatusOK, row.body))
 			eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -270,6 +301,8 @@ func TestReplySafeguards_MismatchedKeyEchoUnexpected(t *testing.T) {
 // when the engine is built, with no request sent.
 // @scenario specs/libs/retriever-engine/behaviours/reply-safeguards-and-echo.feature: A key echo on a list read is refused before any request
 func TestReplySafeguards_KeyEchoOnListRefusedAtBuild(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsListDoc)
 	s.Operations[0].Response.Echo = &spec.Echo{Param: "limit", Pointer: "/id"}
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"items":[],"next_cursor":null}`))

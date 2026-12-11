@@ -4,6 +4,7 @@ import (
 	"bytes"
 	_ "embed"
 	"errors"
+	"fmt"
 	"regexp"
 	"strconv"
 
@@ -20,12 +21,16 @@ var schemaSource []byte
 const schemaURL = "https://example.test/retriever-spec/connector-spec-v1.schema.json"
 
 // specSchema is the compiled schema. It compiles once, when the package loads.
+//
+//nolint:gochecknoglobals // compiling the schema costs far more than one validation, so it compiles once at load
 var specSchema = mustCompile(schemaSource)
 
 // safeNamePattern matches a field name that a finding path may show. A name outside it is withheld.
 var safeNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,30}$`)
 
 // rules maps a failing JSON Schema keyword to its fixed rule text. A keyword outside the map falls back to fallbackRule.
+//
+//nolint:gochecknoglobals // a read-only lookup table from keyword to rule text
 var rules = map[string]string{
 	"required":             "is missing a field that the spec requires",
 	"additionalProperties": "is a field that this spec version does not allow",
@@ -68,14 +73,19 @@ func (refusingLoader) Load(string) (any, error) {
 func compileSchema(url string, src []byte) (*jsonschema.Schema, error) {
 	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(src))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read the schema: %w", err)
 	}
-	c := jsonschema.NewCompiler()
-	c.UseLoader(refusingLoader{})
-	if err := c.AddResource(url, doc); err != nil {
-		return nil, err
+	compiler := jsonschema.NewCompiler()
+	compiler.UseLoader(refusingLoader{})
+	err = compiler.AddResource(url, doc)
+	if err != nil {
+		return nil, fmt.Errorf("add the schema: %w", err)
 	}
-	return c.Compile(url)
+	compiled, err := compiler.Compile(url)
+	if err != nil {
+		return nil, fmt.Errorf("compile the schema: %w", err)
+	}
+	return compiled, nil
 }
 
 // mustCompile compiles the embedded schema and panics when it does not compile, which a test of the package catches.
@@ -110,56 +120,62 @@ func findingsOf(err error, value any) []Finding {
 // collect walks the error tree and appends a finding for each leaf. An any-of failure descends into the branches that
 // fail for a reason other than the JSON type, so a broken field inside an object is named at its own path. When every
 // branch fails on the type, the any-of failure is one finding at its field.
-func collect(e *jsonschema.ValidationError, value any, out *[]Finding) {
-	at := pointerOf(value, e.InstanceLocation)
-	switch k := e.ErrorKind.(type) {
+func collect(entry *jsonschema.ValidationError, value any, out *[]Finding) {
+	pointer := pointerOf(value, entry.InstanceLocation)
+	//nolint:exhaustive // the error kinds are the library's open set; every kind but these is a leaf or holds causes
+	switch errKind := entry.ErrorKind.(type) {
 	case *kind.AnyOf, *kind.OneOf:
-		var branches []*jsonschema.ValidationError
-		for _, cause := range e.Causes {
-			if !onlyTypeMismatch(cause) {
-				branches = append(branches, cause)
-			}
-		}
-		if len(branches) == 0 {
-			*out = append(*out, finding(at, ruleFor(keywordOf(k))))
-			return
-		}
-		for _, cause := range branches {
-			collect(cause, value, out)
-		}
-		return
+		collectBranches(entry, errKind, pointer, value, out)
 	case *kind.Required:
-		for _, name := range k.Missing {
-			*out = append(*out, finding(at+"/"+safeName(name), ruleFor("required")))
+		for _, name := range errKind.Missing {
+			*out = append(*out, finding(pointer+"/"+safeName(name), ruleFor("required")))
 		}
-		return
 	case *kind.AdditionalProperties:
-		for _, name := range k.Properties {
-			*out = append(*out, finding(at+"/"+safeName(name), ruleFor("additionalProperties")))
+		for _, name := range errKind.Properties {
+			*out = append(*out, finding(pointer+"/"+safeName(name), ruleFor("additionalProperties")))
 		}
-		return
-	}
-	if len(e.Causes) > 0 {
-		for _, cause := range e.Causes {
+	default:
+		if len(entry.Causes) == 0 {
+			*out = append(*out, finding(pointer, ruleFor(keywordOf(entry.ErrorKind))))
+		}
+		for _, cause := range entry.Causes {
 			collect(cause, value, out)
 		}
+	}
+}
+
+// collectBranches collects the findings of an any-of or one-of failure: the branches that fail for a reason other
+// than the JSON type, or one finding at the field when every branch fails on the type.
+func collectBranches(entry *jsonschema.ValidationError, errKind jsonschema.ErrorKind, pointer string, value any,
+	out *[]Finding,
+) {
+	var branches []*jsonschema.ValidationError
+	for _, cause := range entry.Causes {
+		if !onlyTypeMismatch(cause) {
+			branches = append(branches, cause)
+		}
+	}
+	if len(branches) == 0 {
+		*out = append(*out, finding(pointer, ruleFor(keywordOf(errKind))))
 		return
 	}
-	*out = append(*out, finding(at, ruleFor(keywordOf(e.ErrorKind))))
+	for _, cause := range branches {
+		collect(cause, value, out)
+	}
 }
 
 // onlyTypeMismatch reports whether a failure is only the wrong JSON type of the value, which is every leaf under it being
 // a type check. A branch of an any-of that fails for that reason alone says nothing about the field.
-func onlyTypeMismatch(e *jsonschema.ValidationError) bool {
-	if _, ok := e.ErrorKind.(*kind.Type); ok {
+func onlyTypeMismatch(entry *jsonschema.ValidationError) bool {
+	if _, ok := entry.ErrorKind.(*kind.Type); ok {
 		return true
 	}
-	for _, cause := range e.Causes {
+	for _, cause := range entry.Causes {
 		if !onlyTypeMismatch(cause) {
 			return false
 		}
 	}
-	return len(e.Causes) > 0
+	return len(entry.Causes) > 0
 }
 
 // keywordOf returns the JSON Schema keyword of a failure, or "" when the kind names none.
@@ -176,25 +192,25 @@ func keywordOf(k jsonschema.ErrorKind) string {
 // pointerOf returns the JSON pointer of the value at the location that the schema error names. A key that is not a
 // plain name is withheld, and an index is kept as it is.
 func pointerOf(value any, location []string) string {
-	var at string
+	var pointer string
 	cur := value
 	for _, seg := range location {
-		switch v := cur.(type) {
+		switch container := cur.(type) {
 		case []any:
 			i, err := strconv.Atoi(seg)
-			if err != nil || i < 0 || i >= len(v) {
-				return at + "/" + withheldName
+			if err != nil || i < 0 || i >= len(container) {
+				return pointer + "/" + withheldName
 			}
-			at += "/" + seg
-			cur = v[i]
+			pointer += "/" + seg
+			cur = container[i]
 		case map[string]any:
-			at += "/" + safeName(seg)
-			cur = v[seg]
+			pointer += "/" + safeName(seg)
+			cur = container[seg]
 		default:
-			return at + "/" + withheldName
+			return pointer + "/" + withheldName
 		}
 	}
-	return at
+	return pointer
 }
 
 // safeName returns a field name that a finding path may show, or withheldName when the name is not a plain identifier.

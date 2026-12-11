@@ -13,15 +13,15 @@ the repository adds later.
 
 ## Version and Module
 
-- Every `go.mod` sets `go 1.27.0`, the minimum language version, and `toolchain go1.27.4`, the release the CI setup-go
+- Every `go.mod` sets `go 1.27.0`, the minimum language version, and `toolchain go1.27.5`, the release the CI setup-go
   action pins. The lines differ on purpose; see the local departure below.
 - Each module has its own `go.mod`, and no `go.work` file joins them. A module path is
   `github.com/wahidyankf/super-agent/` followed by the module's folder.
 
 ### Local Departure: The Go Line Stays at 1.27.0
 
-Every module sets its `go` line one patch release below its `toolchain` line. With `go 1.27.4` beside
-`toolchain go1.27.4`, `go build` asks for a go.mod update, and `go mod tidy` drops the toolchain line. Revisit this when
+Every module sets its `go` line one patch release below its `toolchain` line. With `go 1.27.5` beside
+`toolchain go1.27.5`, `go build` asks for a go.mod update, and `go mod tidy` drops the toolchain line. Revisit this when
 the go command accepts the pairing.
 
 ## Tools
@@ -30,6 +30,8 @@ the go command accepts the pairing.
 tool <name>`. Nothing is installed globally.
 - Adding a dependency follows the [dependency bump policy](../../workflow/dependency-bump-policy.md). The lock file is
   committed with the change.
+- Each module's `lint` target runs `golangci-lint` with the module's strict `.golangci.yml` at zero findings, then
+  NilAway over the module's packages with the `integration` and `e2e` tags. The `deps:audit` target runs govulncheck.
 
 ## Layout
 
@@ -64,9 +66,12 @@ stack trace. The [tiers record](../../../conventions/command-line-interface/009-
   lists; review covers the rest.
 - An integration test creates the resource it uses, such as a temporary directory or a local stub server, and
   removes it afterwards. It never calls a live external service.
-- Real `os` calls sit in the thinnest composition root, `apps/retriever-cli/cmd/retriever` for the app. Each wrapper is
-  tested under the `integration` tag. The [retriever test gates](../../../../docs/reference/retriever-cli-test-gates.md)
-  list the known departures.
+- Real `os` calls sit at the edge of the app. The outbound host adapters in
+  `apps/retriever-cli/internal/adapters/out/host` reach the disk, the clock, and the network. The composition root in
+  `internal/wiring` passes `os.ReadFile` to the test seams and the CLI and reads the standard streams and the working
+  directory, and `cmd/retriever` reads the arguments and the environment and ends the process. Each wrapper is tested
+  under the `integration` tag. The [retriever test gates](../../../../docs/reference/retriever-cli-test-gates.md) list
+  the known departures.
 - Each module is gated on its own at the 99% unit-coverage floor. The [repository adapter](repository-adapter.md#gates)
   states the gate and its only exclusion.
 - For the app, unit coverage counts the scenarios that run at unit level and the plain unit tests outside the behaviour

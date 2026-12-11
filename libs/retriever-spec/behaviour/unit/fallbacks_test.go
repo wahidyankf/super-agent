@@ -104,6 +104,8 @@ func meta(target, when, fill string) string {
 
 // @scenario specs/libs/retriever-spec/behaviours/fallbacks.feature: A fallback with one closed trigger and a fill list is accepted
 func TestFallbackWithOneClosedTriggerAndFillListIsAccepted(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name, when string
 	}{
@@ -112,6 +114,8 @@ func TestFallbackWithOneClosedTriggerAndFillListIsAccepted(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			requireAccepted(t, withOps(meta("example-wiki.docs.full", c.when, "[title]"), fullOp))
 		})
 	}
@@ -119,30 +123,40 @@ func TestFallbackWithOneClosedTriggerAndFillListIsAccepted(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/fallbacks.feature: A fallback that names two triggers is refused at its trigger
 func TestFallbackNamingTwoTriggersIsRefusedAtItsTrigger(t *testing.T) {
+	t.Parallel()
+
 	doc := withOps(meta("example-wiki.docs.full", "{empty: body, status: [404]}", "[title]"), fullOp)
 	requireRefusedAt(t, doc, "/operations/4/fallback/when")
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/fallbacks.feature: A fallback that fills no field is refused at its fill list
 func TestFallbackThatFillsNoFieldIsRefusedAtItsFillList(t *testing.T) {
+	t.Parallel()
+
 	doc := withOps(meta("example-wiki.docs.full", "{status: [404]}", "[]"), fullOp)
 	requireRefusedAt(t, doc, "/operations/4/fallback/fill")
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/fallbacks.feature: A fallback trigger that lists a status outside the HTTP range is refused at the status
 func TestFallbackTriggerListingStatusOutsideHTTPRangeIsRefusedAtTheStatus(t *testing.T) {
+	t.Parallel()
+
 	doc := withOps(meta("example-wiki.docs.full", "{status: [99]}", "[title]"), fullOp)
 	requireRefusedAt(t, doc, "/operations/4/fallback/when/status/0")
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/fallbacks.feature: A fallback whose own target has a fallback is refused as a chain
 func TestFallbackWhoseOwnTargetHasAFallbackIsRefusedAsAChain(t *testing.T) {
+	t.Parallel()
+
 	doc := withOps(meta("example-wiki.docs.chain", "{status: [404]}", "[title]"), chainOp)
 	requireRefusedAt(t, doc, "/operations/4/fallback/operation")
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/fallbacks.feature: A fallback whose target is not a read of the same spec is refused at the target
 func TestFallbackWhoseTargetIsNotAReadOfTheSameSpecIsRefusedAtTheTarget(t *testing.T) {
+	t.Parallel()
+
 	// The target of this row declares a parameter that the metadata read does not declare, so the metadata read has no
 	// path parameter here.
 	paramlessMeta := mutate(t, withOps(meta("example-wiki.docs.get", "{status: [404]}", "[title]")),
@@ -157,6 +171,8 @@ func TestFallbackWhoseTargetIsNotAReadOfTheSameSpecIsRefusedAtTheTarget(t *testi
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			requireRefusedAt(t, c.doc, "/operations/4/fallback/operation")
 		})
 	}
@@ -164,6 +180,8 @@ func TestFallbackWhoseTargetIsNotAReadOfTheSameSpecIsRefusedAtTheTarget(t *testi
 
 // @scenario specs/libs/retriever-spec/behaviours/fallbacks.feature: A field that names a second pointer for the same value is accepted
 func TestFieldThatNamesASecondPointerForTheSameValueIsAccepted(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, exampleWiki, "        id:\n          pointer: /id\n        title:",
 		"        id:\n          pointer: /data/id\n          fallback_pointer: /id\n        title:")
 	requireAccepted(t, doc)

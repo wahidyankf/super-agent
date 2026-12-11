@@ -95,6 +95,8 @@ operations:
 // with missing_argument before any request, so the stub counts zero requests. The request side exists today; this test
 // pins that no request leaves.
 func TestRequiredParamIsRefusedBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, requiredFieldsDoc))
 	if _, err := eng.Read(context.Background(), "example-wiki.entries.get", domain.NewArgs(nil)); !errors.Is(err, domain.ErrMissingArgument) {
 		t.Fatalf("a missing argument = %v, want ErrMissingArgument", err)
@@ -107,6 +109,8 @@ func TestRequiredParamIsRefusedBeforeAnyRequest(t *testing.T) {
 // TestRequiredReplyFieldMissingIsUnexpected checks the reply side of E3: a missing, null, or empty required value is an
 // unexpected_response, and no partial record is returned.
 func TestRequiredReplyFieldMissingIsUnexpected(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		body string
@@ -117,6 +121,8 @@ func TestRequiredReplyFieldMissingIsUnexpected(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			eng, stub, _ := newStubEngine(t, loadSpecFrom(t, requiredFieldsDoc))
 			stub.Script("GET", "/v1/entries/doc-1", page(c.body))
 			rec, err := eng.Read(context.Background(), "example-wiki.entries.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
@@ -136,6 +142,8 @@ func TestRequiredReplyFieldMissingIsUnexpected(t *testing.T) {
 // TestRequiredReplyFieldMissingFailsTheList checks that one item with a missing required value fails the whole list
 // read: the read is an unexpected_response with no partial record.
 func TestRequiredReplyFieldMissingFailsTheList(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, requiredListDoc))
 	stub.Script("GET", "/v1/entries", page(`{"items":[{"id":"doc-1"},{"title":"no id here"}]}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.entries.list", domain.NewArgs(nil))
@@ -150,6 +158,8 @@ func TestRequiredReplyFieldMissingFailsTheList(t *testing.T) {
 // TestReplyFormatMismatchIsUnexpected checks the format side of E3: a value that its closed format name refuses is an
 // unexpected_response, while a value of the right shape maps. The check runs on the value, never as a pattern.
 func TestReplyFormatMismatchIsUnexpected(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		body  string
@@ -162,6 +172,8 @@ func TestReplyFormatMismatchIsUnexpected(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			eng, stub, _ := newStubEngine(t, loadSpecFrom(t, requiredFieldsDoc))
 			stub.Script("GET", "/v1/entries/doc-1", page(c.body))
 			if _, err := eng.Read(context.Background(), "example-wiki.entries.get", domain.NewArgs(map[string]any{"id": "doc-1"})); !errors.Is(err, domain.ErrUnexpectedResponse) {
@@ -174,6 +186,8 @@ func TestReplyFormatMismatchIsUnexpected(t *testing.T) {
 // TestReplyFormatMatchMaps checks that a value of the right shape for each closed name maps: an ID, a UUID, and a
 // share slug, including the UUID form of a share ID.
 func TestReplyFormatMatchMaps(t *testing.T) {
+	t.Parallel()
+
 	for _, slug := range []string{"my-share-slug", "123e4567-e89b-12d3-a456-426614174000"} {
 		eng, stub, _ := newStubEngine(t, loadSpecFrom(t, requiredFieldsDoc))
 		body := `{"id":"doc-1","uid":"123e4567-e89b-12d3-a456-426614174000","slug":` + strconv.Quote(slug) + `}`
@@ -191,6 +205,8 @@ func TestReplyFormatMatchMaps(t *testing.T) {
 // TestRefusalNamesPathNotValue checks R1 for the E3 refusal: the failure names the field path, and it never repeats
 // the value of the reply.
 func TestRefusalNamesPathNotValue(t *testing.T) {
+	t.Parallel()
+
 	const planted = "not an id, and SECRET-PLANTED-VALUE must not echo"
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, requiredFieldsDoc))
 	stub.Script("GET", "/v1/entries/doc-1", page(`{"id":"`+planted+`","uid":"123e4567-e89b-12d3-a456-426614174000","slug":"my-share-slug"}`))

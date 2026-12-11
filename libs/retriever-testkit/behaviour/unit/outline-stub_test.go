@@ -18,7 +18,7 @@ const outlineBase = "https://outline.invalid/api/"
 
 // outlineCall makes one call of an Outline method through the in-process transport of stub. A nil body sends no body, and
 // version is the X-API-Version header when it is set.
-func outlineCall(t *testing.T, stub *outlinestub.Stub, verb, method, version string, body any) (*http.Response, []byte) {
+func outlineCall(t *testing.T, stub *outlinestub.Stub, verb, method, version string, body any) (callReply, []byte) {
 	t.Helper()
 	var reader io.Reader
 	if body != nil {
@@ -34,19 +34,21 @@ func outlineCall(t *testing.T, stub *outlinestub.Stub, verb, method, version str
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if version != "" {
-		req.Header.Set("X-API-Version", version)
+		req.Header.Set("X-Api-Version", version)
 	}
 	client := &http.Client{Transport: stub.RoundTripper()}
 	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatalf("call %s %s: %v", verb, method, err)
 	}
-	defer resp.Body.Close()
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatalf("read the reply: %v", err)
 	}
-	return resp, data
+	if err := resp.Body.Close(); err != nil {
+		t.Fatalf("close the reply: %v", err)
+	}
+	return callReply{StatusCode: resp.StatusCode, Header: resp.Header}, data
 }
 
 // newOutlineStub returns an in-process stub with the fixed clock and the given data.
@@ -67,14 +69,16 @@ func decodeOutline(t *testing.T, data []byte) map[string]any {
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub.feature: The collections list answers one page and names the next page
 func TestCollectionsListAnswersOnePageAndEchoesPagination(t *testing.T) {
+	t.Parallel()
+
 	stub := newOutlineStub(outlinestub.WithCollections(outlinestub.NumberedCollections(3)...))
 	resp, data := outlineCall(t, stub, http.MethodPost, "collections.list", "", map[string]any{"offset": 0, "limit": 2})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)
 	}
 	obj := decodeOutline(t, data)
-	items, _ := obj["data"].([]any)
-	pagination, _ := obj["pagination"].(map[string]any)
+	items := as[[]any](t, obj["data"])
+	pagination := as[map[string]any](t, obj["pagination"])
 	if len(items) != 2 || pagination["offset"] != float64(0) || pagination["limit"] != float64(2) {
 		t.Fatalf("the page holds %d items and pagination %v", len(items), pagination)
 	}
@@ -82,6 +86,8 @@ func TestCollectionsListAnswersOnePageAndEchoesPagination(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub.feature: The collections info method answers one collection or not found
 func TestCollectionsInfoAnswersOneCollectionOrNotFound(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		id     string
 		status int
@@ -89,12 +95,14 @@ func TestCollectionsInfoAnswersOneCollectionOrNotFound(t *testing.T) {
 		{"c1", http.StatusOK},
 		{"c9", http.StatusNotFound},
 	}
-	for _, c := range cases {
-		t.Run(c.id, func(t *testing.T) {
+	for _, item := range cases {
+		t.Run(item.id, func(t *testing.T) {
+			t.Parallel()
+
 			stub := newOutlineStub(outlinestub.WithCollections(outlinestub.Collection{ID: "c1", Name: "Eng"}))
-			resp, _ := outlineCall(t, stub, http.MethodPost, "collections.info", "", map[string]any{"id": c.id})
-			if resp.StatusCode != c.status {
-				t.Fatalf("status = %d, want %d", resp.StatusCode, c.status)
+			resp, _ := outlineCall(t, stub, http.MethodPost, "collections.info", "", map[string]any{"id": item.id})
+			if resp.StatusCode != item.status {
+				t.Fatalf("status = %d, want %d", resp.StatusCode, item.status)
 			}
 		})
 	}
@@ -102,24 +110,26 @@ func TestCollectionsInfoAnswersOneCollectionOrNotFound(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub.feature: The collections documents method nests each child under its parent
 func TestCollectionsDocumentsNestsChildUnderParent(t *testing.T) {
+	t.Parallel()
+
 	stub := newOutlineStub(
 		outlinestub.WithCollections(outlinestub.Collection{ID: "c1", Name: "Eng"}),
 		outlinestub.WithDocuments(
-			outlinestub.Document{ID: "doc-1", CollectionID: "c1", Title: "Parent", URL: "/doc/p", Markdown: "# P"},
+			outlinestub.Document{ID: "doc-1", CollectionID: "c1", Title: "Parent", URL: "/doc/p", Markdown: "# P", ParentID: ""},
 			outlinestub.Document{ID: "doc-2", CollectionID: "c1", ParentID: "doc-1", Title: "Child", URL: "/doc/c", Markdown: "# C"},
 		),
 	)
 	_, data := outlineCall(t, stub, http.MethodPost, "collections.documents", "", map[string]any{"id": "c1"})
-	roots, _ := decodeOutline(t, data)["data"].([]any)
+	roots := as[[]any](t, decodeOutline(t, data)["data"])
 	if len(roots) != 1 {
 		t.Fatalf("the tree holds %d roots, want the one parent", len(roots))
 	}
-	root, _ := roots[0].(map[string]any)
-	children, _ := root["children"].([]any)
+	root := as[map[string]any](t, roots[0])
+	children := as[[]any](t, root["children"])
 	if len(children) != 1 {
 		t.Fatalf("the parent holds %d children, want the child", len(children))
 	}
-	child, _ := children[0].(map[string]any)
+	child := as[map[string]any](t, children[0])
 	if child["id"] != "doc-2" {
 		t.Fatalf("the child is %v, want doc-2", child["id"])
 	}
@@ -127,29 +137,33 @@ func TestCollectionsDocumentsNestsChildUnderParent(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub.feature: The documents info method answers the shape the header asks for
 func TestDocumentsInfoAnswersShapeTheHeaderAsks(t *testing.T) {
-	stub := newOutlineStub(outlinestub.WithDocuments(outlinestub.Document{ID: "doc-1", CollectionID: "c1", Title: "Notes", Markdown: "# Notes"}))
+	t.Parallel()
+
+	stub := newOutlineStub(outlinestub.WithDocuments(outlinestub.Document{ID: "doc-1", CollectionID: "c1", Title: "Notes", Markdown: "# Notes", ParentID: "", URL: ""}))
 	body := map[string]any{"id": "doc-1"}
 
 	_, plain := outlineCall(t, stub, http.MethodPost, "documents.info", "", body)
-	if decodeOutline(t, plain)["data"].(map[string]any)["text"] != "# Notes" {
+	if as[map[string]any](t, decodeOutline(t, plain)["data"])["text"] != "# Notes" {
 		t.Fatalf("the unversioned reply does not carry the text: %s", plain)
 	}
 	_, v2 := outlineCall(t, stub, http.MethodPost, "documents.info", "2", body)
-	if decodeOutline(t, v2)["data"].(map[string]any)["document"].(map[string]any)["text"] != "# Notes" {
+	if as[map[string]any](t, as[map[string]any](t, decodeOutline(t, v2)["data"])["document"])["text"] != "# Notes" {
 		t.Fatalf("the version 2 reply does not wrap the document with its text: %s", v2)
 	}
-	_, v3 := outlineCall(t, stub, http.MethodPost, "documents.info", "3", body)
-	document := decodeOutline(t, v3)["data"].(map[string]any)["document"].(map[string]any)
+	_, replyV3 := outlineCall(t, stub, http.MethodPost, "documents.info", "3", body)
+	document := as[map[string]any](t, as[map[string]any](t, decodeOutline(t, replyV3)["data"])["document"])
 	if _, ok := document["text"]; ok {
-		t.Fatalf("the version 3 reply carries the text: %s", v3)
+		t.Fatalf("the version 3 reply carries the text: %s", replyV3)
 	}
-	if document["data"].(map[string]any)["type"] != "doc" {
-		t.Fatalf("the version 3 reply holds no editor data: %s", v3)
+	if as[map[string]any](t, document["data"])["type"] != "doc" {
+		t.Fatalf("the version 3 reply holds no editor data: %s", replyV3)
 	}
 }
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub.feature: The documents export method answers one document's Markdown or 404
 func TestDocumentsExportAnswersOneDocumentsMarkdownOr404(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		id     string
 		status int
@@ -157,14 +171,16 @@ func TestDocumentsExportAnswersOneDocumentsMarkdownOr404(t *testing.T) {
 		{"doc-1", http.StatusOK},
 		{"doc-9", http.StatusNotFound},
 	}
-	for _, c := range cases {
-		t.Run(c.id, func(t *testing.T) {
-			stub := newOutlineStub(outlinestub.WithDocuments(outlinestub.Document{ID: "doc-1", CollectionID: "c1", Markdown: "# Notes"}))
-			resp, data := outlineCall(t, stub, http.MethodPost, "documents.export", "", map[string]any{"id": c.id})
-			if resp.StatusCode != c.status {
-				t.Fatalf("status = %d, want %d", resp.StatusCode, c.status)
+	for _, item := range cases {
+		t.Run(item.id, func(t *testing.T) {
+			t.Parallel()
+
+			stub := newOutlineStub(outlinestub.WithDocuments(outlinestub.Document{ID: "doc-1", CollectionID: "c1", Markdown: "# Notes", ParentID: "", Title: "", URL: ""}))
+			resp, data := outlineCall(t, stub, http.MethodPost, "documents.export", "", map[string]any{"id": item.id})
+			if resp.StatusCode != item.status {
+				t.Fatalf("status = %d, want %d", resp.StatusCode, item.status)
 			}
-			if c.status == http.StatusOK && decodeOutline(t, data)["data"] != "# Notes" {
+			if item.status == http.StatusOK && decodeOutline(t, data)["data"] != "# Notes" {
 				t.Fatalf("the export is %s, want the Markdown", data)
 			}
 		})
@@ -173,34 +189,40 @@ func TestDocumentsExportAnswersOneDocumentsMarkdownOr404(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub.feature: The documents list method answers one page and names the next
 func TestDocumentsListAnswersOnePageAndNamesNext(t *testing.T) {
+	t.Parallel()
+
 	stub := newOutlineStub(outlinestub.WithDocuments(
-		outlinestub.Document{ID: "doc-1", CollectionID: "c1", Title: "One", Markdown: "1"},
-		outlinestub.Document{ID: "doc-2", CollectionID: "c1", Title: "Two", Markdown: "2"},
-		outlinestub.Document{ID: "doc-3", CollectionID: "c1", Title: "Three", Markdown: "3"},
+		outlinestub.Document{ID: "doc-1", CollectionID: "c1", Title: "One", Markdown: "1", ParentID: "", URL: ""},
+		outlinestub.Document{ID: "doc-2", CollectionID: "c1", Title: "Two", Markdown: "2", ParentID: "", URL: ""},
+		outlinestub.Document{ID: "doc-3", CollectionID: "c1", Title: "Three", Markdown: "3", ParentID: "", URL: ""},
 	))
 	_, data := outlineCall(t, stub, http.MethodPost, "documents.list", "", map[string]any{"offset": 0, "limit": 2})
 	obj := decodeOutline(t, data)
-	items, _ := obj["data"].([]any)
-	pagination, _ := obj["pagination"].(map[string]any)
+	items := as[[]any](t, obj["data"])
+	pagination := as[map[string]any](t, obj["pagination"])
 	if len(items) != 2 {
 		t.Fatalf("the page holds %d documents, want 2", len(items))
 	}
-	if next, _ := pagination["nextPath"].(string); next == "" {
+	if next := as[string](t, pagination["nextPath"]); next == "" {
 		t.Fatal("the page does not name the next page")
 	}
 }
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub.feature: The documents search method finds a term in a title or body
 func TestDocumentsSearchFindsTermInTitleOrBody(t *testing.T) {
+	t.Parallel()
+
 	cases := []string{"install", "INSTALL"}
 	for _, term := range cases {
 		t.Run(term, func(t *testing.T) {
+			t.Parallel()
+
 			stub := newOutlineStub(outlinestub.WithDocuments(
-				outlinestub.Document{ID: "doc-1", CollectionID: "c1", Title: "Install Guide", Markdown: "Install"},
-				outlinestub.Document{ID: "doc-2", CollectionID: "c1", Title: "Notes", Markdown: "Install"},
+				outlinestub.Document{ID: "doc-1", CollectionID: "c1", Title: "Install Guide", Markdown: "Install", ParentID: "", URL: ""},
+				outlinestub.Document{ID: "doc-2", CollectionID: "c1", Title: "Notes", Markdown: "Install", ParentID: "", URL: ""},
 			))
 			_, data := outlineCall(t, stub, http.MethodPost, "documents.search", "", map[string]any{"query": term, "offset": 0, "limit": 25})
-			items, _ := decodeOutline(t, data)["data"].([]any)
+			items := as[[]any](t, decodeOutline(t, data)["data"])
 			if len(items) != 2 {
 				t.Fatalf("the search holds %d documents, want the 2 that hold the term", len(items))
 			}
@@ -210,9 +232,11 @@ func TestDocumentsSearchFindsTermInTitleOrBody(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub.feature: The documents search titles method ignores words found only in bodies
 func TestDocumentsSearchTitlesIgnoresWordsFoundOnlyInBodies(t *testing.T) {
-	stub := newOutlineStub(outlinestub.WithDocuments(outlinestub.Document{ID: "doc-1", CollectionID: "c1", Title: "Notes", Markdown: "Install"}))
+	t.Parallel()
+
+	stub := newOutlineStub(outlinestub.WithDocuments(outlinestub.Document{ID: "doc-1", CollectionID: "c1", Title: "Notes", Markdown: "Install", ParentID: "", URL: ""}))
 	_, data := outlineCall(t, stub, http.MethodPost, "documents.search_titles", "", map[string]any{"query": "install", "offset": 0, "limit": 25})
-	items, _ := decodeOutline(t, data)["data"].([]any)
+	items := as[[]any](t, decodeOutline(t, data)["data"])
 	if len(items) != 0 {
 		t.Fatalf("the title search answered %d documents, want none", len(items))
 	}
@@ -220,9 +244,13 @@ func TestDocumentsSearchTitlesIgnoresWordsFoundOnlyInBodies(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub.feature: Only a POST reaches a replay and any other verb is refused
 func TestOnlyPOSTReachesReplayAndOtherVerbsAreRefused(t *testing.T) {
+	t.Parallel()
+
 	cases := []string{http.MethodGet, http.MethodPut}
 	for _, verb := range cases {
 		t.Run(verb, func(t *testing.T) {
+			t.Parallel()
+
 			stub := newOutlineStub(outlinestub.WithCollections(outlinestub.NumberedCollections(1)...))
 			resp, _ := outlineCall(t, stub, verb, "collections.list", "", nil)
 			if resp.StatusCode != http.StatusMethodNotAllowed {
@@ -234,6 +262,8 @@ func TestOnlyPOSTReachesReplayAndOtherVerbsAreRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub.feature: A method the stub does not offer gets the endpoint not found message
 func TestMethodStubDoesNotOfferGetsEndpointNotFound(t *testing.T) {
+	t.Parallel()
+
 	stub := newOutlineStub()
 	resp, data := outlineCall(t, stub, http.MethodPost, "users.list", "", map[string]any{})
 	if resp.StatusCode != http.StatusNotFound || decodeOutline(t, data)["message"] != "Endpoint not found" {
@@ -243,6 +273,8 @@ func TestMethodStubDoesNotOfferGetsEndpointNotFound(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub.feature: A set reply answers with its status and body
 func TestSetReplyAnswersWithItsStatusAndBody(t *testing.T) {
+	t.Parallel()
+
 	stub := newOutlineStub()
 	stub.SetReply("collections.info", http.StatusInternalServerError, `{"ok":false}`)
 	resp, data := outlineCall(t, stub, http.MethodPost, "collections.info", "", map[string]any{"id": "anything"})
@@ -253,6 +285,8 @@ func TestSetReplyAnswersWithItsStatusAndBody(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub.feature: A fault for one method answers only calls of that method
 func TestFaultForOneMethodAnswersOnlyCallsOfThatMethod(t *testing.T) {
+	t.Parallel()
+
 	stub := newOutlineStub(outlinestub.WithCollections(outlinestub.NumberedCollections(1)...))
 	stub.SetFault(outlinestub.Fault{Method: "documents.info", Status: http.StatusInternalServerError})
 	faulted, _ := outlineCall(t, stub, http.MethodPost, "documents.info", "", map[string]any{"id": "doc-1"})
@@ -267,6 +301,8 @@ func TestFaultForOneMethodAnswersOnlyCallsOfThatMethod(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub.feature: The reply key check refuses a key that the router does not send
 func TestReplyKeyCheckRefusesKeyRouterDoesNotSend(t *testing.T) {
+	t.Parallel()
+
 	stub := newOutlineStub(outlinestub.WithCollections(outlinestub.NumberedCollections(1)...))
 	_, data := outlineCall(t, stub, http.MethodPost, "collections.list", "", map[string]any{"offset": 0, "limit": 1})
 	obj := decodeOutline(t, data)
@@ -282,6 +318,8 @@ func TestReplyKeyCheckRefusesKeyRouterDoesNotSend(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub.feature: The reply key check accepts the keys that the presenters send
 func TestReplyKeyCheckAcceptsKeysThatPresentersSend(t *testing.T) {
+	t.Parallel()
+
 	stub := newOutlineStub(outlinestub.WithCollections(outlinestub.NumberedCollections(1)...))
 	_, data := outlineCall(t, stub, http.MethodPost, "collections.list", "", map[string]any{"offset": 0, "limit": 1})
 	if err := outlinestub.CheckReplyKeys("collections.list", data); err != nil {
@@ -298,6 +336,8 @@ type caWrite struct {
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub.feature: The CA file of the stub is written with owner-only access
 func TestCAFileOfStubIsWrittenWithOwnerOnlyAccess(t *testing.T) {
+	t.Parallel()
+
 	var written []caWrite
 	record := func(name string, data []byte, perm os.FileMode) error {
 		written = append(written, caWrite{name: name, data: append([]byte(nil), data...), perm: perm})

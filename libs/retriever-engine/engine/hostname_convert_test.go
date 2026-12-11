@@ -56,6 +56,8 @@ operations:
 // output field holds the host name of the reply address, without the path,
 // the query, the port, or the user name.
 func TestAHostnameFieldMapsTheHostOfAnAddress(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, hostnameYAML))
 	stub.Script("GET", "/v1/hooks", page(`{"items":[{"id":"h1","url":"https://user@hooks.example.test:8443/synthetic/path?token=abc","settings":{"instanceUrl":"https://instance.example.test/app"}}]}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.hooks.list", domain.NewArgs(nil))
@@ -83,6 +85,8 @@ func TestAHostnameFieldMapsTheHostOfAnAddress(t *testing.T) {
 // converter cannot parse maps to the empty text, so a broken address never
 // reaches the answer.
 func TestAHostnameFieldMapsAnUnusableAddressToEmpty(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, hostnameYAML))
 	stub.Script("GET", "/v1/hooks", page(`{"items":[{"id":"h1","url":"://bad"}]}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.hooks.list", domain.NewArgs(nil))
@@ -97,6 +101,8 @@ func TestAHostnameFieldMapsAnUnusableAddressToEmpty(t *testing.T) {
 // TestAHostnameFieldMissingMapsToEmpty checks that a missing address maps to
 // the empty text, as the Go connectors read a missing address.
 func TestAHostnameFieldMissingMapsToEmpty(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, hostnameYAML))
 	stub.Script("GET", "/v1/hooks", page(`{"items":[{"id":"h1"}]}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.hooks.list", domain.NewArgs(nil))

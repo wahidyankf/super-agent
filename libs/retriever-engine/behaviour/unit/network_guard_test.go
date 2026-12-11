@@ -3,7 +3,7 @@ package unit_test
 import (
 	"context"
 	"errors"
-	"net"
+	"net" //nolint:depguard // net.Conn is the type the Network port dials; the test opens no socket
 	"net/http"
 	"net/netip"
 	"strings"
@@ -11,8 +11,9 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // wireNetOps is a read and a write of one document, on the example host.
@@ -117,13 +118,13 @@ func (n *wireNetwork) dialed() []string {
 
 // ipv4Text returns the dotted form of the IPv4 address with the four octets given, so a test source line holds no address
 // literal.
-func ipv4Text(a, b, c, d byte) string {
+func ipv4Text(a, b, c, d byte) string { //nolint:unparam // the four octets read as the address they build
 	return netip.AddrFrom4([4]byte{a, b, c, d}).String()
 }
 
 // wireAnswers returns a table that answers the example host with the given addresses.
 func wireAnswers(addrs ...string) map[string][]netip.Addr {
-	var out []netip.Addr
+	out := make([]netip.Addr, 0, len(addrs))
 	for _, a := range addrs {
 		out = append(out, netip.MustParseAddr(a))
 	}
@@ -132,13 +133,13 @@ func wireAnswers(addrs ...string) map[string][]netip.Addr {
 
 // wireNetEngine builds the engine of a spec over the network port of a binding, with no transport of its own, so every
 // request passes the network guard. It fails the test when the engine is refused.
-func wireNetEngine(t *testing.T, model *spec.Spec, n *wireNetwork, opts ...engine.Option) *engine.Engine {
+func wireNetEngine(t *testing.T, model *spec.Spec, netPort *wireNetwork, opts ...engine.Option) *engine.Engine {
 	t.Helper()
 	ports := engine.Ports{
 		Credentials: &rebindCredentials{},
 		Identities:  rebindIdentities{},
 		Clock:       &rebindClock{},
-		Network:     n.network(),
+		Network:     netPort.network(),
 	}
 	eng, err := engine.New(model, rebindSource(t), ports, opts...)
 	if err != nil {
@@ -152,22 +153,36 @@ func wireNetDocArgs() domain.Args {
 	return domain.NewArgs(map[string]any{"id": "doc-1"})
 }
 
+// guardRoundTrip sends a GET request for the URL through a transport that must refuse it, and returns the error. A
+// reply, which the guard never gives here, has its body closed and fails the test.
+func guardRoundTrip(t *testing.T, transport http.RoundTripper, url string) error {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := transport.RoundTrip(req)
+	if resp != nil {
+		closeErr := resp.Body.Close()
+		t.Fatalf("the guard answered %s with a reply (closing its body: %v)", url, closeErr)
+	}
+	return err
+}
+
 // TestNetworkGuardRefusesAnIPHostBeforeAnyLookupOrDial sends a request to an IP literal, with the catalog setting off and on.
 //
 // @scenario specs/libs/retriever-engine/behaviours/network-guard.feature: A host that is an IP address is refused before any lookup or dial, with or without the catalog setting
 func TestNetworkGuardRefusesAnIPHostBeforeAnyLookupOrDial(t *testing.T) {
+	t.Parallel()
+
 	for _, allow := range []bool{false, true} {
-		n := &wireNetwork{answers: wireAnswers(ipv4Text(10, 0, 0, 1))}
-		tr := engine.GuardedTransport(n.network(), allow, nil)
-		req, err := http.NewRequest(http.MethodGet, "https://"+ipv4Text(10, 0, 0, 1)+"/v1/docs/doc-1", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, err = tr.RoundTrip(req)
+		netPort := &wireNetwork{answers: wireAnswers(ipv4Text(10, 0, 0, 1))}
+		tr := engine.GuardedTransport(netPort.network(), allow, nil)
+		err := guardRoundTrip(t, tr, "https://"+ipv4Text(10, 0, 0, 1)+"/v1/docs/doc-1")
 		if !errors.Is(err, engine.ErrNetworkRefused) {
 			t.Fatalf("allow=%v: err = %v, want the network refusal", allow, err)
 		}
-		if n.lookupCount() != 0 || len(n.dialed()) != 0 {
+		if netPort.lookupCount() != 0 || len(netPort.dialed()) != 0 {
 			t.Fatalf("allow=%v: the IP host reached the resolver or the dialer", allow)
 		}
 	}
@@ -177,19 +192,17 @@ func TestNetworkGuardRefusesAnIPHostBeforeAnyLookupOrDial(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/network-guard.feature: A local name is never connected to, with or without the catalog setting
 func TestNetworkGuardNeverConnectsToALocalName(t *testing.T) {
+	t.Parallel()
+
 	for _, host := range []string{"localhost", "api.localhost"} {
 		for _, allow := range []bool{false, true} {
-			n := &wireNetwork{answers: map[string][]netip.Addr{host: {netip.MustParseAddr("127.0.0.1")}}}
-			tr := engine.GuardedTransport(n.network(), allow, nil)
-			req, err := http.NewRequest(http.MethodGet, "https://"+host+"/v1/docs/doc-1", nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, err = tr.RoundTrip(req)
+			netPort := &wireNetwork{answers: map[string][]netip.Addr{host: {netip.MustParseAddr("127.0.0.1")}}}
+			tr := engine.GuardedTransport(netPort.network(), allow, nil)
+			err := guardRoundTrip(t, tr, "https://"+host+"/v1/docs/doc-1")
 			if !errors.Is(err, engine.ErrNetworkRefused) {
 				t.Fatalf("%s allow=%v: err = %v, want the network refusal", host, allow, err)
 			}
-			if len(n.dialed()) != 0 {
+			if len(netPort.dialed()) != 0 {
 				t.Fatalf("%s allow=%v: a connection was made", host, allow)
 			}
 		}
@@ -200,15 +213,17 @@ func TestNetworkGuardNeverConnectsToALocalName(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/network-guard.feature: A resolver answer in a private range fails the call before any dial, so the host never sees the key
 func TestPrivateResolverAnswerFailsBeforeAnyDial(t *testing.T) {
+	t.Parallel()
+
 	model := rebindSpec(t, wireNetOps)
-	n := &wireNetwork{answers: wireAnswers(ipv4Text(10, 0, 0, 1))}
-	eng := wireNetEngine(t, model, n)
+	netPort := &wireNetwork{answers: wireAnswers(ipv4Text(10, 0, 0, 1))}
+	eng := wireNetEngine(t, model, netPort)
 	_, err := eng.Read(context.Background(), "example-wiki.docs.get", wireNetDocArgs())
 	if !errors.Is(err, engine.ErrNetworkRefused) {
 		t.Fatalf("err = %v, want the network refusal", err)
 	}
-	if len(n.dialed()) != 0 {
-		t.Fatalf("the call dialed %v before the refusal, so the host could see the key", n.dialed())
+	if len(netPort.dialed()) != 0 {
+		t.Fatalf("the call dialed %v before the refusal, so the host could see the key", netPort.dialed())
 	}
 }
 
@@ -216,15 +231,17 @@ func TestPrivateResolverAnswerFailsBeforeAnyDial(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/network-guard.feature: A resolver answer with one private address refuses the whole host
 func TestOnePrivateAddressRefusesTheWholeHost(t *testing.T) {
+	t.Parallel()
+
 	model := rebindSpec(t, wireNetOps)
-	n := &wireNetwork{answers: wireAnswers("93.184.216.34", ipv4Text(10, 0, 0, 1))}
-	eng := wireNetEngine(t, model, n)
+	netPort := &wireNetwork{answers: wireAnswers("93.184.216.34", ipv4Text(10, 0, 0, 1))}
+	eng := wireNetEngine(t, model, netPort)
 	_, err := eng.Read(context.Background(), "example-wiki.docs.get", wireNetDocArgs())
 	if !errors.Is(err, engine.ErrNetworkRefused) {
 		t.Fatalf("err = %v, want the network refusal", err)
 	}
-	if len(n.dialed()) != 0 {
-		t.Fatalf("a dial was made to %v, want none", n.dialed())
+	if len(netPort.dialed()) != 0 {
+		t.Fatalf("a dial was made to %v, want none", netPort.dialed())
 	}
 }
 
@@ -232,6 +249,8 @@ func TestOnePrivateAddressRefusesTheWholeHost(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/network-guard.feature: The dial goes to the public address the guard checked, on the port of the request
 func TestDialGoesToThePublicAddressOnThePortOfTheRequest(t *testing.T) {
+	t.Parallel()
+
 	model := rebindSpec(t, wireNetOps)
 	n := &wireNetwork{answers: wireAnswers("93.184.216.34"), dialErr: errors.New("the fixture refuses the dial")}
 	eng := wireNetEngine(t, model, n)
@@ -248,10 +267,14 @@ func TestDialGoesToThePublicAddressOnThePortOfTheRequest(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/network-guard.feature: The catalog setting allows a loopback address and still refuses an unspecified or a multicast address
 func TestCatalogSettingAllowsLoopbackOnly(t *testing.T) {
+	t.Parallel()
+
 	model := rebindSpec(t, wireNetOps)
 
 	loop := &wireNetwork{answers: wireAnswers("127.0.0.1"), dialErr: errors.New("the fixture refuses the dial")}
-	_, _ = wireNetEngine(t, model, loop, engine.AllowPrivateNetwork()).Read(context.Background(), "example-wiki.docs.get", wireNetDocArgs())
+	if _, err := wireNetEngine(t, model, loop, engine.AllowPrivateNetwork()).Read(context.Background(), "example-wiki.docs.get", wireNetDocArgs()); err == nil {
+		t.Fatal("the read succeeded although the fixture refuses the dial")
+	}
 	if got := loop.dialed(); len(got) != 1 || got[0] != "127.0.0.1:443" {
 		t.Fatalf("loopback dialed %v, want 127.0.0.1:443", got)
 	}
@@ -273,6 +296,8 @@ func TestCatalogSettingAllowsLoopbackOnly(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/network-guard.feature: An address of the class <class> is refused unless the catalog setting allows private networks
 func TestAddressOfAPrivateClassIsRefusedWithTheSettingOff(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		class string
 		addr  string
@@ -285,15 +310,17 @@ func TestAddressOfAPrivateClassIsRefusedWithTheSettingOff(t *testing.T) {
 		{"unique-local IPv6", "fd00::1"},
 	}
 	model := rebindSpec(t, wireNetOps)
-	for _, c := range cases {
-		t.Run(c.class, func(t *testing.T) {
-			n := &wireNetwork{answers: wireAnswers(c.addr)}
+	for _, item := range cases {
+		t.Run(item.class, func(t *testing.T) {
+			t.Parallel()
+
+			n := &wireNetwork{answers: wireAnswers(item.addr)}
 			_, err := wireNetEngine(t, model, n).Read(context.Background(), "example-wiki.docs.get", wireNetDocArgs())
 			if !errors.Is(err, engine.ErrNetworkRefused) {
 				t.Fatalf("err = %v, want the network refusal", err)
 			}
 			if len(n.dialed()) != 0 {
-				t.Fatalf("%s was dialed", c.addr)
+				t.Fatalf("%s was dialed", item.addr)
 			}
 		})
 	}
@@ -303,6 +330,8 @@ func TestAddressOfAPrivateClassIsRefusedWithTheSettingOff(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/network-guard.feature: A dial error to a checked address is returned as the dial error and is not a refusal
 func TestDialErrorIsReturnedAndIsNotARefusal(t *testing.T) {
+	t.Parallel()
+
 	model := rebindSpec(t, wireNetOps)
 	n := &wireNetwork{answers: wireAnswers("93.184.216.34"), dialErr: errors.New("the fixture dial failed")}
 	_, err := wireNetEngine(t, model, n).Read(context.Background(), "example-wiki.docs.get", wireNetDocArgs())
@@ -318,6 +347,8 @@ func TestDialErrorIsReturnedAndIsNotARefusal(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/network-guard.feature: A host that gives no address is unreachable
 func TestHostWithoutAnAddressIsUnreachable(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		problem string
 		n       *wireNetwork
@@ -328,6 +359,8 @@ func TestHostWithoutAnAddressIsUnreachable(t *testing.T) {
 	model := rebindSpec(t, wireNetOps)
 	for _, c := range cases {
 		t.Run(c.problem, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := wireNetEngine(t, model, c.n).Read(context.Background(), "example-wiki.docs.get", wireNetDocArgs())
 			if !errors.Is(err, domain.ErrUnreachable) {
 				t.Fatalf("err = %v, want ErrUnreachable", err)
@@ -340,13 +373,15 @@ func TestHostWithoutAnAddressIsUnreachable(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/network-guard.feature: An address without a port is refused before the resolver is asked
 func TestAddressWithoutAPortIsRefusedBeforeTheResolver(t *testing.T) {
-	n := &wireNetwork{answers: wireAnswers("93.184.216.34")}
-	tr := engine.GuardedTransport(n.network(), false, nil)
+	t.Parallel()
+
+	netPort := &wireNetwork{answers: wireAnswers("93.184.216.34")}
+	tr := engine.GuardedTransport(netPort.network(), false, nil)
 	_, err := tr.DialContext(context.Background(), "tcp", "docs.example.test")
 	if !errors.Is(err, engine.ErrNetworkRefused) {
 		t.Fatalf("err = %v, want the network refusal", err)
 	}
-	if n.lookupCount() != 0 {
+	if netPort.lookupCount() != 0 {
 		t.Fatal("the resolver was asked for an address without a port")
 	}
 }
@@ -355,9 +390,11 @@ func TestAddressWithoutAPortIsRefusedBeforeTheResolver(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/network-guard.feature: A write whose source name resolves to a private address is refused before the dialer runs
 func TestWriteWhoseSourceNameIsPrivateIsRefusedBeforeTheDialer(t *testing.T) {
+	t.Parallel()
+
 	model := rebindSpec(t, wireNetOps)
-	n := &wireNetwork{answers: wireAnswers(ipv4Text(10, 0, 0, 1))}
-	eng := wireNetEngine(t, model, n)
+	netPort := &wireNetwork{answers: wireAnswers(ipv4Text(10, 0, 0, 1))}
+	eng := wireNetEngine(t, model, netPort)
 	_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(map[string]any{"title": "First document"}))
 	if !errors.Is(err, engine.ErrNetworkRefused) {
 		t.Fatalf("err = %v, want the network refusal", err)
@@ -365,7 +402,7 @@ func TestWriteWhoseSourceNameIsPrivateIsRefusedBeforeTheDialer(t *testing.T) {
 	if errors.Is(err, domain.ErrWriteOutcomeUnknown) {
 		t.Fatal("a refusal before the dialer was reported as an unknown outcome")
 	}
-	if len(n.dialed()) != 0 {
+	if len(netPort.dialed()) != 0 {
 		t.Fatal("the dialer ran for a refused write")
 	}
 }
@@ -374,13 +411,15 @@ func TestWriteWhoseSourceNameIsPrivateIsRefusedBeforeTheDialer(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/network-guard.feature: The transport the engine builds sends every dial through the guard
 func TestTransportSendsEveryDialThroughTheGuard(t *testing.T) {
-	n := &wireNetwork{answers: wireAnswers(ipv4Text(10, 0, 0, 1))}
-	tr := engine.GuardedTransport(n.network(), false, nil)
+	t.Parallel()
+
+	netPort := &wireNetwork{answers: wireAnswers(ipv4Text(10, 0, 0, 1))}
+	tr := engine.GuardedTransport(netPort.network(), false, nil)
 	_, err := tr.DialContext(context.Background(), "tcp", "docs.example.test:443")
 	if !errors.Is(err, engine.ErrNetworkRefused) {
 		t.Fatalf("err = %v, want the network refusal", err)
 	}
-	if len(n.dialed()) != 0 {
+	if len(netPort.dialed()) != 0 {
 		t.Fatal("the guard let a dial reach the dialer")
 	}
 }
@@ -389,6 +428,8 @@ func TestTransportSendsEveryDialThroughTheGuard(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/network-guard.feature: A dial that reports the deadline is reported as a timeout with the timeout exit status
 func TestDialThatReportsTheDeadlineIsATimeout(t *testing.T) {
+	t.Parallel()
+
 	model := rebindSpec(t, wireNetOps)
 	n := &wireNetwork{answers: wireAnswers("93.184.216.34"), dialErr: context.DeadlineExceeded}
 	_, err := wireNetEngine(t, model, n).Read(context.Background(), "example-wiki.docs.get", wireNetDocArgs())
@@ -405,14 +446,16 @@ func TestDialThatReportsTheDeadlineIsATimeout(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/network-guard.feature: A connection that drops while the reply body is read is reported as unreachable with no key in the text
 func TestDroppedConnectionDuringTheBodyIsUnreachableWithoutTheKey(t *testing.T) {
+	t.Parallel()
+
 	model := rebindSpec(t, wireNetOps)
-	rt := rebindReplies(rebindReply{
+	rebindTransport := rebindReplies(rebindReply{
 		status:  http.StatusOK,
 		header:  http.Header{"Content-Type": {"application/json"}},
 		body:    `{"title":"Fir`,
 		bodyErr: errors.New("the connection dropped while the key " + rebindKey + " was in flight"),
 	})
-	eng := rebindEngine(t, model, rt, &rebindClock{})
+	eng := rebindEngine(t, model, rebindTransport, &rebindClock{})
 	_, err := eng.Read(context.Background(), "example-wiki.docs.get", wireNetDocArgs())
 	if !errors.Is(err, domain.ErrUnreachable) {
 		t.Fatalf("err = %v, want ErrUnreachable", err)
@@ -426,6 +469,8 @@ func TestDroppedConnectionDuringTheBodyIsUnreachableWithoutTheKey(t *testing.T) 
 //
 // @scenario specs/libs/retriever-engine/behaviours/network-guard.feature: A loopback address is never dialed without the catalog setting and is dialed with it
 func TestLoopbackIsDialedOnlyWithTheCatalogSetting(t *testing.T) {
+	t.Parallel()
+
 	off := &wireNetwork{answers: wireAnswers("127.0.0.1")}
 	if _, err := engine.GuardedTransport(off.network(), false, nil).DialContext(context.Background(), "tcp", "docs.example.test:443"); !errors.Is(err, engine.ErrNetworkRefused) {
 		t.Fatalf("without the setting: err = %v, want the network refusal", err)
@@ -435,7 +480,9 @@ func TestLoopbackIsDialedOnlyWithTheCatalogSetting(t *testing.T) {
 	}
 
 	on := &wireNetwork{answers: wireAnswers("127.0.0.1"), dialErr: errors.New("the fixture refuses the dial")}
-	_, _ = engine.GuardedTransport(on.network(), true, nil).DialContext(context.Background(), "tcp", "docs.example.test:443")
+	if _, err := engine.GuardedTransport(on.network(), true, nil).DialContext(context.Background(), "tcp", "docs.example.test:443"); err == nil {
+		t.Fatal("the dial succeeded although the fixture refuses it")
+	}
 	if got := on.dialed(); len(got) != 1 || got[0] != "127.0.0.1:443" {
 		t.Fatalf("with the setting dialed %v, want the checked address 127.0.0.1:443", got)
 	}

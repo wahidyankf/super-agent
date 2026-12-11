@@ -8,9 +8,10 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // nestedRecordDoc is a whoami-style read whose reply field is one level of object with two declared sub-fields. The
@@ -75,6 +76,8 @@ func plainRecord(rec domain.Record) map[string]any {
 // logger (no log or slog call in the package), so there is no log line it could reach; the test proves the output by
 // marshaling the whole record, and the error by reading its text.
 func TestNestedRecordWithholdsUndeclaredFields(t *testing.T) {
+	t.Parallel()
+
 	const planted = "withheld-person@example.test"
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, nestedRecordDoc))
 	stub.Script("GET", "/v1/whoami", page(`{"data":{"user":{"id":"u-1","name":"Ada","email":"`+planted+`"}}}`))
@@ -107,6 +110,8 @@ func TestNestedRecordWithholdsUndeclaredFields(t *testing.T) {
 // with unexpected_response, so a whole object is never copied. The refusal names the dotted path of the sub-field and
 // never repeats a value of the reply.
 func TestObjectPointerToWholeObjectIsRefused(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		pointer string
@@ -114,26 +119,32 @@ func TestObjectPointerToWholeObjectIsRefused(t *testing.T) {
 		path    string
 		secret  string
 	}{
-		{"a pointer to an object", "/data/user",
+		{
+			"a pointer to an object", "/data/user",
 			`{"data":{"user":{"id":"u-1","name":"Ada"}}}`,
-			"user.id", "Ada"},
-		{"a pointer to a list", "/data/tags",
+			"user.id", "Ada",
+		},
+		{
+			"a pointer to a list", "/data/tags",
 			`{"data":{"user":{"id":"u-1","name":"Ada"},"tags":["one","two"]}}`,
-			"user.id", "one"},
+			"user.id", "one",
+		},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			doc := replaceIn(t, nestedRecordDoc, "pointer: /data/user/id", "pointer: "+c.pointer)
+	for _, item := range cases {
+		t.Run(item.name, func(t *testing.T) {
+			t.Parallel()
+
+			doc := replaceIn(t, nestedRecordDoc, "pointer: /data/user/id", "pointer: "+item.pointer)
 			eng, stub, _ := newStubEngine(t, loadSpecFrom(t, doc))
-			stub.Script("GET", "/v1/whoami", page(c.body))
+			stub.Script("GET", "/v1/whoami", page(item.body))
 			_, err := eng.Read(context.Background(), "example-wiki.whoami.get", domain.NewArgs(nil))
 			if !errors.Is(err, domain.ErrUnexpectedResponse) {
 				t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 			}
-			if !strings.Contains(err.Error(), c.path) {
-				t.Fatalf("the refusal does not name the path %q: %q", c.path, err.Error())
+			if !strings.Contains(err.Error(), item.path) {
+				t.Fatalf("the refusal does not name the path %q: %q", item.path, err.Error())
 			}
-			if strings.Contains(err.Error(), c.secret) {
+			if strings.Contains(err.Error(), item.secret) {
 				t.Fatalf("the refusal echoes a value of the reply: %q", err.Error())
 			}
 		})
@@ -144,6 +155,8 @@ func TestObjectPointerToWholeObjectIsRefused(t *testing.T) {
 // and a sub-field of the wrong shape fail with unexpected_response, and each failure names the dotted path, never the
 // value. A sub-field of the right shape maps.
 func TestNestedSubFieldRulesFollowTheScalarRules(t *testing.T) {
+	t.Parallel()
+
 	doc := replaceIn(t, nestedRecordDoc,
 		"            id:\n              pointer: /data/user/id",
 		"            id:\n              pointer: /data/user/id\n              required: true\n              format: id")
@@ -156,10 +169,12 @@ func TestNestedSubFieldRulesFollowTheScalarRules(t *testing.T) {
 		{"a missing required sub-field", `{"data":{"user":{"name":"Ada"}}}`, "user.id", ""},
 		{"a sub-field of the wrong shape", `{"data":{"user":{"id":"u.1","name":"Ada"}}}`, "user.id", "u.1"},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
+	for _, item := range cases {
+		t.Run(item.name, func(t *testing.T) {
+			t.Parallel()
+
 			eng, stub, _ := newStubEngine(t, loadSpecFrom(t, doc))
-			stub.Script("GET", "/v1/whoami", page(c.body))
+			stub.Script("GET", "/v1/whoami", page(item.body))
 			rec, err := eng.Read(context.Background(), "example-wiki.whoami.get", domain.NewArgs(nil))
 			if !errors.Is(err, domain.ErrUnexpectedResponse) {
 				t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
@@ -167,10 +182,10 @@ func TestNestedSubFieldRulesFollowTheScalarRules(t *testing.T) {
 			if len(rec.Fields()) != 0 {
 				t.Fatalf("a refused read returned a partial record: %+v", rec)
 			}
-			if !strings.Contains(err.Error(), c.path) {
-				t.Fatalf("the refusal does not name the path %q: %q", c.path, err.Error())
+			if !strings.Contains(err.Error(), item.path) {
+				t.Fatalf("the refusal does not name the path %q: %q", item.path, err.Error())
 			}
-			if c.value != "" && strings.Contains(err.Error(), c.value) {
+			if item.value != "" && strings.Contains(err.Error(), item.value) {
 				t.Fatalf("the refusal echoes a value of the reply: %q", err.Error())
 			}
 		})
@@ -192,6 +207,8 @@ func TestNestedSubFieldRulesFollowTheScalarRules(t *testing.T) {
 // refused at load, and an engine built from a hand-made model with a nested object is refused too. Each refusal names
 // the nested object field and never a value.
 func TestNestedObjectDepthLimit(t *testing.T) {
+	t.Parallel()
+
 	deep := replaceIn(t, nestedRecordDoc,
 		"            id:\n              pointer: /data/user/id",
 		"            id:\n              object:\n                leaf:\n                  pointer: /data/user/id")
@@ -211,15 +228,15 @@ func TestNestedObjectDepthLimit(t *testing.T) {
 
 	// A hand-built model bypasses the schema, so the engine constructor itself refuses the nested object. The model
 	// is decoded from JSON, so this test compiles before the model grows the object keyword and fails on the verdict.
-	var s spec.Spec
-	if err := json.Unmarshal([]byte(nestedObjectModel), &s); err != nil {
+	var model spec.Spec
+	if err := json.Unmarshal([]byte(nestedObjectModel), &model); err != nil {
 		t.Fatalf("the hand-built model does not decode: %v", err)
 	}
 	stub, err := replay.New(loadSpec(t))
 	if err != nil {
 		t.Fatalf("build the replay stub: %v", err)
 	}
-	if _, err := engine.New(&s, testSource(t), stubPorts(stub, &fakeClock{})); err == nil {
+	if _, err := engine.New(&model, testSource(t), stubPorts(stub, &fakeClock{})); err == nil {
 		t.Fatal("an engine with an object inside an object was built")
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"testing/fstest"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-runtime/envfile"
 )
 
@@ -16,6 +17,7 @@ import (
 // never read, not only that its value was not used.
 type openLog struct {
 	fs.FS
+
 	opened *[]string
 }
 
@@ -40,18 +42,20 @@ func credentials(t *testing.T, process map[string]string, file string) *envfile.
 	return c
 }
 
-// credentialRef returns the reference to the credential variable name.
-func credentialRef(t *testing.T, name string) domain.CredentialRef {
+// outlineKeyRef returns the reference to the credential variable EXAMPLE_OUTLINE_API_KEY.
+func outlineKeyRef(t *testing.T) domain.CredentialRef {
 	t.Helper()
-	ref, err := domain.NewCredentialRef(name)
+	ref, err := domain.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
 	if err != nil {
-		t.Fatalf("NewCredentialRef(%q): %v", name, err)
+		t.Fatalf("NewCredentialRef(EXAMPLE_OUTLINE_API_KEY): %v", err)
 	}
 	return ref
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: The process value wins and the env file is not read
 func TestTheProcessValueWinsAndTheEnvFileIsNotRead(t *testing.T) {
+	t.Parallel()
+
 	var opened []string
 	folder := openLog{FS: fileSet(map[string]string{".env.local": "EXAMPLE_OUTLINE_API_KEY=EXAMPLE-FILE-KEY\n"}), opened: &opened}
 	c, err := envfile.NewWithFiles("/work/.env.local", lookup(map[string]string{"EXAMPLE_OUTLINE_API_KEY": "EXAMPLE-PROCESS-KEY"}),
@@ -59,7 +63,7 @@ func TestTheProcessValueWinsAndTheEnvFileIsNotRead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewWithFiles: %v", err)
 	}
-	key, err := c.APIKey(credentialRef(t, "EXAMPLE_OUTLINE_API_KEY"))
+	key, err := c.APIKey(outlineKeyRef(t))
 	if err != nil {
 		t.Fatalf("APIKey error = %v", err)
 	}
@@ -73,8 +77,10 @@ func TestTheProcessValueWinsAndTheEnvFileIsNotRead(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: The env file value is read when the process has none
 func TestTheEnvFileValueIsReadWhenTheProcessHasNone(t *testing.T) {
+	t.Parallel()
+
 	c := credentials(t, nil, "EXAMPLE_OUTLINE_API_KEY=EXAMPLE-FILE-KEY\n")
-	key, err := c.APIKey(credentialRef(t, "EXAMPLE_OUTLINE_API_KEY"))
+	key, err := c.APIKey(outlineKeyRef(t))
 	if err != nil {
 		t.Fatalf("APIKey error = %v", err)
 	}
@@ -85,8 +91,10 @@ func TestTheEnvFileValueIsReadWhenTheProcessHasNone(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: An empty process value counts as missing, so the file value is read
 func TestAnEmptyProcessValueCountsAsMissingSoTheFileValueIsRead(t *testing.T) {
+	t.Parallel()
+
 	c := credentials(t, map[string]string{"EXAMPLE_OUTLINE_API_KEY": ""}, "EXAMPLE_OUTLINE_API_KEY=EXAMPLE-FILE-KEY\n")
-	key, err := c.APIKey(credentialRef(t, "EXAMPLE_OUTLINE_API_KEY"))
+	key, err := c.APIKey(outlineKeyRef(t))
 	if err != nil {
 		t.Fatalf("APIKey error = %v", err)
 	}
@@ -97,8 +105,10 @@ func TestAnEmptyProcessValueCountsAsMissingSoTheFileValueIsRead(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: A key missing from both places names its variable in the error
 func TestAKeyMissingFromBothPlacesNamesItsVariableInTheError(t *testing.T) {
+	t.Parallel()
+
 	c := credentials(t, nil, "EXAMPLE_OUTLINE_API_KEY=\n")
-	key, err := c.APIKey(credentialRef(t, "EXAMPLE_OUTLINE_API_KEY"))
+	key, err := c.APIKey(outlineKeyRef(t))
 	wantError(t, err, "EXAMPLE_OUTLINE_API_KEY is not set")
 	if key.Reveal() != "" {
 		t.Fatalf("key = %q, want no key", key.Reveal())
@@ -107,13 +117,17 @@ func TestAKeyMissingFromBothPlacesNamesItsVariableInTheError(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: A key whose env file is absent is a missing key
 func TestAKeyWhoseEnvFileIsAbsentIsAMissingKey(t *testing.T) {
+	t.Parallel()
+
 	c := credentials(t, nil, "")
-	_, err := c.APIKey(credentialRef(t, "EXAMPLE_OUTLINE_API_KEY"))
+	_, err := c.APIKey(outlineKeyRef(t))
 	wantError(t, err, "EXAMPLE_OUTLINE_API_KEY is not set")
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: The zero credential reference is refused before any read
 func TestTheZeroCredentialReferenceIsRefusedBeforeAnyRead(t *testing.T) {
+	t.Parallel()
+
 	var reads []string
 	c, err := envfile.NewWithFiles("/work/.env.local", countingLookup(nil, &reads), envfile.Files{FS: fstest.MapFS{}, SameFile: sameByName})
 	if err != nil {
@@ -130,6 +144,8 @@ func TestTheZeroCredentialReferenceIsRefusedBeforeAnyRead(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: A value in the env file is read with its quotes and comments taken off
 func TestAValueInTheEnvFileIsReadWithItsQuotesAndCommentsTakenOff(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		line  string
 		value string
@@ -139,15 +155,17 @@ func TestAValueInTheEnvFileIsReadWithItsQuotesAndCommentsTakenOff(t *testing.T) 
 		{`EXAMPLE_OUTLINE_API_KEY="EXAMPLE KEY"`, "EXAMPLE KEY"},
 		{"EXAMPLE_OUTLINE_API_KEY=EXAMPLE-KEY # a comment", "EXAMPLE-KEY"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.line, func(t *testing.T) {
-			c := credentials(t, nil, tc.line+"\n")
-			key, err := c.APIKey(credentialRef(t, "EXAMPLE_OUTLINE_API_KEY"))
+	for _, testCase := range cases {
+		t.Run(testCase.line, func(t *testing.T) {
+			t.Parallel()
+
+			c := credentials(t, nil, testCase.line+"\n")
+			key, err := c.APIKey(outlineKeyRef(t))
 			if err != nil {
 				t.Fatalf("APIKey error = %v", err)
 			}
-			if key.Reveal() != tc.value {
-				t.Fatalf("key = %q, want %q", key.Reveal(), tc.value)
+			if key.Reveal() != testCase.value {
+				t.Fatalf("key = %q, want %q", key.Reveal(), testCase.value)
 			}
 		})
 	}
@@ -155,8 +173,10 @@ func TestAValueInTheEnvFileIsReadWithItsQuotesAndCommentsTakenOff(t *testing.T) 
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: A repeated variable in the env file takes its last value
 func TestARepeatedVariableInTheEnvFileTakesItsLastValue(t *testing.T) {
+	t.Parallel()
+
 	c := credentials(t, nil, "EXAMPLE_OUTLINE_API_KEY=FIRST\nEXAMPLE_OUTLINE_API_KEY=LAST\n")
-	key, err := c.APIKey(credentialRef(t, "EXAMPLE_OUTLINE_API_KEY"))
+	key, err := c.APIKey(outlineKeyRef(t))
 	if err != nil {
 		t.Fatalf("APIKey error = %v", err)
 	}
@@ -167,6 +187,8 @@ func TestARepeatedVariableInTheEnvFileTakesItsLastValue(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: A malformed env file line is refused and the error gives its number
 func TestAMalformedEnvFileLineIsRefusedAndTheErrorGivesItsNumber(t *testing.T) {
+	t.Parallel()
+
 	const secretLine = "EXAMPLE-SECRET-VALUE"
 	cases := []struct {
 		name   string
@@ -177,12 +199,14 @@ func TestAMalformedEnvFileLineIsRefusedAndTheErrorGivesItsNumber(t *testing.T) {
 		{"has an unclosed quote", `EXAMPLE_OUTLINE_API_KEY="` + secretLine, "unclosed quote"},
 		{"has text after a closing quote", `EXAMPLE_OUTLINE_API_KEY="a" ` + secretLine, "text after a closing quote"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			c := credentials(t, nil, "EXAMPLE_OUTLINE_API_KEY=FIRST\n"+tc.line+"\n")
-			_, err := c.APIKey(credentialRef(t, "EXAMPLE_OUTLINE_API_KEY"))
-			wantError(t, err, "local env file line 2: "+tc.reason)
-			if strings.Contains(err.Error(), tc.line) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			c := credentials(t, nil, "EXAMPLE_OUTLINE_API_KEY=FIRST\n"+testCase.line+"\n")
+			_, err := c.APIKey(outlineKeyRef(t))
+			wantError(t, err, "local env file line 2: "+testCase.reason)
+			if strings.Contains(err.Error(), testCase.line) {
 				t.Fatalf("error %q holds the line text", err.Error())
 			}
 		})
@@ -191,6 +215,8 @@ func TestAMalformedEnvFileLineIsRefusedAndTheErrorGivesItsNumber(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: An env file that is a symbolic link or a folder is refused
 func TestAnEnvFileThatIsASymbolicLinkOrAFolderIsRefused(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		mode fs.FileMode
@@ -200,12 +226,14 @@ func TestAnEnvFileThatIsASymbolicLinkOrAFolderIsRefused(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			folder := fstest.MapFS{".env.local": &fstest.MapFile{Mode: tc.mode}}
 			c, err := envfile.NewWithFiles("/work/.env.local", lookup(nil), envfile.Files{FS: folder, SameFile: sameByName})
 			if err != nil {
 				t.Fatalf("NewWithFiles: %v", err)
 			}
-			key, err := c.APIKey(credentialRef(t, "EXAMPLE_OUTLINE_API_KEY"))
+			key, err := c.APIKey(outlineKeyRef(t))
 			wantError(t, err, "local env file must be a regular file, not a symlink or a folder")
 			if key.Reveal() != "" {
 				t.Fatalf("key = %q, want no key", key.Reveal())
@@ -216,6 +244,8 @@ func TestAnEnvFileThatIsASymbolicLinkOrAFolderIsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: An account address held in the env file is read when the process has none
 func TestAnAccountAddressHeldInTheEnvFileIsReadWhenTheProcessHasNone(t *testing.T) {
+	t.Parallel()
+
 	c := credentials(t, nil, "EXAMPLE_JIRA_EMAIL=name@example.test\n")
 	ref, err := domain.NewIdentityRef("EXAMPLE_JIRA_EMAIL")
 	if err != nil {
@@ -232,6 +262,8 @@ func TestAnAccountAddressHeldInTheEnvFileIsReadWhenTheProcessHasNone(t *testing.
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: A malformed account address is refused, naming the variable only
 func TestAMalformedAccountAddressIsRefusedNamingTheVariableOnly(t *testing.T) {
+	t.Parallel()
+
 	c := credentials(t, nil, "EXAMPLE_JIRA_EMAIL=EXAMPLE-NOT-AN-ADDRESS\n")
 	ref, err := domain.NewIdentityRef("EXAMPLE_JIRA_EMAIL")
 	if err != nil {
@@ -246,11 +278,13 @@ func TestAMalformedAccountAddressIsRefusedNamingTheVariableOnly(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: A key or account address shows as redacted in every format
 func TestAKeyOrAccountAddressShowsAsRedactedInEveryFormat(t *testing.T) {
-	c := credentials(t, map[string]string{
+	t.Parallel()
+
+	creds := credentials(t, map[string]string{
 		"EXAMPLE_OUTLINE_API_KEY": "EXAMPLE-KEY",
 		"EXAMPLE_JIRA_EMAIL":      "name@example.test",
 	}, "")
-	key, err := c.APIKey(credentialRef(t, "EXAMPLE_OUTLINE_API_KEY"))
+	key, err := creds.APIKey(outlineKeyRef(t))
 	if err != nil {
 		t.Fatalf("APIKey error = %v", err)
 	}
@@ -258,7 +292,7 @@ func TestAKeyOrAccountAddressShowsAsRedactedInEveryFormat(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewIdentityRef: %v", err)
 	}
-	identity, err := c.Identity(ref)
+	identity, err := creds.Identity(ref)
 	if err != nil {
 		t.Fatalf("Identity error = %v", err)
 	}

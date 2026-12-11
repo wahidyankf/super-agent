@@ -17,7 +17,7 @@ var adminRows = []Row{
 		Effect:      domain.EffectUpdate,
 		OpensWorld:  true,
 		Params: []Param{
-			documentIDParam("the document ID, from list_documents"),
+			documentIDParam(),
 			{Name: "groupId", Kind: KindUUID, Required: true, Help: "the group, by its UUID"},
 			permissionParam(documentPermissions...),
 		},
@@ -35,7 +35,7 @@ var adminRows = []Row{
 		Effect:      domain.EffectUpdate,
 		OpensWorld:  true,
 		Params: []Param{
-			documentIDParam("the document ID, from list_documents"),
+			documentIDParam(),
 			{Name: "userId", Kind: KindUUID, Required: true, Help: "the user, by its UUID"},
 			permissionParam(documentPermissions...),
 		},
@@ -53,7 +53,7 @@ var adminRows = []Row{
 		Effect:      domain.EffectDestructive,
 		OpensWorld:  true,
 		Params: []Param{
-			documentIDParam("the document ID, from list_documents"),
+			documentIDParam(),
 			{Name: "reason", Kind: KindReason, Help: "why it is archived, at most 2000 characters"},
 		},
 		Fields: docListFields,
@@ -67,7 +67,7 @@ var adminRows = []Row{
 		Effect:      domain.EffectDestructive,
 		OpensWorld:  true,
 		Params: []Param{
-			documentIDParam("the document ID, from list_documents"),
+			documentIDParam(),
 			{Name: "permanent", Kind: KindBool, Help: "true to delete the document for good, without a trash step"},
 			{Name: "reason", Kind: KindReason, Help: "why it is deleted, at most 2000 characters"},
 		},
@@ -92,7 +92,7 @@ var adminRows = []Row{
 		Effect:      domain.EffectDestructive,
 		OpensWorld:  true,
 		Params: []Param{
-			documentIDParam("the document ID, from list_documents"),
+			documentIDParam(),
 			{Name: "groupId", Kind: KindUUID, Required: true, Help: "the group, by its UUID"},
 		},
 		Fields: ackFields,
@@ -106,7 +106,7 @@ var adminRows = []Row{
 		Effect:      domain.EffectDestructive,
 		OpensWorld:  true,
 		Params: []Param{
-			documentIDParam("the document ID, from list_documents"),
+			documentIDParam(),
 			{Name: "userId", Kind: KindUUID, Required: true, Help: "the user, by its UUID"},
 		},
 		Fields: ackFields,

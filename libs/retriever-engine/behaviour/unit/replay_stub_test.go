@@ -7,8 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // The replay stub of these bindings answers the requests of a test. Each test sends requests straight through the stub's
@@ -42,25 +43,39 @@ const replayWriteOp = `  - id: example-wiki.docs.create
           id: doc-9
 `
 
-// replayRequest sends a request of the method and target through the stub, and returns the reply and the error of the stub.
-func replayRequest(t *testing.T, stub *replay.Stub, method, target string, body io.Reader) (*http.Response, error) {
-	t.Helper()
-	req, err := http.NewRequest(method, "https://docs.example.test"+target, body)
-	if err != nil {
-		t.Fatalf("build the request: %v", err)
-	}
-	return stub.RoundTrip(req)
+// replayReply is what a binding reads from one round trip through the stub: the status, the header, and the body text.
+type replayReply struct {
+	header http.Header
+	body   string
+	status int
 }
 
-// replayBody reads and closes the body of a reply, and returns its text.
-func replayBody(t *testing.T, resp *http.Response) string {
+// replayRoundTrip sends a request through the stub's round tripper. It reads and closes the body of the reply, so no
+// binding holds an open body, and it fails the test when the body cannot be read or closed.
+func replayRoundTrip(t *testing.T, stub *replay.Stub, req *http.Request) (replayReply, error) {
 	t.Helper()
-	defer func() { _ = resp.Body.Close() }()
-	b, err := io.ReadAll(resp.Body)
+	resp, err := stub.RoundTrip(req)
+	if err != nil {
+		return replayReply{}, err
+	}
+	body, err := io.ReadAll(resp.Body)
+	if closeErr := resp.Body.Close(); closeErr != nil {
+		t.Fatalf("close the reply body: %v", closeErr)
+	}
 	if err != nil {
 		t.Fatalf("read the reply body: %v", err)
 	}
-	return string(b)
+	return replayReply{header: resp.Header, body: string(body), status: resp.StatusCode}, nil
+}
+
+// replayRequest sends a request of the method and target through the stub, and returns the reply and the error of the stub.
+func replayRequest(t *testing.T, stub *replay.Stub, method, target string, body io.Reader) (replayReply, error) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), method, "https://docs.example.test"+target, body)
+	if err != nil {
+		t.Fatalf("build the request: %v", err)
+	}
+	return replayRoundTrip(t, stub, req)
 }
 
 // replayTrackedBody is a request body that records whether it was read to its end and whether it was closed.
@@ -94,17 +109,19 @@ func replayFirstExample(s *spec.Spec) *spec.Example {
 // and body of that example.
 // @scenario specs/libs/retriever-engine/behaviours/replay-stub.feature: A request that matches a read example receives the canned status, header, and body of that example
 func TestReplayStub_ReadExampleAnswersWithCannedReply(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsListDoc)
 	replayFirstExample(s).Response.Headers = map[string]string{"X-Canned": "yes"}
 	stub := rebindStub(t, s)
-	resp, err := replayRequest(t, stub, http.MethodGet, "/v1/docs?limit=20", nil)
+	got, err := replayRequest(t, stub, http.MethodGet, "/v1/docs?limit=20", nil)
 	if err != nil {
 		t.Fatalf("the stub fails the matching request: %v", err)
 	}
-	if resp.StatusCode != http.StatusOK || resp.Header.Get("X-Canned") != "yes" {
-		t.Fatalf("the reply is %d with header %q, want the canned status and header", resp.StatusCode, resp.Header.Get("X-Canned"))
+	if got.status != http.StatusOK || got.header.Get("X-Canned") != "yes" {
+		t.Fatalf("the reply is %d with header %q, want the canned status and header", got.status, got.header.Get("X-Canned"))
 	}
-	if body := replayBody(t, resp); !strings.Contains(body, `"doc-1"`) {
+	if body := got.body; !strings.Contains(body, `"doc-1"`) {
 		t.Fatalf("the body is %s, want the canned body", body)
 	}
 }
@@ -113,17 +130,19 @@ func TestReplayStub_ReadExampleAnswersWithCannedReply(t *testing.T) {
 // the body that the write sent to the record.
 // @scenario specs/libs/retriever-engine/behaviours/replay-stub.feature: A write example answers its matching write and the stub records the body the write sent
 func TestReplayStub_WriteExampleAnswersAndRecordsBody(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, replayWriteOp)
 	stub := rebindStub(t, s)
 	sent := `{"title":"First"}`
-	resp, err := replayRequest(t, stub, http.MethodPost, "/v1/docs", strings.NewReader(sent))
+	got, err := replayRequest(t, stub, http.MethodPost, "/v1/docs", strings.NewReader(sent))
 	if err != nil {
 		t.Fatalf("the stub fails the matching write: %v", err)
 	}
-	if resp.StatusCode != http.StatusCreated {
-		t.Fatalf("the reply is %d, want the canned 201", resp.StatusCode)
+	if got.status != http.StatusCreated {
+		t.Fatalf("the reply is %d, want the canned 201", got.status)
 	}
-	if body := replayBody(t, resp); !strings.Contains(body, `"doc-9"`) {
+	if body := got.body; !strings.Contains(body, `"doc-9"`) {
 		t.Fatalf("the body is %s, want the canned write reply", body)
 	}
 	reqs := stub.Requests()
@@ -136,11 +155,11 @@ func TestReplayStub_WriteExampleAnswersAndRecordsBody(t *testing.T) {
 // an unmatched count of one.
 // @scenario specs/libs/retriever-engine/behaviours/replay-stub.feature: The stub records every request and counts the requests that matched no example
 func TestReplayStub_RecordsEveryRequestAndCountsUnmatched(t *testing.T) {
+	t.Parallel()
+
 	stub := rebindStub(t, rebindSpec(t, readsObjectDoc("")))
-	if resp, err := replayRequest(t, stub, http.MethodGet, "/v1/docs/doc-1", nil); err != nil {
+	if _, err := replayRequest(t, stub, http.MethodGet, "/v1/docs/doc-1", nil); err != nil {
 		t.Fatalf("the matching request fails: %v", err)
-	} else {
-		_ = resp.Body.Close()
 	}
 	if _, err := replayRequest(t, stub, http.MethodGet, "/v1/docs/other", nil); err == nil {
 		t.Fatalf("the unmatched request is answered, want it refused")
@@ -157,19 +176,21 @@ func TestReplayStub_RecordsEveryRequestAndCountsUnmatched(t *testing.T) {
 // repeated after the others are used.
 // @scenario specs/libs/retriever-engine/behaviours/replay-stub.feature: A scripted reply list is used once in order and its last reply repeats
 func TestReplayStub_ScriptUsedInOrderThenLastRepeats(t *testing.T) {
+	t.Parallel()
+
 	stub := rebindStub(t, rebindSpec(t, readsObjectDoc("")))
 	stub.Script(http.MethodGet, "/v1/docs/doc-1",
-		replay.Reply{Status: http.StatusOK, Body: []byte(`{"title":"one"}`)},
-		replay.Reply{Status: http.StatusOK, Body: []byte(`{"title":"two"}`)},
+		replay.Reply{Status: http.StatusOK, Body: []byte(`{"title":"one"}`), Header: nil},
+		replay.Reply{Status: http.StatusOK, Body: []byte(`{"title":"two"}`), Header: nil},
 	)
 	want := []string{`"one"`, `"two"`, `"two"`}
-	for i, w := range want {
-		resp, err := replayRequest(t, stub, http.MethodGet, "/v1/docs/doc-1", nil)
+	for index, wantBody := range want {
+		got, err := replayRequest(t, stub, http.MethodGet, "/v1/docs/doc-1", nil)
 		if err != nil {
-			t.Fatalf("request %d fails: %v", i+1, err)
+			t.Fatalf("request %d fails: %v", index+1, err)
 		}
-		if body := replayBody(t, resp); !strings.Contains(body, w) {
-			t.Fatalf("request %d receives %s, want %s", i+1, body, w)
+		if body := got.body; !strings.Contains(body, wantBody) {
+			t.Fatalf("request %d receives %s, want %s", index+1, body, wantBody)
 		}
 	}
 }
@@ -178,6 +199,8 @@ func TestReplayStub_ScriptUsedInOrderThenLastRepeats(t *testing.T) {
 // request still recorded.
 // @scenario specs/libs/retriever-engine/behaviours/replay-stub.feature: A scripted failure returns its error and the request is still recorded
 func TestReplayStub_ScriptedFailureReturnsErrorAndRecords(t *testing.T) {
+	t.Parallel()
+
 	stub := rebindStub(t, rebindSpec(t, readsObjectDoc("")))
 	scripted := errors.New("the scripted transport failure")
 	stub.Fail(http.MethodGet, "/v1/docs/doc-1", scripted)
@@ -193,14 +216,16 @@ func TestReplayStub_ScriptedFailureReturnsErrorAndRecords(t *testing.T) {
 // TestReplayStub_NoBodyExampleSendsEmptyBody binds a matching request to an empty reply body when the example has none.
 // @scenario specs/libs/retriever-engine/behaviours/replay-stub.feature: A reply with no body on its example sends an empty body
 func TestReplayStub_NoBodyExampleSendsEmptyBody(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc(""))
 	replayFirstExample(s).Response.Body = nil
 	stub := rebindStub(t, s)
-	resp, err := replayRequest(t, stub, http.MethodGet, "/v1/docs/doc-1", nil)
+	got, err := replayRequest(t, stub, http.MethodGet, "/v1/docs/doc-1", nil)
 	if err != nil {
 		t.Fatalf("the stub fails the matching request: %v", err)
 	}
-	if body := replayBody(t, resp); body != "" {
+	if body := got.body; body != "" {
 		t.Fatalf("the body is %q, want it empty", body)
 	}
 }
@@ -208,17 +233,17 @@ func TestReplayStub_NoBodyExampleSendsEmptyBody(t *testing.T) {
 // TestReplayStub_ReadsAndClosesRequestBody binds a request with a body to a stub that reads the body to its end and closes it.
 // @scenario specs/libs/retriever-engine/behaviours/replay-stub.feature: The stub reads and closes the body of each request it receives
 func TestReplayStub_ReadsAndClosesRequestBody(t *testing.T) {
+	t.Parallel()
+
 	stub := rebindStub(t, rebindSpec(t, replayWriteOp))
 	body := &replayTrackedBody{r: strings.NewReader(`{"title":"First"}`)}
-	req, err := http.NewRequest(http.MethodPost, "https://docs.example.test/v1/docs", body)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://docs.example.test/v1/docs", body)
 	if err != nil {
 		t.Fatalf("build the request: %v", err)
 	}
-	resp, err := stub.RoundTrip(req)
-	if err != nil {
+	if _, err := replayRoundTrip(t, stub, req); err != nil {
 		t.Fatalf("the stub fails the request: %v", err)
 	}
-	_ = resp.Body.Close()
 	if !body.read || !body.closed {
 		t.Fatalf("the body was read %v and closed %v, want both", body.read, body.closed)
 	}
@@ -227,17 +252,19 @@ func TestReplayStub_ReadsAndClosesRequestBody(t *testing.T) {
 // TestReplayStub_FirstOfTwoSameReadExamplesAnswers binds two read examples with the same request to the reply of the first.
 // @scenario specs/libs/retriever-engine/behaviours/replay-stub.feature: Two read examples with the same request answer with the first one
 func TestReplayStub_FirstOfTwoSameReadExamplesAnswers(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsListDoc)
 	second := replayFirstExample(s)
 	dup := *second
 	dup.Response.Body = map[string]any{"items": []any{map[string]any{"id": "doc-9"}}}
 	s.Operations[0].Examples = append(s.Operations[0].Examples, dup)
 	stub := rebindStub(t, s)
-	resp, err := replayRequest(t, stub, http.MethodGet, "/v1/docs?limit=20", nil)
+	got, err := replayRequest(t, stub, http.MethodGet, "/v1/docs?limit=20", nil)
 	if err != nil {
 		t.Fatalf("the stub fails the matching request: %v", err)
 	}
-	body := replayBody(t, resp)
+	body := got.body
 	if !strings.Contains(body, `"doc-1"`) || strings.Contains(body, `"doc-9"`) {
 		t.Fatalf("the reply is %s, want the first example", body)
 	}
@@ -247,6 +274,8 @@ func TestReplayStub_FirstOfTwoSameReadExamplesAnswers(t *testing.T) {
 // failed construction.
 // @scenario specs/libs/retriever-engine/behaviours/replay-stub.feature: A stub is refused when an example request does not bind to its operation
 func TestReplayStub_ExampleRequestNotBindingRefused(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc(""))
 	replayFirstExample(s).Request["bogus"] = "x"
 	if _, err := replay.New(s); err == nil {
@@ -257,6 +286,8 @@ func TestReplayStub_ExampleRequestNotBindingRefused(t *testing.T) {
 // TestReplayStub_ExampleBodyWithoutJSONRefused binds an example body with no JSON form to a failed construction of the stub.
 // @scenario specs/libs/retriever-engine/behaviours/replay-stub.feature: A stub is refused when an example body has no JSON form
 func TestReplayStub_ExampleBodyWithoutJSONRefused(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc(""))
 	replayFirstExample(s).Response.Body = make(chan int)
 	if _, err := replay.New(s); err == nil {

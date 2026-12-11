@@ -11,6 +11,8 @@ import (
 // side of the strings format: a list whose texts do not fit the shared output
 // budget fails, so a reply cannot build without bound.
 func TestStringsValueChargingTheBudgetFailsWhenTheListOverflows(t *testing.T) {
+	t.Parallel()
+
 	budget := 3
 	if _, err := stringsValue([]any{"abcd"}, &budget); !errors.Is(err, domain.ErrReplyTooLarge) {
 		t.Fatalf("err = %v, want ErrReplyTooLarge", err)
@@ -21,6 +23,8 @@ func TestStringsValueChargingTheBudgetFailsWhenTheListOverflows(t *testing.T) {
 // value that is not a list of strings fails, so a whole object or scalar is
 // never copied as strings.
 func TestCheckStringsRefusesANonList(t *testing.T) {
+	t.Parallel()
+
 	if err := checkStrings("events", "documents.update"); err == nil {
 		t.Fatal("a scalar passed the strings check")
 	}
@@ -35,6 +39,8 @@ func TestCheckStringsRefusesANonList(t *testing.T) {
 // TestHostOfParsesWithoutAHost checks the address side of the hostname
 // converter: a text that parses but names no host maps to the empty text.
 func TestHostOfParsesWithoutAHost(t *testing.T) {
+	t.Parallel()
+
 	if got := hostOf("notaurl"); got != "" {
 		t.Fatalf("hostOf(notaurl) = %#v, want empty", got)
 	}

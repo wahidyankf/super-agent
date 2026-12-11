@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // mergeOp is a merge of two lists with one text field each, for the output-cap rows. The texts are 16 characters, and
@@ -32,6 +32,8 @@ func mergeRoot() map[string]any {
 // budget of 44 maps both items with their labels, and a budget of 43 fails the read with reply_too_large. A budget
 // per list would pass either list alone at 43, so the failure proves the cap is shared.
 func TestMergeOutputCap(t *testing.T) {
+	t.Parallel()
+
 	budget := 44
 	items, err := mergeRecords(mergeOp(), mergeRoot(), &budget, "https://docs.example.test")
 	if err != nil {
@@ -58,14 +60,16 @@ func TestMergeOutputCap(t *testing.T) {
 // TestMergeRefusesAMissingRequiredField checks that a list field with required true fails the merge when the reply
 // holds nothing for it, and no partial list comes back.
 func TestMergeRefusesAMissingRequiredField(t *testing.T) {
-	op := mergeOp()
-	op.Response.Merge.Lists[0].Fields = map[string]spec.Field{"id": {Pointer: "/id", Required: true}}
+	t.Parallel()
+
+	operation := mergeOp()
+	operation.Response.Merge.Lists[0].Fields = map[string]spec.Field{"id": {Pointer: "/id", Required: true}}
 	root := map[string]any{
 		"users": []any{map[string]any{}},
 		"docs":  []any{map[string]any{"bio": "0123456789abcdef"}},
 	}
 	budget := 1000
-	if _, err := mergeRecords(op, root, &budget, "https://docs.example.test"); !errors.Is(err, domain.ErrUnexpectedResponse) {
+	if _, err := mergeRecords(operation, root, &budget, "https://docs.example.test"); !errors.Is(err, domain.ErrUnexpectedResponse) {
 		t.Fatalf("a merge with a missing required field = %v, want ErrUnexpectedResponse", err)
 	}
 }

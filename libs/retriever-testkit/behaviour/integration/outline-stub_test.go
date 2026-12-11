@@ -13,6 +13,8 @@ import (
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub.feature: The CA file of the stub is written with owner-only access
 func TestCAFileOfStartedStubHoldsCertificateAndIsOwnerOnly(t *testing.T) {
+	t.Parallel()
+
 	stub := outlinestub.Start(t)
 	path, err := stub.WriteCAFile(t.TempDir())
 	if err != nil {

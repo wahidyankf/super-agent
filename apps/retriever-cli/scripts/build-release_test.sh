@@ -114,7 +114,7 @@ verify_sums() {
 	) >/dev/null 2>&1
 }
 
-module_ok='module example.test/fixture\n\ngo 1.27.0\n\ntoolchain go1.27.4\n'
+module_ok='module example.test/fixture\n\ngo 1.27.0\n\ntoolchain go1.27.5\n'
 make_repo tagged "$module_ok" annotated
 make_repo light "$module_ok" light
 make_repo untagged "$module_ok" none

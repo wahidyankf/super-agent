@@ -8,6 +8,8 @@ production code imports none of the packages that reach outside the process, suc
 - Version: the `ContractVersion` constant in [contract.go](./contract.go), which is `0.4.0`.
 - Nx project `retriever-contract`, with the tags `type:contract`, `lang:go`, and `domain:retriever`.
 
+The module is the pure shared kernel of the retrieval context; see [architecture](./architecture.md).
+
 ## Folders
 
 - [domain/](./domain/README.md) holds the plain types, the shared error values, and their validators.

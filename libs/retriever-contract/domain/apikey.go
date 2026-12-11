@@ -11,6 +11,8 @@ const redacted = "[REDACTED]"
 // ApiKey holds a source API key. It redacts itself in every standard formatting
 // path, so the key cannot leak through fmt, JSON, text, or slog. Only the outline
 // adapter calls Reveal, to build the Authorization header.
+//
+//nolint:revive,staticcheck // ApiKey is a name of the released contract that connectors build against; a rename breaks them.
 type ApiKey struct {
 	value string
 }
@@ -22,6 +24,8 @@ type MissingKeyError struct {
 }
 
 // NewApiKey wraps value. An empty value returns a MissingKeyError that names variable.
+//
+//nolint:revive,staticcheck // NewApiKey is a name of the released contract that connectors build against.
 func NewApiKey(variable, value string) (ApiKey, error) {
 	if value == "" {
 		return ApiKey{}, MissingKeyError{Variable: variable}
@@ -51,7 +55,7 @@ func (k ApiKey) GoString() string {
 
 // Format writes the redacted text for every verb. It takes precedence over String and GoString.
 func (k ApiKey) Format(f fmt.State, _ rune) {
-	fmt.Fprint(f, redacted)
+	fmt.Fprint(f, redacted) //nolint:errcheck // fmt.State reports no failure that a formatter could act on.
 }
 
 // MarshalJSON encodes the redacted text as a JSON string.

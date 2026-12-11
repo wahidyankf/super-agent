@@ -3,6 +3,7 @@
 package jirastub_test
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"io"
@@ -16,13 +17,15 @@ import (
 // TestStartedCertificateCoversEveryCatalogHost checks that the TLS certificate names the catalog host and the loopback
 // addresses, so a gateway with the stub's CA accepts the connection.
 func TestStartedCertificateCoversEveryCatalogHost(t *testing.T) {
+	t.Parallel()
+
 	srv, err := jirastub.NewTLSServer(newStub(t))
 	if err != nil {
 		t.Fatalf("NewTLSServer: %v", err)
 	}
-	defer srv.Close()
+	t.Cleanup(func() { srv.Close() })
 	leaf := srv.Certificate()
-	for _, host := range append(append([]string(nil), jirastub.CatalogHosts...), "127.0.0.1", "::1") {
+	for _, host := range append(append([]string(nil), jirastub.CatalogHosts()...), "127.0.0.1", "::1") {
 		if err := leaf.VerifyHostname(host); err != nil {
 			t.Errorf("certificate does not cover %s: %v", host, err)
 		}
@@ -31,12 +34,14 @@ func TestStartedCertificateCoversEveryCatalogHost(t *testing.T) {
 
 // TestLoopbackTLSAnswersBasicAuth proves the stub answers over TLS with the stub's CA, and checks the Basic header on the wire.
 func TestLoopbackTLSAnswersBasicAuth(t *testing.T) {
+	t.Parallel()
+
 	stub := newStub(t)
 	srv, err := jirastub.NewTLSServer(stub)
 	if err != nil {
 		t.Fatalf("NewTLSServer: %v", err)
 	}
-	defer srv.Close()
+	t.Cleanup(func() { srv.Close() })
 
 	pool := x509.NewCertPool()
 	pool.AddCert(srv.Certificate())
@@ -46,7 +51,7 @@ func TestLoopbackTLSAnswersBasicAuth(t *testing.T) {
 			return http.ErrUseLastResponse
 		},
 	}
-	req, err := http.NewRequest(http.MethodGet, srv.URL+"/rest/api/3/myself", nil)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL+"/rest/api/3/myself", nil)
 	if err != nil {
 		t.Fatalf("NewRequest: %v", err)
 	}
@@ -55,8 +60,11 @@ func TestLoopbackTLSAnswersBasicAuth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Do: %v", err)
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
+	t.Cleanup(func() { closeReply(t, resp) })
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read the reply: %v", err)
+	}
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "Fixture Reviewer") {
 		t.Fatalf("status %d, body %s", resp.StatusCode, body)
 	}

@@ -10,13 +10,13 @@ import (
 type detReader struct{ n uint64 }
 
 // Read fills p with the next bytes of the counter stream.
-func (r *detReader) Read(p []byte) (int, error) {
-	for filled := 0; filled < len(p); {
+func (r *detReader) Read(buf []byte) (int, error) {
+	for filled := 0; filled < len(buf); {
 		var counter [8]byte
 		binary.BigEndian.PutUint64(counter[:], r.n)
 		r.n++
 		sum := sha256.Sum256(counter[:])
-		filled += copy(p[filled:], sum[:])
+		filled += copy(buf[filled:], sum[:])
 	}
-	return len(p), nil
+	return len(buf), nil
 }

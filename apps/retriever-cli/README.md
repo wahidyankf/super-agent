@@ -36,7 +36,8 @@ Run each target from the repository root with `npx nx run retriever-cli:<target>
 - `install`: runs `go mod download`.
 - `build`: runs `go build -trimpath -o dist/retriever ./cmd/retriever`.
 - `run`: runs the built binary, `./dist/retriever`. It depends on `build`.
-- `lint`: runs `go vet` with the integration and e2e tags, and checks that `gofmt -l` reports no file.
+- `lint`: runs `go vet` with the integration and e2e tags, checks that `gofmt -l` reports no file, then runs
+  `golangci-lint` and NilAway.
 - `typecheck`: runs `go build ./...`, and compiles every test package with the integration and e2e tags, without running
   it.
 - `format`: runs `gofmt -w .`.
@@ -60,21 +61,29 @@ Run each target from the repository root with `npx nx run retriever-cli:<target>
 The [test gates](../../docs/reference/retriever-cli-test-gates.md) page describes what each target runs, the coverage
 gate rules, the binding rules, and the platforms and HIPPO resource tiers that each target runs under in CI.
 
-The `.golangci.yml` file is present, but no target runs `golangci-lint`, because it is not a tool directive in `go.mod`.
+The `lint` target runs `golangci-lint`, a tool directive in `go.mod`, with the strict rule set in `.golangci.yml`. The
+set passes with zero findings. A suppression names its linter and gives its reason. NilAway, also a tool directive, then
+checks every package of the module, tests included, for a nil value that can reach a dereference. It reports none.
 The CI cross-compile check builds four platforms and publishes nothing.
 
 ## Layout
 
-- `cmd/retriever/` holds the composition root: the real wrappers of the process, and the wiring of the connectors. See
+Read [architecture.md](./architecture.md) for the dependency rule of each package and the checks that hold it.
+
+- `cmd/retriever/` holds the `main` package of the binary. It hands the command line to the composition root. See
   [cmd](./cmd/README.md).
-- `internal/adapters/` holds the inbound adapters: the command-line interface, the MCP server, and the GraphQL service.
-  See [internal](./internal/README.md).
+- `internal/wiring/` holds the composition root: it wires the adapters and the connectors to the use cases.
+- `internal/adapters/` holds the inbound adapters (the command-line interface, the MCP server, and the GraphQL service)
+  and the outbound host adapters (the real disk, clock, and network). See [internal](./internal/README.md).
 - `examples/` holds the example sources catalog, `sources.example.yml`, and the example connector spec in
   `examples/connectors/`. See [examples](./examples/README.md).
 - `tests/` holds the behaviour tests, the conformance tests, and the architecture tests. See [tests](./tests/README.md).
 - `scripts/` holds the release build, its self-test, and the coverage exclusions of the app. See
   [scripts](./scripts/README.md). The shared coverage gate is `scripts/go-coverage-gate.sh` at the repository root.
-- `.golangci.yml` is the lint configuration, written for a later golangci-lint adoption.
+- `.golangci.yml` is the strict lint configuration that the `lint` target loads. `.golangci-broad.yml` records an
+  earlier broad rule set, and no target loads it.
+- `architecture.md` describes the packages, their dependency rule, and the checks that hold it. `architecture_test.go`
+  is the unit test that holds the rule.
 - `.gitignore` ignores `dist/`, `sources.yml`, and the env files.
 - `go.mod` and `go.sum` pin the module and its dependencies.
 - `project.json` declares the Nx targets above.

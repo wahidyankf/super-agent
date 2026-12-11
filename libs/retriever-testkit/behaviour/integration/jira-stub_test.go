@@ -35,14 +35,16 @@ func jiraGet(ctx context.Context, t *testing.T, srv *httptest.Server, path strin
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: The stub certificate covers the catalog hosts and loopback for a year
 func TestStubCertificateOverRealTLSCoversCatalogHostsForYear(t *testing.T) {
+	t.Parallel()
+
 	stub := jirastub.New(jiraEmail, jiraToken)
 	srv, err := jirastub.NewTLSServer(stub)
 	if err != nil {
 		t.Fatalf("start the TLS server: %v", err)
 	}
-	defer srv.Close()
+	t.Cleanup(func() { srv.Close() })
 	leaf := srv.Certificate()
-	for _, host := range append([]string{jiraLoopback}, jirastub.CatalogHosts...) {
+	for _, host := range append([]string{jiraLoopback}, jirastub.CatalogHosts()...) {
 		if err := leaf.VerifyHostname(host); err != nil {
 			t.Fatalf("the certificate does not cover %s: %v", host, err)
 		}
@@ -59,18 +61,20 @@ func TestStubCertificateOverRealTLSCoversCatalogHostsForYear(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: A hang fault times the client out at once, a drop fault closes it
 func TestHangFaultTimesClientOutOverRealConnection(t *testing.T) {
+	t.Parallel()
+
 	stub := jirastub.New(jiraEmail, jiraToken)
 	stub.SetFault(jirastub.Fault{Path: jiraMyself, Hang: true})
 	srv, err := jirastub.NewTLSServer(stub)
 	if err != nil {
 		t.Fatalf("start the TLS server: %v", err)
 	}
-	defer srv.Close()
+	t.Cleanup(func() { srv.Close() })
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-	defer cancel()
+	t.Cleanup(cancel)
 	resp, err := jiraGet(ctx, t, srv, jiraMyself)
 	if err == nil {
-		resp.Body.Close()
+		closeReply(t, resp)
 		t.Fatalf("the client got a reply with status %d from a hang fault", resp.StatusCode)
 	}
 	if !errors.Is(err, context.DeadlineExceeded) {
@@ -80,16 +84,18 @@ func TestHangFaultTimesClientOutOverRealConnection(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: A drop fault closes the connection with no reply
 func TestDropFaultClosesConnectionWithNoReplyOverRealConnection(t *testing.T) {
+	t.Parallel()
+
 	stub := jirastub.New(jiraEmail, jiraToken)
 	stub.SetFault(jirastub.Fault{Path: jiraMyself, Drop: true})
 	srv, err := jirastub.NewTLSServer(stub)
 	if err != nil {
 		t.Fatalf("start the TLS server: %v", err)
 	}
-	defer srv.Close()
+	t.Cleanup(func() { srv.Close() })
 	resp, err := jiraGet(context.Background(), t, srv, jiraMyself)
 	if err == nil {
-		resp.Body.Close()
+		closeReply(t, resp)
 		t.Fatalf("the client got a reply with status %d from a drop fault", resp.StatusCode)
 	}
 	message := strings.ToLower(err.Error())

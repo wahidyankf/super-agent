@@ -43,7 +43,7 @@ func ListCollectionTree(ctx context.Context, svc Service, kind domain.SourceKind
 	if err != nil {
 		return nil, err
 	}
-	id, err := domain.NewCollectionID(collectionID)
+	collection, err := domain.NewCollectionID(collectionID)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +51,7 @@ func ListCollectionTree(ctx context.Context, svc Service, kind domain.SourceKind
 	if err != nil {
 		return nil, err
 	}
-	return gw.CollectionTree(ctx, id)
+	return gw.CollectionTree(ctx, collection)
 }
 
 // GetDocument returns one document of the selected source of the kind, with its Markdown body.
@@ -60,7 +60,7 @@ func GetDocument(ctx context.Context, svc Service, kind domain.SourceKind, sourc
 	if err != nil {
 		return domain.SourceDocument{}, err
 	}
-	id, err := domain.NewDocumentID(documentID)
+	docID, err := domain.NewDocumentID(documentID)
 	if err != nil {
 		return domain.SourceDocument{}, err
 	}
@@ -68,7 +68,7 @@ func GetDocument(ctx context.Context, svc Service, kind domain.SourceKind, sourc
 	if err != nil {
 		return domain.SourceDocument{}, err
 	}
-	return gw.Document(ctx, id)
+	return gw.Document(ctx, docID)
 }
 
 // rowOf returns the catalog row of op and its source kind. An operation that the catalog does not hold, one with no
@@ -97,15 +97,15 @@ func (svc Service) OperationCatalog() operations.Catalog {
 // selectSource validates the optional source ID and applies the default rule for the kind: with an ID, the source must
 // exist and have the kind; without one, exactly one source of the kind must exist. A nil source means the default rule.
 func selectSource(svc Service, kind domain.SourceKind, source *string) (domain.Source, error) {
-	var id *domain.SourceID
+	var sourceID *domain.SourceID
 	if source != nil {
 		parsed, err := domain.NewSourceID(*source)
 		if err != nil {
 			return domain.Source{}, err
 		}
-		id = &parsed
+		sourceID = &parsed
 	}
-	return svc.Catalog.Select(kind, id)
+	return svc.Catalog.Select(kind, sourceID)
 }
 
 // Resolve returns the source of the kind that the optional source ID selects, by the default rule. It makes no gateway

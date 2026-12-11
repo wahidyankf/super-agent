@@ -14,8 +14,8 @@ import (
 // arguments are bound and validated; a source is required and selected; and then the writer is called once. A refused or
 // invalid call makes no request to the wiki. A reply of the wrong shape after the writer was called returns
 // ErrWriteOutcomeUnknown.
-func Write(ctx context.Context, svc Service, op domain.OperationID, source *string, raw map[string]any) (domain.Record, error) {
-	row, kind, err := rowOf(svc, op)
+func Write(ctx context.Context, svc Service, operation domain.OperationID, source *string, raw map[string]any) (domain.Record, error) {
+	row, kind, err := rowOf(svc, operation)
 	if err != nil {
 		return domain.Record{}, err
 	}
@@ -37,7 +37,7 @@ func Write(ctx context.Context, svc Service, op domain.OperationID, source *stri
 	if err != nil {
 		return domain.Record{}, err
 	}
-	reply, err := writer.Write(ctx, op, args)
+	reply, err := writer.Write(ctx, operation, args)
 	if err != nil {
 		return domain.Record{}, err
 	}

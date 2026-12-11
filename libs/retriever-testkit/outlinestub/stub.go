@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -30,6 +31,9 @@ import (
 	"testing"
 	"time"
 )
+
+// caFileMode keeps the written CA file to its owner.
+const caFileMode = 0o600
 
 // apiPrefix is the path prefix of every Outline method.
 const apiPrefix = "/api/"
@@ -55,19 +59,19 @@ func answerableHost(host string) bool {
 
 // Collection is one collection the stub holds.
 type Collection struct {
-	ID   string
-	Name string
+	ID   string `json:"ID"`
+	Name string `json:"Name"`
 }
 
 // Document is one document the stub holds. ParentID is "" for a root document.
 // Documents of one collection are listed in slice order among their siblings.
 type Document struct {
-	ID           string
-	CollectionID string
-	ParentID     string
-	Title        string
-	URL          string
-	Markdown     string
+	ID           string `json:"ID"`
+	CollectionID string `json:"CollectionID"`
+	ParentID     string `json:"ParentID"`
+	Title        string `json:"Title"`
+	URL          string `json:"URL"`
+	Markdown     string `json:"Markdown"`
 }
 
 // Fault is a scripted answer that replaces the normal replay.
@@ -79,14 +83,14 @@ type Document struct {
 // above gets the matching sanitized error body unless Body or EchoAuthorization
 // replaces it.
 type Fault struct {
-	Method            string
-	Status            int
-	RetryAfter        string
-	Location          string
-	Body              string
-	EchoAuthorization bool
-	Hang              bool
-	Drop              bool
+	Method            string `json:"Method"`
+	Status            int    `json:"Status"`
+	RetryAfter        string `json:"RetryAfter"`
+	Location          string `json:"Location"`
+	Body              string `json:"Body"`
+	EchoAuthorization bool   `json:"EchoAuthorization"`
+	Hang              bool   `json:"Hang"`
+	Drop              bool   `json:"Drop"`
 }
 
 // Request is one request the stub received, in arrival order. Method is the Outline
@@ -94,24 +98,24 @@ type Fault struct {
 // Secure is true when the request arrived over TLS, or, for an in-process request, when
 // its URL scheme is https.
 type Request struct {
-	Method        string
-	HTTPMethod    string
-	Secure        bool
-	Path          string
-	Host          string
-	Authorization string
-	Offset        int
-	Limit         int
-	ID            string
-	At            time.Time
-	Status        int
+	Method        string    `json:"Method"`
+	HTTPMethod    string    `json:"HTTPMethod"`
+	Secure        bool      `json:"Secure"`
+	Path          string    `json:"Path"`
+	Host          string    `json:"Host"`
+	Authorization string    `json:"Authorization"`
+	Offset        int       `json:"Offset"`
+	Limit         int       `json:"Limit"`
+	ID            string    `json:"ID"`
+	At            time.Time `json:"At"`
+	Status        int       `json:"Status"`
 	// ContentType and APIVersion are the Content-Type and X-API-Version headers as sent. ClientVersion is the
 	// X-Client-Version header, which Retriever must never send.
-	ContentType   string
-	APIVersion    string
-	ClientVersion string
+	ContentType   string `json:"ContentType"`
+	APIVersion    string `json:"APIVersion"`
+	ClientVersion string `json:"ClientVersion"`
 	// Body is the JSON body as the client wrote it, with every key. A missing body is nil.
-	Body map[string]any
+	Body map[string]any `json:"Body"`
 }
 
 // Option configures a Stub at construction.
@@ -161,12 +165,12 @@ func NumberedCollections(n int) []Collection {
 // Account is the signed-in user and team that auth.info answers with. Its e-mail address is fixed, and it is never
 // meant to reach an output.
 type Account struct {
-	User string
-	Team string
+	User string `json:"User"`
+	Team string `json:"Team"`
 }
 
 // defaultAccount is the account of a stub that a scenario has not set.
-var defaultAccount = Account{User: "Fixture Author", Team: "Fixture Team"}
+func defaultAccount() Account { return Account{User: "Fixture Author", Team: "Fixture Team"} }
 
 // Stub is a scripted Outline API. Its methods are safe for concurrent use.
 type Stub struct {
@@ -218,35 +222,35 @@ func (s *Stub) Refused() int {
 
 // New returns a Stub that answers through RoundTripper only. It opens no socket.
 func New(opts ...Option) *Stub {
-	s := &Stub{
+	stub := &Stub{
 		now:  time.Now,
 		done: make(chan struct{}),
 	}
 	for _, opt := range opts {
-		opt(s)
+		opt(stub)
 	}
-	return s
+	return stub
 }
 
 // Start returns a Stub listening on a TLS loopback port. Tb.Cleanup closes it.
 func Start(tb testing.TB, opts ...Option) *Stub {
 	tb.Helper()
-	s := New(opts...)
-	listen := s.listen
+	stub := New(opts...)
+	listen := stub.listen
 	if listen == nil {
 		listen = listenTCP
 	}
 	now := tlsNow
-	if s.certNow != nil {
-		now = s.certNow
+	if stub.certNow != nil {
+		now = stub.certNow
 	}
-	srv, err := newTLSServer(s, listen, now, s.entropy())
+	srv, err := newTLSServer(stub, listen, now, stub.entropy())
 	if err != nil {
 		tb.Fatalf("outlinestub: start the TLS server: %v", err)
 	}
-	s.server = srv
-	tb.Cleanup(s.Close)
-	return s
+	stub.server = srv
+	tb.Cleanup(stub.Close)
+	return stub
 }
 
 // WithListener sets the function that opens the listening socket of Start. The default opens a real loopback port. A unit test
@@ -281,16 +285,21 @@ func (s *Stub) URL() string {
 	return s.server.URL
 }
 
+// errNotStarted is the error of a call that needs the TLS server of a stub that was never started.
+var errNotStarted = errors.New("outlinestub: the stub is not started")
+
 // CAPEM returns the PEM certificate a client must trust to reach a started Stub.
 func (s *Stub) CAPEM() ([]byte, error) {
 	if s.server == nil {
-		return nil, errors.New("outlinestub: the stub is not started")
+		return nil, errNotStarted
 	}
 	cert := s.server.Certificate()
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}), nil
 }
 
 // writeFile writes the CA file of WriteCAFile. A unit test replaces it, so it writes no file.
+//
+//nolint:gochecknoglobals // a test seam: a unit test replaces it to reach a failure path without the real effect
 var writeFile = os.WriteFile
 
 // WriteCAFile writes the CA PEM into dir and returns its path.
@@ -304,7 +313,7 @@ func (s *Stub) WriteCAFile(dir string) (string, error) {
 	if s.writeCA != nil {
 		write = s.writeCA
 	}
-	if err := write(path, data, 0o600); err != nil {
+	if err := write(path, data, caFileMode); err != nil {
 		return "", fmt.Errorf("outlinestub: write CA file: %w", err)
 	}
 	return path, nil
@@ -376,9 +385,7 @@ func (s *Stub) SetReply(method string, status int, body string) {
 	defer s.mu.Unlock()
 	// The map is copied, never changed in place, because a snapshot holds the map it was taken with.
 	next := make(map[string]reply, len(s.replies)+1)
-	for m, r := range s.replies {
-		next[m] = r
-	}
+	maps.Copy(next, s.replies)
 	next[method] = reply{
 		status: status,
 		header: http.Header{"Content-Type": []string{"application/json"}},
@@ -419,13 +426,13 @@ func (s *Stub) Requests() []Request {
 func (s *Stub) Calls(method string) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	n := 0
+	count := 0
 	for _, r := range s.requests {
 		if r.Method == method {
-			n++
+			count++
 		}
 	}
-	return n
+	return count
 }
 
 // PeakInFlight returns the most requests that were inside the handler at once.
@@ -465,17 +472,17 @@ func (s *Stub) Close() {
 }
 
 // ServeHTTP answers one request on the TLS listener.
-func (s *Stub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	rep := s.handle(r, r.TLS != nil)
+func (s *Stub) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
+	rep := s.handle(req, req.TLS != nil)
 	switch {
 	case rep.hang:
 		s.runHoldHook()
 		select {
-		case <-r.Context().Done():
+		case <-req.Context().Done():
 		case <-s.done:
 		}
 	case rep.drop:
-		hijacker, ok := w.(http.Hijacker)
+		hijacker, ok := writer.(http.Hijacker)
 		if !ok {
 			return
 		}
@@ -483,45 +490,44 @@ func (s *Stub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return
 		}
-		_ = conn.Close()
+		_ = conn.Close() //nolint:errcheck // the connection is dropped on purpose, and a failed close drops it too
 	default:
-		for name, values := range rep.header {
-			w.Header()[name] = values
-		}
-		w.WriteHeader(rep.status)
-		_, _ = w.Write(rep.body)
+		maps.Copy(writer.Header(), rep.header)
+		writer.WriteHeader(rep.status)
+		_, _ = writer.Write(rep.body) //nolint:errcheck // the client sees a failed write as its own error
 	}
 }
 
 // handle records the request, decides the answer, and returns it. secure says whether the
 // request arrived over TLS. It holds the lock only to read or write state, so overlapping
 // requests remain visible to PeakInFlight.
-func (s *Stub) handle(r *http.Request, secure bool) reply {
-	method := strings.TrimPrefix(r.URL.Path, apiPrefix)
-	if !strings.HasPrefix(r.URL.Path, apiPrefix) {
+func (s *Stub) handle(req *http.Request, secure bool) reply {
+	method := strings.TrimPrefix(req.URL.Path, apiPrefix)
+	if !strings.HasPrefix(req.URL.Path, apiPrefix) {
 		method = ""
 	}
-	in, raw, bodyErr := readBody(r)
-	auth := r.Header.Get("Authorization")
-	version := apiVersionOf(r.Header.Get("X-API-Version"))
+	decoded, raw, bodyErr := readBody(req)
+	auth := req.Header.Get("Authorization")
+	version := apiVersionOf(req.Header.Get("X-Api-Version"))
 
 	s.mu.Lock()
 	idx := len(s.requests)
 	s.requests = append(s.requests, Request{
 		Method:        method,
-		HTTPMethod:    r.Method,
+		HTTPMethod:    req.Method,
 		Secure:        secure,
-		Path:          r.URL.Path,
-		Host:          r.Host,
+		Path:          req.URL.Path,
+		Host:          req.Host,
 		Authorization: auth,
-		Offset:        in.Offset,
-		Limit:         in.Limit,
-		ID:            in.ID,
+		Offset:        decoded.Offset,
+		Limit:         decoded.Limit,
+		ID:            decoded.ID,
 		At:            s.now(),
-		ContentType:   r.Header.Get("Content-Type"),
-		APIVersion:    r.Header.Get("X-API-Version"),
-		ClientVersion: r.Header.Get("X-Client-Version"),
+		ContentType:   req.Header.Get("Content-Type"),
+		APIVersion:    req.Header.Get("X-Api-Version"),
+		ClientVersion: req.Header.Get("X-Client-Version"),
 		Body:          raw,
+		Status:        0,
 	})
 	s.inFlight++
 	if s.inFlight > s.peak {
@@ -531,9 +537,9 @@ func (s *Stub) handle(r *http.Request, secure bool) reply {
 	s.mu.Unlock()
 
 	rep := snap.respond(call{
-		httpMethod: r.Method,
+		httpMethod: req.Method,
 		method:     method,
-		in:         in,
+		in:         decoded,
 		bodyErr:    bodyErr,
 		auth:       auth,
 		version:    version,
@@ -548,7 +554,7 @@ func (s *Stub) handle(r *http.Request, secure bool) reply {
 
 // snapshot copies the state a reply needs. It consumes one use of a limited fault. The caller holds s.mu.
 func (s *Stub) snapshot() snapshot {
-	sn := snapshot{
+	snap := snapshot{
 		collections:   s.collections,
 		documents:     s.documents,
 		fullPages:     s.fullPages,
@@ -563,10 +569,10 @@ func (s *Stub) snapshot() snapshot {
 			s.faultLeft--
 		}
 		if s.fault != (Fault{}) {
-			sn.fault = s.fault
+			snap.fault = s.fault
 		}
 	}
-	return sn
+	return snap
 }
 
 // inProcess is the RoundTripper of an in-process Stub.
@@ -578,10 +584,10 @@ type inProcess struct {
 // nor a .invalid name is refused and counted, so the in-process stub never stands in for a real wiki.
 func (t inProcess) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.Body != nil {
-		defer req.Body.Close()
+		defer req.Body.Close() //nolint:errcheck // the handler reads the body first, so the close only frees it
 	}
 	if err := req.Context().Err(); err != nil {
-		return nil, err
+		return nil, err //nolint:wrapcheck // the caller's own cancellation is returned as it is
 	}
 	if !answerableHost(req.URL.Hostname()) {
 		t.stub.mu.Lock()
@@ -609,25 +615,25 @@ func (t inProcess) RoundTrip(req *http.Request) (*http.Response, error) {
 // readBody decodes the JSON body of a request. It returns the fields the replay uses, and every key of the body. A
 // missing body is an empty request.
 func readBody(r *http.Request) (requestBody, map[string]any, error) {
-	var in requestBody
+	var input requestBody
 	if r.Body == nil {
-		return in, nil, nil
+		return input, nil, nil
 	}
 	data, err := io.ReadAll(io.LimitReader(r.Body, maxRequestBody))
 	if err != nil {
-		return in, nil, fmt.Errorf("outlinestub: read request body: %w", err)
+		return input, nil, fmt.Errorf("outlinestub: read request body: %w", err)
 	}
 	if len(bytes.TrimSpace(data)) == 0 {
-		return in, nil, nil
+		return input, nil, nil
 	}
 	var raw map[string]any
 	if err := json.Unmarshal(data, &raw); err != nil {
-		return in, nil, fmt.Errorf("outlinestub: decode request body: %w", err)
+		return input, nil, fmt.Errorf("outlinestub: decode request body: %w", err)
 	}
-	if err := json.Unmarshal(data, &in); err != nil {
-		return in, raw, fmt.Errorf("outlinestub: decode request body: %w", err)
+	if err := json.Unmarshal(data, &input); err != nil {
+		return input, raw, fmt.Errorf("outlinestub: decode request body: %w", err)
 	}
-	return in, raw, nil
+	return input, raw, nil
 }
 
 // requestBody is the JSON body the client sends to an Outline method.
@@ -650,7 +656,7 @@ func apiVersionOf(header string) int {
 
 // accountOrDefault returns the account the stub answers with. The caller holds s.mu.
 func (s *Stub) accountOrDefault() Account {
-	acc := defaultAccount
+	acc := defaultAccount()
 	if s.account.User != "" {
 		acc.User = s.account.User
 	}

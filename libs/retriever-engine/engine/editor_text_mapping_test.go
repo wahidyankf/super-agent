@@ -99,6 +99,8 @@ operations:
 // TestEditorConverterMapsEditorDataThroughARead replays a comment that carries editor data: the text field reads the
 // plain words of the data, and the editor JSON never reaches the record.
 func TestEditorConverterMapsEditorDataThroughARead(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, editorTextYAML))
 	stub.Script("POST", "/v1/comments/info", page(`{"data":{"id":"c1","data":{"type":"doc","content":[`+
 		`{"type":"paragraph","content":[{"type":"text","text":"Hello"}]},`+
@@ -115,6 +117,8 @@ func TestEditorConverterMapsEditorDataThroughARead(t *testing.T) {
 // TestEditorConverterKeepsRawTextWithoutEditorData replays a comment that carries no editor data: the fallback
 // pointer maps the raw text unchanged, so a comment without editor JSON reads as before.
 func TestEditorConverterKeepsRawTextWithoutEditorData(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, editorTextYAML))
 	stub.Script("POST", "/v1/comments/info", page(`{"data":{"id":"c1","text":"Nice"}}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.comments.get", domain.NewArgs(map[string]any{"id": "c1"}))
@@ -129,6 +133,8 @@ func TestEditorConverterKeepsRawTextWithoutEditorData(t *testing.T) {
 // TestEditorConverterIsServedForAWrite checks that a write with the editor-data converter is served, not refused as
 // an unserved converter: the converter is a pure function, so it needs no network and no refusal.
 func TestEditorConverterIsServedForAWrite(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, editorTextYAML))
 	stub.Script("POST", "/v1/comments/update", page(`{"data":{"id":"c1","text":"Nice"}}`))
 	rec, err := eng.Write(context.Background(), "example-wiki.comments.update",

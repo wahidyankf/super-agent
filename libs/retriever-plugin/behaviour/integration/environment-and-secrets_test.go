@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	plugin "github.com/wahidyankf/super-agent/libs/retriever-plugin"
 )
 
@@ -44,6 +45,8 @@ func TestTheRealPluginReceivesOnlyItsOwnCredentialVariable(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/environment-and-secrets.feature: A source with an identity passes its identity variable as well as its credential variable
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestARealSourceWithAnIdentityPassesBothVariables(t *testing.T) {
 	cfg := helperConfig(t, 10*time.Second)
 	cfg.IdentityEnv = "EXAMPLE_WIKI_EMAIL"
@@ -59,6 +62,8 @@ func TestARealSourceWithAnIdentityPassesBothVariables(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/environment-and-secrets.feature: A source with no identity passes only its credential variable
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestARealSourceWithNoIdentityPassesOnlyItsCredentialVariable(t *testing.T) {
 	cfg := helperConfig(t, 10*time.Second)
 	cfg.IdentityEnv = ""
@@ -74,10 +79,12 @@ func TestARealSourceWithNoIdentityPassesOnlyItsCredentialVariable(t *testing.T) 
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/environment-and-secrets.feature: The host reads the source credential for each call
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestTheHostReadsTheCredentialOncePerRealCall(t *testing.T) {
 	creds := &fixedCredentials{}
 	gw := gatewayFor(t, helperPath, false, creds)
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		if _, err := gw.ListCollections(context.Background()); err != nil {
 			t.Fatalf("call %d: ListCollections error = %v", i+1, err)
 		}
@@ -89,35 +96,43 @@ func TestTheHostReadsTheCredentialOncePerRealCall(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/environment-and-secrets.feature: A missing credential or a bad identity fails the call before any process starts
 func TestAMissingCredentialOrBadIdentityStartsNoRealProcess(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		creds    *fixedCredentials
 		identity bool
 		check    func(error) bool
 	}{
-		{"missing credential", &fixedCredentials{apiErr: domain.MissingKeyError{Variable: "EXAMPLE_WIKI_API_KEY"}}, false,
+		{
+			"missing credential", &fixedCredentials{apiErr: domain.MissingKeyError{Variable: "EXAMPLE_WIKI_API_KEY"}}, false,
 			func(err error) bool {
 				var missing domain.MissingKeyError
 				return errors.As(err, &missing)
-			}},
-		{"bad identity", &fixedCredentials{identErr: domain.InvalidIdentityError{Variable: "EXAMPLE_WIKI_EMAIL"}}, true,
+			},
+		},
+		{
+			"bad identity", &fixedCredentials{identErr: domain.InvalidIdentityError{Variable: "EXAMPLE_WIKI_EMAIL"}}, true,
 			func(err error) bool {
 				var bad domain.InvalidIdentityError
 				return errors.As(err, &bad)
-			}},
+			},
+		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			marker := filepath.Join(dir, "started")
 			script := writeScript(t, dir, "plugin", "#!/bin/sh\ntouch '"+marker+"'\n")
-			gw := gatewayFor(t, script, tc.identity, tc.creds)
+			gw := gatewayFor(t, script, testCase.identity, testCase.creds)
 			_, err := gw.ListCollections(context.Background())
-			if !tc.check(err) {
-				t.Fatalf("error = %#v, want its own error for the %s", err, tc.name)
+			if !testCase.check(err) {
+				t.Fatalf("error = %#v, want its own error for the %s", err, testCase.name)
 			}
 			if _, statErr := os.Stat(marker); !errors.Is(statErr, fs.ErrNotExist) {
-				t.Fatalf("the plugin ran after the %s", tc.name)
+				t.Fatalf("the plugin ran after the %s", testCase.name)
 			}
 		})
 	}

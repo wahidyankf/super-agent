@@ -12,18 +12,20 @@ import (
 )
 
 func TestRoundTripAnswersWithTheStatusLineAndTheBody(t *testing.T) {
-	s := newStub(outlinestub.WithCollections(outlinestub.NumberedCollections(2)...))
+	t.Parallel()
+
+	stub := newStub(outlinestub.WithCollections(outlinestub.NumberedCollections(2)...))
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, outlineURL("collections.list"),
 		strings.NewReader(`{"offset":0,"limit":25}`))
 	if err != nil {
 		t.Fatalf("NewRequest: %v", err)
 	}
 
-	resp, err := s.RoundTripper().RoundTrip(req)
+	resp, err := stub.RoundTripper().RoundTrip(req)
 	if err != nil {
 		t.Fatalf("RoundTrip: %v", err)
 	}
-	defer resp.Body.Close()
+	t.Cleanup(func() { closeReply(t, resp) })
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatalf("read body: %v", err)
@@ -47,19 +49,20 @@ func TestRoundTripAnswersWithTheStatusLineAndTheBody(t *testing.T) {
 }
 
 func TestRoundTripClosesTheRequestBodyItRead(t *testing.T) {
-	s := newStub()
+	t.Parallel()
+
+	stub := newStub()
 	body := &closeRecorder{Reader: strings.NewReader(`{}`)}
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, outlineURL("auth.info"), body)
 	if err != nil {
 		t.Fatalf("NewRequest: %v", err)
 	}
 
-	resp, err := s.RoundTripper().RoundTrip(req)
+	resp, err := stub.RoundTripper().RoundTrip(req)
 	if err != nil {
 		t.Fatalf("RoundTrip: %v", err)
 	}
-	resp.Body.Close()
-
+	closeReply(t, resp)
 	if !body.closed {
 		t.Fatal("the transport did not close the request body")
 	}
@@ -68,6 +71,7 @@ func TestRoundTripClosesTheRequestBodyItRead(t *testing.T) {
 // closeRecorder is a request body that records whether it was closed.
 type closeRecorder struct {
 	io.Reader
+
 	closed bool
 }
 
@@ -77,28 +81,31 @@ func (c *closeRecorder) Close() error {
 }
 
 func TestRoundTripAnswersARequestWithNoBody(t *testing.T) {
-	s := newStub()
+	t.Parallel()
+
+	stub := newStub()
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, outlineURL("auth.info"), nil)
 	if err != nil {
 		t.Fatalf("NewRequest: %v", err)
 	}
 
-	resp, err := s.RoundTripper().RoundTrip(req)
+	resp, err := stub.RoundTripper().RoundTrip(req)
 	if err != nil {
 		t.Fatalf("RoundTrip: %v", err)
 	}
-	resp.Body.Close()
-
+	closeReply(t, resp)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200 for a request with no body", resp.StatusCode)
 	}
-	if reqs := s.Requests(); len(reqs) != 1 || reqs[0].Body != nil {
+	if reqs := stub.Requests(); len(reqs) != 1 || reqs[0].Body != nil {
 		t.Fatalf("recorded %+v, want one request with no body", reqs)
 	}
 }
 
 func TestRoundTripFailsAContextThatIsAlreadyDone(t *testing.T) {
-	s := newStub()
+	t.Parallel()
+
+	stub := newStub()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, outlineURL("auth.info"), strings.NewReader(`{}`))
@@ -106,35 +113,37 @@ func TestRoundTripFailsAContextThatIsAlreadyDone(t *testing.T) {
 		t.Fatalf("NewRequest: %v", err)
 	}
 
-	resp, err := s.RoundTripper().RoundTrip(req)
+	resp, err := stub.RoundTripper().RoundTrip(req)
 	if resp != nil {
-		resp.Body.Close()
+		closeReply(t, resp)
 		t.Fatal("a request whose context is done was answered")
 	}
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("RoundTrip returned %v, want context.Canceled", err)
 	}
-	if n := len(s.Requests()); n != 0 {
+	if n := len(stub.Requests()); n != 0 {
 		t.Fatalf("a cancelled request was recorded %d times, want 0", n)
 	}
 }
 
 func TestRoundTripRefusesAnUnansweredHostOnlyWhenItIsNotLoopbackOrInvalid(t *testing.T) {
-	s := newStub()
+	t.Parallel()
+
+	stub := newStub()
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, "https://[2001:db8::1]/api/auth.info", strings.NewReader(`{}`))
 	if err != nil {
 		t.Fatalf("NewRequest: %v", err)
 	}
 
-	resp, err := s.RoundTripper().RoundTrip(req)
+	resp, err := stub.RoundTripper().RoundTrip(req)
 	if resp != nil {
-		resp.Body.Close()
+		closeReply(t, resp)
 		t.Fatal("a request to a public IPv6 address was answered")
 	}
 	if err == nil {
 		t.Fatal("the refusal returned no error")
 	}
-	if n := s.Refused(); n != 1 {
+	if n := stub.Refused(); n != 1 {
 		t.Fatalf("refused = %d, want 1", n)
 	}
 }

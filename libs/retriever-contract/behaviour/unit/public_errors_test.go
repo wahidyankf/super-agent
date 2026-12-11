@@ -29,12 +29,16 @@ func sentinelOfText(t *testing.T, text string) error {
 
 // @scenario specs/libs/retriever-contract/behaviours/public-errors.feature: An error on the public list keeps its fixed text
 func TestPublicErrorsOnPublicListKeepFixedText(t *testing.T) {
+	t.Parallel()
+
 	for _, text := range []string{
 		"not found",
 		"invalid tag",
 		"the change may or may not have happened; check before you retry",
 	} {
 		t.Run(text, func(t *testing.T) {
+			t.Parallel()
+
 			// The presenter shows a public error through a kind error, and the Outline kind shows the text unchanged.
 			public, ok := domain.KindError{Kind: domain.KindOutline, Err: sentinelOfText(t, text)}.PublicText()
 			if !ok {
@@ -49,6 +53,8 @@ func TestPublicErrorsOnPublicListKeepFixedText(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/public-errors.feature: An error that is not on the public list has no public text
 func TestPublicErrorsNotOnPublicListHaveNoPublicText(t *testing.T) {
+	t.Parallel()
+
 	for _, text := range []string{
 		"the catalog needs at least one source",
 		"invalid credential name",
@@ -56,6 +62,8 @@ func TestPublicErrorsNotOnPublicListHaveNoPublicText(t *testing.T) {
 		"invalid plugin path: use an absolute path",
 	} {
 		t.Run(text, func(t *testing.T) {
+			t.Parallel()
+
 			public, ok := domain.KindError{Kind: domain.KindOutline, Err: sentinelOfText(t, text)}.PublicText()
 			if ok {
 				t.Errorf("public text = %q, want none", public)
@@ -66,6 +74,8 @@ func TestPublicErrorsNotOnPublicListHaveNoPublicText(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/public-errors.feature: A kind error wrapping a public error shows its text with the kind name
 func TestPublicErrorsKindErrorWrappingPublicErrorShowsTextWithKindName(t *testing.T) {
+	t.Parallel()
+
 	kiwi, err := domain.BuiltinKinds().Kind("kiwi")
 	noError(t, err)
 	failure := domain.KindError{Kind: kiwi, Err: sentinelOfText(t, "Outline rejected the API key")}
@@ -80,6 +90,8 @@ func TestPublicErrorsKindErrorWrappingPublicErrorShowsTextWithKindName(t *testin
 
 // @scenario specs/libs/retriever-contract/behaviours/public-errors.feature: A kind error wrapping an error that is not public has no public text
 func TestPublicErrorsKindErrorWrappingNonPublicErrorHasNoPublicText(t *testing.T) {
+	t.Parallel()
+
 	kiwi, err := domain.BuiltinKinds().Kind("kiwi")
 	noError(t, err)
 	failure := domain.KindError{Kind: kiwi, Err: sentinelOfText(t, "the catalog needs at least one source")}
@@ -90,6 +102,8 @@ func TestPublicErrorsKindErrorWrappingNonPublicErrorHasNoPublicText(t *testing.T
 
 // @scenario specs/libs/retriever-contract/behaviours/public-errors.feature: A missing Outline operation names the operation and the version floor
 func TestPublicErrorsMissingOutlineOperationNamesOperationAndVersionFloor(t *testing.T) {
+	t.Parallel()
+
 	err := error(domain.OperationUnavailableError{Method: "documents.foo"})
 	wantText(t, err, "this Outline server does not offer documents.foo; its version may be older than v1.12.0")
 	if !errors.Is(err, domain.ErrOperationUnavailable) {

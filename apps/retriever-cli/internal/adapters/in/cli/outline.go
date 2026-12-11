@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/retriever-runtime/sources"
@@ -22,7 +21,7 @@ func (rt *runtime) outlineWiring() (sources.Service, error) {
 
 // sourceArg returns the --source value, or nil when the flag is omitted, which applies the default rule.
 func sourceArg(inv *invocation) *string {
-	if raw, ok := inv.values["--source"]; ok {
+	if raw, ok := inv.values[sourceName]; ok {
 		return &raw
 	}
 	return nil
@@ -32,22 +31,21 @@ func sourceArg(inv *invocation) *string {
 // root gives is the only place that writes, so the command has no other side effect. Text mode prints the location the
 // sink reports. JSON mode prints one document with the schema version and that location.
 func exportDocument(inv *invocation, kind domain.SourceKind) error {
-	rt := inv.rt
-	service, err := rt.outlineWiring()
+	rtm := inv.rt
+	service, err := rtm.outlineWiring()
 	if err != nil {
 		return withKind(kind, err)
 	}
-	if rt.sink == nil {
+	if rtm.sink == nil {
 		return withKind(kind, errNotConfigured)
 	}
-	location, err := sources.ExportDocument(context.Background(), service, rt.sink(inv.values["--out"]), kind,
+	location, err := sources.ExportDocument(context.Background(), service, rtm.sink(inv.values["--out"]), kind,
 		sourceArg(inv), inv.positional[0])
 	if err != nil {
 		return withKind(kind, err)
 	}
-	if rt.format == domain.FormatJSON {
-		return writeJSON(rt.out, map[string]any{"schemaVersion": schemaVersion, "location": location})
+	if rtm.format == domain.FormatJSON {
+		return writeJSON(rtm.out, map[string]any{"schemaVersion": schemaVersion, "location": location})
 	}
-	_, err = fmt.Fprintf(rt.out, "Wrote %s\n", location)
-	return err
+	return writef(rtm.out, "Wrote %s\n", location)
 }

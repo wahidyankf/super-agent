@@ -10,8 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi/kiwi"
 	"github.com/wahidyankf/super-agent/libs/retriever-testkit/kiwistub"
+
+	"github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi/kiwi"
 )
 
 // setSeamEnv sets the three seam variables for one binding. An empty value is an unset variable.
@@ -28,6 +29,8 @@ func loadSeam() (kiwi.Seam, error) {
 }
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/test-seam.feature: A CA file that is missing names only the variable and not its path
+//
+//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestMissingCAFileNamesOnlyTheVariable(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing-ca.pem")
 	setSeamEnv(t, "https://127.0.0.1:9443", path, "")
@@ -44,6 +47,8 @@ func TestMissingCAFileNamesOnlyTheVariable(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/test-seam.feature: A CA file with a valid certificate gives a client that trusts only that certificate and refuses redirects
+//
+//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestValidCAFileGivesClientThatTrustsOnlyThatCertificate(t *testing.T) {
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	path := filepath.Join(t.TempDir(), "ca.pem")
@@ -55,30 +60,45 @@ func TestValidCAFileGivesClientThatTrustsOnlyThatCertificate(t *testing.T) {
 	if !seam.Enabled || seam.BaseURL != srv.Base {
 		t.Fatalf("the seam is enabled=%v with base %q, want the server base", seam.Enabled, seam.BaseURL)
 	}
-	resp, err := seam.Client.Get(seam.BaseURL + kiwistub.Endpoint)
+	resp, err := seam.Client.Do(getRequest(t, seam.BaseURL+kiwistub.Endpoint))
 	if err != nil {
 		t.Fatalf("the seam client did not reach the server over TLS: %v", err)
 	}
-	_ = resp.Body.Close()
+	if err = resp.Body.Close(); err != nil {
+		t.Errorf("close the reply: %v", err)
+	}
 	if err := seam.Client.CheckRedirect(&http.Request{}, nil); !errors.Is(err, http.ErrUseLastResponse) {
 		t.Errorf("the seam client follows redirects: %v", err)
 	}
-	if _, err := (&http.Client{}).Get(srv.Base + kiwistub.Endpoint); err == nil {
+	if resp, err := (&http.Client{}).Do(getRequest(t, srv.Base+kiwistub.Endpoint)); err == nil {
+		_ = resp.Body.Close() //nolint:errcheck // the test has already failed; the close only frees the reply
 		t.Error("a client that trusts the system roots reached the server with the test certificate")
 	}
 }
 
+// getRequest returns a GET request for url, bound to the test's context.
+func getRequest(t *testing.T, url string) *http.Request {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+	must(t, err)
+	return req
+}
+
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/test-seam.feature: A CA file that <problem> is refused without showing its path
+//
+//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestCAFileThatCannotBeUsedIsRefusedWithoutItsPath(t *testing.T) {
 	rows := []struct {
 		name    string
 		prepare func(t *testing.T) string
 	}{
 		{"cannot be read", func(t *testing.T) string {
+			t.Helper()
 			// A directory is not a file, so reading it fails.
 			return t.TempDir()
 		}},
 		{"holds no certificate", func(t *testing.T) string {
+			t.Helper()
 			path := filepath.Join(t.TempDir(), "ca.pem")
 			must(t, os.WriteFile(path, []byte("not a certificate"), 0o600))
 			return path

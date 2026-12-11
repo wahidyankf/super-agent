@@ -11,9 +11,10 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // The support of the unit bindings. Every name carries the rebind prefix, so the bindings of the other features of this
@@ -65,7 +66,7 @@ func rebindDoc(t *testing.T, doc string) *spec.Spec {
 // rebindSource returns a source of the example kind, on a documentation host, with the example credential name.
 func rebindSource(t *testing.T) domain.Source {
 	t.Helper()
-	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: rebindKind})
+	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: rebindKind, Display: "", UsesIdentity: false})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +74,7 @@ func rebindSource(t *testing.T) domain.Source {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := domain.NewSourceID("wiki-main")
+	sourceID, err := domain.NewSourceID("wiki-main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +90,7 @@ func rebindSource(t *testing.T) domain.Source {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return domain.NewSource(id, kind, tags, endpoint, cred)
+	return domain.NewSource(sourceID, kind, tags, endpoint, cred)
 }
 
 // rebindCredentials is the credentials port of a binding. It returns the fake key for any name, and it counts the reads.
@@ -163,7 +164,7 @@ func (c *rebindClock) recordedLimits() []time.Duration {
 // rebindExpiredContext is a context whose time limit has already passed. Its Done channel is closed and its Err is the
 // deadline error, which is what a request sees once its time limit has fired.
 type rebindExpiredContext struct {
-	context.Context
+	context.Context //nolint:containedctx // the type is a context: it reports a time limit that has passed
 }
 
 // Err returns the deadline error of a passed time limit.
@@ -238,8 +239,8 @@ func rebindFunc(fn func(n int, req rebindRequest) rebindReply) *rebindTransport 
 func (tr *rebindTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	var body []byte
 	if req.Body != nil {
-		body, _ = io.ReadAll(req.Body)
-		_ = req.Body.Close()
+		body, _ = io.ReadAll(req.Body) //nolint:errcheck // an in-memory body; a short one is recorded as it is
+		_ = req.Body.Close()           //nolint:errcheck // an in-memory body; the close only frees it
 	}
 	rec := rebindRequest{method: req.Method, url: req.URL, header: req.Header.Clone(), body: body}
 	tr.mu.Lock()
@@ -280,15 +281,15 @@ func (tr *rebindTransport) seen() []rebindRequest {
 }
 
 // rebindEngine builds an engine for a spec over a round tripper and a clock, and fails the test when it is refused.
-func rebindEngine(t *testing.T, s *spec.Spec, rt http.RoundTripper, clock engine.Clock, opts ...engine.Option) *engine.Engine {
+func rebindEngine(t *testing.T, model *spec.Spec, transport http.RoundTripper, clock engine.Clock, opts ...engine.Option) *engine.Engine {
 	t.Helper()
 	ports := engine.Ports{
 		Credentials: &rebindCredentials{},
 		Identities:  rebindIdentities{},
 		Clock:       clock,
-		Transport:   rt,
+		Transport:   transport,
 	}
-	eng, err := engine.New(s, rebindSource(t), ports, opts...)
+	eng, err := engine.New(model, rebindSource(t), ports, opts...)
 	if err != nil {
 		t.Fatalf("build the engine: %v", err)
 	}
@@ -307,8 +308,9 @@ func rebindStub(t *testing.T, s *spec.Spec) *replay.Stub {
 
 // rebindIDs returns the id field of each item of a list record, in order.
 func rebindIDs(rec domain.Record) []string {
-	var ids []string
-	for _, item := range rec.Items() {
+	items := rec.Items()
+	ids := make([]string, 0, len(items))
+	for _, item := range items {
 		ids = append(ids, item.Str("id"))
 	}
 	return ids

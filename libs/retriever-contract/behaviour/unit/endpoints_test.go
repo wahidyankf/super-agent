@@ -8,8 +8,12 @@ import (
 
 // @scenario specs/libs/retriever-contract/behaviours/endpoints.feature: An HTTPS host name is accepted, and one trailing slash is dropped
 func TestEndpointsAcceptHTTPSHostNameAndDropTrailingSlash(t *testing.T) {
+	t.Parallel()
+
 	for _, raw := range []string{"https://docs.example.test", "https://docs.example.test/"} {
 		t.Run(raw, func(t *testing.T) {
+			t.Parallel()
+
 			endpoint, err := domain.NewEndpoint(raw)
 			noError(t, err)
 			if got := endpoint.Host(); got != "docs.example.test" {
@@ -24,8 +28,12 @@ func TestEndpointsAcceptHTTPSHostNameAndDropTrailingSlash(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/endpoints.feature: A plain HTTP address is refused because HTTPS is required
 func TestEndpointsRefusePlainHTTPBecauseHTTPSIsRequired(t *testing.T) {
+	t.Parallel()
+
 	for _, raw := range []string{"http://docs.example.test", "http://docs.example.test/"} {
 		t.Run(raw, func(t *testing.T) {
+			t.Parallel()
+
 			endpoint, err := domain.NewEndpoint(raw)
 			wantText(t, err, "HTTPS is required for Outline")
 			if endpoint != (domain.Endpoint{}) {
@@ -37,6 +45,8 @@ func TestEndpointsRefusePlainHTTPBecauseHTTPSIsRequired(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/endpoints.feature: A non-origin address is refused as an invalid endpoint
 func TestEndpointsRefuseNonOriginAddressAsInvalidEndpoint(t *testing.T) {
+	t.Parallel()
+
 	for _, raw := range []string{
 		"ftp://docs.example.test",
 		"docs.example.test",
@@ -50,6 +60,8 @@ func TestEndpointsRefuseNonOriginAddressAsInvalidEndpoint(t *testing.T) {
 		"https://Docs.example.test",
 	} {
 		t.Run(raw, func(t *testing.T) {
+			t.Parallel()
+
 			endpoint, err := domain.NewEndpoint(raw)
 			wantSentinel(t, err, domain.ErrInvalidEndpoint)
 			if endpoint != (domain.Endpoint{}) {

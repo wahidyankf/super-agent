@@ -11,6 +11,7 @@ import (
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-runtime/markdownfiles"
 )
 
@@ -22,7 +23,7 @@ func writeFiles(t *testing.T, dir string, files map[string]string) {
 	t.Helper()
 	for name, content := range files {
 		path := filepath.Join(dir, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 			t.Fatalf("make the folder of %s: %v", name, err)
 		}
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
@@ -67,13 +68,13 @@ sources:
 `
 
 // outlineSource returns an outline source with the ID given, served by the Outline API key.
-func outlineSource(t *testing.T, id string) domain.Source {
+func outlineSource(t *testing.T, ident string) domain.Source {
 	t.Helper()
-	sid, err := domain.NewSourceID(id)
+	sid, err := domain.NewSourceID(ident)
 	if err != nil {
 		t.Fatalf("NewSourceID: %v", err)
 	}
-	endpoint, err := domain.NewEndpoint("https://" + id + ".example.test")
+	endpoint, err := domain.NewEndpoint("https://" + ident + ".example.test")
 	if err != nil {
 		t.Fatalf("NewEndpoint: %v", err)
 	}
@@ -106,7 +107,7 @@ func (docsGateway) CollectionTree(context.Context, domain.CollectionID) ([]domai
 
 // Document returns the fixed document, with the ID asked for.
 func (g docsGateway) Document(_ context.Context, id domain.DocumentID) (domain.SourceDocument, error) {
-	return domain.SourceDocument{ID: id.String(), Title: "Notes", Markdown: g.markdown}, nil
+	return domain.SourceDocument{ID: id.String(), Title: "Notes", Markdown: g.markdown, URL: "", CollectionID: ""}, nil
 }
 
 // realCreateTemp is the temporary-file call of the export sink over the real disk.

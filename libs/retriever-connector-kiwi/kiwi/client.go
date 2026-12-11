@@ -46,13 +46,13 @@ type rpcErrorObject struct {
 // after its Retry-After wait, at most maxRetries times; a write is retried for no other reason. The request lock is held
 // for the whole call, wait included, so no other request goes out while Kiwi asks for a pause.
 func (g *Gateway) call(ctx context.Context, method string, params map[string]any) (json.RawMessage, error) {
-	if !allowedMethods[method] {
+	if !allowedMethods()[method] {
 		return nil, errMethodNotAllowed
 	}
 	if err := guardArguments(params); err != nil {
 		return nil, err
 	}
-	write := writeMethods[method]
+	write := writeMethods()[method]
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.nextID++
@@ -80,12 +80,12 @@ func (g *Gateway) call(ctx context.Context, method string, params map[string]any
 // attempt performs one request. The caller holds the request lock. It reads the key for this request only, paces the
 // request after the previous one, and classifies the reply. The returned wait and retry flag apply only to a 429 reply.
 // write marks a request that changes Kiwi, whose failed exchange has an unknown outcome.
-func (g *Gateway) attempt(ctx context.Context, method string, payload []byte, id int64, write bool) (json.RawMessage, time.Duration, bool, error) {
+func (g *Gateway) attempt(ctx context.Context, method string, payload []byte, requestID int64, write bool) (json.RawMessage, time.Duration, bool, error) {
 	key, err := g.creds.APIKey(g.credential)
 	if err != nil {
 		return nil, 0, false, fmt.Errorf("kiwi credentials: %w", err)
 	}
-	if err := g.pace(ctx); err != nil {
+	if err = g.pace(ctx); err != nil {
 		return nil, 0, false, err
 	}
 
@@ -114,36 +114,52 @@ func (g *Gateway) attempt(ctx context.Context, method string, payload []byte, id
 		g.finish()
 		return nil, 0, false, failedExchange(ctx, err, write, handshakeFailed.Load())
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // the body is read in full first; a close error changes no outcome
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes+1))
 	g.finish()
-	if err != nil {
+	reply := exchange{status: resp.StatusCode, retryAfter: resp.Header.Get("Retry-After"), raw: raw, readErr: err}
+	return reply.outcome(ctx, method, requestID, write)
+}
+
+// exchange is one finished HTTP exchange of a call: the status and the Retry-After header of the reply, its body as
+// read, and the error of that read.
+type exchange struct {
+	status     int
+	retryAfter string
+	raw        []byte
+	readErr    error
+}
+
+// outcome classifies the exchange. The returned wait and retry flag apply only to a 429 reply. write marks a request
+// that changes Kiwi, whose broken or oversize reply has an unknown outcome.
+func (e exchange) outcome(ctx context.Context, method string, requestID int64, write bool) (json.RawMessage, time.Duration, bool, error) {
+	if e.readErr != nil {
 		// Kiwi answered its status before the body broke, so a write may already have run.
 		if write {
 			return nil, 0, false, domain.ErrWriteOutcomeUnknown
 		}
-		return nil, 0, false, transportError(ctx, err)
+		return nil, 0, false, transportError(ctx, e.readErr)
 	}
-	if len(raw) > maxBodyBytes {
+	if len(e.raw) > maxBodyBytes {
 		if write {
 			return nil, 0, false, domain.ErrWriteOutcomeUnknown
 		}
 		return nil, 0, false, domain.ErrReplyTooLarge
 	}
-	if resp.StatusCode == http.StatusTooManyRequests {
-		wait, retry, err := retryAfter(resp.Header.Get("Retry-After"))
+	if e.status == http.StatusTooManyRequests {
+		wait, retry, err := retryAfter(e.retryAfter)
 		return nil, wait, retry, err
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, 0, false, statusError(resp.StatusCode, write)
+	if e.status < 200 || e.status >= 300 {
+		return nil, 0, false, statusError(e.status, write)
 	}
-	result, err := decodeEnvelope(method, raw, id, write)
+	result, err := decodeEnvelope(method, e.raw, requestID, write)
 	return result, 0, false, err
 }
 
 // decodeEnvelope reads a 2xx reply. The id must be the id of the request, and the reply must carry exactly the result or
 // the error of JSON-RPC. A reply to a write that cannot be read has an unknown outcome, so the caller never retries it.
-func decodeEnvelope(method string, raw []byte, id int64, write bool) (json.RawMessage, error) {
+func decodeEnvelope(method string, raw []byte, requestID int64, write bool) (json.RawMessage, error) {
 	unreadable := domain.ErrUnexpectedResponse
 	if write {
 		unreadable = domain.ErrWriteOutcomeUnknown
@@ -152,7 +168,7 @@ func decodeEnvelope(method string, raw []byte, id int64, write bool) (json.RawMe
 	if err := json.Unmarshal(raw, &env); err != nil {
 		return nil, unreadable
 	}
-	if env.ID == nil || *env.ID != id {
+	if env.ID == nil || *env.ID != requestID {
 		return nil, unreadable
 	}
 	if env.Error != nil {
@@ -181,14 +197,14 @@ func retryAfter(value string) (time.Duration, bool, error) {
 // parseRetryAfter reads Retry-After as whole seconds. A missing, negative, or non-numeric value is unusable. A value too
 // large to hold is reported as one over the limit.
 func parseRetryAfter(value string) (int, bool) {
-	n, err := strconv.Atoi(strings.TrimSpace(value))
+	seconds, err := strconv.Atoi(strings.TrimSpace(value))
 	switch {
 	case errors.Is(err, strconv.ErrRange):
 		return maxRetryAfter + 1, true
-	case err != nil || n < 0:
+	case err != nil || seconds < 0:
 		return 0, false
 	}
-	return n, true
+	return seconds, true
 }
 
 // pace waits until minDelay has passed since the previous request ended. The caller holds the lock.
@@ -229,7 +245,7 @@ func notConnected(err error) bool {
 // is never used, because it can name the request.
 func transportError(parent context.Context, err error) error {
 	if perr := parent.Err(); perr != nil {
-		return perr
+		return perr //nolint:wrapcheck // a cancelled caller gets its own context error back, unchanged
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return domain.ErrTimedOut
@@ -239,16 +255,4 @@ func transportError(parent context.Context, err error) error {
 		return domain.ErrTimedOut
 	}
 	return domain.ErrUnreachable
-}
-
-// sleepContext waits for d or until ctx ends, whichever comes first.
-func sleepContext(ctx context.Context, d time.Duration) error {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
 }

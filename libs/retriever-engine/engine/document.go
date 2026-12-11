@@ -2,13 +2,14 @@
 // and the description body with its fixed heading and empty text. The title and the line values are collapsed and
 // escaped, so planted markup stays literal text; a verbatim line writes a shape-checked key or date as is. The
 // escape algorithm is moved from the Jira connector, which keeps its copy until it retires.
+
 package engine
 
 import (
 	"strings"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // escapeText returns s as Markdown text that starts a line. See escapeFrom.
@@ -34,24 +35,24 @@ func documentText(doc *spec.Document, rec domain.Record) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var b strings.Builder
-	b.WriteString("# " + title + "\n\n")
+	var builder strings.Builder
+	builder.WriteString("# " + title + "\n\n")
 	for _, line := range doc.Lines {
-		value, empty, err := documentLineValue(line, rec)
-		if err != nil {
-			return "", err
+		value, empty, lineErr := documentLineValue(line, rec)
+		if lineErr != nil {
+			return "", lineErr
 		}
 		if empty && line.SkipEmpty {
 			continue
 		}
-		b.WriteString("- " + line.Label + ": " + value + "\n")
+		builder.WriteString("- " + line.Label + ": " + value + "\n")
 	}
 	body, err := documentBodyValue(doc.Body, rec)
 	if err != nil {
 		return "", err
 	}
-	b.WriteString("\n## " + doc.Body.Heading + "\n\n" + body)
-	return b.String(), nil
+	builder.WriteString("\n## " + doc.Body.Heading + "\n\n" + body)
+	return builder.String(), nil
 }
 
 // documentTitle renders the title of a document: one collapsed escaped line. The value must be text: a missing,
@@ -117,14 +118,14 @@ func documentPairValue(line spec.DocLine, rec domain.Record) (string, error) {
 // documentFieldValue renders a field line: the escaped value, or the joined strings with the fixed separator. A
 // missing or null value is empty; any other misshaped value fails the read.
 func documentFieldValue(line spec.DocLine, rec domain.Record) (string, error) {
-	v, _ := rec.Get(line.Field)
-	if v == nil {
+	value, _ := rec.Get(line.Field)
+	if value == nil {
 		return "", nil
 	}
 	if line.Join != "" {
-		return documentJoinValue(line, v)
+		return documentJoinValue(line, value)
 	}
-	s, isText := v.(string)
+	s, isText := value.(string)
 	if !isText {
 		return "", fieldError(line.Field)
 	}
@@ -170,12 +171,12 @@ func documentBodyValue(body spec.DocBody, rec domain.Record) (string, error) {
 	if v == nil {
 		return body.Empty, nil
 	}
-	s, isText := v.(string)
+	text, isText := v.(string)
 	if !isText {
 		return "", fieldError(body.Field)
 	}
-	if s == "" {
+	if text == "" {
 		return body.Empty, nil
 	}
-	return s, nil
+	return text, nil
 }

@@ -3,12 +3,13 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/url"
 	"strconv"
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // pageCap returns the most pages one read may take. The built-in cap is 20. A spec may lower it, at the limits or at the
@@ -24,64 +25,39 @@ const maxOffsetValue = 1 << 31
 // readOffset walks an offset read. It asks for pages of the limit argument, moves the offset on by each page, and stops
 // at the first short page. At the page cap it returns the pages it has, with a continuation that names the next offset.
 // With in: body the paging values travel in the JSON body instead of the query.
-func (e *Engine) readOffset(ctx context.Context, o spec.Operation, args domain.Args, budget *int) (domain.Record, error) {
-	pag := o.Pagination
+func (e *Engine) readOffset(ctx context.Context, operation spec.Operation, args domain.Args, budget *int) (domain.Record, error) {
+	pag := operation.Pagination
 	limit := args.Int(pag.LimitParam)
 	if limit < 1 {
 		return domain.Record{}, domain.ErrInvalidLimit
 	}
 	offset := args.Int(pag.OffsetParam)
-	bodyMode := pag.In == "body"
 	var records []domain.Record
 	var last domain.Page
-	cut := cutOf(o, args)
-	for i := 0; i < e.pageCap(o); i++ {
-		if i > 0 {
-			if err := e.ports.Clock.Sleep(ctx, pageAllMinDelay); err != nil {
-				return domain.Record{}, err
-			}
+	cut := cutOf(operation, args)
+	for i := range e.pageCap(operation) {
+		if err := e.pageWait(ctx, i); err != nil {
+			return domain.Record{}, err
 		}
 		if offset >= maxOffsetValue {
 			return domain.Record{}, domain.ErrInvalidOffset
 		}
-		var root any
-		var err error
-		if bodyMode {
-			root, err = e.fetch(ctx, o, argsWith(args, map[string]any{
-				pag.LimitParam:  limit,
-				pag.OffsetParam: offset,
-			}), nil)
-		} else {
-			extra := url.Values{
-				pageWireKey(o, pag.LimitParam):  {strconv.Itoa(limit)},
-				pageWireKey(o, pag.OffsetParam): {strconv.Itoa(offset)},
-			}
-			root, err = e.fetch(ctx, o, args, extra)
-		}
+		root, err := e.fetchOffsetPage(ctx, operation, args, limit, offset)
 		if err != nil {
 			return domain.Record{}, err
 		}
-		items, err := pageItems(o, args, root, budget, e.base)
+		items, err := pageItems(operation, args, root, budget, e.base)
 		if err != nil {
 			return domain.Record{}, err
 		}
 		items, cutMore := cutPage(items, cut)
 		records = append(records, items...)
-		if pag.LastPointer != "" {
-			lastFlag, err := lastOf(root, pag.LastPointer)
-			if err != nil {
-				return domain.Record{}, err
-			}
-			last = domain.Page{Paged: true, Offset: offset, HasMore: !lastFlag || cutMore,
-				NextOffset: offset + len(items)}
-			if lastFlag && !cutMore {
-				break
-			}
-			offset += len(items)
-			continue
+		page, done, err := offsetPage(root, pag.LastPointer, offset, limit, len(items), cutMore)
+		if err != nil {
+			return domain.Record{}, err
 		}
-		last = domain.NewPage(offset, limit, len(items))
-		if len(items) < limit {
+		last = page
+		if done {
 			break
 		}
 		offset += len(items)
@@ -89,64 +65,72 @@ func (e *Engine) readOffset(ctx context.Context, o spec.Operation, args domain.A
 	return domain.NewList(records).WithPage(last), nil
 }
 
+// pageWait waits the least delay between two page requests. The first page does not wait.
+func (e *Engine) pageWait(ctx context.Context, index int) error {
+	if index == 0 {
+		return nil
+	}
+	return e.ports.Clock.Sleep(ctx, pageAllMinDelay)
+}
+
+// fetchOffsetPage fetches the page at the offset, with the limit and the offset in the body or in the query, as the
+// spec places them.
+func (e *Engine) fetchOffsetPage(ctx context.Context, operation spec.Operation, args domain.Args, limit, offset int) (any, error) {
+	pag := operation.Pagination
+	if pag.In == inBody {
+		return e.fetch(ctx, operation, argsWith(args, map[string]any{
+			pag.LimitParam:  limit,
+			pag.OffsetParam: offset,
+		}), nil)
+	}
+	extra := url.Values{
+		pageWireKey(operation, pag.LimitParam):  {strconv.Itoa(limit)},
+		pageWireKey(operation, pag.OffsetParam): {strconv.Itoa(offset)},
+	}
+	return e.fetch(ctx, operation, args, extra)
+}
+
+// offsetPage returns the page of one offset reply of count items, and whether it is the last page. A spec with a
+// last-page pointer reads the flag from the reply, and a cut page still has more; any other spec ends at a page
+// shorter than the limit.
+func offsetPage(root any, lastPointer string, offset, limit, count int, cutMore bool) (domain.Page, bool, error) {
+	if lastPointer == "" {
+		return domain.NewPage(offset, limit, count), count < limit, nil
+	}
+	lastFlag, err := lastOf(root, lastPointer)
+	if err != nil {
+		return domain.Page{}, false, err
+	}
+	page := domain.Page{Paged: true, Offset: offset, HasMore: !lastFlag || cutMore, NextOffset: offset + count}
+	return page, lastFlag && !cutMore, nil
+}
+
 // readCursor walks a cursor read. It sends the cursor of each page after the first, and it follows the next cursor of
 // the reply until that cursor is null or empty. A next cursor that repeats one already sent ends the read too, so a
 // reply that never advances cannot run to the cap. At the page cap it returns the pages it has, with no continuation.
 // With in: body the cursor travels in the JSON body instead of the query.
-func (e *Engine) readCursor(ctx context.Context, o spec.Operation, args domain.Args, budget *int) (domain.Record, error) {
-	pag := o.Pagination
-	bodyMode := pag.In == "body"
+func (e *Engine) readCursor(ctx context.Context, operation spec.Operation, args domain.Args, budget *int) (domain.Record, error) {
 	var records []domain.Record
 	cursor := ""
 	sent := map[string]bool{}
-	for i := 0; i < e.pageCap(o); i++ {
-		if i > 0 {
-			if err := e.ports.Clock.Sleep(ctx, pageAllMinDelay); err != nil {
-				return domain.Record{}, err
-			}
+	for i := range e.pageCap(operation) {
+		if err := e.pageWait(ctx, i); err != nil {
+			return domain.Record{}, err
 		}
 		if sent[cursor] {
 			break
 		}
 		sent[cursor] = true
-		var root any
-		var err error
-		if bodyMode {
-			vals := args.Values()
-			if cursor != "" {
-				vals[pag.CursorParam] = cursor
-			}
-			root, err = e.fetch(ctx, o, domain.NewArgs(vals), nil)
-		} else {
-			var extra url.Values
-			if cursor != "" {
-				extra = url.Values{pageWireKey(o, pag.CursorParam): {cursor}}
-			}
-			root, err = e.fetch(ctx, o, args, extra)
-		}
+		root, err := e.fetchCursorPage(ctx, operation, args, cursor)
 		if err != nil {
 			return domain.Record{}, err
 		}
-		items, err := pageItems(o, args, root, budget, e.base)
+		items, err := e.cursorItems(operation, args, root, budget)
 		if err != nil {
 			return domain.Record{}, err
-		}
-		var cutMore bool
-		items, cutMore = cutPage(items, cutOf(o, args))
-		if o.Response.Truncated != nil {
-			flag, err := truncatedOf(root, *o.Response.Truncated, cutMore)
-			if err != nil {
-				return domain.Record{}, err
-			}
-			for i := range items {
-				items[i], err = withComputedField(items[i], truncatedField, flag, budget)
-				if err != nil {
-					return domain.Record{}, err
-				}
-			}
 		}
 		records = append(records, items...)
-		next, found := pointerValue(root, pag.NextPointer)
+		next, found := pointerValue(root, operation.Pagination.NextPointer)
 		cursor, err = cursorText(next, found)
 		if err != nil {
 			return domain.Record{}, err
@@ -156,6 +140,48 @@ func (e *Engine) readCursor(ctx context.Context, o spec.Operation, args domain.A
 		}
 	}
 	return domain.NewList(records), nil
+}
+
+// fetchCursorPage fetches the page after the cursor, with the cursor in the body or in the query, as the spec places
+// it. The first page sends no cursor.
+func (e *Engine) fetchCursorPage(ctx context.Context, operation spec.Operation, args domain.Args, cursor string) (any, error) {
+	pag := operation.Pagination
+	if pag.In == inBody {
+		vals := args.Values()
+		if cursor != "" {
+			vals[pag.CursorParam] = cursor
+		}
+		return e.fetch(ctx, operation, domain.NewArgs(vals), nil)
+	}
+	var extra url.Values
+	if cursor != "" {
+		extra = url.Values{pageWireKey(operation, pag.CursorParam): {cursor}}
+	}
+	return e.fetch(ctx, operation, args, extra)
+}
+
+// cursorItems maps the items of one cursor page, cut to the caller's limit. When the spec declares a truncated flag,
+// each item carries it.
+func (e *Engine) cursorItems(operation spec.Operation, args domain.Args, root any, budget *int) ([]domain.Record, error) {
+	items, err := pageItems(operation, args, root, budget, e.base)
+	if err != nil {
+		return nil, err
+	}
+	items, cutMore := cutPage(items, cutOf(operation, args))
+	if operation.Response.Truncated == nil {
+		return items, nil
+	}
+	flag, err := truncatedOf(root, *operation.Response.Truncated, cutMore)
+	if err != nil {
+		return nil, err
+	}
+	for i := range items {
+		items[i], err = withComputedField(items[i], truncatedField, flag, budget)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return items, nil
 }
 
 // pageAllLimitKey and pageAllOffsetKey are the fixed paging keys of a page-all read. The operation declares no page
@@ -176,38 +202,25 @@ const pageAllMinDelay = 100 * time.Millisecond
 // continuation. At the page cap it fails with the page-cap error, mirroring the Go reader, instead of returning the
 // pages it has. With in: body the paging keys join the JSON body; a body the rule declares stays, and the paging
 // keys beat a declared key of the same name, so the walk cannot be steered off its pages.
-func (e *Engine) readPageAll(ctx context.Context, o spec.Operation, args domain.Args, budget *int) (domain.Record, error) {
-	pag := o.Pagination
+func (e *Engine) readPageAll(ctx context.Context, operation spec.Operation, args domain.Args, budget *int) (domain.Record, error) {
+	pag := operation.Pagination
 	if pag.PageSize < 1 || pag.PageSize > 100 {
 		return domain.Record{}, domain.ErrInvalidLimit
 	}
 	size := pag.PageSize
 	var records []domain.Record
-	for i := 0; ; i++ {
-		if i == e.pageCap(o) {
+	for index := 0; ; index++ {
+		if index == e.pageCap(operation) {
 			return domain.Record{}, domain.ErrPageCapReached
 		}
-		if i > 0 {
-			if err := e.ports.Clock.Sleep(ctx, pageAllMinDelay); err != nil {
-				return domain.Record{}, err
-			}
+		if err := e.pageWait(ctx, index); err != nil {
+			return domain.Record{}, err
 		}
-		offset := i * size
-		var root any
-		var err error
-		if pag.In == "body" {
-			root, err = e.fetch(ctx, withPageBody(o, offset, size), args, nil)
-		} else {
-			extra := url.Values{
-				pageAllLimitKey:  {strconv.Itoa(size)},
-				pageAllOffsetKey: {strconv.Itoa(offset)},
-			}
-			root, err = e.fetch(ctx, o, args, extra)
-		}
+		root, err := e.fetchPageAllPage(ctx, operation, args, index*size, size)
 		if err != nil {
 			return domain.Record{}, err
 		}
-		items, err := pageItems(o, args, root, budget, e.base)
+		items, err := pageItems(operation, args, root, budget, e.base)
 		if err != nil {
 			return domain.Record{}, err
 		}
@@ -219,30 +232,40 @@ func (e *Engine) readPageAll(ctx context.Context, o spec.Operation, args domain.
 	return domain.NewList(records), nil
 }
 
+// fetchPageAllPage fetches the page at the offset, with the fixed page size, in the body or in the query.
+func (e *Engine) fetchPageAllPage(ctx context.Context, operation spec.Operation, args domain.Args, offset, size int) (any, error) {
+	if operation.Pagination.In == inBody {
+		return e.fetch(ctx, withPageBody(operation, offset, size), args, nil)
+	}
+	extra := url.Values{
+		pageAllLimitKey:  {strconv.Itoa(size)},
+		pageAllOffsetKey: {strconv.Itoa(offset)},
+	}
+	return e.fetch(ctx, operation, args, extra)
+}
+
 // withPageBody returns the operation with the paging keys of one page-all page joined into its JSON body. The
 // declared body stays, and the paging keys beat a declared key of the same name, so the declared document cannot
 // move the walk off its pages.
-func withPageBody(o spec.Operation, offset, size int) spec.Operation {
+func withPageBody(operation spec.Operation, offset, size int) spec.Operation {
 	body := map[string]any{
 		pageAllOffsetKey: offset,
 		pageAllLimitKey:  size,
 	}
-	for k, v := range o.Body {
+	for k, v := range operation.Body {
 		if k != pageAllOffsetKey && k != pageAllLimitKey {
 			body[k] = v
 		}
 	}
-	o.Body = body
-	return o
+	operation.Body = body
+	return operation
 }
 
 // argsWith returns the args with the given values set, so one page of a body-paged read renders its paging values
 // into the JSON body. The query keeps only the declared query parameters, so the values travel in the body alone.
 func argsWith(args domain.Args, set map[string]any) domain.Args {
 	vals := args.Values()
-	for k, v := range set {
-		vals[k] = v
-	}
+	maps.Copy(vals, set)
 	return domain.NewArgs(vals)
 }
 

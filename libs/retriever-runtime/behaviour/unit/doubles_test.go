@@ -61,13 +61,13 @@ func kiwiSource(t *testing.T, id string, tags ...string) domain.Source {
 }
 
 // source builds one source of the kind, on the example host of its ID.
-func source(t *testing.T, id string, kind domain.SourceKind, credential string, tags ...string) domain.Source {
+func source(t *testing.T, ident string, kind domain.SourceKind, credential string, tags ...string) domain.Source {
 	t.Helper()
-	sid, err := domain.NewSourceID(id)
+	sid, err := domain.NewSourceID(ident)
 	if err != nil {
-		t.Fatalf("NewSourceID(%q): %v", id, err)
+		t.Fatalf("NewSourceID(%q): %v", ident, err)
 	}
-	endpoint, err := domain.NewEndpoint("https://" + id + ".example.test")
+	endpoint, err := domain.NewEndpoint("https://" + ident + ".example.test")
 	if err != nil {
 		t.Fatalf("NewEndpoint: %v", err)
 	}
@@ -117,7 +117,7 @@ func objectReply(t *testing.T, op domain.OperationID, value any) domain.Record {
 func listReply(t *testing.T, op domain.OperationID, count int) domain.Record {
 	t.Helper()
 	items := make([]domain.Record, 0, count)
-	for i := 0; i < count; i++ {
+	for range count {
 		items = append(items, objectReply(t, op, "value"))
 	}
 	return domain.NewList(items)

@@ -9,8 +9,9 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // wireWikiDoc is the example wiki spec of the engine's own fixture, copied here so that the bindings read no file. It
@@ -315,7 +316,7 @@ func wireReplace(t *testing.T, doc, from, to string) string {
 // wireSource returns a source of the named kind on the endpoint, with the example credential name.
 func wireSource(t *testing.T, kindName, endpoint string) domain.Source {
 	t.Helper()
-	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: kindName})
+	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: kindName, Display: "", UsesIdentity: false})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,11 +324,11 @@ func wireSource(t *testing.T, kindName, endpoint string) domain.Source {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := domain.NewSourceID("wiki-main")
+	sourceID, err := domain.NewSourceID("wiki-main")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ep, err := domain.NewEndpoint(endpoint)
+	wantEndpoint, err := domain.NewEndpoint(endpoint)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +340,7 @@ func wireSource(t *testing.T, kindName, endpoint string) domain.Source {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return domain.NewSource(id, kind, tags, ep, cred)
+	return domain.NewSource(sourceID, kind, tags, wantEndpoint, cred)
 }
 
 // wirePorts returns the ports of a binding that answers from an in-memory round tripper.
@@ -356,6 +357,8 @@ func wirePorts(clock engine.Clock, rt *rebindTransport) engine.Ports {
 //
 // @scenario specs/libs/retriever-engine/behaviours/construction-and-gateway.feature: An engine is built from the validated fixture without any edit
 func TestConstructionBuildsFromTheFixtureWithoutEdit(t *testing.T) {
+	t.Parallel()
+
 	s := rebindDoc(t, wireWikiDoc)
 	rt := rebindReplies(rebindJSON(200, `{"items":[],"next_cursor":null}`))
 	eng, err := engine.New(s, rebindSource(t), wirePorts(&rebindClock{}, rt))
@@ -371,6 +374,8 @@ func TestConstructionBuildsFromTheFixtureWithoutEdit(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/construction-and-gateway.feature: An engine is refused for a spec of another kind
 func TestConstructionRefusesASpecOfAnotherKind(t *testing.T) {
+	t.Parallel()
+
 	s := rebindDoc(t, wireWikiDoc)
 	src := wireSource(t, "jira", "https://docs.example.test")
 	eng, err := engine.New(s, src, wirePorts(&rebindClock{}, rebindReplies(rebindJSON(200, "{}"))))
@@ -386,6 +391,8 @@ func TestConstructionRefusesASpecOfAnotherKind(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/construction-and-gateway.feature: An engine is refused for a host outside the host suffix of the spec
 func TestConstructionRefusesAHostOutsideTheSuffix(t *testing.T) {
+	t.Parallel()
+
 	s := rebindDoc(t, wireWikiDoc)
 	src := wireSource(t, "example-wiki", "https://docs.example.org")
 	eng, err := engine.New(s, src, wirePorts(&rebindClock{}, rebindReplies(rebindJSON(200, "{}"))))
@@ -401,6 +408,8 @@ func TestConstructionRefusesAHostOutsideTheSuffix(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/construction-and-gateway.feature: An engine is refused when a port it needs is not configured
 func TestConstructionRefusesAMissingPort(t *testing.T) {
+	t.Parallel()
+
 	s := rebindDoc(t, wireWikiDoc)
 	ports := engine.Ports{Identities: rebindIdentities{}, Clock: &rebindClock{}, Transport: rebindReplies(rebindJSON(200, "{}"))}
 	eng, err := engine.New(s, rebindSource(t), ports)
@@ -416,6 +425,8 @@ func TestConstructionRefusesAMissingPort(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/construction-and-gateway.feature: An engine is refused for basic authentication with no identity port
 func TestConstructionRefusesBasicAuthWithoutIdentityPort(t *testing.T) {
+	t.Parallel()
+
 	doc := wireReplace(t, wireWikiDoc, "auth:\n  type: bearer\n  credential_env: EXAMPLE_WIKI_API_KEY",
 		"auth:\n  type: basic\n  credential_env: EXAMPLE_WIKI_API_KEY\n  identity_env: EXAMPLE_WIKI_EMAIL")
 	s := rebindDoc(t, doc)
@@ -433,12 +444,14 @@ func TestConstructionRefusesBasicAuthWithoutIdentityPort(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/construction-and-gateway.feature: Basic authentication sends the identity and the key in the authorization header
 func TestConstructionBasicAuthSendsIdentityAndKey(t *testing.T) {
+	t.Parallel()
+
 	doc := wireReplace(t, wireWikiDoc, "auth:\n  type: bearer\n  credential_env: EXAMPLE_WIKI_API_KEY",
 		"auth:\n  type: basic\n  credential_env: EXAMPLE_WIKI_API_KEY\n  identity_env: EXAMPLE_WIKI_EMAIL")
 	s := rebindDoc(t, doc)
-	rt := rebindReplies(rebindJSON(200, `{"items":[],"next_cursor":null}`))
+	rebindTransport := rebindReplies(rebindJSON(200, `{"items":[],"next_cursor":null}`))
 	src := rebindSource(t).WithIdentity(mustIdentityRef(t, "EXAMPLE_WIKI_EMAIL"))
-	eng, err := engine.New(s, src, wirePorts(&rebindClock{}, rt))
+	eng, err := engine.New(s, src, wirePorts(&rebindClock{}, rebindTransport))
 	if err != nil {
 		t.Fatalf("engine.New: %v", err)
 	}
@@ -446,7 +459,7 @@ func TestConstructionBasicAuthSendsIdentityAndKey(t *testing.T) {
 		t.Fatalf("Read: %v", err)
 	}
 	want := "Basic " + base64.StdEncoding.EncodeToString([]byte(rebindIdentity+":"+rebindKey))
-	if got := rt.seen()[0].header.Get("Authorization"); got != want {
+	if got := rebindTransport.seen()[0].header.Get("Authorization"); got != want {
 		t.Fatalf("Authorization = %q, want the basic form of the identity and the key", got)
 	}
 }
@@ -455,6 +468,8 @@ func TestConstructionBasicAuthSendsIdentityAndKey(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/construction-and-gateway.feature: Header authentication sends the key in the header the spec declares
 func TestConstructionHeaderAuthSendsKeyInTheDeclaredHeader(t *testing.T) {
+	t.Parallel()
+
 	doc := wireReplace(t, wireWikiDoc, "auth:\n  type: bearer\n  credential_env: EXAMPLE_WIKI_API_KEY",
 		"auth:\n  type: header\n  credential_env: EXAMPLE_WIKI_API_KEY\n  header_name: X-Example-Key")
 	s := rebindDoc(t, doc)
@@ -477,6 +492,8 @@ func TestConstructionHeaderAuthSendsKeyInTheDeclaredHeader(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/construction-and-gateway.feature: A time limit the spec sets applies to the request, and the default applies when the spec sets none
 func TestConstructionTimeLimitFollowsTheSpec(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name      string
 		doc       string
@@ -485,9 +502,11 @@ func TestConstructionTimeLimitFollowsTheSpec(t *testing.T) {
 		{"10 seconds", wireReplace(t, wireWikiDoc, "timeout_seconds: 20", "timeout_seconds: 10"), 10},
 		{"no time limit", wireReplace(t, wireWikiDoc, "limits:\n  timeout_seconds: 20\n", "limits:\n"), 30},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			s := rebindDoc(t, c.doc)
+	for _, item := range cases {
+		t.Run(item.name, func(t *testing.T) {
+			t.Parallel()
+
+			s := rebindDoc(t, item.doc)
 			clock := &rebindClock{}
 			rt := rebindReplies(rebindJSON(200, `{"items":[],"next_cursor":null}`))
 			eng := rebindEngine(t, s, rt, clock)
@@ -499,8 +518,8 @@ func TestConstructionTimeLimitFollowsTheSpec(t *testing.T) {
 				t.Fatal("the request ran under no time limit")
 			}
 			for _, d := range limits {
-				if int(d.Seconds()) != c.effective {
-					t.Fatalf("time limit = %v, want %d seconds", d, c.effective)
+				if int(d.Seconds()) != item.effective {
+					t.Fatalf("time limit = %v, want %d seconds", d, item.effective)
 				}
 			}
 		})
@@ -512,9 +531,11 @@ func TestConstructionTimeLimitFollowsTheSpec(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/construction-and-gateway.feature: A hand-built model that breaks a rule of the spec is refused when the engine is built
 func TestConstructionRefusesAHandBuiltModelThatBreaksASpecRule(t *testing.T) {
+	t.Parallel()
+
 	faults := []struct {
-		name   string
-		break_ func(op *spec.Operation)
+		name      string
+		breakSpec func(op *spec.Operation)
 	}{
 		{"a partial path slot", func(op *spec.Operation) { op.Path = "/docs/x{id}" }},
 		{"a reserved header name in its header list", func(op *spec.Operation) {
@@ -522,23 +543,24 @@ func TestConstructionRefusesAHandBuiltModelThatBreaksASpecRule(t *testing.T) {
 		}},
 		{"a pointer that does not start with a slash", func(op *spec.Operation) { op.Response.Items = "items" }},
 	}
-	for _, f := range faults {
-		t.Run(f.name, func(t *testing.T) {
+	for _, field := range faults {
+		t.Run(field.name, func(t *testing.T) {
+			t.Parallel()
+
 			base := rebindDoc(t, wireWikiDoc)
 			model := *base
 			ops := append([]spec.Operation(nil), base.Operations...)
-			f.break_(&ops[0])
+			field.breakSpec(&ops[0])
 			model.Operations = ops
-			rt := rebindReplies(rebindJSON(200, "{}"))
-			eng, err := engine.New(&model, rebindSource(t), wirePorts(&rebindClock{}, rt))
-			var inv *spec.InvalidError
-			if !errors.As(err, &inv) {
+			rebindTransport := rebindReplies(rebindJSON(200, "{}"))
+			eng, err := engine.New(&model, rebindSource(t), wirePorts(&rebindClock{}, rebindTransport))
+			if _, ok := errors.AsType[*spec.InvalidError](err); !ok {
 				t.Fatalf("err = %v, want the spec refusal", err)
 			}
 			if eng != nil {
 				t.Fatal("an engine was returned for a model that breaks a spec rule")
 			}
-			if n := len(rt.seen()); n != 0 {
+			if n := len(rebindTransport.seen()); n != 0 {
 				t.Fatalf("the refused model sent %d requests, want 0", n)
 			}
 		})
@@ -550,15 +572,17 @@ func TestConstructionRefusesAHandBuiltModelThatBreaksASpecRule(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/construction-and-gateway.feature: A collections read refuses a spec that gives no operation the list-collections role
 func TestConstructionCollectionsReadNeedsTheListCollectionsRole(t *testing.T) {
+	t.Parallel()
+
 	doc := wireReplace(t, wireWikiDoc, "    role: list-collections\n", "")
 	s := rebindDoc(t, doc)
-	rt := rebindReplies(rebindJSON(200, `{"items":[]}`))
-	eng := rebindEngine(t, s, rt, &rebindClock{})
+	rebindTransport := rebindReplies(rebindJSON(200, `{"items":[]}`))
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
 	_, err := eng.ListCollections(context.Background())
 	if !errors.Is(err, domain.ErrUnsupportedOperation) {
 		t.Fatalf("err = %v, want ErrUnsupportedOperation", err)
 	}
-	if n := len(rt.seen()); n != 0 {
+	if n := len(rebindTransport.seen()); n != 0 {
 		t.Fatalf("the unsupported read sent %d requests, want 0", n)
 	}
 }
@@ -568,6 +592,8 @@ func TestConstructionCollectionsReadNeedsTheListCollectionsRole(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/construction-and-gateway.feature: A collections read returns the ID and name of each collection
 func TestConstructionListCollectionsReturnsIDAndName(t *testing.T) {
+	t.Parallel()
+
 	s := rebindDoc(t, wireWikiDoc+wireGatewayOps)
 	rt := rebindReplies(rebindJSON(200, `{"items":[`+
 		`{"id":"col-1","name":"Handbook"},`+
@@ -582,7 +608,7 @@ func TestConstructionListCollectionsReturnsIDAndName(t *testing.T) {
 	if !reflect.DeepEqual(cols, want) {
 		t.Fatalf("collections = %+v, want the ID and name of each collection %+v", cols, want)
 	}
-	if n := reflect.TypeOf(domain.Collection{}).NumField(); n != 2 {
+	if n := reflect.TypeFor[domain.Collection]().NumField(); n != 2 {
 		t.Fatalf("domain.Collection has %d fields, want only the ID and the name", n)
 	}
 }
@@ -591,6 +617,8 @@ func TestConstructionListCollectionsReturnsIDAndName(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/construction-and-gateway.feature: A collections read fails with the read's error when the source reply fails
 func TestConstructionCollectionsReadReturnsTheFailedReplyError(t *testing.T) {
+	t.Parallel()
+
 	s := rebindDoc(t, wireWikiDoc)
 	rt := rebindReplies(rebindJSON(500, `{"message":"boom"}`))
 	eng := rebindEngine(t, s, rt, &rebindClock{})
@@ -607,6 +635,8 @@ func TestConstructionCollectionsReadReturnsTheFailedReplyError(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/construction-and-gateway.feature: A collections read refuses a reply whose items are not a list
 func TestConstructionCollectionsReadRefusesItemsThatAreNotAList(t *testing.T) {
+	t.Parallel()
+
 	s := rebindDoc(t, wireWikiDoc)
 	rt := rebindReplies(rebindJSON(200, `{"items":{"id":"col-1","name":"Handbook"}}`))
 	eng := rebindEngine(t, s, rt, &rebindClock{})
@@ -620,14 +650,16 @@ func TestConstructionCollectionsReadRefusesItemsThatAreNotAList(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/construction-and-gateway.feature: A read of an operation the spec does not declare is unsupported and sends no request
 func TestConstructionUndeclaredOperationIsUnsupported(t *testing.T) {
+	t.Parallel()
+
 	s := rebindDoc(t, wireWikiDoc)
-	rt := rebindReplies(rebindJSON(200, "{}"))
-	eng := rebindEngine(t, s, rt, &rebindClock{})
+	rebindTransport := rebindReplies(rebindJSON(200, "{}"))
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
 	_, err := eng.Read(context.Background(), "example-wiki.docs.unknown", domain.NewArgs(nil))
 	if !errors.Is(err, domain.ErrUnsupportedOperation) {
 		t.Fatalf("err = %v, want ErrUnsupportedOperation", err)
 	}
-	if n := len(rt.seen()); n != 0 {
+	if n := len(rebindTransport.seen()); n != 0 {
 		t.Fatalf("the unsupported read sent %d requests, want 0", n)
 	}
 }
@@ -636,14 +668,16 @@ func TestConstructionUndeclaredOperationIsUnsupported(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/construction-and-gateway.feature: The read path refuses a write operation and sends no request
 func TestConstructionReadPathRefusesAWriteOperation(t *testing.T) {
+	t.Parallel()
+
 	s := rebindDoc(t, wireWikiDoc)
-	rt := rebindReplies(rebindJSON(201, `{"id":"doc-2"}`))
-	eng := rebindEngine(t, s, rt, &rebindClock{})
+	rebindTransport := rebindReplies(rebindJSON(201, `{"id":"doc-2"}`))
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
 	_, err := eng.Read(context.Background(), "example-wiki.docs.create", domain.NewArgs(map[string]any{"title": "First document"}))
 	if !errors.Is(err, domain.ErrWrongOperationClass) {
 		t.Fatalf("err = %v, want ErrWrongOperationClass", err)
 	}
-	if n := len(rt.seen()); n != 0 {
+	if n := len(rebindTransport.seen()); n != 0 {
 		t.Fatalf("the refused write sent %d requests, want 0", n)
 	}
 }
@@ -653,14 +687,16 @@ func TestConstructionReadPathRefusesAWriteOperation(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/construction-and-gateway.feature: A read that needs a converter the engine does not serve fails before any request
 func TestConstructionReadNeedingAnUnservedConverterIsUnsupported(t *testing.T) {
+	t.Parallel()
+
 	s := rebindDoc(t, wireWikiDoc)
-	rt := rebindReplies(rebindJSON(200, "{}"))
-	eng := rebindEngine(t, s, rt, &rebindClock{})
+	rebindTransport := rebindReplies(rebindJSON(200, "{}"))
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
 	_, err := eng.Read(context.Background(), "example-wiki.docs.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
 	if !errors.Is(err, domain.ErrUnsupportedOperation) {
 		t.Fatalf("err = %v, want ErrUnsupportedOperation", err)
 	}
-	if n := len(rt.seen()); n != 0 {
+	if n := len(rebindTransport.seen()); n != 0 {
 		t.Fatalf("the unsupported read sent %d requests, want 0", n)
 	}
 }

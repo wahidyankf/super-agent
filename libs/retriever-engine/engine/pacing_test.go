@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
 )
 
@@ -15,10 +16,12 @@ import (
 // succeeds. A 429 wait shorter than the delay is topped up to it, so a single read such as the Jira whoami keeps the
 // spacing of the Go gateway it replaces: three requests leave two waits of 100 ms.
 func TestPacing_ASingleReadRetryWaitsTheMinDelay(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, clock := newStubEngine(t, loadSpec(t))
 	stub.Script("GET", "/v1/docs/search",
-		replay.Reply{Status: http.StatusTooManyRequests, Header: map[string][]string{"Retry-After": {"0"}}},
-		replay.Reply{Status: http.StatusTooManyRequests, Header: map[string][]string{"Retry-After": {"0"}}},
+		replay.Reply{Status: http.StatusTooManyRequests, Header: map[string][]string{"Retry-After": {"0"}}, Body: nil},
+		replay.Reply{Status: http.StatusTooManyRequests, Header: map[string][]string{"Retry-After": {"0"}}, Body: nil},
 		page(`{"id":"doc-1"}`))
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.search", domain.NewArgs(nil)); err != nil {
 		t.Fatalf("Read: %v", err)
@@ -35,9 +38,11 @@ func TestPacing_ASingleReadRetryWaitsTheMinDelay(t *testing.T) {
 // TestPacing_ASingleReadKeepsALongerRetryWait checks that a 429 wait longer than the pacing delay is kept as the
 // reply asks: a longer Retry-After already covers the delay, so nothing is added.
 func TestPacing_ASingleReadKeepsALongerRetryWait(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, clock := newStubEngine(t, loadSpec(t))
 	stub.Script("GET", "/v1/docs/search",
-		replay.Reply{Status: http.StatusTooManyRequests, Header: map[string][]string{"Retry-After": {"1"}}},
+		replay.Reply{Status: http.StatusTooManyRequests, Header: map[string][]string{"Retry-After": {"1"}}, Body: nil},
 		page(`{"id":"doc-1"}`))
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.search", domain.NewArgs(nil)); err != nil {
 		t.Fatalf("Read: %v", err)
@@ -51,6 +56,8 @@ func TestPacing_ASingleReadKeepsALongerRetryWait(t *testing.T) {
 // TestPacing_OffsetPagesAreSpacedToTheMinDelay reads three offset pages, the last one short. The engine waits the
 // pacing delay before every page after the first, so the three requests leave two waits of 100 ms.
 func TestPacing_OffsetPagesAreSpacedToTheMinDelay(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, clock := newStubEngine(t, loadSpec(t))
 	stub.Script("GET", "/v1/docs/page?limit=2&offset=0", page(`{"items":[{"id":"doc-1"},{"id":"doc-2"}]}`))
 	stub.Script("GET", "/v1/docs/page?limit=2&offset=2", page(`{"items":[{"id":"doc-3"},{"id":"doc-4"}]}`))
@@ -71,6 +78,8 @@ func TestPacing_OffsetPagesAreSpacedToTheMinDelay(t *testing.T) {
 // TestPacing_CursorPagesAreSpacedToTheMinDelay reads two cursor pages. The engine waits the pacing delay before the
 // second page, so the two requests leave one wait of 100 ms.
 func TestPacing_CursorPagesAreSpacedToTheMinDelay(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, clock := newStubEngine(t, loadSpec(t))
 	stub.Script("GET", "/v1/docs?limit=20", page(`{"items":[{"id":"doc-1"}],"next_cursor":"c2"}`))
 	stub.Script("GET", "/v1/docs?cursor=c2&limit=20", page(`{"items":[{"id":"doc-2"}],"next_cursor":null}`))

@@ -36,23 +36,23 @@ func mcpResources(inv *invocation) ([]string, error) {
 // command with status 2 before anything is written to standard output. Interrupt and SIGTERM end the session with their
 // statuses.
 func runMCP(inv *invocation) error {
-	rt := inv.rt
+	rtm := inv.rt
 	resources, err := mcpResources(inv)
 	if err != nil {
-		return exitStatus{code: mcpExitNotDone, err: err}
+		return exitStatusError{code: mcpExitNotDone, err: err}
 	}
-	if rt.setupErr != nil {
-		return exitStatus{code: mcpExitNotDone, err: setupError{err: rt.setupErr}}
+	if rtm.setupErr != nil {
+		return exitStatusError{code: mcpExitNotDone, err: setupError{err: rtm.setupErr}}
 	}
-	if rt.mcp == nil {
-		return exitStatus{code: mcpExitNotDone, err: errNotConfigured}
+	if rtm.mcp == nil {
+		return exitStatusError{code: mcpExitNotDone, err: errNotConfigured}
 	}
 
-	ctx, stop := withSignals(rt.ctx, rt.notify, rt.stop)
+	ctx, stop := withSignals(rtm.ctx, rtm.notify, rtm.stop)
 	defer stop()
 
 	done := make(chan error, 1)
-	go func() { done <- rt.mcp(ctx, resources, rt.stdin, rt.stdout) }()
+	go func() { done <- rtm.mcp(ctx, resources, rtm.stdin, rtm.stdout) }()
 
 	// A signal wins over the session's own end: the session may end as a result of the same cancellation, and the status
 	// must still name the signal. The session is not waited for, because a blocked read on standard input cannot hold it.
@@ -64,13 +64,13 @@ func runMCP(inv *invocation) error {
 	case <-ctx.Done():
 	}
 	if code, ok := endedBySignal(ctx); ok {
-		return exitStatus{code: code}
+		return exitStatusError{code: code, err: nil}
 	}
 	if ended == nil && ctx.Err() != nil {
 		ended = fmt.Errorf("the session was cancelled: %w", context.Cause(ctx))
 	}
 	if ended != nil {
-		return exitStatus{code: mcpExitNotDone, err: ended}
+		return exitStatusError{code: mcpExitNotDone, err: ended}
 	}
-	return exitStatus{code: mcpExitOK}
+	return exitStatusError{code: mcpExitOK, err: nil}
 }

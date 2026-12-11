@@ -6,4 +6,4 @@ and delete. The cmd integration tests run the list operation over loopback HTTPS
 
 Copy the file into a connectors folder, or pass that folder with `--connectors-dir`. The
 [add a spec connector](../../../../docs/how-to/add-a-spec-connector.md) how-to explains each step. The
-`cmd/retriever` integration tests load this file, so an edit that breaks it fails the build.
+`internal/wiring` integration tests load this file, so an edit that breaks it fails the build.

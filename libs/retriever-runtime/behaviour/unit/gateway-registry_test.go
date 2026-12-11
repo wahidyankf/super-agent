@@ -7,6 +7,7 @@ import (
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-runtime/registry"
 )
 
@@ -15,20 +16,22 @@ var errBuild = errors.New("the build failed")
 
 // @scenario specs/libs/retriever-runtime/behaviours/gateway-registry.feature: Two requests for the same source get the same gateway
 func TestTwoRequestsForTheSameSourceGetTheSameGateway(t *testing.T) {
+	t.Parallel()
+
 	builds := 0
 	gw := &wiki{id: "docs"}
-	r := registry.New(map[domain.SourceKind]registry.Builder{
+	resolver := registry.New(map[domain.SourceKind]registry.Builder{
 		domain.KindOutline: func(domain.Source) (ports.SourceGateway, error) {
 			builds++
 			return gw, nil
 		},
 	})
 	src := outlineSource(t, "docs")
-	first, err := r.For(src)
+	first, err := resolver.For(src)
 	if err != nil {
 		t.Fatalf("For error = %v", err)
 	}
-	second, err := r.For(src)
+	second, err := resolver.For(src)
 	if err != nil {
 		t.Fatalf("For error = %v", err)
 	}
@@ -42,17 +45,19 @@ func TestTwoRequestsForTheSameSourceGetTheSameGateway(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/gateway-registry.feature: Two sources get two gateways
 func TestTwoSourcesGetTwoGateways(t *testing.T) {
+	t.Parallel()
+
 	var asked []string
-	r := registry.New(map[domain.SourceKind]registry.Builder{
+	resolver := registry.New(map[domain.SourceKind]registry.Builder{
 		domain.KindOutline: func(src domain.Source) (ports.SourceGateway, error) {
 			return &wiki{id: src.ID().String(), asked: &asked}, nil
 		},
 	})
-	docs, err := r.For(outlineSource(t, "docs"))
+	docs, err := resolver.For(outlineSource(t, "docs"))
 	if err != nil {
 		t.Fatalf("For(docs) error = %v", err)
 	}
-	wikiGW, err := r.For(outlineSource(t, "wiki"))
+	wikiGW, err := resolver.For(outlineSource(t, "wiki"))
 	if err != nil {
 		t.Fatalf("For(wiki) error = %v", err)
 	}
@@ -69,6 +74,8 @@ func TestTwoSourcesGetTwoGateways(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/gateway-registry.feature: A source of a kind with no builder is refused as unsupported
 func TestASourceOfAKindWithNoBuilderIsRefusedAsUnsupported(t *testing.T) {
+	t.Parallel()
+
 	r := registry.New(map[domain.SourceKind]registry.Builder{
 		domain.KindOutline: builderFor(&wiki{id: "docs"}),
 	})
@@ -81,8 +88,10 @@ func TestASourceOfAKindWithNoBuilderIsRefusedAsUnsupported(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/gateway-registry.feature: A failed build is not kept and does not stop the other sources
 func TestAFailedBuildIsNotKeptAndDoesNotStopTheOtherSources(t *testing.T) {
+	t.Parallel()
+
 	wikiGW := &wiki{id: "wiki"}
-	r := registry.New(map[domain.SourceKind]registry.Builder{
+	resolver := registry.New(map[domain.SourceKind]registry.Builder{
 		domain.KindOutline: func(src domain.Source) (ports.SourceGateway, error) {
 			if src.ID().String() == "docs" {
 				return nil, errBuild
@@ -90,10 +99,10 @@ func TestAFailedBuildIsNotKeptAndDoesNotStopTheOtherSources(t *testing.T) {
 			return wikiGW, nil
 		},
 	})
-	if _, err := r.For(outlineSource(t, "docs")); !errors.Is(err, errBuild) {
+	if _, err := resolver.For(outlineSource(t, "docs")); !errors.Is(err, errBuild) {
 		t.Fatalf("For(docs) error = %v, want the build error", err)
 	}
-	gw, err := r.For(outlineSource(t, "wiki"))
+	gw, err := resolver.For(outlineSource(t, "wiki"))
 	if err != nil || gw == nil {
 		t.Fatalf("For(wiki) = %v, %v; want a gateway", gw, err)
 	}
@@ -101,6 +110,8 @@ func TestAFailedBuildIsNotKeptAndDoesNotStopTheOtherSources(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/gateway-registry.feature: A gateway that cannot read operations is refused as a reader
 func TestAGatewayThatCannotReadOperationsIsRefusedAsAReader(t *testing.T) {
+	t.Parallel()
+
 	r := registry.New(map[domain.SourceKind]registry.Builder{
 		domain.KindOutline: builderFor(plainGateway{w: &wiki{id: "docs"}}),
 	})
@@ -113,16 +124,18 @@ func TestAGatewayThatCannotReadOperationsIsRefusedAsAReader(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/gateway-registry.feature: The writer of a source is the gateway that writes
 func TestTheWriterOfASourceIsTheGatewayThatWrites(t *testing.T) {
+	t.Parallel()
+
 	gw := &wiki{id: "docs"}
-	r := registry.New(map[domain.SourceKind]registry.Builder{
+	resolver := registry.New(map[domain.SourceKind]registry.Builder{
 		domain.KindOutline: builderFor(gw),
 	})
 	src := outlineSource(t, "docs")
-	kept, err := r.For(src)
+	kept, err := resolver.For(src)
 	if err != nil {
 		t.Fatalf("For error = %v", err)
 	}
-	writer, err := r.Writer(src)
+	writer, err := resolver.Writer(src)
 	if err != nil {
 		t.Fatalf("Writer error = %v", err)
 	}
@@ -133,6 +146,8 @@ func TestTheWriterOfASourceIsTheGatewayThatWrites(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/gateway-registry.feature: A source whose kind has no builder has no writer
 func TestASourceWhoseKindHasNoBuilderHasNoWriter(t *testing.T) {
+	t.Parallel()
+
 	r := registry.New(map[domain.SourceKind]registry.Builder{
 		domain.KindOutline: builderFor(&wiki{id: "docs"}),
 	})

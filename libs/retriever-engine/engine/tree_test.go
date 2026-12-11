@@ -7,9 +7,10 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // treeDoc is a documents read whose response flattens the tree at /data depth first, computing the parent and the
@@ -109,57 +110,57 @@ operations:
 // buildChain returns a reply whose data holds one chain of n nodes, each with one child, so the tree is n levels
 // deep. The leaf carries no children key, like a real reply. Each tree level takes two JSON levels, an array and an
 // object, so n nodes nest 3+2*(n-1) levels deep under the data envelope.
-func buildChain(n int) string {
-	var b strings.Builder
-	b.WriteString(`{"data":[`)
-	for k := 0; k < n; k++ {
-		b.WriteString(`{"id":"n-`)
-		b.WriteString(itoa(k))
-		b.WriteString(`","title":"T `)
-		b.WriteString(itoa(k))
-		b.WriteString(`"`)
-		if k == n-1 {
-			b.WriteString(`}`)
+func buildChain(size int) string {
+	var builder strings.Builder
+	builder.WriteString(`{"data":[`)
+	for position := range size {
+		builder.WriteString(`{"id":"n-`)
+		builder.WriteString(itoa(position))
+		builder.WriteString(`","title":"T `)
+		builder.WriteString(itoa(position))
+		builder.WriteString(`"`)
+		if position == size-1 {
+			builder.WriteString(`}`)
 		} else {
-			b.WriteString(`,"children":[`)
+			builder.WriteString(`,"children":[`)
 		}
 	}
-	for k := 0; k < n-1; k++ {
-		b.WriteString(`]}`)
+	for range size - 1 {
+		builder.WriteString(`]}`)
 	}
-	b.WriteString(`]}`)
-	return b.String()
+	builder.WriteString(`]}`)
+	return builder.String()
 }
 
 // itoa returns the decimal text of a small non-negative number, without importing a converter for a test helper.
-func itoa(n int) string {
-	if n == 0 {
+func itoa(size int) string {
+	if size == 0 {
 		return "0"
 	}
-	var b [8]byte
-	i := len(b)
-	for n > 0 {
-		i--
-		b[i] = byte('0' + n%10)
-		n /= 10
+	var data [8]byte
+	index := len(data)
+	for size > 0 {
+		index--
+		data[index] = byte('0' + size%10)
+		size /= 10
 	}
-	return string(b[i:])
+	return string(data[index:])
 }
 
 // deepArrays returns a reply whose data holds one object wrapped in n arrays, so a reply without a tree nests past
 // the S9 cap of 64 levels.
-func deepArrays(n int) string {
-	var b strings.Builder
-	b.WriteString(`{"data":`)
-	for k := 0; k < n; k++ {
-		b.WriteString(`[`)
+func deepArrays(size int) string {
+	var builder strings.Builder
+	builder.WriteString(`{"data":`)
+	for range size {
+		builder.WriteString(`[`)
 	}
-	b.WriteString(`{"id":"x","title":"X"}`)
-	for k := 0; k < n; k++ {
-		b.WriteString(`]`)
+	builder.WriteString(`{"id":"x","title":"X"}`)
+	for range size {
+		builder.WriteString(`]`)
 	}
-	b.WriteString(`}`)
-	return b.String()
+	builder.WriteString(`}`)
+	return builder.String()
 }
 
 // treeItems reads the tree operation of the doc with the given arguments, and fails the test on any refusal. The
@@ -186,6 +187,8 @@ func treeItems(t *testing.T, doc string, args map[string]any, query, body string
 // read returns them depth first with the id of each parent node and the depth from 0. The top nodes take their
 // parent from the document_id parameter, and a read without it leaves them null.
 func TestTreeFlattensDepthFirstWithParentAndDepth(t *testing.T) {
+	t.Parallel()
+
 	const body = `{"data":[{"id":"a","title":"A","children":[{"id":"a1","title":"A1","children":[{"id":"a11","title":"A11"}]},{"id":"a2","title":"A2"}]},{"id":"b","title":"B"}]}`
 	items := treeItems(t, treeDoc, map[string]any{"document_id": "doc-0"}, "document_id=doc-0", body)
 	want := []struct {
@@ -202,17 +205,17 @@ func TestTreeFlattensDepthFirstWithParentAndDepth(t *testing.T) {
 	if len(items) != len(want) {
 		t.Fatalf("got %d items, want %d depth first", len(items), len(want))
 	}
-	for i, w := range want {
-		if got := items[i].Str("id"); got != w.id {
-			t.Fatalf("item %d id = %q, want %q", i, got, w.id)
+	for index, wantNode := range want {
+		if got := items[index].Str("id"); got != wantNode.id {
+			t.Fatalf("item %d id = %q, want %q", index, got, wantNode.id)
 		}
-		got, _ := items[i].Get("parent_id")
-		if got != w.parent {
-			t.Fatalf("item %d parentId = %v, want %v", i, got, w.parent)
+		got, _ := items[index].Get("parent_id")
+		if got != wantNode.parent {
+			t.Fatalf("item %d parentId = %v, want %v", index, got, wantNode.parent)
 		}
-		got, _ = items[i].Get("depth")
-		if got != w.depth {
-			t.Fatalf("item %d depth = %v, want %d", i, got, w.depth)
+		got, _ = items[index].Get("depth")
+		if got != wantNode.depth {
+			t.Fatalf("item %d depth = %v, want %d", index, got, wantNode.depth)
 		}
 	}
 	top := treeItems(t, treeDoc, nil, "", body)
@@ -226,6 +229,8 @@ func TestTreeFlattensDepthFirstWithParentAndDepth(t *testing.T) {
 // TestTreeDropsNodesPastMaxDepth nests a tree to 70 levels and proves the read keeps 65 levels of nodes, depths 0
 // to 64, dropping each deeper node with its subtree. A max_depth of 1 keeps the root and its children only.
 func TestTreeDropsNodesPastMaxDepth(t *testing.T) {
+	t.Parallel()
+
 	items := treeItems(t, treeDoc, nil, "", buildChain(70))
 	if len(items) != 65 {
 		t.Fatalf("got %d items, want 65 levels of nodes from a tree nested to 70 levels", len(items))
@@ -250,6 +255,8 @@ func TestTreeDropsNodesPastMaxDepth(t *testing.T) {
 // decodes, while any other reply nested past 64 levels fails with an unexpected response. A tree reply nested past
 // the fixed higher cap fails too, so the higher cap is fixed and not open-ended.
 func TestOnlyTreeRepliesGetTheHigherDecodeCap(t *testing.T) {
+	t.Parallel()
+
 	deep := treeItems(t, treeDoc, nil, "", buildChain(68))
 	if len(deep) != 65 {
 		t.Fatalf("got %d items, want 65 from a tree nested past 64 JSON levels", len(deep))
@@ -269,13 +276,15 @@ func TestOnlyTreeRepliesGetTheHigherDecodeCap(t *testing.T) {
 // TestTreeRefusesAModelWithoutRequiredId checks that the constructor closes the hand-built gap: a tree model without
 // a required id field is refused before any request is sent.
 func TestTreeRefusesAModelWithoutRequiredId(t *testing.T) {
-	s := loadSpecFrom(t, treeDoc)
-	stub, err := replay.New(s)
+	t.Parallel()
+
+	model := loadSpecFrom(t, treeDoc)
+	stub, err := replay.New(model)
 	if err != nil {
 		t.Fatalf("build the replay stub: %v", err)
 	}
-	s.Operations[0].Response.Fields["id"] = spec.Field{Pointer: "/id"}
-	if _, err := engine.New(s, testSource(t), stubPorts(stub, &fakeClock{})); err == nil {
+	model.Operations[0].Response.Fields["id"] = spec.Field{Pointer: "/id"}
+	if _, err := engine.New(model, testSource(t), stubPorts(stub, &fakeClock{})); err == nil {
 		t.Fatal("a tree model without a required id was accepted")
 	}
 }
@@ -345,6 +354,8 @@ operations:
 // TestTreePagesFlattenPerPage proves a paged tree read flattens each page depth first, with depths from 0 on every
 // page. The first page holds two roots with one child, and the short second page stops the read.
 func TestTreePagesFlattenPerPage(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, pagedTreeDoc))
 	stub.Script("GET", "/v1/treepage?limit=2&offset=0",
 		page(`{"data":[{"id":"a","title":"A","children":[{"id":"a1","title":"A1"}]},{"id":"b","title":"B"}]}`))
@@ -367,15 +378,15 @@ func TestTreePagesFlattenPerPage(t *testing.T) {
 	if len(items) != len(want) {
 		t.Fatalf("got %d items, want %d across two pages", len(items), len(want))
 	}
-	for i, w := range want {
-		if got := items[i].Str("id"); got != w.id {
-			t.Fatalf("item %d id = %q, want %q", i, got, w.id)
+	for index, wantNode := range want {
+		if got := items[index].Str("id"); got != wantNode.id {
+			t.Fatalf("item %d id = %q, want %q", index, got, wantNode.id)
 		}
-		if got, _ := items[i].Get("parent_id"); got != w.parent {
-			t.Fatalf("item %d parent_id = %v, want %v", i, got, w.parent)
+		if got, _ := items[index].Get("parent_id"); got != wantNode.parent {
+			t.Fatalf("item %d parent_id = %v, want %v", index, got, wantNode.parent)
 		}
-		if got, _ := items[i].Get("depth"); got != w.depth {
-			t.Fatalf("item %d depth = %v, want %d", i, got, w.depth)
+		if got, _ := items[index].Get("depth"); got != wantNode.depth {
+			t.Fatalf("item %d depth = %v, want %d", index, got, wantNode.depth)
 		}
 	}
 }

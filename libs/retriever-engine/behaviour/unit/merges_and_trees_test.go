@@ -7,8 +7,9 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // wireMergeOps is a mention search that merges three lists. Two lists carry the user label, and the reply holds
@@ -310,22 +311,22 @@ const wireFlatOps = `  - id: example-wiki.docs.flat
 
 // wireChain returns a reply whose data holds one chain of n tree nodes, each the child of the one before. A tree of n nodes
 // nests 3+2*(n-1) JSON levels deep under the data envelope.
-func wireChain(n int) string {
-	var b strings.Builder
-	b.WriteString(`{"data":[`)
-	for k := 0; k < n; k++ {
-		b.WriteString(`{"id":"n-` + strconv.Itoa(k) + `","title":"T ` + strconv.Itoa(k) + `"`)
-		if k == n-1 {
-			b.WriteString(`}`)
+func wireChain(size int) string {
+	var builder strings.Builder
+	builder.WriteString(`{"data":[`)
+	for k := range size {
+		builder.WriteString(`{"id":"n-` + strconv.Itoa(k) + `","title":"T ` + strconv.Itoa(k) + `"`)
+		if k == size-1 {
+			builder.WriteString(`}`)
 		} else {
-			b.WriteString(`,"children":[`)
+			builder.WriteString(`,"children":[`)
 		}
 	}
-	for k := 0; k < n-1; k++ {
-		b.WriteString(`]}`)
+	for range size - 1 {
+		builder.WriteString(`]}`)
 	}
-	b.WriteString(`]}`)
-	return b.String()
+	builder.WriteString(`]}`)
+	return builder.String()
 }
 
 // wireArrays returns a reply whose data is n arrays deep around one object, which nests n+2 JSON levels.
@@ -333,11 +334,11 @@ func wireArrays(n int) string {
 	return `{"data":` + strings.Repeat("[", n) + `{"id":"x","title":"X"}` + strings.Repeat("]", n) + `}`
 }
 
-// wireTreeIDs reads one tree reply through a model and returns its nodes in order.
-func wireTreeIDs(t *testing.T, model *spec.Spec, op domain.OperationID, body string) []domain.Record {
+// wireTreeIDs reads one tree reply of the tree read through a model and returns its nodes in order.
+func wireTreeIDs(t *testing.T, model *spec.Spec, body string) []domain.Record {
 	t.Helper()
 	rt := rebindReplies(rebindJSON(200, body))
-	rec, err := wireRun(t, model, rt, op, domain.NewArgs(nil))
+	rec, err := wireRun(t, model, rt, "example-wiki.docs.tree", domain.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -349,6 +350,8 @@ func wireTreeIDs(t *testing.T, model *spec.Spec, op domain.OperationID, body str
 //
 // @scenario specs/libs/retriever-engine/behaviours/merges-and-trees.feature: A merge keeps the declared order of its lists and tags each record with its list label
 func TestMergeKeepsDeclaredListOrderAndLabelsEachRecord(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, rebindHeader+wireMergeOps)
 	rt := rebindReplies(rebindJSON(200, `{"data":{"documents":[{"id":"d-1"}],"guests":[{"id":"g-1"}],"users":[{"id":"u-1"}]}}`))
 	rec, err := wireRun(t, model, rt, "example-wiki.mention.search", domain.NewArgs(nil))
@@ -374,6 +377,8 @@ func TestMergeKeepsDeclaredListOrderAndLabelsEachRecord(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/merges-and-trees.feature: A merge label wins over a kind field that the reply holds on each record
 func TestMergeLabelWinsOverTheReplyKindField(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, rebindHeader+wireMergeKindOps)
 	rt := rebindReplies(rebindJSON(200, `{"data":{"users":[{"id":"u-1","kind":"other"}],"documents":[{"id":"d-1","kind":"other"}]}}`))
 	rec, err := wireRun(t, model, rt, "example-wiki.mention.search", domain.NewArgs(nil))
@@ -392,6 +397,8 @@ func TestMergeLabelWinsOverTheReplyKindField(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/merges-and-trees.feature: A merge whose list is <problem> fails the read as unexpected
 func TestMergeListThatIsNotAListOfObjectsIsUnexpected(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		problem string
 		body    string
@@ -401,6 +408,8 @@ func TestMergeListThatIsNotAListOfObjectsIsUnexpected(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.problem, func(t *testing.T) {
+			t.Parallel()
+
 			model := rebindSpec(t, wireMergeOps)
 			rt := rebindReplies(rebindJSON(200, c.body))
 			_, err := wireRun(t, model, rt, "example-wiki.mention.search", domain.NewArgs(nil))
@@ -416,6 +425,8 @@ func TestMergeListThatIsNotAListOfObjectsIsUnexpected(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/merges-and-trees.feature: A merge that needs a converter the engine does not serve fails before any request
 func TestMergeNeedingAnUnservedConverterFailsBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, rebindHeader+wireMergeConvertOps)
 	rt := rebindReplies(rebindJSON(200, `{"data":{"users":[{"id":"u-1"}],"documents":[]}}`))
 	_, err := wireRun(t, model, rt, "example-wiki.mention.search", domain.NewArgs(nil))
@@ -431,8 +442,10 @@ func TestMergeNeedingAnUnservedConverterFailsBeforeAnyRequest(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/merges-and-trees.feature: A paged merge maps each page with the merge lists
 func TestPagedMergeMapsEachPageWithTheMergeLists(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, rebindHeader+wireMergePagedOps)
-	rt := rebindFunc(func(_ int, req rebindRequest) rebindReply {
+	rebindTransport := rebindFunc(func(_ int, req rebindRequest) rebindReply {
 		switch req.url.RawQuery {
 		case "limit=2&offset=0":
 			return rebindJSON(200, `{"data":{"users":[{"id":"u-1"},{"id":"u-2"}],"documents":[]}}`)
@@ -442,7 +455,7 @@ func TestPagedMergeMapsEachPageWithTheMergeLists(t *testing.T) {
 			return rebindJSON(200, `{"data":{"users":[],"documents":[]}}`)
 		}
 	})
-	rec, err := wireRun(t, model, rt, "example-wiki.mention.search", domain.NewArgs(nil))
+	rec, err := wireRun(t, model, rebindTransport, "example-wiki.mention.search", domain.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("a paged merge was refused: %v", err)
 	}
@@ -462,9 +475,11 @@ func TestPagedMergeMapsEachPageWithTheMergeLists(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/merges-and-trees.feature: A tree read returns its nodes depth first with each parent ID and depth
 func TestTreeReturnsNodesDepthFirstWithParentAndDepth(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, wireTreeDoc)
 	body := `{"data":[{"id":"a","children":[{"id":"a1","children":[{"id":"a11"}]},{"id":"a2"}]},{"id":"b"}]}`
-	nodes := wireTreeIDs(t, model, "example-wiki.docs.tree", body)
+	nodes := wireTreeIDs(t, model, body)
 	want := []struct {
 		id     string
 		parent any
@@ -479,15 +494,15 @@ func TestTreeReturnsNodesDepthFirstWithParentAndDepth(t *testing.T) {
 	if len(nodes) != len(want) {
 		t.Fatalf("got %d nodes, want %d", len(nodes), len(want))
 	}
-	for i, w := range want {
-		if got := nodes[i].Str("id"); got != w.id {
-			t.Fatalf("node %d id = %q, want %q depth first", i, got, w.id)
+	for index, wantNode := range want {
+		if got := nodes[index].Str("id"); got != wantNode.id {
+			t.Fatalf("node %d id = %q, want %q depth first", index, got, wantNode.id)
 		}
-		if got, _ := nodes[i].Get("parent_id"); got != w.parent {
-			t.Fatalf("node %d parent_id = %v, want %v", i, got, w.parent)
+		if got, _ := nodes[index].Get("parent_id"); got != wantNode.parent {
+			t.Fatalf("node %d parent_id = %v, want %v", index, got, wantNode.parent)
 		}
-		if got, _ := nodes[i].Get("depth"); got != w.depth {
-			t.Fatalf("node %d depth = %v, want %d", i, got, w.depth)
+		if got, _ := nodes[index].Get("depth"); got != wantNode.depth {
+			t.Fatalf("node %d depth = %v, want %d", index, got, wantNode.depth)
 		}
 	}
 }
@@ -496,8 +511,10 @@ func TestTreeReturnsNodesDepthFirstWithParentAndDepth(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/merges-and-trees.feature: A tree nested past its max depth keeps the levels up to the cap and drops each deeper node
 func TestTreeKeepsSixtyFiveLevelsAndDropsDeeperNodes(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, wireTreeDoc)
-	nodes := wireTreeIDs(t, model, "example-wiki.docs.tree", wireChain(70))
+	nodes := wireTreeIDs(t, model, wireChain(70))
 	if len(nodes) != 65 {
 		t.Fatalf("got %d nodes, want 65 levels from a chain of 70", len(nodes))
 	}
@@ -515,11 +532,13 @@ func TestTreeKeepsSixtyFiveLevelsAndDropsDeeperNodes(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/merges-and-trees.feature: A tree read with a max depth of one keeps the root and its children only
 func TestTreeWithMaxDepthOneKeepsRootsAndChildren(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, wireReplace(t, wireTreeDoc, "        root_parent_param: document_id\n",
 		"        root_parent_param: document_id\n        max_depth: 1\n"))
 	body := `{"data":[{"id":"a","children":[{"id":"a1","children":[{"id":"a11"}]},{"id":"a2"}]},{"id":"b"}]}`
-	nodes := wireTreeIDs(t, model, "example-wiki.docs.tree", body)
-	var ids []string
+	nodes := wireTreeIDs(t, model, body)
+	ids := make([]string, 0, len(nodes))
 	for _, n := range nodes {
 		ids = append(ids, n.Str("id"))
 	}
@@ -533,8 +552,10 @@ func TestTreeWithMaxDepthOneKeepsRootsAndChildren(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/merges-and-trees.feature: A tree reply nested past 64 JSON levels decodes, while any other reply nested that deep fails
 func TestTreeDecodesPastSixtyFourLevelsWhileOtherRepliesFail(t *testing.T) {
+	t.Parallel()
+
 	tree := rebindDoc(t, wireTreeDoc)
-	nodes := wireTreeIDs(t, tree, "example-wiki.docs.tree", wireChain(50))
+	nodes := wireTreeIDs(t, tree, wireChain(50))
 	if len(nodes) != 50 {
 		t.Fatalf("got %d nodes from a tree nested past 64 levels, want 50", len(nodes))
 	}
@@ -551,6 +572,8 @@ func TestTreeDecodesPastSixtyFourLevelsWhileOtherRepliesFail(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/merges-and-trees.feature: A hand-built tree model without its required ID field is refused before any request
 func TestTreeModelWithoutItsIDIsRefusedBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, wireTreeDoc)
 	model.Operations[0].Response.Fields["id"] = spec.Field{Pointer: "/id"}
 	rt := rebindReplies(rebindJSON(200, `{"data":[]}`))
@@ -566,8 +589,10 @@ func TestTreeModelWithoutItsIDIsRefusedBeforeAnyRequest(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/merges-and-trees.feature: A paged tree read flattens each page on its own with depths from zero on every page
 func TestPagedTreeFlattensEachPageFromDepthZero(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, rebindHeader+wirePagedTreeOps)
-	rt := rebindFunc(func(_ int, req rebindRequest) rebindReply {
+	rebindTransport := rebindFunc(func(_ int, req rebindRequest) rebindReply {
 		switch req.url.RawQuery {
 		case "limit=2&offset=0":
 			return rebindJSON(200, `{"data":[{"id":"a","title":"A","children":[{"id":"a1","title":"A1"}]},{"id":"b","title":"B"}]}`)
@@ -577,7 +602,7 @@ func TestPagedTreeFlattensEachPageFromDepthZero(t *testing.T) {
 			return rebindJSON(200, `{"data":[]}`)
 		}
 	})
-	rec, err := wireRun(t, model, rt, "example-wiki.docs.treepage", domain.NewArgs(nil))
+	rec, err := wireRun(t, model, rebindTransport, "example-wiki.docs.treepage", domain.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("a paged tree read was refused: %v", err)
 	}

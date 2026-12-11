@@ -19,10 +19,13 @@ It imports the contract only.
   file.
 - [configpaths/](./configpaths/README.md) decides where the catalog and the env file are read from. It reads no file.
 - [markdownfiles/](./markdownfiles/README.md) is the default export sink. It writes one Markdown file for each document.
+- `specfolder/` reads the connector spec files of one folder and returns each with its SHA-256 digest.
 - [scripts/](./scripts/README.md) holds the coverage exclusions that this module's gate reads.
 
 The packages take the file system, the environment, and the clock as parameters or fields. The app's composition root
 passes the real ones, and a unit test passes fakes. See [test gates](../../docs/reference/retriever-cli-test-gates.md).
+
+Read [architecture.md](./architecture.md) for the dependency rule of the module and the checks that hold it.
 
 ## Tests
 

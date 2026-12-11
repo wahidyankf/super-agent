@@ -24,7 +24,7 @@ func ExportDocument(
 	if err != nil {
 		return "", err
 	}
-	id, err := domain.NewDocumentID(documentID)
+	docID, err := domain.NewDocumentID(documentID)
 	if err != nil {
 		return "", err
 	}
@@ -32,11 +32,11 @@ func ExportDocument(
 	if err != nil {
 		return "", err
 	}
-	doc, err := gw.Document(ctx, id)
+	doc, err := gw.Document(ctx, docID)
 	if err != nil {
 		return "", err
 	}
-	location, err := sink.Write(ctx, id.String()+".md", []byte(doc.Markdown))
+	location, err := sink.Write(ctx, docID.String()+".md", []byte(doc.Markdown))
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", domain.ErrExportWriteFailed, err)
 	}

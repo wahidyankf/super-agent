@@ -11,10 +11,15 @@ import (
 )
 
 func TestAHangFaultOverTheRoundTripperTimesOutAtOnce(t *testing.T) {
+	t.Parallel()
+
 	stub := newStub(t)
 	stub.SetFault(jirastub.Fault{Hang: true})
 	client := &http.Client{Transport: stub.RoundTripper()}
-	_, err := client.Get("https://jira-stub.invalid/rest/api/3/myself")
+	resp, err := getWithContext(client, "https://jira-stub.invalid/rest/api/3/myself")
+	if err == nil {
+		closeReply(t, resp)
+	}
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("hang error = %v, want the deadline the client would reach", err)
 	}
@@ -24,10 +29,15 @@ func TestAHangFaultOverTheRoundTripperTimesOutAtOnce(t *testing.T) {
 }
 
 func TestADropFaultOverTheRoundTripperReportsAClosedConnection(t *testing.T) {
+	t.Parallel()
+
 	stub := newStub(t)
 	stub.SetFault(jirastub.Fault{Drop: true})
 	client := &http.Client{Transport: stub.RoundTripper()}
-	_, err := client.Get("https://jira-stub.invalid/rest/api/3/myself")
+	resp, err := getWithContext(client, "https://jira-stub.invalid/rest/api/3/myself")
+	if err == nil {
+		closeReply(t, resp)
+	}
 	if err == nil || !strings.Contains(err.Error(), "closed before a reply") {
 		t.Fatalf("drop error = %v, want the connection-closed report", err)
 	}

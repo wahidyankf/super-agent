@@ -16,23 +16,23 @@ import (
 const outlinePrefix = "outline stub listening on "
 
 // outlineCollectionInfo asks the running Outline stub for one collection and returns its name.
-func outlineCollectionInfo(t *testing.T, client *http.Client, base, id string) string {
+func outlineCollectionInfo(t *testing.T, client *http.Client, base, collectionID string) string {
 	t.Helper()
-	body, err := json.Marshal(map[string]string{"id": id})
+	body, err := json.Marshal(map[string]string{"id": collectionID})
 	if err != nil {
 		t.Fatalf("encode the body: %v", err)
 	}
-	resp, err := client.Post(base+"/api/collections.info", "application/json", bytes.NewReader(body))
+	resp, err := postWithContext(client, base+"/api/collections.info", "application/json", bytes.NewReader(body))
 	if err != nil {
 		t.Fatalf("call the stub: %v", err)
 	}
-	defer resp.Body.Close()
+	defer closeReply(t, resp)
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatalf("read the reply: %v", err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("the stub answered %d for %s: %s", resp.StatusCode, id, data)
+		t.Fatalf("the stub answered %d for %s: %s", resp.StatusCode, collectionID, data)
 	}
 	var reply struct {
 		Data struct {
@@ -47,6 +47,8 @@ func outlineCollectionInfo(t *testing.T, client *http.Client, base, id string) s
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub-command.feature: The command refuses to start without a certificate file path
 func TestOutlineCommandRefusesToStartWithoutCAFile(t *testing.T) {
+	t.Parallel()
+
 	bin := commandBinary(t, "outlinestubcmd")
 	res := runCommand(t, nil, bin)
 	if res.code != 1 || !strings.Contains(res.stderr, "the -ca-file flag is required") {
@@ -59,6 +61,8 @@ func TestOutlineCommandRefusesToStartWithoutCAFile(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub-command.feature: The command refuses both status faults at once
 func TestOutlineCommandRefusesBothStatusFaultsAtOnce(t *testing.T) {
+	t.Parallel()
+
 	bin := commandBinary(t, "outlinestubcmd")
 	ca := filepath.Join(t.TempDir(), "ca.pem")
 	res := runCommand(t, nil, bin, "-ca-file", ca, "-list-status", "500", "-document-status", "503")
@@ -72,6 +76,8 @@ func TestOutlineCommandRefusesBothStatusFaultsAtOnce(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub-command.feature: A collection flag is read as id=name in the order given
 func TestOutlineCollectionFlagIsReadAsIDNameInOrderGiven(t *testing.T) {
+	t.Parallel()
+
 	bin := commandBinary(t, "outlinestubcmd")
 	cases := []struct {
 		name  string
@@ -81,21 +87,23 @@ func TestOutlineCollectionFlagIsReadAsIDNameInOrderGiven(t *testing.T) {
 		{"c1=Eng", "c1=Eng", "Eng"},
 		{"c1=", "c1=", "-collection wants id=name"},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			ca := filepath.Join(t.TempDir(), "ca.pem")
-			if c.value != "c1=Eng" {
-				res := runCommand(t, nil, bin, "-ca-file", ca, "-collection", c.value)
-				if res.code != 1 || !strings.Contains(res.stderr, c.want) {
-					t.Fatalf("status %d and stderr %q; want 1 with an error that holds %q", res.code, res.stderr, c.want)
+	for _, item := range cases {
+		t.Run(item.name, func(t *testing.T) {
+			t.Parallel()
+
+			authority := filepath.Join(t.TempDir(), "ca.pem")
+			if item.value != "c1=Eng" {
+				res := runCommand(t, nil, bin, "-ca-file", authority, "-collection", item.value)
+				if res.code != 1 || !strings.Contains(res.stderr, item.want) {
+					t.Fatalf("status %d and stderr %q; want 1 with an error that holds %q", res.code, res.stderr, item.want)
 				}
 				return
 			}
-			r := startCommand(t, nil, bin, "-ca-file", ca, "-collection", c.value)
+			r := startCommand(t, nil, bin, "-ca-file", authority, "-collection", item.value)
 			defer r.stop(t)
 			base := announcedURL(t, r.announce, outlinePrefix)
-			if got := outlineCollectionInfo(t, tlsClient(t, ca), base, "c1"); got != c.want {
-				t.Fatalf("the collection c1 is named %q, want %q", got, c.want)
+			if got := outlineCollectionInfo(t, tlsClient(t, authority), base, "c1"); got != item.want {
+				t.Fatalf("the collection c1 is named %q, want %q", got, item.want)
 			}
 		})
 	}
@@ -103,15 +111,17 @@ func TestOutlineCollectionFlagIsReadAsIDNameInOrderGiven(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub-command.feature: The command announces its loopback address after it writes the certificate
 func TestOutlineCommandAnnouncesLoopbackAddressAfterWritingCertificate(t *testing.T) {
+	t.Parallel()
+
 	bin := commandBinary(t, "outlinestubcmd")
-	ca := filepath.Join(t.TempDir(), "ca.pem")
-	r := startCommand(t, nil, bin, "-ca-file", ca)
-	defer r.stop(t)
+	authority := filepath.Join(t.TempDir(), "ca.pem")
+	r := startCommand(t, nil, bin, "-ca-file", authority)
+	t.Cleanup(func() { r.stop(t) })
 	base := announcedURL(t, r.announce, outlinePrefix)
 	if !strings.HasPrefix(base, "https://127.0.0.1:") {
 		t.Fatalf("the announced address %q is not a loopback TLS address", base)
 	}
-	data, err := os.ReadFile(ca)
+	data, err := os.ReadFile(authority)
 	if err != nil {
 		t.Fatalf("the certificate file is not written before the announcement: %v", err)
 	}
@@ -122,31 +132,35 @@ func TestOutlineCommandAnnouncesLoopbackAddressAfterWritingCertificate(t *testin
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub-command.feature: The command stops answering when its context ends
 func TestOutlineCommandStopsAnsweringWhenContextEnds(t *testing.T) {
+	t.Parallel()
+
 	bin := commandBinary(t, "outlinestubcmd")
 	ca := filepath.Join(t.TempDir(), "ca.pem")
-	r := startCommand(t, nil, bin, "-ca-file", ca)
-	base := announcedURL(t, r.announce, outlinePrefix)
+	running := startCommand(t, nil, bin, "-ca-file", ca)
+	base := announcedURL(t, running.announce, outlinePrefix)
 	client := tlsClient(t, ca)
-	before, err := client.Post(base+"/api/collections.list", "application/json", strings.NewReader(`{"offset":0,"limit":1}`))
+	before, err := postWithContext(client, base+"/api/collections.list", "application/json", strings.NewReader(`{"offset":0,"limit":1}`))
 	if err != nil {
 		t.Fatalf("call the stub before the stop: %v", err)
 	}
-	before.Body.Close()
+	closeReply(t, before)
 	if before.StatusCode != http.StatusOK {
 		t.Fatalf("the stub answered %d before the stop, want 200", before.StatusCode)
 	}
-	if code := r.stop(t); code != 0 {
+	if code := running.stop(t); code != 0 {
 		t.Fatalf("the command returned %d, want 0", code)
 	}
-	resp, err := client.Post(base+"/api/collections.info", "application/json", strings.NewReader("{}"))
+	resp, err := postWithContext(client, base+"/api/collections.info", "application/json", strings.NewReader("{}"))
 	if err == nil {
-		resp.Body.Close()
+		closeReply(t, resp)
 		t.Fatalf("the stub still answers at %s after its context ended", base)
 	}
 }
 
 // @scenario specs/libs/retriever-testkit/behaviours/outline-stub-command.feature: A documents file that is not JSON is refused with its parse error
 func TestOutlineDocumentsFileThatIsNotJSONIsRefused(t *testing.T) {
+	t.Parallel()
+
 	bin := commandBinary(t, "outlinestubcmd")
 	dir := t.TempDir()
 	ca := filepath.Join(dir, "ca.pem")

@@ -26,6 +26,10 @@ var (
 // fileMode is the permission of an exported file: readable by everyone, writable by its owner.
 const fileMode os.FileMode = 0o644
 
+// folderMode is the permission of the export folder that a write creates: readable and searchable by everyone,
+// writable by its owner.
+const folderMode os.FileMode = 0o755
+
 // TempFile is the part of a temporary export file that a write uses. *os.File satisfies it. The interface lets a test
 // make one step fail, which a real folder cannot do on demand.
 type TempFile interface {
@@ -69,7 +73,7 @@ func (s *Sink) Write(_ context.Context, name string, data []byte) (string, error
 	if err := checkName(name); err != nil {
 		return "", err
 	}
-	if err := s.fsys.MkdirAll(s.dir, 0o755); err != nil {
+	if err := s.fsys.MkdirAll(s.dir, folderMode); err != nil {
 		return "", fmt.Errorf("creating the export folder: %w", err)
 	}
 	target := filepath.Join(s.dir, name)
@@ -102,7 +106,7 @@ func (s *Sink) writeAtomic(dir, target string, data []byte) (err error) {
 	tmpName := tmp.Name()
 	defer func() {
 		if err != nil {
-			_ = s.fsys.Remove(tmpName)
+			_ = s.fsys.Remove(tmpName) //nolint:errcheck // a failed cleanup must not hide the write error the caller gets
 		}
 	}()
 	if _, err = tmp.Write(data); err != nil {

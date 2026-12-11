@@ -19,6 +19,8 @@ var paramKindsYAML string
 // the refusal happens before the request leaves: the engine binds every spec argument with the catalog rules, so the
 // Icon check that the Go gateway runs also runs here, with no new power.
 func TestAnInvalidIconValueIsRefusedBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := writeEngine(t, paramKindsYAML)
 	args := map[string]any{"title": "Weekly", "icon": "   "}
 	_, err := eng.Write(context.Background(), "example-wiki.templates.create", domain.NewArgs(args))
@@ -33,6 +35,8 @@ func TestAnInvalidIconValueIsRefusedBeforeAnyRequest(t *testing.T) {
 // TestAnInvalidURLListValueIsRefusedBeforeAnyRequest checks that a redirect address that is not HTTPS fails with the
 // catalog refusal, and that the refusal happens before the request leaves.
 func TestAnInvalidURLListValueIsRefusedBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := writeEngine(t, paramKindsYAML)
 	args := map[string]any{"name": "App", "redirectUris": []any{"http://app.example.test/callback"}}
 	_, err := eng.Write(context.Background(), "example-wiki.clients.create", domain.NewArgs(args))
@@ -47,6 +51,8 @@ func TestAnInvalidURLListValueIsRefusedBeforeAnyRequest(t *testing.T) {
 // TestAnInvalidEventListValueIsRefusedBeforeAnyRequest checks that an event name that is neither * nor dotted fails
 // with the catalog refusal, and that the refusal happens before the request leaves.
 func TestAnInvalidEventListValueIsRefusedBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := writeEngine(t, paramKindsYAML)
 	args := map[string]any{"name": "Hook", "events": []any{"bogus"}}
 	_, err := eng.Write(context.Background(), "example-wiki.hooks.create", domain.NewArgs(args))
@@ -61,6 +67,8 @@ func TestAnInvalidEventListValueIsRefusedBeforeAnyRequest(t *testing.T) {
 // TestValidIconURLListAndEventListValuesAreSent checks that values the catalog accepts reach the replay stub: the stub
 // keys each canned reply by the request the engine renders, so a run proves the replay support of the three kinds.
 func TestValidIconURLListAndEventListValuesAreSent(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := writeEngine(t, paramKindsYAML)
 	valid := []struct {
 		op   string
@@ -71,13 +79,13 @@ func TestValidIconURLListAndEventListValuesAreSent(t *testing.T) {
 		{"example-wiki.clients.create", map[string]any{"name": "App", "redirectUris": []any{"https://app.example.test/callback"}}, "doc-3"},
 		{"example-wiki.hooks.create", map[string]any{"name": "Hook", "events": []any{"*"}}, "doc-4"},
 	}
-	for _, c := range valid {
-		rec, err := eng.Write(context.Background(), domain.OperationID(c.op), domain.NewArgs(c.args))
+	for _, item := range valid {
+		rec, err := eng.Write(context.Background(), domain.OperationID(item.op), domain.NewArgs(item.args))
 		if err != nil {
-			t.Fatalf("Write %s: %v", c.op, err)
+			t.Fatalf("Write %s: %v", item.op, err)
 		}
-		if got := rec.Str("id"); got != c.want {
-			t.Fatalf("Write %s id = %q, want %q", c.op, got, c.want)
+		if got := rec.Str("id"); got != item.want {
+			t.Fatalf("Write %s id = %q, want %q", item.op, got, item.want)
 		}
 	}
 	if n := len(stub.Requests()); n != len(valid) {

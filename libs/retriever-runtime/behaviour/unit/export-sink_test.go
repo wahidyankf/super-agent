@@ -17,7 +17,7 @@ type memDisk struct {
 	files    map[string]string
 	dirs     map[string]bool
 	failStep string
-	counter  int
+	counter  rune
 }
 
 // newMemDisk returns an empty in-memory folder.
@@ -34,7 +34,7 @@ func (d *memDisk) create(dir, _ string) (markdownfiles.TempFile, error) {
 		return nil, stepError("create")
 	}
 	d.counter++
-	name := dir + "/.export-" + string(rune('a'+d.counter)) + ".tmp"
+	name := dir + "/.export-" + string('a'+d.counter) + ".tmp"
 	d.files[name] = ""
 	return &memTemp{disk: d, name: name}, nil
 }
@@ -119,55 +119,65 @@ func hasTemp(d *memDisk) bool {
 
 // @scenario specs/libs/retriever-runtime/behaviours/export-sink.feature: A write stores the file under the folder and returns its path
 func TestAWriteStoresTheFileUnderTheFolderAndReturnsItsPath(t *testing.T) {
-	d := newMemDisk()
-	d.dirs["/exports"] = true
-	path, err := sinkOn(d, "/exports").Write(context.Background(), "doc-1.md", []byte("# Notes"))
+	t.Parallel()
+
+	memDisk := newMemDisk()
+	memDisk.dirs["/exports"] = true
+	path, err := sinkOn(memDisk, "/exports").Write(context.Background(), "doc-1.md", []byte("# Notes"))
 	if err != nil {
 		t.Fatalf("Write error = %v", err)
 	}
 	if path != "/exports/doc-1.md" {
 		t.Fatalf("path = %q, want /exports/doc-1.md", path)
 	}
-	if got := d.files["/exports/doc-1.md"]; got != "# Notes" {
+	if got := memDisk.files["/exports/doc-1.md"]; got != "# Notes" {
 		t.Fatalf("file holds %q, want the bytes", got)
 	}
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/export-sink.feature: A write creates the folder when it is missing
 func TestAWriteCreatesTheFolderWhenItIsMissing(t *testing.T) {
-	d := newMemDisk()
-	if _, err := sinkOn(d, "/exports/new").Write(context.Background(), "doc-1.md", []byte("# Notes")); err != nil {
+	t.Parallel()
+
+	memDisk := newMemDisk()
+	if _, err := sinkOn(memDisk, "/exports/new").Write(context.Background(), "doc-1.md", []byte("# Notes")); err != nil {
 		t.Fatalf("Write error = %v", err)
 	}
-	if !d.dirs["/exports/new"] {
+	if !memDisk.dirs["/exports/new"] {
 		t.Fatalf("folder was not created")
 	}
-	if got := d.files["/exports/new/doc-1.md"]; got != "# Notes" {
+	if got := memDisk.files["/exports/new/doc-1.md"]; got != "# Notes" {
 		t.Fatalf("file holds %q, want the bytes", got)
 	}
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/export-sink.feature: A write replaces an existing file and leaves no temporary file
 func TestAWriteReplacesAnExistingFileAndLeavesNoTemporaryFile(t *testing.T) {
-	d := newMemDisk()
-	d.dirs["/exports"] = true
-	d.files["/exports/doc-1.md"] = "old"
-	if _, err := sinkOn(d, "/exports").Write(context.Background(), "doc-1.md", []byte("new")); err != nil {
+	t.Parallel()
+
+	memDisk := newMemDisk()
+	memDisk.dirs["/exports"] = true
+	memDisk.files["/exports/doc-1.md"] = "old"
+	if _, err := sinkOn(memDisk, "/exports").Write(context.Background(), "doc-1.md", []byte("new")); err != nil {
 		t.Fatalf("Write error = %v", err)
 	}
-	if got := d.files["/exports/doc-1.md"]; got != "new" {
+	if got := memDisk.files["/exports/doc-1.md"]; got != "new" {
 		t.Fatalf("file holds %q, want new", got)
 	}
-	if hasTemp(d) {
+	if hasTemp(memDisk) {
 		t.Fatalf("a temporary file was left in the folder")
 	}
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/export-sink.feature: A file name that is not one plain .md name is refused before any folder
 func TestAFileNameThatIsNotOnePlainMdNameIsRefusedBeforeAnyFolder(t *testing.T) {
+	t.Parallel()
+
 	names := []string{"../doc.md", "sub/doc.md", "doc.txt", ".md", ".", "..", ""}
 	for _, name := range names {
 		t.Run("name "+name, func(t *testing.T) {
+			t.Parallel()
+
 			d := newMemDisk()
 			_, err := sinkOn(d, "/exports").Write(context.Background(), name, []byte("x"))
 			wantError(t, err, "the export file name must be one plain name ending in .md")
@@ -180,6 +190,8 @@ func TestAFileNameThatIsNotOnePlainMdNameIsRefusedBeforeAnyFolder(t *testing.T) 
 
 // @scenario specs/libs/retriever-runtime/behaviours/export-sink.feature: A sink with no folder refuses to write
 func TestASinkWithNoFolderRefusesToWrite(t *testing.T) {
+	t.Parallel()
+
 	d := newMemDisk()
 	_, err := sinkOn(d, "").Write(context.Background(), "doc-1.md", []byte("x"))
 	wantError(t, err, "no export folder was given")
@@ -190,19 +202,23 @@ func TestASinkWithNoFolderRefusesToWrite(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/export-sink.feature: A folder that cannot be created returns the folder error
 func TestAFolderThatCannotBeCreatedReturnsTheFolderError(t *testing.T) {
-	d := newMemDisk()
-	d.failStep = "mkdir"
-	_, err := sinkOn(d, "/exports").Write(context.Background(), "doc-1.md", []byte("x"))
+	t.Parallel()
+
+	memDisk := newMemDisk()
+	memDisk.failStep = "mkdir"
+	_, err := sinkOn(memDisk, "/exports").Write(context.Background(), "doc-1.md", []byte("x"))
 	if err == nil || !strings.HasPrefix(err.Error(), "creating the export folder") {
 		t.Fatalf("error = %v, want the folder error", err)
 	}
-	if len(d.files) != 0 {
-		t.Fatalf("files = %v, want nothing written", d.files)
+	if len(memDisk.files) != 0 {
+		t.Fatalf("files = %v, want nothing written", memDisk.files)
 	}
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/export-sink.feature: A failed step removes the temporary file and places no export
 func TestAFailedStepRemovesTheTemporaryFileAndPlacesNoExport(t *testing.T) {
+	t.Parallel()
+
 	steps := []struct {
 		name string
 		step string
@@ -213,20 +229,22 @@ func TestAFailedStepRemovesTheTemporaryFileAndPlacesNoExport(t *testing.T) {
 		{"close the file", "close"},
 		{"rename into place", "rename"},
 	}
-	for _, tc := range steps {
-		t.Run(tc.name, func(t *testing.T) {
-			d := newMemDisk()
-			d.dirs["/exports"] = true
-			d.failStep = tc.step
-			_, err := sinkOn(d, "/exports").Write(context.Background(), "doc-1.md", []byte("x"))
+	for _, testCase := range steps {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			memDisk := newMemDisk()
+			memDisk.dirs["/exports"] = true
+			memDisk.failStep = testCase.step
+			_, err := sinkOn(memDisk, "/exports").Write(context.Background(), "doc-1.md", []byte("x"))
 			if err == nil {
 				t.Fatalf("Write error = nil, want the failed step")
 			}
-			if _, ok := d.files["/exports/doc-1.md"]; ok {
-				t.Fatalf("the export was placed although %s failed", tc.name)
+			if _, ok := memDisk.files["/exports/doc-1.md"]; ok {
+				t.Fatalf("the export was placed although %s failed", testCase.name)
 			}
-			if hasTemp(d) {
-				t.Fatalf("a temporary file was left after %s failed", tc.name)
+			if hasTemp(memDisk) {
+				t.Fatalf("a temporary file was left after %s failed", testCase.name)
 			}
 		})
 	}

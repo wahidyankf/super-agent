@@ -109,6 +109,8 @@ operations:
 // TestMergeKeepsDeclaredOrderAndLabels plants two users and one document and proves the read returns them in
 // declared list order and then in reply order, each tagged with the constant label of its own list.
 func TestMergeKeepsDeclaredOrderAndLabels(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, mergeDoc))
 	stub.Script("GET", "/v1/mention", page(`{"data":{"users":[{"id":"u-1"},{"id":"u-2"}],"documents":[{"id":"d-1"}]}}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.mention.search", domain.NewArgs(nil))
@@ -187,6 +189,8 @@ operations:
 // TestMergeConverterIsUnsupportedBeforeAnyRequest checks that a merge list needing a converter of a later pull
 // request fails closed, and sends nothing.
 func TestMergeConverterIsUnsupportedBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, mergeConvertDoc))
 	if _, err := eng.Read(context.Background(), "example-wiki.mention.search", domain.NewArgs(nil)); !errors.Is(err, domain.ErrUnsupportedOperation) {
 		t.Fatalf("err = %v, want ErrUnsupportedOperation", err)
@@ -199,6 +203,8 @@ func TestMergeConverterIsUnsupportedBeforeAnyRequest(t *testing.T) {
 // TestMergeNeedsListsOfObjects checks the list shapes that a merge maps: a list pointer that names no list, and an
 // item that is not an object, are both an unexpected response.
 func TestMergeNeedsListsOfObjects(t *testing.T) {
+	t.Parallel()
+
 	for _, body := range []string{
 		`{"data":{"users":{"id":"u-1"},"documents":[]}}`,
 		`{"data":{"users":["u-1"],"documents":[]}}`,
@@ -214,6 +220,8 @@ func TestMergeNeedsListsOfObjects(t *testing.T) {
 // TestMergeLabelBeatsReplyField proves the gate of PR 12: each reply carries its own kind field, and the constant
 // label of the list still wins on every merged record.
 func TestMergeLabelBeatsReplyField(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, mergeBeatsDoc))
 	stub.Script("GET", "/v1/mention", page(`{"data":{"users":[{"id":"u-1","type":"bogus-user"}],"documents":[{"id":"d-1","type":"bogus-document"}]}}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.mention.search", domain.NewArgs(nil))
