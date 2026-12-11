@@ -93,9 +93,9 @@ func TestIntegrationPluginSeesOnlyItsOwnCredential(t *testing.T) {
 
 // TestIntegrationPluginOutputLeaksNoSecret runs the env-printing plugin, which echoes its environment in its reply
 // and on standard error: both read [REDACTED] (P6).
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestIntegrationPluginOutputLeaksNoSecret(t *testing.T) {
-	t.Parallel()
-
 	helper := buildHelper(t)
 	cfg := helperConfig(t, helper, "")
 	reply, err := Call(context.Background(), cfg, "env", nil, Seams{})
@@ -133,9 +133,9 @@ func TestIntegrationSilentPluginIsKilled(t *testing.T) {
 
 // TestIntegrationPinMismatchStartsNoProcess pins other bytes for the real fixture plugin: the mismatch fails
 // before any process starts (P1 and the first gate).
+//
+//nolint:paralleltest // it forks go build, which can hold a parallel test's freshly written plugin open: ETXTBSY.
 func TestIntegrationPinMismatchStartsNoProcess(t *testing.T) {
-	t.Parallel()
-
 	helper := buildHelper(t)
 	ref, err := domain.NewPluginRef(helper, strings.Repeat("0", 64))
 	if err != nil {
@@ -150,9 +150,9 @@ func TestIntegrationPinMismatchStartsNoProcess(t *testing.T) {
 }
 
 // TestIntegrationFloodedFrameIsRefused runs the flooding plugin for real: a frame past 1 MiB fails the call.
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestIntegrationFloodedFrameIsRefused(t *testing.T) {
-	t.Parallel()
-
 	helper := buildHelper(t)
 	cfg := helperConfig(t, helper, "")
 	if _, err := Call(context.Background(), cfg, "flood", nil, Seams{}); err == nil {
@@ -164,9 +164,9 @@ func TestIntegrationFloodedFrameIsRefused(t *testing.T) {
 
 // TestIntegrationDeadChildExitsTwo runs a plugin that exits 127 at once: the child started, so the host reports
 // that it answered nothing, and the run exits 2, never 127.
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestIntegrationDeadChildExitsTwo(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	script := filepath.Join(dir, "plugin")
 	if err := os.WriteFile(script, []byte("#!/bin/sh\nexit 127\n"), 0o700); err != nil {
@@ -186,9 +186,9 @@ func TestIntegrationDeadChildExitsTwo(t *testing.T) {
 
 // TestIntegrationGatewayServesASource runs a source through the real fixture plugin: the gateway maps the served
 // collections onto domain values.
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestIntegrationGatewayServesASource(t *testing.T) {
-	t.Parallel()
-
 	source := integrationPluginSource(t, buildHelper(t))
 	creds, err := newIntegrationCredentials("EXAMPLE_OUTLINE_API_KEY", "example-key")
 	if err != nil {

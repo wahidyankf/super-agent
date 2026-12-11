@@ -33,9 +33,9 @@ func TestARealPluginSeesExactlyItsOwnCredentialAndDeclaredIdentity(t *testing.T)
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/real-process.feature: The output of a real plugin that echoes its environment holds no secret
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestTheOutputOfARealPluginThatEchoesItsEnvironmentHoldsNoSecret(t *testing.T) {
-	t.Parallel()
-
 	reply, err := plugin.Call(context.Background(), helperConfig(t, 10*time.Second), "env", nil, plugin.Seams{})
 	if err != nil {
 		t.Fatalf("Call error = %v, want the reply", err)
@@ -84,9 +84,9 @@ func TestARealPluginWhoseBytesDifferFromThePinStartsNoProcess(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/real-process.feature: A real plugin that floods its output past 1 MiB fails the call
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestARealPluginThatFloodsItsOutputPast1MiBFailsTheCall(t *testing.T) {
-	t.Parallel()
-
 	_, err := plugin.Call(context.Background(), helperConfig(t, 10*time.Second), "flood", nil, plugin.Seams{})
 	if _, ok := errors.AsType[plugin.ProtocolError](err); !ok {
 		t.Fatalf("Call error = %#v, want the frame refusal", err)
@@ -94,9 +94,9 @@ func TestARealPluginThatFloodsItsOutputPast1MiBFailsTheCall(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/real-process.feature: A real plugin that exits with status 127 at once makes the run exit with 2 and never 127
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestARealPluginThatExitsWith127AtOnceMakesTheRunExitWith2(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	// The plugin reads its request before it exits, so the write never races the exit.
 	script := writeScript(t, dir, "plugin", "#!/bin/sh\nread line\nexit 127\n")
@@ -111,9 +111,9 @@ func TestARealPluginThatExitsWith127AtOnceMakesTheRunExitWith2(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/real-process.feature: A source served through the real fixture plugin maps its collections onto domain values
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestASourceServedThroughTheRealFixturePluginMapsItsCollections(t *testing.T) {
-	t.Parallel()
-
 	gw := gatewayFor(t, helperPath, false, &fixedCredentials{})
 	got, err := gw.ListCollections(context.Background())
 	if err != nil {

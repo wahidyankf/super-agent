@@ -24,9 +24,9 @@ func TestARealPluginWithOtherBytesFailsBeforeAnyProcessStarts(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/pinning-and-start.feature: Replacing the original plugin file after the check does not change what runs
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestReplacingTheOriginalPluginFileDoesNotChangeWhatRuns(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	original := filepath.Join(dir, "plugin")
 	helper, err := os.ReadFile(helperPath)
@@ -126,9 +126,9 @@ func TestASetupFailureWithRealFilesIsAStartError(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/pinning-and-start.feature: A plugin that exits at once before answering is reported as having answered nothing, with exit status 2
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestAPluginThatExitsAtOnceIsReportedAsAnsweringNothing(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	// The plugin reads its request before it exits, so the host's write always lands. Without the read, an exit that wins
 	// the race turns the write into "the plugin closed its input", which is also a protocol error with exit status 2.
@@ -174,9 +174,9 @@ func TestAPluginThatAnswersAndNeverExitsIsKilledAfterTheGracePeriod(t *testing.T
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/pinning-and-start.feature: A plugin that exits promptly after its reply is never killed
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestAPluginThatExitsPromptlyAfterItsReplyRunsToItsEnd(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	script := writeScript(t, dir, "plugin", "#!/bin/sh\n"+
 		"read line\n"+
@@ -226,9 +226,9 @@ func TestKillingAPluginEndsItsWholeProcessGroup(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/pinning-and-start.feature: A stable code for a pin, protocol, or start failure is kept in every command that reports it
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestAStableCodeIsKeptForEachRealFailure(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	exitsAt127 := writeScript(t, dir, "dies", "#!/bin/sh\nexit 127\n")
 	cases := []struct {
@@ -266,8 +266,6 @@ func TestAStableCodeIsKeptForEachRealFailure(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
 			_, err := plugin.Call(context.Background(), testCase.cfg(t), "env", nil, plugin.Seams{})
 			coded, ok := err.(interface {
 				Code() string

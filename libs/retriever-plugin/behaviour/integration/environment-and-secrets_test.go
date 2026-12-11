@@ -45,9 +45,9 @@ func TestTheRealPluginReceivesOnlyItsOwnCredentialVariable(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/environment-and-secrets.feature: A source with an identity passes its identity variable as well as its credential variable
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestARealSourceWithAnIdentityPassesBothVariables(t *testing.T) {
-	t.Parallel()
-
 	cfg := helperConfig(t, 10*time.Second)
 	cfg.IdentityEnv = "EXAMPLE_WIKI_EMAIL"
 	cfg.IdentityValue = "name@example.test"
@@ -62,9 +62,9 @@ func TestARealSourceWithAnIdentityPassesBothVariables(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/environment-and-secrets.feature: A source with no identity passes only its credential variable
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestARealSourceWithNoIdentityPassesOnlyItsCredentialVariable(t *testing.T) {
-	t.Parallel()
-
 	cfg := helperConfig(t, 10*time.Second)
 	cfg.IdentityEnv = ""
 	cfg.IdentityValue = ""
@@ -79,9 +79,9 @@ func TestARealSourceWithNoIdentityPassesOnlyItsCredentialVariable(t *testing.T) 
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/environment-and-secrets.feature: The host reads the source credential for each call
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestTheHostReadsTheCredentialOncePerRealCall(t *testing.T) {
-	t.Parallel()
-
 	creds := &fixedCredentials{}
 	gw := gatewayFor(t, helperPath, false, creds)
 	for i := range 2 {

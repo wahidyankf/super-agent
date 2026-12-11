@@ -20,9 +20,9 @@ import (
 )
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: A read or write sends its operation and bound arguments in the request and maps the reply fields in name order
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestARealReadOrWriteSendsItsRequestAndMapsFieldsInNameOrder(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	requestFile := filepath.Join(dir, "request.json")
 	script := writeScript(t, dir, "plugin", "#!/bin/sh\ncat > '"+requestFile+"'\n"+
@@ -145,9 +145,9 @@ func TestATimeoutOfARealPluginSurfacesThroughTheGateway(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: A source with an identity resolves its address and passes both variables to the plugin
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
 func TestASourceWithAnIdentityPassesBothVariablesThroughTheGateway(t *testing.T) {
-	t.Parallel()
-
 	dir := t.TempDir()
 	envFile := filepath.Join(dir, "env.txt")
 	script := writeScript(t, dir, "plugin", "#!/bin/sh\nread line\nenv > '"+envFile+"'\n"+
