@@ -9,8 +9,9 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // The request safeguards of these bindings build each request from a validated spec. Every request is recorded by the
@@ -177,7 +178,7 @@ const requestsPathOp = `  - id: example-wiki.docs.one
 
 // requestsHeaderNames returns the names of a request header, in sorted order.
 func requestsHeaderNames(h http.Header) []string {
-	var names []string
+	names := make([]string, 0, len(h))
 	for name := range h {
 		names = append(names, name)
 	}
@@ -189,6 +190,8 @@ func requestsHeaderNames(h http.Header) []string {
 // authorization header.
 // @scenario specs/libs/retriever-engine/behaviours/request-safeguards.feature: A request carries only the headers the spec declares, the accept header, and the authorization header
 func TestRequestSafeguards_OnlyDeclaredHeadersSent(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsListDoc)
 	tr := rebindReplies(pagingPage(pagingDocs(1, 1), map[string]any{"next_cursor": nil}))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -210,6 +213,8 @@ func TestRequestSafeguards_OnlyDeclaredHeadersSent(t *testing.T) {
 // before any request.
 // @scenario specs/libs/retriever-engine/behaviours/request-safeguards.feature: A header value with a control character is refused before any request
 func TestRequestSafeguards_HeaderValueWithLineBreakRefused(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, requestsHeaderDoc)
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -223,6 +228,8 @@ func TestRequestSafeguards_HeaderValueWithLineBreakRefused(t *testing.T) {
 // unset header slot to no header at all.
 // @scenario specs/libs/retriever-engine/behaviours/request-safeguards.feature: A constant header is sent as it is, a slot header takes its value, and an unset slot is left out
 func TestRequestSafeguards_ConstantHeaderSentAndUnsetSlotLeftOut(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, requestsHeaderDoc)
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -245,14 +252,18 @@ func TestRequestSafeguards_ConstantHeaderSentAndUnsetSlotLeftOut(t *testing.T) {
 // any request.
 // @scenario specs/libs/retriever-engine/behaviours/request-safeguards.feature: A path value that would leave its segment is refused before any request
 func TestRequestSafeguards_PathValueLeavingSegmentRefused(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct{ name, value string }{
-		{name: "dot dot", value: "../admin"},
+		{name: "dot dot", value: "../admin"}, //nolint:dupword // the case is named for the two dots of the path
 		{name: "line break", value: "a value with a line break\nx"},
 		{name: "slash", value: "a value with a slash/x"},
 		{name: "percent sign", value: "a value with a percent sign %2e"},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			s := rebindSpec(t, requestsPathOp)
 			tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document"}`))
 			eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -266,6 +277,8 @@ func TestRequestSafeguards_PathValueLeavingSegmentRefused(t *testing.T) {
 // TestRequestSafeguards_PathSlotFillsOneSegment binds a plain path value to the request path as one whole segment.
 // @scenario specs/libs/retriever-engine/behaviours/request-safeguards.feature: A path slot fills one whole path segment
 func TestRequestSafeguards_PathSlotFillsOneSegment(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, requestsPathOp)
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -282,14 +295,16 @@ func TestRequestSafeguards_PathSlotFillsOneSegment(t *testing.T) {
 // the path unchanged.
 // @scenario specs/libs/retriever-engine/behaviours/request-safeguards.feature: A query value with reserved characters travels as encoded query text
 func TestRequestSafeguards_QueryValueEncodedNotSpliced(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, requestsQueryDoc)
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"items":[]}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
+	rebindTransport := rebindReplies(rebindJSON(http.StatusOK, `{"items":[]}`))
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
 	value := "a&b=c d/e?f#g"
 	if _, err := pagingRead(eng, "example-wiki.docs.search", map[string]any{"q": value}); err != nil {
 		t.Fatalf("the read fails: %v", err)
 	}
-	reqs := tr.seen()
+	reqs := rebindTransport.seen()
 	if len(reqs) != 1 {
 		t.Fatalf("%d requests, want one", len(reqs))
 	}
@@ -305,6 +320,8 @@ func TestRequestSafeguards_QueryValueEncodedNotSpliced(t *testing.T) {
 // paging offset to the value that the engine computes in place of the caller's.
 // @scenario specs/libs/retriever-engine/behaviours/request-safeguards.feature: A declared query value is encoded and a paging value replaces the declared one
 func TestRequestSafeguards_DeclaredQueryEncodedPagingValueReplaces(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, requestsOffsetDoc)
 	tr := rebindReplies(pagingPage(pagingDocs(1, 1), nil))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -329,14 +346,16 @@ func TestRequestSafeguards_DeclaredQueryEncodedPagingValueReplaces(t *testing.T)
 // like a slot to the text the caller gave.
 // @scenario specs/libs/retriever-engine/behaviours/request-safeguards.feature: A body value is JSON-encoded and a value that looks like a slot stays literal text
 func TestRequestSafeguards_BodyValueJSONEncodedAsGiven(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, writesDocOp)
-	tr := rebindReplies(rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
+	rebindTransport := rebindReplies(rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
 	value := "He said \"hi\"\nand {{title}} again"
 	if _, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(map[string]any{"title": value})); err != nil {
 		t.Fatalf("the write fails: %v", err)
 	}
-	body := writesBody(t, tr)
+	body := writesBody(t, rebindTransport)
 	if body["title"] != value {
 		t.Fatalf("the body carries %q, want the text the caller gave", body["title"])
 	}
@@ -347,8 +366,10 @@ func TestRequestSafeguards_BodyValueJSONEncodedAsGiven(t *testing.T) {
 // request is sent.
 // @scenario specs/libs/retriever-engine/behaviours/request-safeguards.feature: A slot inside a longer text in a read body is refused when the spec is validated
 func TestRequestSafeguards_SlotInsideLongerTextIsRefused(t *testing.T) {
+	t.Parallel()
+
 	doc := strings.Replace(rebindHeader+requestsPostReadDoc, `      text: "{{title}}"`, `      text: "before {{title}} after"`, 1)
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"id":"note-1"}`))
+	rebindTransport := rebindReplies(rebindJSON(http.StatusOK, `{"id":"note-1"}`))
 	res := spec.Validate([]byte(doc))
 	if !errors.Is(res.Err(), spec.ErrInvalid) {
 		t.Fatalf("the error is %v, want the spec refusal", res.Err())
@@ -365,7 +386,7 @@ func TestRequestSafeguards_SlotInsideLongerTextIsRefused(t *testing.T) {
 	if !atBody {
 		t.Fatalf("the findings are %v, want a refusal at /operations/0/body/text", res.Findings)
 	}
-	if n := len(tr.seen()); n != 0 {
+	if n := len(rebindTransport.seen()); n != 0 {
 		t.Fatalf("the refused spec sent %d requests, want 0", n)
 	}
 }
@@ -374,6 +395,8 @@ func TestRequestSafeguards_SlotInsideLongerTextIsRefused(t *testing.T) {
 // with exactly one request.
 // @scenario specs/libs/retriever-engine/behaviours/request-safeguards.feature: A redirect in the reply is refused and only one request is sent
 func TestRequestSafeguards_RedirectRefusedAfterOneRequest(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc(""))
 	redirect := rebindReply{status: http.StatusFound, header: http.Header{"Location": {"https://elsewhere.example.test/docs/doc-1"}}}
 	tr := rebindReplies(redirect)
@@ -388,6 +411,8 @@ func TestRequestSafeguards_RedirectRefusedAfterOneRequest(t *testing.T) {
 // other part of the request.
 // @scenario specs/libs/retriever-engine/behaviours/request-safeguards.feature: A key appears only in the authorization header of a read
 func TestRequestSafeguards_KeyOnlyInAuthorizationOfRead(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, readsObjectDoc(""))
 	eng, stub := readsStubEngine(t, s)
 	if _, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"}); err != nil {

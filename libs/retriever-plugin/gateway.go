@@ -13,6 +13,7 @@
 // A null result, a missing object, or a mistyped field fails with ProtocolError: the gateway never guesses a value
 // the plugin did not send. A paged shape is not served: the plugin returns the whole answer, and the gateway maps
 // it without a page.
+
 package plugin
 
 import (
@@ -24,6 +25,9 @@ import (
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
 )
+
+// sourceParam is the parameter that names the source in every request the gateway sends.
+const sourceParam = "source"
 
 var (
 	_ ports.SourceGateway = (*Gateway)(nil)
@@ -57,11 +61,13 @@ func (g *Gateway) call(ctx context.Context, method string, params map[string]any
 		CredentialEnv:   g.Source.Credential().Name(),
 		CredentialValue: key.Reveal(),
 		Timeout:         g.Timeout,
+		IdentityEnv:     "",
+		IdentityValue:   "",
 	}
 	if identity := g.Source.Identity(); identity != (domain.IdentityRef{}) {
-		address, err := g.Identities.Identity(identity)
-		if err != nil {
-			return nil, err
+		address, identityErr := g.Identities.Identity(identity)
+		if identityErr != nil {
+			return nil, identityErr
 		}
 		cfg.IdentityEnv = identity.Name()
 		cfg.IdentityValue = address.Reveal()
@@ -75,7 +81,7 @@ func (g *Gateway) call(ctx context.Context, method string, params map[string]any
 
 // ListCollections returns the collections of the source, through the list_collections method of its plugin.
 func (g *Gateway) ListCollections(ctx context.Context) ([]domain.Collection, error) {
-	raw, err := g.call(ctx, "list_collections", map[string]any{"source": g.Source.ID().String()})
+	raw, err := g.call(ctx, "list_collections", map[string]any{sourceParam: g.Source.ID().String()})
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +110,7 @@ func (g *Gateway) ListCollections(ctx context.Context) ([]domain.Collection, err
 // plugin. A null parent_id reads as a root node.
 func (g *Gateway) CollectionTree(ctx context.Context, id domain.CollectionID) ([]domain.TreeNode, error) {
 	raw, err := g.call(ctx, "collection_tree", map[string]any{
-		"source":        g.Source.ID().String(),
+		sourceParam:     g.Source.ID().String(),
 		"collection_id": id.String(),
 	})
 	if err != nil {
@@ -133,31 +139,53 @@ func (g *Gateway) CollectionTree(ctx context.Context, id domain.CollectionID) ([
 // or null, and the depth is a whole number at or above zero.
 func asTreeNode(item any) (domain.TreeNode, error) {
 	entry, ok := item.(map[string]any)
-	id, hasID := entry["id"].(string)
+	ident, hasID := entry["id"].(string)
 	title, hasTitle := entry["title"].(string)
 	url, hasURL := entry["url"].(string)
 	if !ok || !hasID || !hasTitle || !hasURL {
 		return domain.TreeNode{}, ProtocolError{Rule: "the plugin node has no id, title, and url"}
 	}
-	var parent *string
-	if raw, present := entry["parent_id"]; present && raw != nil {
-		text, isText := raw.(string)
-		if !isText {
-			return domain.TreeNode{}, ProtocolError{Rule: "the plugin node parent is not text or null"}
-		}
-		parent = &text
+	parentID, hasParent, err := nodeParent(entry)
+	if err != nil {
+		return domain.TreeNode{}, err
 	}
+	var parent *string
+	if hasParent {
+		parent = &parentID
+	}
+	depth, err := nodeDepth(entry)
+	if err != nil {
+		return domain.TreeNode{}, err
+	}
+	return domain.TreeNode{ID: ident, Title: title, URL: url, ParentID: parent, Depth: depth}, nil
+}
+
+// nodeParent returns the parent_id of a plugin node and whether it has one: text, or none when it is null or absent.
+func nodeParent(entry map[string]any) (string, bool, error) {
+	raw, present := entry["parent_id"]
+	if !present || raw == nil {
+		return "", false, nil
+	}
+	text, isText := raw.(string)
+	if !isText {
+		return "", false, ProtocolError{Rule: "the plugin node parent is not text or null"}
+	}
+	return text, true, nil
+}
+
+// nodeDepth returns the depth of a plugin node: a whole number at or above zero.
+func nodeDepth(entry map[string]any) (int, error) {
 	depth, isDepth := entry["depth"].(float64)
 	if !isDepth || depth != math.Trunc(depth) || depth < 0 {
-		return domain.TreeNode{}, ProtocolError{Rule: "the plugin node depth is not a whole number"}
+		return 0, ProtocolError{Rule: "the plugin node depth is not a whole number"}
 	}
-	return domain.TreeNode{ID: id, Title: title, URL: url, ParentID: parent, Depth: int(depth)}, nil
+	return int(depth), nil
 }
 
 // Document returns one document with its Markdown body, through the document method of the plugin.
 func (g *Gateway) Document(ctx context.Context, id domain.DocumentID) (domain.SourceDocument, error) {
 	raw, err := g.call(ctx, "document", map[string]any{
-		"source":      g.Source.ID().String(),
+		sourceParam:   g.Source.ID().String(),
 		"document_id": id.String(),
 	})
 	if err != nil {
@@ -182,7 +210,7 @@ func (g *Gateway) Document(ctx context.Context, id domain.DocumentID) (domain.So
 // the bound arguments. The mapped record holds the fields of the reply, in name order.
 func (g *Gateway) Read(ctx context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
 	raw, err := g.call(ctx, "read", map[string]any{
-		"source":    g.Source.ID().String(),
+		sourceParam: g.Source.ID().String(),
 		"operation": string(op),
 		"args":      args.Values(),
 	})
@@ -196,7 +224,7 @@ func (g *Gateway) Read(ctx context.Context, op domain.OperationID, args domain.A
 // and the bound arguments. The mapped record holds the fields of the reply, in name order.
 func (g *Gateway) Write(ctx context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
 	raw, err := g.call(ctx, "write", map[string]any{
-		"source":    g.Source.ID().String(),
+		sourceParam: g.Source.ID().String(),
 		"operation": string(op),
 		"args":      args.Values(),
 	})

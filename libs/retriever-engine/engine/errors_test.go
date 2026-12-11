@@ -7,12 +7,15 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 )
 
 // TestCodeNamesTheAreaAndTheReason checks the stable codes. The area is the source kind, except for a refused network,
 // which takes the connector area of the ADR.
 func TestCodeNamesTheAreaAndTheReason(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		err  error
@@ -31,6 +34,8 @@ func TestCodeNamesTheAreaAndTheReason(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			if got := engine.Code("example-wiki", c.err); got != c.want {
 				t.Fatalf("Code = %q, want %q", got, c.want)
 			}
@@ -41,6 +46,8 @@ func TestCodeNamesTheAreaAndTheReason(t *testing.T) {
 // TestExitStatusIsTheContractOfTheCommandLine checks the statuses: a timeout and a rate limit wait, and every other
 // failure did not complete.
 func TestExitStatusIsTheContractOfTheCommandLine(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		err  error
@@ -55,6 +62,8 @@ func TestExitStatusIsTheContractOfTheCommandLine(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			if got := engine.ExitStatus(c.err); got != c.want {
 				t.Fatalf("ExitStatus = %d, want %d", got, c.want)
 			}

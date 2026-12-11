@@ -837,20 +837,20 @@ policies:
       - specs/fixtures
     levels:
       unit:
-        - apps/retriever-cli/tests/behaviour/unit_suite_test.go
+        - apps/retriever-cli/tests/behaviour/unit_suite_internal_test.go
         - libs/*/behaviour/unit/**/*_test.go
       integration:
-        - apps/retriever-cli/tests/behaviour/integration_suite_test.go
+        - apps/retriever-cli/tests/behaviour/integration_suite_internal_test.go
         - libs/*/behaviour/integration/**/*_test.go
       e2e:
-        - apps/retriever-cli/tests/behaviour/e2e_suite_test.go
+        - apps/retriever-cli/tests/behaviour/e2e_suite_internal_test.go
         - libs/*/behaviour/e2e/**/*_test.go
     # The suites of a runner that executes whole feature files (godog), so `<feature>: *` covers every scenario
     # of the file (B05).
     whole-file:
-      - apps/retriever-cli/tests/behaviour/unit_suite_test.go
-      - apps/retriever-cli/tests/behaviour/integration_suite_test.go
-      - apps/retriever-cli/tests/behaviour/e2e_suite_test.go
+      - apps/retriever-cli/tests/behaviour/unit_suite_internal_test.go
+      - apps/retriever-cli/tests/behaviour/integration_suite_internal_test.go
+      - apps/retriever-cli/tests/behaviour/e2e_suite_internal_test.go
 
 gates:
   composition:

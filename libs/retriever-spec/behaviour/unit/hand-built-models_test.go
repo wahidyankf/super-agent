@@ -29,6 +29,8 @@ func requireFindingsNamePathAndRule(t *testing.T, fs []spec.Finding) {
 
 // @scenario specs/libs/retriever-spec/behaviours/hand-built-models.feature: The access matrix check names an admin label over GET at the method
 func TestAccessMatrixCheckNamesAnAdminLabelOverGETAtTheMethod(t *testing.T) {
+	t.Parallel()
+
 	s := modelOf(t)
 	s.Operations[0].Access = "admin"
 	s.Operations[0].Method = "GET"
@@ -40,6 +42,8 @@ func TestAccessMatrixCheckNamesAnAdminLabelOverGETAtTheMethod(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/hand-built-models.feature: The access matrix check names a read over POST that has no body at the body
 func TestAccessMatrixCheckNamesReadOverPostWithNoBodyAtTheBody(t *testing.T) {
+	t.Parallel()
+
 	s := modelOf(t)
 	s.Operations[0].Method = "POST"
 	s.Operations[0].ReadOverPost = true
@@ -52,6 +56,8 @@ func TestAccessMatrixCheckNamesReadOverPostWithNoBodyAtTheBody(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/hand-built-models.feature: The object field check names a fallback pointer on a field that has no pointer to fall back from
 func TestObjectFieldCheckNamesFallbackPointerWithNoPointer(t *testing.T) {
+	t.Parallel()
+
 	s := modelOf(t)
 	s.Operations[0].Response.Fields["id"] = spec.Field{FallbackPointer: "/other"}
 	fs := spec.CheckObjectFields(s)
@@ -62,6 +68,8 @@ func TestObjectFieldCheckNamesFallbackPointerWithNoPointer(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/hand-built-models.feature: A check of a hand-built model that breaks one rule returns a finding that names a path and a fixed rule
 func TestCheckOfHandBuiltModelThatBreaksOneRuleReturnsFindingNamingPathAndRule(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		build func(s *spec.Spec) []spec.Finding
@@ -71,24 +79,26 @@ func TestCheckOfHandBuiltModelThatBreaksOneRuleReturnsFindingNamingPathAndRule(t
 			return spec.CheckTree(s)
 		}},
 		{"a merge with a list count out of its range", func(s *spec.Spec) []spec.Finding {
-			s.Operations[0].Response.Merge = &spec.Merge{LabelField: "source", Lists: []spec.MergeList{{Items: "/a", Label: "a"}}}
+			s.Operations[0].Response.Merge = &spec.Merge{LabelField: "source", Lists: []spec.MergeList{{Items: "/a", Label: "a", Fields: nil}}}
 			return spec.CheckMerge(s)
 		}},
-		{"a nested record with 33 sub-fields", func(s *spec.Spec) []spec.Finding {
+		{"a nested record with 33 sub-fields", func(model *spec.Spec) []spec.Finding {
 			object := make(map[string]spec.Field, 33)
-			for i := 0; i < 33; i++ {
+			for i := range 33 {
 				object[fmt.Sprintf("f%02d", i)] = spec.Field{Pointer: "/x"}
 			}
-			s.Operations[0].Response.Fields["user"] = spec.Field{Object: object}
-			return spec.CheckObjectFields(s)
+			model.Operations[0].Response.Fields["user"] = spec.Field{Object: object}
+			return spec.CheckObjectFields(model)
 		}},
 		{"a merge pair in a response shape", func(s *spec.Spec) []spec.Finding {
-			s.Operations[0].Response.Merge = &spec.Merge{LabelField: "source", Lists: []spec.MergeList{{Items: "/a", Label: "a"}, {Items: "/b", Label: "b"}}}
+			s.Operations[0].Response.Merge = &spec.Merge{LabelField: "source", Lists: []spec.MergeList{{Items: "/a", Label: "a", Fields: nil}, {Items: "/b", Label: "b", Fields: nil}}}
 			return spec.CheckResponseShape(s)
 		}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			requireFindingsNamePathAndRule(t, c.build(modelOf(t)))
 		})
 	}
@@ -96,6 +106,8 @@ func TestCheckOfHandBuiltModelThatBreaksOneRuleReturnsFindingNamingPathAndRule(t
 
 // @scenario specs/libs/retriever-spec/behaviours/hand-built-models.feature: The access matrix check returns no finding for the bundled example model
 func TestAccessMatrixCheckReturnsNoFindingForBundledExampleModel(t *testing.T) {
+	t.Parallel()
+
 	if fs := spec.CheckAccessMatrix(modelOf(t)); len(fs) != 0 {
 		t.Fatalf("findings = %+v; want none", fs)
 	}
@@ -103,6 +115,8 @@ func TestAccessMatrixCheckReturnsNoFindingForBundledExampleModel(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/hand-built-models.feature: The bundled mapping check returns a finding that names a field path and a fixed rule for a broken catalog mapping
 func TestBundledMappingCheckNamesFieldPathAndRuleForBrokenCatalogMapping(t *testing.T) {
+	t.Parallel()
+
 	s := spec.ParseBundled([]byte(bundledJiraStub)).Spec
 	if s == nil {
 		t.Fatal("the bundled stub is refused")

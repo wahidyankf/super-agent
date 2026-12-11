@@ -10,6 +10,8 @@ import (
 
 // @scenario specs/libs/retriever-testkit/behaviours/in-memory-file-tree.feature: The root folder is always present
 func TestRootFolderIsAlwaysPresent(t *testing.T) {
+	t.Parallel()
+
 	tree := memfs.New()
 	info, err := tree.Lstat("/")
 	if err != nil {
@@ -22,6 +24,8 @@ func TestRootFolderIsAlwaysPresent(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/in-memory-file-tree.feature: A written file reads back with the same bytes
 func TestWrittenFileReadsBackWithSameBytes(t *testing.T) {
+	t.Parallel()
+
 	tree := memfs.New()
 	if err := tree.MkdirAll("/work"); err != nil {
 		t.Fatal(err)
@@ -40,6 +44,8 @@ func TestWrittenFileReadsBackWithSameBytes(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/in-memory-file-tree.feature: A write that replaces a file keeps the new bytes only
 func TestWriteThatReplacesFileKeepsNewBytesOnly(t *testing.T) {
+	t.Parallel()
+
 	tree := memfs.New()
 	if err := tree.MkdirAll("/work"); err != nil {
 		t.Fatal(err)
@@ -61,8 +67,12 @@ func TestWriteThatReplacesFileKeepsNewBytesOnly(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/in-memory-file-tree.feature: A relative path is refused
 func TestRelativePathIsRefused(t *testing.T) {
+	t.Parallel()
+
 	for _, path := range []string{"work/x.yml", "work/../x"} {
 		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+
 			got, err := memfs.New().ReadFile(path)
 			if err == nil {
 				t.Fatalf("read %q: no error", path)
@@ -76,6 +86,8 @@ func TestRelativePathIsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/in-memory-file-tree.feature: A missing file reads as not existing
 func TestMissingFileReadsAsNotExisting(t *testing.T) {
+	t.Parallel()
+
 	_, err := memfs.New().ReadFile("/work/missing.yml")
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("error %v does not match not exist", err)
@@ -84,6 +96,8 @@ func TestMissingFileReadsAsNotExisting(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/in-memory-file-tree.feature: A file cannot be written where a folder is
 func TestFileCannotBeWrittenWhereFolderIs(t *testing.T) {
+	t.Parallel()
+
 	tree := memfs.New()
 	if err := tree.MkdirAll("/work"); err != nil {
 		t.Fatal(err)
@@ -99,6 +113,8 @@ func TestFileCannotBeWrittenWhereFolderIs(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/in-memory-file-tree.feature: A file cannot take a child
 func TestFileCannotTakeChild(t *testing.T) {
+	t.Parallel()
+
 	tree := memfs.New()
 	if err := tree.MkdirAll("/work"); err != nil {
 		t.Fatal(err)
@@ -117,6 +133,8 @@ func TestFileCannotTakeChild(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/in-memory-file-tree.feature: The stat of a folder is not a regular file, and the stat of a file is
 func TestStatOfFolderAndFileRegularity(t *testing.T) {
+	t.Parallel()
+
 	tree := memfs.New()
 	if err := tree.MkdirAll("/work"); err != nil {
 		t.Fatal(err)
@@ -142,6 +160,8 @@ func TestStatOfFolderAndFileRegularity(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/in-memory-file-tree.feature: A walk of the root returns every file under it and no folder
 func TestWalkOfRootReturnsEveryFileAndNoFolder(t *testing.T) {
+	t.Parallel()
+
 	tree := memfs.New()
 	for _, dir := range []string{"/a/b", "/empty"} {
 		if err := tree.MkdirAll(dir); err != nil {
@@ -165,6 +185,8 @@ func TestWalkOfRootReturnsEveryFileAndNoFolder(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/in-memory-file-tree.feature: A walk of a missing root returns nothing
 func TestWalkOfMissingRootReturnsNothing(t *testing.T) {
+	t.Parallel()
+
 	got, err := memfs.New().Walk("/missing")
 	if err != nil {
 		t.Fatalf("walk: %v", err)
@@ -176,6 +198,8 @@ func TestWalkOfMissingRootReturnsNothing(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/in-memory-file-tree.feature: A folder view names its entries relative to the folder
 func TestFolderViewNamesEntriesRelativeToFolder(t *testing.T) {
+	t.Parallel()
+
 	tree := memfs.New()
 	if err := tree.MkdirAll("/work/sub"); err != nil {
 		t.Fatal(err)
@@ -200,6 +224,8 @@ func TestFolderViewNamesEntriesRelativeToFolder(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/in-memory-file-tree.feature: A folder view of a missing folder reads nothing
 func TestFolderViewOfMissingFolderReadsNothing(t *testing.T) {
+	t.Parallel()
+
 	view := memfs.New().Folder("/missing")
 	if _, err := fs.Stat(view, "a.yml"); err == nil {
 		t.Fatal("a file of a missing folder was read")
@@ -211,6 +237,8 @@ func TestFolderViewOfMissingFolderReadsNothing(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/in-memory-file-tree.feature: Listing a folder names its direct children only
 func TestListingFolderNamesDirectChildrenOnly(t *testing.T) {
+	t.Parallel()
+
 	tree := memfs.New()
 	if err := tree.MkdirAll("/work/sub"); err != nil {
 		t.Fatal(err)
@@ -235,6 +263,8 @@ func TestListingFolderNamesDirectChildrenOnly(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/in-memory-file-tree.feature: Listing a missing folder is empty and listing a file is an error
 func TestListingMissingFolderIsEmptyAndListingFileIsError(t *testing.T) {
+	t.Parallel()
+
 	tree := memfs.New()
 	if err := tree.MkdirAll("/work"); err != nil {
 		t.Fatal(err)
@@ -253,6 +283,8 @@ func TestListingMissingFolderIsEmptyAndListingFileIsError(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/in-memory-file-tree.feature: Two files that are written apart are not the same file
 func TestTwoFilesWrittenApartAreNotTheSameFile(t *testing.T) {
+	t.Parallel()
+
 	tree := memfs.New()
 	if err := tree.MkdirAll("/work"); err != nil {
 		t.Fatal(err)
@@ -262,7 +294,7 @@ func TestTwoFilesWrittenApartAreNotTheSameFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a, err := tree.Lstat("/work/a.yml")
+	info, err := tree.Lstat("/work/a.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +302,7 @@ func TestTwoFilesWrittenApartAreNotTheSameFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tree.SameFile(a, b) {
+	if tree.SameFile(info, b) {
 		t.Fatal("two files that were written apart are the same file")
 	}
 }

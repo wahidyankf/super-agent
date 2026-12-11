@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
 )
@@ -143,17 +144,23 @@ func boolMapEngine(t *testing.T) (*engine.Engine, *replay.Stub) {
 // TestBoolMapKeepsEveryKeySorted checks the all-keys-kept rule: the engine keeps every event type the wiki
 // returns, verbatim, in sorted order, like the Go projection of the Outline notification writes.
 func TestBoolMapKeepsEveryKeySorted(t *testing.T) {
+	t.Parallel()
+
 	eng, stub := boolMapEngine(t)
-	stub.Script(http.MethodGet, "/v1/user", replay.Reply{Status: http.StatusOK,
+	stub.Script(http.MethodGet, "/v1/user", replay.Reply{
+		Status: http.StatusOK,
 		Body: []byte(`{"data":{"id":"123e4567-e89b-12d3-a456-426614174000",` +
-			`"notificationSettings":{"documents.update":true,"comments.create":false,"emails.features":true}}}`)})
+			`"notificationSettings":{"documents.update":true,"comments.create":false,"emails.features":true}}}`),
+		Header: nil,
+	})
 	rec, err := eng.Read(context.Background(), "example-wiki.users.get", domain.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read = %v, want nil", err)
 	}
 	settings := rec.Rec("notificationSettings")
-	var names []string
-	for _, f := range settings.Fields() {
+	fields := settings.Fields()
+	names := make([]string, 0, len(fields))
+	for _, f := range fields {
 		names = append(names, f.Name)
 	}
 	want := []string{"comments.create", "documents.update", "emails.features"}
@@ -175,9 +182,14 @@ func TestBoolMapKeepsEveryKeySorted(t *testing.T) {
 
 // TestBoolMapEmptyMapOk checks the empty map: a wiki with no settings answers an empty record, never a failure.
 func TestBoolMapEmptyMapOk(t *testing.T) {
+	t.Parallel()
+
 	eng, stub := boolMapEngine(t)
-	stub.Script(http.MethodGet, "/v1/user", replay.Reply{Status: http.StatusOK,
-		Body: []byte(`{"data":{"id":"123e4567-e89b-12d3-a456-426614174000","notificationSettings":{}}}`)})
+	stub.Script(http.MethodGet, "/v1/user", replay.Reply{
+		Status: http.StatusOK,
+		Body:   []byte(`{"data":{"id":"123e4567-e89b-12d3-a456-426614174000","notificationSettings":{}}}`),
+		Header: nil,
+	})
 	rec, err := eng.Read(context.Background(), "example-wiki.users.get", domain.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read = %v, want nil", err)
@@ -191,10 +203,15 @@ func TestBoolMapEmptyMapOk(t *testing.T) {
 // unexpected response naming the dotted path, and the value is never kept. The Go projection drops such a value;
 // the engine refuses it instead, which the owner accepted.
 func TestBoolMapNonBoolFailsNamingPath(t *testing.T) {
+	t.Parallel()
+
 	eng, stub := boolMapEngine(t)
-	stub.Script(http.MethodGet, "/v1/user", replay.Reply{Status: http.StatusOK,
+	stub.Script(http.MethodGet, "/v1/user", replay.Reply{
+		Status: http.StatusOK,
 		Body: []byte(`{"data":{"id":"123e4567-e89b-12d3-a456-426614174000",` +
-			`"notificationSettings":{"documents.update":"yes"}}}`)})
+			`"notificationSettings":{"documents.update":"yes"}}}`),
+		Header: nil,
+	})
 	_, err := eng.Read(context.Background(), "example-wiki.users.get", domain.NewArgs(nil))
 	if !errors.Is(err, domain.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
@@ -208,10 +225,15 @@ func TestBoolMapNonBoolFailsNamingPath(t *testing.T) {
 // the request left and the reply is unusable, so the outcome is unknown with the stable code of the Go connectors,
 // and the write is sent exactly once, never retried.
 func TestBoolMapNonBoolWriteIsAnUnknownOutcomeAndIsNotSentAgain(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, boolMapWriteDoc()))
-	stub.Script(http.MethodPost, "/v1/notifications", replay.Reply{Status: http.StatusOK,
+	stub.Script(http.MethodPost, "/v1/notifications", replay.Reply{
+		Status: http.StatusOK,
 		Body: []byte(`{"data":{"id":"123e4567-e89b-12d3-a456-426614174000",` +
-			`"notificationSettings":{"documents.update":"yes"}}}`)})
+			`"notificationSettings":{"documents.update":"yes"}}}`),
+		Header: nil,
+	})
 	_, err := eng.Write(context.Background(), "example-wiki.users.notifications-subscribe", domain.NewArgs(nil))
 	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
 		t.Fatalf("err = %v, want ErrWriteOutcomeUnknown", err)
@@ -227,9 +249,14 @@ func TestBoolMapNonBoolWriteIsAnUnknownOutcomeAndIsNotSentAgain(t *testing.T) {
 // TestBoolMapMissingKeyAnswersAnEmptyRecord checks the missing map: a reply without the settings object answers an
 // empty record, because the field is optional.
 func TestBoolMapMissingKeyAnswersAnEmptyRecord(t *testing.T) {
+	t.Parallel()
+
 	eng, stub := boolMapEngine(t)
-	stub.Script(http.MethodGet, "/v1/user", replay.Reply{Status: http.StatusOK,
-		Body: []byte(`{"data":{"id":"123e4567-e89b-12d3-a456-426614174000"}}`)})
+	stub.Script(http.MethodGet, "/v1/user", replay.Reply{
+		Status: http.StatusOK,
+		Body:   []byte(`{"data":{"id":"123e4567-e89b-12d3-a456-426614174000"}}`),
+		Header: nil,
+	})
 	rec, err := eng.Read(context.Background(), "example-wiki.users.get", domain.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read = %v, want nil", err)
@@ -242,9 +269,14 @@ func TestBoolMapMissingKeyAnswersAnEmptyRecord(t *testing.T) {
 // TestBoolMapMissingRequiredKeyFails checks the required map: a reply without the settings object fails the read as
 // an unexpected response naming the field.
 func TestBoolMapMissingRequiredKeyFails(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, boolMapRequiredDoc()))
-	stub.Script(http.MethodGet, "/v1/user", replay.Reply{Status: http.StatusOK,
-		Body: []byte(`{"data":{"id":"123e4567-e89b-12d3-a456-426614174000"}}`)})
+	stub.Script(http.MethodGet, "/v1/user", replay.Reply{
+		Status: http.StatusOK,
+		Body:   []byte(`{"data":{"id":"123e4567-e89b-12d3-a456-426614174000"}}`),
+		Header: nil,
+	})
 	_, err := eng.Read(context.Background(), "example-wiki.users.get", domain.NewArgs(nil))
 	if !errors.Is(err, domain.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
@@ -257,9 +289,14 @@ func TestBoolMapMissingRequiredKeyFails(t *testing.T) {
 // TestBoolMapWrongShapeFailsNamingTheField checks the shape rule: a value that is not an object fails the read as
 // an unexpected response naming the field, never the value.
 func TestBoolMapWrongShapeFailsNamingTheField(t *testing.T) {
+	t.Parallel()
+
 	eng, stub := boolMapEngine(t)
-	stub.Script(http.MethodGet, "/v1/user", replay.Reply{Status: http.StatusOK,
-		Body: []byte(`{"data":{"id":"123e4567-e89b-12d3-a456-426614174000","notificationSettings":["x"]}}`)})
+	stub.Script(http.MethodGet, "/v1/user", replay.Reply{
+		Status: http.StatusOK,
+		Body:   []byte(`{"data":{"id":"123e4567-e89b-12d3-a456-426614174000","notificationSettings":["x"]}}`),
+		Header: nil,
+	})
 	_, err := eng.Read(context.Background(), "example-wiki.users.get", domain.NewArgs(nil))
 	if !errors.Is(err, domain.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
@@ -272,10 +309,15 @@ func TestBoolMapWrongShapeFailsNamingTheField(t *testing.T) {
 // TestBoolMapFallbackPointerReadsTheSecondShape checks the dual shape: a reply that lacks the pointer but holds the
 // fallback object maps the fallback, so one field maps two reply shapes.
 func TestBoolMapFallbackPointerReadsTheSecondShape(t *testing.T) {
+	t.Parallel()
+
 	eng, stub := boolMapEngine(t)
-	stub.Script(http.MethodGet, "/v1/user", replay.Reply{Status: http.StatusOK,
+	stub.Script(http.MethodGet, "/v1/user", replay.Reply{
+		Status: http.StatusOK,
 		Body: []byte(`{"data":{"id":"123e4567-e89b-12d3-a456-426614174000",` +
-			`"settings":{"documents.update":true}}}`)})
+			`"settings":{"documents.update":true}}}`),
+		Header: nil,
+	})
 	rec, err := eng.Read(context.Background(), "example-wiki.users.get", domain.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read = %v, want nil", err)

@@ -49,26 +49,34 @@ func (a Args) Has(name string) bool {
 
 // String returns the text of a string parameter, or "" when it is absent.
 func (a Args) String(name string) string {
-	s, _ := a.values[name].(string)
-	return s
+	if s, ok := a.values[name].(string); ok {
+		return s
+	}
+	return ""
 }
 
 // Int returns the value of an integer parameter, or 0 when it is absent.
 func (a Args) Int(name string) int {
-	n, _ := a.values[name].(int)
-	return n
+	if n, ok := a.values[name].(int); ok {
+		return n
+	}
+	return 0
 }
 
 // Bool returns the value of a boolean parameter, or false when it is absent.
 func (a Args) Bool(name string) bool {
-	b, _ := a.values[name].(bool)
-	return b
+	if b, ok := a.values[name].(bool); ok {
+		return b
+	}
+	return false
 }
 
 // Strings returns the items of a list parameter, or nil when it is absent.
 func (a Args) Strings(name string) []string {
-	s, _ := a.values[name].([]string)
-	return copyStrings(s)
+	if s, ok := a.values[name].([]string); ok {
+		return copyStrings(s)
+	}
+	return nil
 }
 
 // Field is one named value of a Record. A value is a string, an int, a bool, nil (JSON null), or a Record.
@@ -100,7 +108,7 @@ type Page struct {
 // NewPage returns the continuation of a page that starts at offset, holds count rows, and was asked for at most limit
 // rows. A page with no limit is never continued.
 func NewPage(offset, limit, count int) Page {
-	p := Page{Paged: true, Offset: offset, NextOffset: offset + count}
+	p := Page{Paged: true, Offset: offset, NextOffset: offset + count, HasMore: false}
 	p.HasMore = limit > 0 && count >= limit
 	return p
 }
@@ -156,14 +164,25 @@ func (r Record) Get(name string) (any, bool) {
 
 // Str returns the text of a string field, or "" when the field is absent or is not a string.
 func (r Record) Str(name string) string {
-	v, _ := r.Get(name)
-	s, _ := v.(string)
-	return s
+	if s, ok := r.field(name).(string); ok {
+		return s
+	}
+	return ""
 }
 
 // Rec returns the nested record of a field, or the zero record when the field is absent.
 func (r Record) Rec(name string) Record {
-	v, _ := r.Get(name)
-	nested, _ := v.(Record)
-	return nested
+	if nested, ok := r.field(name).(Record); ok {
+		return nested
+	}
+	return Record{}
+}
+
+// field returns the value of the named field, or nil when the record has no such field.
+func (r Record) field(name string) any {
+	value, found := r.Get(name)
+	if !found {
+		return nil
+	}
+	return value
 }

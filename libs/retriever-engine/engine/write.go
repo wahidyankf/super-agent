@@ -2,12 +2,13 @@ package engine
 
 import (
 	"context"
+	"maps"
 	"net/http"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // The engine serves the write port of the contract.
@@ -19,35 +20,35 @@ var _ ports.SourceWriter = (*Engine)(nil)
 // 429 reply is waited out and sent again, as a read is. A reply that reads as a success but holds no mappable field is an
 // unknown outcome too, as the Go connectors decide it.
 func (e *Engine) Write(ctx context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
-	o, ok := e.ops[op]
+	operation, ok := e.ops[op]
 	if !ok {
 		return domain.Record{}, domain.ErrUnsupportedOperation
 	}
-	if o.Access == "read" {
+	if operation.Access == accessRead {
 		return domain.Record{}, domain.ErrWrongOperationClass
 	}
-	if err := unsupportedWrite(o); err != nil {
+	if err := unsupportedWrite(operation); err != nil {
 		return domain.Record{}, err
 	}
 	raw := args.Values()
-	bound, err := operations.Bind(rowOf(o), raw)
+	bound, err := operations.Bind(rowOf(operation), raw)
 	if err != nil {
 		return domain.Record{}, err
 	}
-	vals, err := e.resolveNames(ctx, o, raw, bound.Values())
+	vals, err := e.resolveNames(ctx, operation, raw, bound.Values())
 	if err != nil {
 		return domain.Record{}, err
 	}
-	req, err := renderRequest(e.model.Endpoint.BasePath, o, domain.NewArgs(vals), nil)
+	req, err := renderRequest(e.model.Endpoint.BasePath, operation, domain.NewArgs(vals), nil)
 	if err != nil {
 		return domain.Record{}, err
 	}
-	root, err := e.send(ctx, o, req)
+	root, err := e.send(ctx, operation, req)
 	if err != nil {
 		return domain.Record{}, err
 	}
 	budget := e.maxReply
-	rec, err := mapReply(o, domain.NewArgs(vals), root, &budget, e.base)
+	rec, err := mapReply(operation, domain.NewArgs(vals), root, &budget, e.base)
 	if err != nil {
 		return domain.Record{}, domain.ErrWriteOutcomeUnknown
 	}
@@ -57,7 +58,7 @@ func (e *Engine) Write(ctx context.Context, op domain.OperationID, args domain.A
 // unsupportedWrite refuses a write that the engine does not serve. A write takes one request, so a paging rule on it would
 // do nothing and is refused. A reply that needs the unserved HTML converter is refused too.
 func unsupportedWrite(o spec.Operation) error {
-	if pagingStyle(o) != "none" {
+	if pagingStyle(o) != pagingNone {
 		return domain.ErrUnsupportedOperation
 	}
 	return converterUnsupported(o)
@@ -68,22 +69,20 @@ func unsupportedWrite(o spec.Operation) error {
 // stops them, so no write is sent after a failed lookup.
 func (e *Engine) resolveNames(ctx context.Context, o spec.Operation, raw, vals map[string]any) (map[string]any, error) {
 	out := make(map[string]any, len(vals))
-	for name, v := range vals {
-		out[name] = v
-	}
-	for _, p := range o.Params {
-		if p.Resolve == nil {
+	maps.Copy(out, vals)
+	for _, param := range o.Params {
+		if param.Resolve == nil {
 			continue
 		}
-		name, given := vals[p.Name]
+		name, given := vals[param.Name]
 		if !given {
 			continue
 		}
-		id, err := e.lookup(ctx, p.Resolve, raw, textOf(name))
+		id, err := e.lookup(ctx, param.Resolve, raw, textOf(name))
 		if err != nil {
 			return nil, err
 		}
-		out[p.Name] = id
+		out[param.Name] = id
 	}
 	return out, nil
 }
@@ -92,27 +91,39 @@ func (e *Engine) resolveNames(ctx context.Context, o spec.Operation, raw, vals m
 // caller's arguments that the read declares, and with the name under the parameter of the field's own name when the read
 // declares one. An entry of the reply is a match when its field equals the name exactly. Only one match gives an ID, so
 // zero matches and two matches both fail with the unresolved-name error, and the write is never sent.
-func (e *Engine) lookup(ctx context.Context, r *spec.Resolve, raw map[string]any, name string) (any, error) {
-	read, ok := e.ops[domain.OperationID(r.Operation)]
-	if !ok || !lookupServable(read, r.Field) {
+func (e *Engine) lookup(ctx context.Context, resolve *spec.Resolve, raw map[string]any, name string) (any, error) {
+	read, ok := e.ops[domain.OperationID(resolve.Operation)]
+	if !ok || !lookupServable(read, resolve.Field) {
 		return nil, domain.ErrUnsupportedOperation
 	}
+	rec, err := e.Read(ctx, domain.OperationID(read.ID), domain.NewArgs(lookupArgs(read, resolve, raw, name)))
+	if err != nil {
+		return nil, err
+	}
+	return matchedID(rec, resolve.Field, name)
+}
+
+// lookupArgs returns the arguments of the lookup read: each of its parameters that the write was given, and the name
+// in the field it matches on when the read declares that field.
+func lookupArgs(read spec.Operation, resolve *spec.Resolve, raw map[string]any, name string) map[string]any {
 	args := make(map[string]any)
 	for _, p := range read.Params {
 		if v, set := raw[p.Name]; set {
 			args[p.Name] = v
 		}
 	}
-	if declares(read, r.Field) {
-		args[r.Field] = name
+	if declares(read, resolve.Field) {
+		args[resolve.Field] = name
 	}
-	rec, err := e.Read(ctx, domain.OperationID(read.ID), domain.NewArgs(args))
-	if err != nil {
-		return nil, err
-	}
+	return args
+}
+
+// matchedID returns the ID of the one item of a lookup reply whose field holds the name. No match or more than one
+// leaves the name unresolved, and an ID that is not usable is an unexpected response.
+func matchedID(rec domain.Record, field, name string) (any, error) {
 	var matches []domain.Record
 	for _, item := range rec.Items() {
-		if item.Str(r.Field) == name {
+		if item.Str(field) == name {
 			matches = append(matches, item)
 		}
 	}
@@ -130,7 +141,7 @@ func (e *Engine) lookup(ctx context.Context, r *spec.Resolve, raw map[string]any
 // that the name must match and an ID field, and it is not paged. A paged read can hide a second match past its last page,
 // so the engine never resolves a name over one.
 func lookupServable(read spec.Operation, field string) bool {
-	return read.Access == "read" && read.Response.Items != "" && pagingStyle(read) == "none" &&
+	return read.Access == accessRead && read.Response.Items != "" && pagingStyle(read) == pagingNone &&
 		hasField(read, field) && hasField(read, "id")
 }
 

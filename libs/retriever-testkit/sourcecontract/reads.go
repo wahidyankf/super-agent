@@ -34,24 +34,24 @@ func (s suite) readsCollections(open opener, r reporter) {
 	for _, c := range s.standard.Collections {
 		want = append(want, map[string]any{"id": c.ID, "name": c.Name})
 	}
-	expectRead(open, r, Wiring{Dataset: s.standard}, domain.OpCollectionsList, nil, want)
+	expectRead(open, r, s.standardWiring(), domain.OpCollectionsList, nil, want)
 }
 
 // readsOneCollection checks that collections.info returns the id and name of col-tree.
 func (s suite) readsOneCollection(open opener, r reporter) {
-	expectRead(open, r, Wiring{Dataset: s.standard}, domain.OpCollectionsInfo, map[string]any{"collectionId": "col-tree"},
+	expectRead(open, r, s.standardWiring(), domain.OpCollectionsInfo, map[string]any{"collectionId": "col-tree"},
 		map[string]any{"id": "col-tree", "name": "Tree Collection"})
 }
 
 // readsUnknownCollection checks that collections.info of a missing collection fails as not found.
 func (s suite) readsUnknownCollection(open opener, r reporter) {
-	expectReadFailure(open, r, Wiring{Dataset: s.standard}, domain.OpCollectionsInfo, map[string]any{"collectionId": "col-missing"},
+	expectReadFailure(open, r, s.standardWiring(), domain.OpCollectionsInfo, map[string]any{"collectionId": "col-missing"},
 		isError(domain.ErrCollectionNotFound), "ErrCollectionNotFound")
 }
 
 // readsTree checks that collections.documents returns the tree of col-tree, depth first, with parent and depth.
 func (s suite) readsTree(open opener, r reporter) {
-	expectRead(open, r, Wiring{Dataset: s.standard}, domain.OpCollectionsDocuments, map[string]any{"collectionId": "col-tree"}, []any{
+	expectRead(open, r, s.standardWiring(), domain.OpCollectionsDocuments, map[string]any{"collectionId": "col-tree"}, []any{
 		map[string]any{"id": "doc-1", "title": "Getting Started", "url": "/doc/getting-started", "parentId": nil, "depth": 0},
 		map[string]any{"id": "doc-2", "title": "Setup", "url": "/doc/setup", "parentId": "doc-1", "depth": 1},
 		map[string]any{"id": "doc-3", "title": "Install", "url": "/doc/install", "parentId": "doc-2", "depth": 2},
@@ -62,12 +62,12 @@ func (s suite) readsTree(open opener, r reporter) {
 
 // readsEmptyTree checks that collections.documents of col-empty returns an empty list.
 func (s suite) readsEmptyTree(open opener, r reporter) {
-	expectRead(open, r, Wiring{Dataset: s.standard}, domain.OpCollectionsDocuments, map[string]any{"collectionId": "col-empty"}, []any{})
+	expectRead(open, r, s.standardWiring(), domain.OpCollectionsDocuments, map[string]any{"collectionId": "col-empty"}, []any{})
 }
 
 // readsDocument checks that documents.get returns doc-2 with its markdown.
 func (s suite) readsDocument(open opener, r reporter) {
-	expectRead(open, r, Wiring{Dataset: s.standard}, domain.OpDocumentsGet, map[string]any{"documentId": "doc-2"}, map[string]any{
+	expectRead(open, r, s.standardWiring(), domain.OpDocumentsGet, map[string]any{"documentId": "doc-2"}, map[string]any{
 		"id":           "doc-2",
 		"title":        "Setup",
 		"url":          "/doc/setup",
@@ -79,13 +79,13 @@ func (s suite) readsDocument(open opener, r reporter) {
 
 // readsUnknownDocument checks that documents.get of a missing document fails as not found.
 func (s suite) readsUnknownDocument(open opener, r reporter) {
-	expectReadFailure(open, r, Wiring{Dataset: s.standard}, domain.OpDocumentsGet, map[string]any{"documentId": "doc-missing"},
+	expectReadFailure(open, r, s.standardWiring(), domain.OpDocumentsGet, map[string]any{"documentId": "doc-missing"},
 		isError(domain.ErrDocumentNotFound), "ErrDocumentNotFound")
 }
 
 // readsPage checks that documents.list returns the second and third documents for offset 1 and limit 2.
 func (s suite) readsPage(open opener, r reporter) {
-	expectRead(open, r, Wiring{Dataset: s.standard}, domain.OpDocumentsList, map[string]any{"offset": 1, "limit": 2}, []any{
+	expectRead(open, r, s.standardWiring(), domain.OpDocumentsList, map[string]any{"offset": 1, "limit": 2}, []any{
 		map[string]any{"id": "doc-2", "title": "Setup", "url": "/doc/setup", "collectionId": "col-tree"},
 		map[string]any{"id": "doc-3", "title": "Install", "url": "/doc/install", "collectionId": "col-tree"},
 	})
@@ -93,13 +93,13 @@ func (s suite) readsPage(open opener, r reporter) {
 
 // readsSearch checks that documents.search finds a title whatever the case of the query.
 func (s suite) readsSearch(open opener, r reporter) {
-	expectRead(open, r, Wiring{Dataset: s.standard}, domain.OpDocumentsSearch, map[string]any{"query": "INSTALL", "offset": 0, "limit": 25}, []any{
+	expectRead(open, r, s.standardWiring(), domain.OpDocumentsSearch, map[string]any{"query": "INSTALL", "offset": 0, "limit": 25}, []any{
 		map[string]any{"id": "doc-3", "title": "Install", "url": "/doc/install", "collectionId": "col-tree"},
 	})
 }
 
 // readsFaults checks that a read fails with each fault's error when the source answers with that fault.
-func (s suite) readsFaults(open opener, r reporter) {
+func (s suite) readsFaults(open opener, report reporter) {
 	faults := []struct {
 		fault Fault
 		match func(error) bool
@@ -110,12 +110,12 @@ func (s suite) readsFaults(open opener, r reporter) {
 		{FaultUpstream, isError(domain.ErrUpstreamFailure), "ErrUpstreamFailure"},
 	}
 	for _, f := range faults {
-		expectReadFailure(open, r, Wiring{Dataset: s.standard, Fault: f.fault}, domain.OpCollectionsList, nil, f.match, f.name)
+		expectReadFailure(open, report, Wiring{Dataset: s.standard, Fault: f.fault}, domain.OpCollectionsList, nil, f.match, f.name)
 	}
 }
 
 // readerOf returns the reader that the gateway for the wiring is, or reports that the gateway reads no catalog operation.
-func readerOf(open opener, r reporter, w Wiring) (ports.SourceReader, bool) {
+func readerOf(open opener, r reporter, w Wiring) (ports.SourceReader, bool) { //nolint:ireturn // it returns the port the gateway implements
 	r.Helper()
 	reader, ok := open(w).(ports.SourceReader)
 	if !ok {
@@ -126,32 +126,32 @@ func readerOf(open opener, r reporter, w Wiring) (ports.SourceReader, bool) {
 }
 
 // expectRead runs one catalog operation and checks that it returns want, with each Record shown as plain Go values.
-func expectRead(open opener, r reporter, w Wiring, op domain.OperationID, args map[string]any, want any) {
-	r.Helper()
-	reader, ok := readerOf(open, r, w)
+func expectRead(open opener, report reporter, w Wiring, operationID domain.OperationID, args map[string]any, want any) {
+	report.Helper()
+	reader, ok := readerOf(open, report, w)
 	if !ok {
 		return
 	}
-	rec, err := reader.Read(context.Background(), op, domain.NewArgs(args))
+	rec, err := reader.Read(context.Background(), operationID, domain.NewArgs(args))
 	if err != nil {
-		r.Fatalf("Read(%s): %v", op, err)
+		report.Fatalf("Read(%s): %v", operationID, err)
 		return
 	}
 	if got := asValue(rec); !reflect.DeepEqual(got, want) {
-		r.Fatalf("Read = %#v, want %#v", got, want)
+		report.Fatalf("Read = %#v, want %#v", got, want)
 	}
 }
 
 // expectReadFailure runs one catalog operation and checks that its error is one that match accepts.
-func expectReadFailure(open opener, r reporter, w Wiring, op domain.OperationID, args map[string]any, match func(error) bool, want string) {
-	r.Helper()
-	reader, ok := readerOf(open, r, w)
+func expectReadFailure(open opener, report reporter, w Wiring, operationID domain.OperationID, args map[string]any, match func(error) bool, want string) {
+	report.Helper()
+	reader, ok := readerOf(open, report, w)
 	if !ok {
 		return
 	}
-	_, err := reader.Read(context.Background(), op, domain.NewArgs(args))
+	_, err := reader.Read(context.Background(), operationID, domain.NewArgs(args))
 	if !match(err) {
-		r.Fatalf("Read(%s) error = %v, want %s", op, err, want)
+		report.Fatalf("Read(%s) error = %v, want %s", operationID, err, want)
 	}
 }
 

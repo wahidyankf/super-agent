@@ -73,6 +73,8 @@ operations:
 // TestPagedMergeMergesEachPage checks that a merged list read with paging
 // maps each page with the merge lists, in declared list order and reply order.
 func TestPagedMergeMergesEachPage(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, mergePagedDoc))
 	stub.Script("GET", "/v1/mention?limit=20&offset=0", page(`{"data":{"users":[{"id":"u-1"}],"documents":[{"id":"d-1"}]}}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.mention.search", domain.NewArgs(nil))

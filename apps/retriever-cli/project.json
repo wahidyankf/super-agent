@@ -7,7 +7,7 @@
     "lint": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "go vet -tags 'integration e2e' ./... && test -z \"$(gofmt -l .)\" && go tool golangci-lint run ./... && sh ../../scripts/go-placeholder-check.sh",
+        "command": "go vet -tags 'integration e2e' ./... && test -z \"$(gofmt -l .)\" && go tool golangci-lint run ./... && go tool nilaway -tags 'integration e2e' -include-pkgs=github.com/wahidyankf/super-agent/apps/retriever-cli ./... && sh ../../scripts/go-placeholder-check.sh",
         "cwd": "apps/retriever-cli"
       },
       "cache": true,

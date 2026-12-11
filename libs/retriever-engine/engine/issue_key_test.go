@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 )
 
@@ -54,6 +55,8 @@ operations:
 // request: the engine binds the path parameter through the shared strict KindIssueKey check, so no new check is
 // written and no request leaves.
 func TestIssueKeyLowercaseIsInvalid(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, issueKeyYAML))
 	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "example-12"}))
 	if !errors.Is(err, domain.ErrInvalidDocumentID) {
@@ -67,6 +70,8 @@ func TestIssueKeyLowercaseIsInvalid(t *testing.T) {
 // TestIssueKeyTraversalIsInvalid checks that an issue key holding a path separator is refused the same way: traversal
 // text never reaches the request path.
 func TestIssueKeyTraversalIsInvalid(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, issueKeyYAML))
 	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-1/x"}))
 	if !errors.Is(err, domain.ErrInvalidDocumentID) {
@@ -81,6 +86,8 @@ func TestIssueKeyTraversalIsInvalid(t *testing.T) {
 // path parameter, and never echoes the value: the code names the failure, the stub sees no request, and the planted
 // value reaches no message.
 func TestIssueKeyRefusalNamesPath(t *testing.T) {
+	t.Parallel()
+
 	const planted = "not-a-key SECRET-PLANTED-VALUE must not echo"
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, issueKeyYAML))
 	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": planted}))
@@ -101,6 +108,8 @@ func TestIssueKeyRefusalNamesPath(t *testing.T) {
 // TestIssueKeyCanonicalAccepted checks that a canonical issue key fills the path slot: the replay stub keys the canned
 // reply by the rendered request, so a run proves the replay support of the IssueKey kind.
 func TestIssueKeyCanonicalAccepted(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, issueKeyYAML))
 	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
 	if err != nil {

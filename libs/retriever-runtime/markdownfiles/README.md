@@ -6,6 +6,7 @@ replaced whole or not at all.
 
 - `markdownfiles.go` holds the sink and its atomic write. It reaches the disk only through the folder calls and the
   temporary-file function that its caller passes in.
-- `sink_fake_test.go` holds the fake sink that the untagged tests use.
-- `markdownfiles_integration_test.go`, `real_disk_integration_test.go`, `faults_integration_test.go`, and
-  `rename_failure_integration_test.go` write real files, so they carry the `integration` build tag.
+- `sink_fake_internal_test.go` holds the fake sink that the untagged tests use.
+- `markdownfiles_integration_internal_test.go`, `real_disk_integration_internal_test.go`,
+  `faults_integration_internal_test.go`, and `rename_failure_integration_internal_test.go` write real files, so they
+  carry the `integration` build tag.

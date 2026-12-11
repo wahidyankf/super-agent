@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // treeOp is a tree of one root with one child, each with 16 characters of text in the id and the title. Mapping
@@ -43,6 +43,8 @@ func treeRoot() map[string]any {
 // and a budget of 79 fails the read with reply_too_large. A budget per record would pass either record alone at
 // 79, so the failure proves the cap is shared across the computed copies too.
 func TestTreeOutputSharesBudget(t *testing.T) {
+	t.Parallel()
+
 	budget := 80
 	items, err := treeRecords(treeOp(), domain.NewArgs(nil), treeRoot(), &budget, "https://docs.example.test")
 	if err != nil {
@@ -64,7 +66,9 @@ func TestTreeOutputSharesBudget(t *testing.T) {
 // value that is not a list, and a child that is not an object are each an unexpected response. A missing children
 // value ends the branch, so a leaf without one still maps.
 func TestTreeRefusesBadShapes(t *testing.T) {
-	op := treeOp()
+	t.Parallel()
+
+	operation := treeOp()
 	leaf := map[string]any{"id": "0123456789abcdef", "title": "0123456789abcdef"}
 	cases := []struct {
 		name string
@@ -78,21 +82,23 @@ func TestTreeRefusesBadShapes(t *testing.T) {
 		{"a missing children value", map[string]any{"data": []any{leaf}}, 1},
 		{"a null children value", map[string]any{"data": []any{leafWith("children", nil)}}, 1},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
+	for _, item := range cases {
+		t.Run(item.name, func(t *testing.T) {
+			t.Parallel()
+
 			budget := 10000
-			items, err := treeRecords(op, domain.NewArgs(nil), c.root, &budget, "https://docs.example.test")
-			if c.want < 0 {
+			items, err := treeRecords(operation, domain.NewArgs(nil), item.root, &budget, "https://docs.example.test")
+			if item.want < 0 {
 				if !errors.Is(err, domain.ErrUnexpectedResponse) {
-					t.Fatalf("a tree of %s = %v, want ErrUnexpectedResponse", c.name, err)
+					t.Fatalf("a tree of %s = %v, want ErrUnexpectedResponse", item.name, err)
 				}
 				return
 			}
 			if err != nil {
-				t.Fatalf("a tree of %s was refused: %v", c.name, err)
+				t.Fatalf("a tree of %s was refused: %v", item.name, err)
 			}
-			if len(items) != c.want {
-				t.Fatalf("got %d items, want %d", len(items), c.want)
+			if len(items) != item.want {
+				t.Fatalf("got %d items, want %d", len(items), item.want)
 			}
 		})
 	}

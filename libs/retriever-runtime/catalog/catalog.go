@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -122,13 +123,16 @@ func checkPin(pin string, kind domain.SourceKind, digests map[string]string) err
 	return nil
 }
 
+// errRelativeCatalogPath refuses a catalog path that is not absolute.
+var errRelativeCatalogPath = errors.New("the catalog path must be absolute")
+
 // NewWithFiles returns a loader for the catalog file at path that makes its file calls through files. path must be
 // absolute. A source names a kind of kinds, the set the composition root registered, and no other kind loads.
 func NewWithFiles(path string, files Files, kinds domain.KindSet) (*Loader, error) {
 	if !filepath.IsAbs(path) {
-		return nil, errors.New("the catalog path must be absolute")
+		return nil, errRelativeCatalogPath
 	}
-	return &Loader{path: path, files: files, kinds: kinds}, nil
+	return &Loader{path: path, files: files, kinds: kinds, digests: nil, pinned: nil, profile: ""}, nil
 }
 
 // Load reads the catalog file once. A missing file, a file that is not a regular file, a file that is too large, and a
@@ -149,14 +153,12 @@ func (l *Loader) Load() (domain.Catalog, error) {
 // pins its spec with spec_sha256. A kind with no source is not pinned. The map is a copy, so a caller may change it.
 func (l *Loader) PinnedKinds() map[string]bool {
 	out := make(map[string]bool, len(l.pinned))
-	for kind, pinned := range l.pinned {
-		out[kind] = pinned
-	}
+	maps.Copy(out, l.pinned)
 	return out
 }
 
-// read returns the file bytes. found is false when no file exists at the path, with no error.
-func (l *Loader) read() (data []byte, found bool, err error) {
+// read returns the file bytes and whether the file exists. A missing file returns false with no error.
+func (l *Loader) read() ([]byte, bool, error) {
 	name := filepath.Base(l.path)
 	info, err := fs.Lstat(l.files.FS, name)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -168,28 +170,35 @@ func (l *Loader) read() (data []byte, found bool, err error) {
 	if !info.Mode().IsRegular() {
 		return nil, false, catalogErr("must be a regular file, not a symlink or a folder")
 	}
-	f, err := l.files.FS.Open(name)
+	catalogFile, err := l.files.FS.Open(name)
 	if err != nil {
 		return nil, false, catalogErr("could not open the file")
 	}
-	defer func() {
-		err = errors.Join(err, f.Close())
-	}()
-	opened, err := f.Stat()
-	if err != nil {
-		return nil, false, catalogErr("could not check the file")
-	}
-	if !l.files.SameFile(info, opened) {
-		return nil, false, catalogErr("changed while it was being opened")
-	}
-	data, err = io.ReadAll(io.LimitReader(f, maxBytes+1))
-	if err != nil {
-		return nil, false, catalogErr("could not read the file")
-	}
-	if len(data) > maxBytes {
-		return nil, false, catalogErr("must be at most 64 KiB")
+	data, err := l.readOpened(catalogFile, info)
+	if err = errors.Join(err, catalogFile.Close()); err != nil {
+		return nil, false, err
 	}
 	return data, true, nil
+}
+
+// readOpened reads the opened catalog file, after checking that it is still the file that info describes and that it
+// holds at most maxBytes.
+func (l *Loader) readOpened(catalogFile fs.File, info fs.FileInfo) ([]byte, error) {
+	opened, err := catalogFile.Stat()
+	if err != nil {
+		return nil, catalogErr("could not check the file")
+	}
+	if !l.files.SameFile(info, opened) {
+		return nil, catalogErr("changed while it was being opened")
+	}
+	data, err := io.ReadAll(io.LimitReader(catalogFile, maxBytes+1))
+	if err != nil {
+		return nil, catalogErr("could not read the file")
+	}
+	if len(data) > maxBytes {
+		return nil, catalogErr("must be at most 64 KiB")
+	}
+	return data, nil
 }
 
 // fileDoc is the version 1 shape of the catalog file. Its fields are decoded and then checked by the domain.
@@ -246,11 +255,27 @@ func parse(data []byte, kinds domain.KindSet, digests map[string]string, pinned 
 	if doc.Version == nil || *doc.Version != schemaVersion {
 		return domain.Catalog{}, catalogErr("version: must be 1")
 	}
-	list := make([]domain.Source, 0, len(doc.Sources))
-	for i, entry := range doc.Sources {
+	list, err := toSources(doc.Sources, kinds, digests, pinned, profile)
+	if err != nil {
+		return domain.Catalog{}, err
+	}
+	cat, err := domain.NewCatalog(list)
+	if err != nil {
+		return domain.Catalog{}, catalogFault(err)
+	}
+	return cat, nil
+}
+
+// toSources maps each entry onto a source, in order, and records in pinned, for each kind, whether every source of
+// that kind pins its spec.
+func toSources(entries []sourceEntry, kinds domain.KindSet, digests map[string]string, pinned map[string]bool,
+	profile string,
+) ([]domain.Source, error) {
+	list := make([]domain.Source, 0, len(entries))
+	for i, entry := range entries {
 		src, err := toSource(i+1, entry, kinds, digests, profile)
 		if err != nil {
-			return domain.Catalog{}, err
+			return nil, err
 		}
 		list = append(list, src)
 		name := src.Kind().String()
@@ -260,29 +285,25 @@ func parse(data []byte, kinds domain.KindSet, digests map[string]string, pinned 
 		}
 		pinned[name] = pins
 	}
-	cat, err := domain.NewCatalog(list)
-	if err != nil {
-		return domain.Catalog{}, catalogFault(err)
-	}
-	return cat, nil
+	return list, nil
 }
 
 // toSource maps one entry onto the value objects. position is the 1-based source number used in the error text, kind
 // is resolved through kinds, and profile is the active profile name, or "" for the single catalog.
-func toSource(position int, e sourceEntry, kinds domain.KindSet, digests map[string]string, profile string) (domain.Source, error) {
-	id, err := domain.NewSourceID(e.ID)
+func toSource(position int, entry sourceEntry, kinds domain.KindSet, digests map[string]string, profile string) (domain.Source, error) {
+	ident, err := domain.NewSourceID(entry.ID)
 	if err != nil {
 		return domain.Source{}, fieldErr(position, "id", err)
 	}
-	kind, err := kinds.Kind(e.Kind)
+	kind, err := kinds.Kind(entry.Kind)
 	if err != nil {
 		return domain.Source{}, fieldErr(position, "kind", err)
 	}
-	tags, err := domain.NewTagSet(e.Tags...)
+	tags, err := domain.NewTagSet(entry.Tags...)
 	if err != nil {
 		return domain.Source{}, fieldErr(position, "tags", err)
 	}
-	endpoint, err := domain.NewEndpoint(e.Endpoint)
+	endpoint, err := domain.NewEndpoint(entry.Endpoint)
 	if err != nil {
 		if errors.Is(err, domain.ErrHTTPSRequired) {
 			// A plain HTTP endpoint is refused at load, before any request, under the kind's own code.
@@ -290,33 +311,44 @@ func toSource(position int, e sourceEntry, kinds domain.KindSet, digests map[str
 		}
 		return domain.Source{}, fieldErr(position, "endpoint", err)
 	}
-	credential, err := domain.NewCredentialRef(e.CredentialEnv)
+	credential, err := domain.NewCredentialRef(entry.CredentialEnv)
 	if err != nil {
 		return domain.Source{}, fieldErr(position, "credential_env", err)
 	}
-	if profile != "" && !strings.HasPrefix(e.CredentialEnv, profilePrefix(profile)) {
+	if !inProfile(entry.CredentialEnv, profile) {
 		return domain.Source{}, fieldErr(position, "credential_env", errProfilePrefix)
 	}
-	src := domain.NewSource(id, kind, tags, endpoint, credential)
-	// A nil pointer means the field is absent, so the source has no identity. An empty value is a name that fails the
-	// rule.
-	if e.IdentityEnv != nil {
-		identity, err := domain.NewIdentityRef(*e.IdentityEnv)
+	return withOptionalFields(position, entry, domain.NewSource(ident, kind, tags, endpoint, credential), digests, profile)
+}
+
+// inProfile reports whether a credential or identity name fits the active profile: any name does in the single
+// catalog, and in a profile run the name starts with the profile prefix.
+func inProfile(name, profile string) bool {
+	return profile == "" || strings.HasPrefix(name, profilePrefix(profile))
+}
+
+// withOptionalFields adds the optional fields of an entry to its source: the identity, the spec pin, and the plugin.
+// A nil pointer means the field is absent; an empty value is a name that fails its rule.
+func withOptionalFields(position int, entry sourceEntry, src domain.Source, digests map[string]string,
+	profile string,
+) (domain.Source, error) {
+	if entry.IdentityEnv != nil {
+		identity, err := domain.NewIdentityRef(*entry.IdentityEnv)
 		if err != nil {
 			return domain.Source{}, fieldErr(position, "identity_env", err)
 		}
-		if profile != "" && !strings.HasPrefix(*e.IdentityEnv, profilePrefix(profile)) {
+		if !inProfile(*entry.IdentityEnv, profile) {
 			return domain.Source{}, fieldErr(position, "identity_env", errProfilePrefix)
 		}
 		src = src.WithIdentity(identity)
 	}
-	if e.SpecSHA256 != nil {
-		if err := checkPin(*e.SpecSHA256, kind, digests); err != nil {
+	if entry.SpecSHA256 != nil {
+		if err := checkPin(*entry.SpecSHA256, src.Kind(), digests); err != nil {
 			return domain.Source{}, fieldErr(position, "spec_sha256", err)
 		}
 	}
-	if e.Plugin != nil {
-		ref, err := domain.NewPluginRef(e.Plugin.Path, e.Plugin.SHA256)
+	if entry.Plugin != nil {
+		ref, err := domain.NewPluginRef(entry.Plugin.Path, entry.Plugin.SHA256)
 		if err != nil {
 			return domain.Source{}, fieldErr(position, "plugin", err)
 		}
@@ -328,7 +360,7 @@ func toSource(position int, e sourceEntry, kinds domain.KindSet, digests map[str
 // catalogErr returns the safe catalog error with a rule that names no value. The text never holds the file path, which
 // may name a personal folder.
 func catalogErr(rule string) error {
-	return domain.CatalogError{Message: "sources catalog: " + rule}
+	return domain.CatalogError{Message: "sources catalog: " + rule, Cause: nil}
 }
 
 // catalogCause returns the safe catalog error with the typed rule that broke as its cause, so the failure code can name
@@ -360,36 +392,42 @@ func catalogFault(err error) error {
 // never a value, so the text is the same for every value a field could hold. An unknown kind lists the registered
 // kinds, in the alphabetical order the set keeps.
 func fieldRule(err error) string {
-	var unknown domain.UnknownKindError
-	switch {
-	case errors.As(err, &unknown):
+	if unknown, ok := errors.AsType[domain.UnknownKindError](err); ok {
 		return "unknown kind (known: " + strings.Join(unknown.Known, ", ") + ")"
-	case errors.Is(err, domain.ErrInvalidSourceID):
-		return "must be a lowercase slug"
-	case errors.Is(err, domain.ErrInvalidTag):
-		return "must be lowercase slugs"
-	case errors.Is(err, domain.ErrTooManyTags):
-		return "at most 16 distinct tags"
-	case errors.Is(err, domain.ErrInvalidEndpoint), errors.Is(err, domain.ErrHTTPSRequired):
-		return "must be an https host name"
-	case errors.Is(err, domain.ErrInvalidCredentialRef):
-		return "must be an upper-case *_API_KEY name"
-	case errors.Is(err, domain.ErrInvalidIdentityRef):
-		return "must be an upper-case *_EMAIL name"
-	case errors.Is(err, errPinNotSpecKind):
-		return errPinNotSpecKind.Error()
-	case errors.Is(err, errPinFormat):
-		return errPinFormat.Error()
-	case errors.Is(err, errProfilePrefix):
-		return errProfilePrefix.Error()
-	case errors.As(err, &PinMismatchError{}):
+	}
+	if errors.As(err, &PinMismatchError{}) {
 		return PinMismatchError{}.Error()
-	case errors.Is(err, domain.ErrInvalidPluginPath):
-		return domain.ErrInvalidPluginPath.Error()
-	case errors.Is(err, domain.ErrInvalidPluginPin):
-		return domain.ErrInvalidPluginPin.Error()
+	}
+	for _, rule := range fieldRules() {
+		if errors.Is(err, rule.err) {
+			return rule.text
+		}
 	}
 	return "invalid"
+}
+
+// fieldRuleText is the rule text of one sentinel error that a source field may break.
+type fieldRuleText struct {
+	err  error
+	text string
+}
+
+// fieldRules returns the rule text of each sentinel error that a source field may break, in the order they are tried.
+func fieldRules() []fieldRuleText {
+	return []fieldRuleText{
+		{domain.ErrInvalidSourceID, "must be a lowercase slug"},
+		{domain.ErrInvalidTag, "must be lowercase slugs"},
+		{domain.ErrTooManyTags, "at most 16 distinct tags"},
+		{domain.ErrInvalidEndpoint, "must be an https host name"},
+		{domain.ErrHTTPSRequired, "must be an https host name"},
+		{domain.ErrInvalidCredentialRef, "must be an upper-case *_API_KEY name"},
+		{domain.ErrInvalidIdentityRef, "must be an upper-case *_EMAIL name"},
+		{errPinNotSpecKind, errPinNotSpecKind.Error()},
+		{errPinFormat, errPinFormat.Error()},
+		{errProfilePrefix, errProfilePrefix.Error()},
+		{domain.ErrInvalidPluginPath, domain.ErrInvalidPluginPath.Error()},
+		{domain.ErrInvalidPluginPin, domain.ErrInvalidPluginPin.Error()},
+	}
 }
 
 // invariantRule returns the rule text for a catalog invariant that broke.

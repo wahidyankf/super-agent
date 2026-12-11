@@ -30,6 +30,8 @@ func fakeHost() outline.Host {
 
 // TestMainEndsTheProcessWithTheStatusOfTheRun checks both statuses main can end with: 0 for a run that serves and stops,
 // and 1 for a run that refuses its flags before it listens.
+//
+//nolint:paralleltest // it swaps the package's exit and host seams and os.Args, so it runs alone
 func TestMainEndsTheProcessWithTheStatusOfTheRun(t *testing.T) {
 	savedExit, savedHost, savedArgs := exit, host, os.Args
 	t.Cleanup(func() { exit, host, os.Args = savedExit, savedHost, savedArgs })

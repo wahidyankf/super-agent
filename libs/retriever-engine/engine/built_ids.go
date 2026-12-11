@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // The prefixes of the collection and document IDs that the engine builds for an issue key.
@@ -25,16 +25,16 @@ func isBuiltField(f spec.Field) bool {
 }
 
 // builtPointer names the pointer that a built field reads the issue key from.
-func builtPointer(f spec.Field) string {
+func builtPointer(field spec.Field) string {
 	switch {
-	case f.ProjectKey != "":
-		return f.ProjectKey
-	case f.IssueID != "":
-		return f.IssueID
-	case f.CollectionID != "":
-		return f.CollectionID
+	case field.ProjectKey != "":
+		return field.ProjectKey
+	case field.IssueID != "":
+		return field.IssueID
+	case field.CollectionID != "":
+		return field.CollectionID
 	default:
-		return f.BrowseURL
+		return field.BrowseURL
 	}
 }
 
@@ -63,18 +63,18 @@ func projectOfKey(key string) string {
 // shared budget like any mapped text. project_key answers the text before the last hyphen, issue_id prefixes the key
 // with issue-, collection_id prefixes the project part with project-, and browse_url joins the endpoint origin with
 // /browse/ and the key, never a URL the reply carries.
-func builtValue(name string, f spec.Field, obj map[string]any, base string, budget *int) (any, error) {
-	key, err := issueKeyOf(name, f, obj)
+func builtValue(name string, field spec.Field, obj map[string]any, base string, budget *int) (any, error) {
+	key, err := issueKeyOf(name, field, obj)
 	if err != nil {
 		return nil, err
 	}
 	var out string
 	switch {
-	case f.ProjectKey != "":
+	case field.ProjectKey != "":
 		out = projectOfKey(key)
-	case f.IssueID != "":
+	case field.IssueID != "":
 		out = issuePrefix + key
-	case f.CollectionID != "":
+	case field.CollectionID != "":
 		out = projectPrefix + projectOfKey(key)
 	default:
 		out = base + "/browse/" + key

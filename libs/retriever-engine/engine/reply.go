@@ -7,13 +7,14 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // decodeReply decodes one whole JSON value with the caps of the engine: a nesting depth of 64 and 1,048,576 tokens. A
@@ -39,42 +40,43 @@ func decodeReplyFor(o spec.Operation, raw []byte) (any, error) {
 func decodeReplyWith(raw []byte, depthCap, nodeCap int) (any, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
-	var v any
-	if err := dec.Decode(&v); err != nil {
+	var value any
+	if err := dec.Decode(&value); err != nil {
 		return nil, domain.ErrUnexpectedResponse
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return nil, domain.ErrUnexpectedResponse
 	}
-	nodes, deepest := shapeOf(v, 0)
+	nodes, deepest := shapeOf(value, 0)
 	if nodes > nodeCap || deepest > depthCap {
 		return nil, domain.ErrUnexpectedResponse
 	}
-	return v, nil
+	return value, nil
 }
 
 // shapeOf returns the number of tokens of a decoded value, and the deepest level of its containers. A scalar at the top
 // is level 0, and each container adds one level to the values inside it.
-func shapeOf(v any, depth int) (nodes, deepest int) {
-	switch x := v.(type) {
+func shapeOf(v any, depth int) (int, int) {
+	switch typed := v.(type) {
 	case []any:
-		nodes, deepest = 2, depth+1
-		for _, item := range x {
+		nodes, deepest := 2, depth+1
+		for _, item := range typed {
 			n, d := shapeOf(item, depth+1)
 			nodes += n
 			deepest = max(deepest, d)
 		}
+		return nodes, deepest
 	case map[string]any:
-		nodes, deepest = 2, depth+1
-		for _, item := range x {
+		nodes, deepest := 2, depth+1
+		for _, item := range typed {
 			n, d := shapeOf(item, depth+1)
 			nodes += 1 + n
 			deepest = max(deepest, d)
 		}
+		return nodes, deepest
 	default:
 		return 1, depth
 	}
-	return nodes, deepest
 }
 
 // pointerValue returns the value at a JSON pointer, as RFC 6901 defines it. An empty pointer is the whole document. An
@@ -88,7 +90,7 @@ func pointerValue(doc any, pointer string) (any, bool) {
 		return nil, false
 	}
 	cur := doc
-	for _, raw := range strings.Split(pointer[1:], "/") {
+	for raw := range strings.SplitSeq(pointer[1:], "/") {
 		seg := strings.ReplaceAll(strings.ReplaceAll(raw, "~1", "/"), "~0", "~")
 		switch node := cur.(type) {
 		case map[string]any:
@@ -111,7 +113,7 @@ func pointerValue(doc any, pointer string) (any, bool) {
 }
 
 // arrayIndex parses an array index of a pointer, and reports whether it names an item of an array of length n.
-func arrayIndex(seg string, n int) (int, bool) {
+func arrayIndex(seg string, length int) (int, bool) {
 	if seg == "" || (len(seg) > 1 && seg[0] == '0') {
 		return 0, false
 	}
@@ -121,7 +123,7 @@ func arrayIndex(seg string, n int) (int, bool) {
 		}
 	}
 	idx, err := strconv.Atoi(seg)
-	if err != nil || idx >= n {
+	if err != nil || idx >= length {
 		return 0, false
 	}
 	return idx, true
@@ -131,14 +133,14 @@ func arrayIndex(seg string, n int) (int, bool) {
 // output budget. The budget is shared by every field of one read, so a read cannot build more text than one reply may
 // hold.
 func cleanText(s string, budget *int) (string, error) {
-	var b strings.Builder
+	var builder strings.Builder
 	for _, r := range s {
 		if unicode.IsControl(r) && r != '\t' && r != '\n' {
 			continue
 		}
-		b.WriteRune(r)
+		builder.WriteRune(r)
 	}
-	out := b.String()
+	out := builder.String()
 	if len(out) > *budget {
 		return "", domain.ErrReplyTooLarge
 	}
@@ -149,18 +151,18 @@ func cleanText(s string, budget *int) (string, error) {
 // scalarOf returns the Go value of one JSON scalar: nil, a bool, an int for a whole number, or a text. An object or a
 // list is not a field value, so it is an unexpected response.
 func scalarOf(v any, budget *int) (any, error) {
-	switch x := v.(type) {
+	switch typed := v.(type) {
 	case nil:
-		return nil, nil
+		return nil, nil //nolint:nilnil // a JSON null is a null value, which is not an error
 	case bool:
-		return x, nil
+		return typed, nil
 	case string:
-		return cleanText(x, budget)
+		return cleanText(typed, budget)
 	case json.Number:
-		if n, err := x.Int64(); err == nil {
+		if n, err := typed.Int64(); err == nil {
 			return int(n), nil
 		}
-		return cleanText(x.String(), budget)
+		return cleanText(typed.String(), budget)
 	default:
 		return nil, domain.ErrUnexpectedResponse
 	}
@@ -192,45 +194,38 @@ func mapRecord(fields map[string]spec.Field, obj map[string]any, budget *int, ba
 	names := sortedKeys(fields)
 	out := make([]domain.Field, 0, len(names))
 	for _, name := range names {
-		f := fields[name]
-		if isBuiltField(f) {
-			v, err := builtValue(name, f, obj, base, budget)
-			if err != nil {
-				return domain.Record{}, err
-			}
-			out = append(out, domain.Field{Name: name, Value: v})
-			continue
-		}
-		if f.BoolMap {
-			nested, err := mapBoolMap(name, f, obj)
-			if err != nil {
-				return domain.Record{}, err
-			}
-			out = append(out, domain.Field{Name: name, Value: nested})
-			continue
-		}
-		if f.Object != nil {
-			nested, err := mapObject(name, f.Object, obj, budget, base)
-			if err != nil {
-				return domain.Record{}, err
-			}
-			out = append(out, domain.Field{Name: name, Value: nested})
-			continue
-		}
-		raw, found := derefPointers(obj, f)
-		if f.Required && isMissingValue(raw, found) {
-			return domain.Record{}, fieldError(name)
-		}
-		v, err := fieldValue(f, raw, budget, base)
+		value, err := mapField(name, fields[name], obj, budget, base)
 		if err != nil {
 			return domain.Record{}, err
 		}
-		if err := checkFormat(name, f.Format, v); err != nil {
-			return domain.Record{}, err
-		}
-		out = append(out, domain.Field{Name: name, Value: v})
+		out = append(out, domain.Field{Name: name, Value: value})
 	}
 	return domain.NewRecord(out...), nil
+}
+
+// mapField returns the value of one response field of an object: a built ID, a bool map, a nested record, or a
+// converted scalar whose format is checked. A required field that is missing fails.
+func mapField(name string, field spec.Field, obj map[string]any, budget *int, base string) (any, error) {
+	switch {
+	case isBuiltField(field):
+		return builtValue(name, field, obj, base, budget)
+	case field.BoolMap:
+		return mapBoolMap(name, field, obj)
+	case field.Object != nil:
+		return mapObject(name, field.Object, obj, budget, base)
+	}
+	raw, found := derefPointers(obj, field)
+	if field.Required && isMissingValue(raw, found) {
+		return nil, fieldError(name)
+	}
+	value, err := fieldValue(field, raw, budget)
+	if err != nil {
+		return nil, err
+	}
+	if formatErr := checkFormat(name, field.Format, value); formatErr != nil {
+		return nil, formatErr
+	}
+	return value, nil
 }
 
 // fieldValue maps one reply value to a field value: a strings field reads a
@@ -241,33 +236,33 @@ func mapRecord(fields map[string]spec.Field, obj map[string]any, budget *int, ba
 // of an address. A value the reply holds as another shape is an unexpected
 // response, which names the field and never the value, except for the Jira
 // converters, which keep the row with an empty field.
-func fieldValue(f spec.Field, raw any, budget *int, base string) (any, error) {
-	if f.Format == "strings" {
+func fieldValue(field spec.Field, raw any, budget *int) (any, error) {
+	if field.Format == formatStrings {
 		return stringsValue(raw, budget)
 	}
-	if f.Convert == "text-from-editor-data" {
+	if field.Convert == "text-from-editor-data" {
 		return editorText(raw, budget)
 	}
-	if f.Convert == "markdown-from-adf" {
+	if field.Convert == "markdown-from-adf" {
 		return adfConvert(raw, budget)
 	}
-	if f.Convert == "jira-time" {
+	if field.Convert == "jira-time" {
 		return jiraTime(raw, budget)
 	}
-	if f.Convert == "jira-date" {
+	if field.Convert == "jira-date" {
 		return jiraDate(raw, budget)
 	}
-	if f.Convert == "jira-title" {
+	if field.Convert == "jira-title" {
 		return jiraTitle(raw, budget)
 	}
-	v, err := scalarOf(raw, budget)
+	value, err := scalarOf(raw, budget)
 	if err != nil {
 		return nil, err
 	}
-	if f.Convert == "hostname" {
-		return hostOf(v), nil
+	if field.Convert == "hostname" {
+		return hostOf(value), nil
 	}
-	return v, nil
+	return value, nil
 }
 
 // stringsValue maps a reply list to the texts it holds, in order. A missing
@@ -277,7 +272,7 @@ func fieldValue(f spec.Field, raw any, budget *int, base string) (any, error) {
 // shared output budget, like any mapped text.
 func stringsValue(raw any, budget *int) (any, error) {
 	if raw == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // a missing or null value maps to null, which is not an error
 	}
 	arr, ok := raw.([]any)
 	if !ok {
@@ -322,28 +317,28 @@ func mapObject(field string, sub map[string]spec.Field, obj map[string]any, budg
 	names := sortedKeys(sub)
 	out := make([]domain.Field, 0, len(names))
 	for _, name := range names {
-		f := sub[name]
+		subField := sub[name]
 		path := field + "." + name
-		if isBuiltField(f) {
-			v, err := builtValue(path, f, obj, base, budget)
+		if isBuiltField(subField) {
+			v, err := builtValue(path, subField, obj, base, budget)
 			if err != nil {
 				return domain.Record{}, err
 			}
 			out = append(out, domain.Field{Name: name, Value: v})
 			continue
 		}
-		raw, found := derefPointers(obj, f)
-		if f.Required && isMissingValue(raw, found) {
+		raw, found := derefPointers(obj, subField)
+		if subField.Required && isMissingValue(raw, found) {
 			return domain.Record{}, fieldError(path)
 		}
-		v, err := fieldValue(f, raw, budget, base)
+		value, err := fieldValue(subField, raw, budget)
 		if err != nil {
 			return domain.Record{}, fieldError(path)
 		}
-		if err := checkFormat(path, f.Format, v); err != nil {
+		if err := checkFormat(path, subField.Format, value); err != nil {
 			return domain.Record{}, err
 		}
-		out = append(out, domain.Field{Name: name, Value: v})
+		out = append(out, domain.Field{Name: name, Value: value})
 	}
 	return domain.NewRecord(out...), nil
 }
@@ -360,18 +355,18 @@ func mapBoolMap(field string, f spec.Field, obj map[string]any) (domain.Record, 
 		}
 		return domain.NewRecord(), nil
 	}
-	m, ok := raw.(map[string]any)
+	fields, ok := raw.(map[string]any)
 	if !ok {
 		return domain.Record{}, fieldError(field)
 	}
-	names := make([]string, 0, len(m))
-	for name := range m {
+	names := make([]string, 0, len(fields))
+	for name := range fields {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	out := make([]domain.Field, 0, len(names))
 	for _, name := range names {
-		on, ok := m[name].(bool)
+		on, ok := fields[name].(bool)
 		if !ok {
 			return domain.Record{}, fieldError(field + "." + name)
 		}
@@ -389,25 +384,25 @@ func isMissingValue(raw any, found bool) bool {
 // checkFormat checks a mapped value against the closed format name of its field: id, uuid, share-id, or strings, with
 // the checks of the operation catalog. A null value has no shape to check, so only a present value is checked. The
 // failure names the field and never the value.
-func checkFormat(name, format string, v any) error {
-	if format == "" || v == nil {
+func checkFormat(name, format string, value any) error {
+	if format == "" || value == nil {
 		return nil
 	}
-	if format == "strings" {
-		return checkStrings(name, v)
+	if format == formatStrings {
+		return checkStrings(name, value)
 	}
-	s, ok := v.(string)
+	text, ok := value.(string)
 	if !ok {
 		return fieldError(name)
 	}
 	var err error
 	switch format {
 	case "id":
-		err = domain.ValidateID(s)
+		err = domain.ValidateID(text)
 	case "uuid":
-		err = domain.ValidateUUID(s)
+		err = domain.ValidateUUID(text)
 	case "share-id":
-		err = domain.ValidateShareID(s)
+		err = domain.ValidateShareID(text)
 	default:
 		return fieldError(name)
 	}
@@ -441,8 +436,8 @@ func fieldError(name string) error {
 }
 
 // listItems maps the list of a reply to records. The items pointer must name a list, and each item must be an object.
-func listItems(o spec.Operation, root any, budget *int, base string) ([]domain.Record, error) {
-	list, found := pointerValue(root, o.Response.Items)
+func listItems(operation spec.Operation, root any, budget *int, base string) ([]domain.Record, error) {
+	list, found := pointerValue(root, operation.Response.Items)
 	arr, isList := list.([]any)
 	if !found || !isList {
 		return nil, domain.ErrUnexpectedResponse
@@ -453,7 +448,7 @@ func listItems(o spec.Operation, root any, budget *int, base string) ([]domain.R
 		if !isObject {
 			return nil, domain.ErrUnexpectedResponse
 		}
-		rec, err := mapRecord(o.Response.Fields, obj, budget, base)
+		rec, err := mapRecord(operation.Response.Fields, obj, budget, base)
 		if err != nil {
 			return nil, err
 		}
@@ -465,8 +460,8 @@ func listItems(o spec.Operation, root any, budget *int, base string) ([]domain.R
 // firstRecord maps the first item of the list at the first pointer to one record, with the field pointers read
 // relative to the item. An empty list ends with domain.ErrNotFound, and no partial record is returned. A value that
 // is not a list, or an item that is not an object, is an unexpected response.
-func firstRecord(o spec.Operation, root any, budget *int, base string) (domain.Record, error) {
-	list, found := pointerValue(root, o.Response.First)
+func firstRecord(operation spec.Operation, root any, budget *int, base string) (domain.Record, error) {
+	list, found := pointerValue(root, operation.Response.First)
 	arr, isList := list.([]any)
 	if !found || !isList {
 		return domain.Record{}, domain.ErrUnexpectedResponse
@@ -478,7 +473,7 @@ func firstRecord(o spec.Operation, root any, budget *int, base string) (domain.R
 	if !isObject {
 		return domain.Record{}, domain.ErrUnexpectedResponse
 	}
-	return mapRecord(o.Response.Fields, obj, budget, base)
+	return mapRecord(operation.Response.Fields, obj, budget, base)
 }
 
 // mergeRecords maps the lists of a merge read to one list, in the declared list order and then in the reply order.
@@ -486,10 +481,10 @@ func firstRecord(o spec.Operation, root any, budget *int, base string) (domain.R
 // beating a reply field of the same name. The output budget is shared by every list, so a merge cannot build more
 // output than one list may hold.
 func mergeRecords(o spec.Operation, root any, budget *int, base string) ([]domain.Record, error) {
-	m := o.Response.Merge
+	merge := o.Response.Merge
 	out := make([]domain.Record, 0)
-	for _, l := range m.Lists {
-		list, found := pointerValue(root, l.Items)
+	for _, mergeList := range merge.Lists {
+		list, found := pointerValue(root, mergeList.Items)
 		arr, isList := list.([]any)
 		if !found || !isList {
 			return nil, domain.ErrUnexpectedResponse
@@ -499,11 +494,11 @@ func mergeRecords(o spec.Operation, root any, budget *int, base string) ([]domai
 			if !isObject {
 				return nil, domain.ErrUnexpectedResponse
 			}
-			rec, err := mapRecord(l.Fields, obj, budget, base)
+			rec, err := mapRecord(mergeList.Fields, obj, budget, base)
 			if err != nil {
 				return nil, err
 			}
-			rec, err = withMergeLabel(rec, m.LabelField, l.Label, budget)
+			rec, err = withMergeLabel(rec, merge.LabelField, mergeList.Label, budget)
 			if err != nil {
 				return nil, err
 			}
@@ -549,30 +544,21 @@ func withMergeLabel(rec domain.Record, name, label string, budget *int) (domain.
 // branch, but a children value that is not a list, or a child that is not an object, is an unexpected response. The
 // walk is a flat loop with no recursion, and the output shares the budget of any list, so a deep or wide tree cannot
 // build without bound.
-func treeRecords(o spec.Operation, args domain.Args, root any, budget *int, base string) ([]domain.Record, error) {
-	list, found := pointerValue(root, o.Response.Items)
+func treeRecords(operation spec.Operation, args domain.Args, root any, budget *int, base string) ([]domain.Record, error) {
+	list, found := pointerValue(root, operation.Response.Items)
 	arr, isList := list.([]any)
 	if !found || !isList {
 		return nil, domain.ErrUnexpectedResponse
 	}
-	t := o.Response.Tree
+	tree := operation.Response.Tree
 	var rootParent any
-	if t.RootParentParam != "" {
-		rootParent, _ = args.Values()[t.RootParentParam]
+	if tree.RootParentParam != "" {
+		rootParent = args.Values()[tree.RootParentParam]
 	}
-	maxDepth := t.EffectiveMaxDepth()
-	type frame struct {
-		node   map[string]any
-		parent any
-		depth  int
-	}
-	stack := make([]frame, 0, len(arr))
-	for i := len(arr) - 1; i >= 0; i-- {
-		obj, isObject := arr[i].(map[string]any)
-		if !isObject {
-			return nil, domain.ErrUnexpectedResponse
-		}
-		stack = append(stack, frame{node: obj, depth: 0})
+	maxDepth := tree.EffectiveMaxDepth()
+	stack, err := pushTreeNodes(make([]treeFrame, 0, len(arr)), arr, nil, 0)
+	if err != nil {
+		return nil, err
 	}
 	var out []domain.Record
 	for len(stack) > 0 {
@@ -581,38 +567,65 @@ func treeRecords(o spec.Operation, args domain.Args, root any, budget *int, base
 		if top.depth > maxDepth {
 			continue
 		}
-		rec, err := mapRecord(o.Response.Fields, top.node, budget, base)
+		rec, children, err := treeRecord(operation, top, rootParent, budget, base)
 		if err != nil {
-			return nil, err
-		}
-		parent := top.parent
-		if top.depth == 0 {
-			parent = rootParent
-		}
-		if rec, err = withComputedField(rec, t.ParentField, parent, budget); err != nil {
-			return nil, err
-		}
-		if rec, err = withComputedField(rec, t.DepthField, top.depth, budget); err != nil {
 			return nil, err
 		}
 		out = append(out, rec)
-		id, _ := rec.Get("id")
-		children, found, err := treeChildren(top.node, t.Children)
-		if err != nil {
+		recordID, _ := rec.Get("id")
+		if stack, err = pushTreeNodes(stack, children, recordID, top.depth+1); err != nil {
 			return nil, err
-		}
-		if !found {
-			continue
-		}
-		for i := len(children) - 1; i >= 0; i-- {
-			obj, isObject := children[i].(map[string]any)
-			if !isObject {
-				return nil, domain.ErrUnexpectedResponse
-			}
-			stack = append(stack, frame{node: obj, parent: id, depth: top.depth + 1})
 		}
 	}
 	return out, nil
+}
+
+// treeFrame is one node of a tree waiting on the walk stack, with the ID of its parent and its depth.
+type treeFrame struct {
+	node   map[string]any
+	parent any
+	depth  int
+}
+
+// pushTreeNodes pushes the nodes onto the walk stack in reverse, so the first node is walked first. A node that is not
+// an object is an unexpected response.
+func pushTreeNodes(stack []treeFrame, nodes []any, parent any, depth int) ([]treeFrame, error) {
+	for _, node := range slices.Backward(nodes) {
+		obj, isObject := node.(map[string]any)
+		if !isObject {
+			return nil, domain.ErrUnexpectedResponse
+		}
+		stack = append(stack, treeFrame{node: obj, parent: parent, depth: depth})
+	}
+	return stack, nil
+}
+
+// treeRecord maps one node of a tree with its parent and depth fields, and returns its children. A node at depth 0
+// takes the root parent that the caller gave.
+func treeRecord(operation spec.Operation, top treeFrame, rootParent any, budget *int, base string) (domain.Record, []any, error) {
+	tree := operation.Response.Tree
+	rec, err := mapRecord(operation.Response.Fields, top.node, budget, base)
+	if err != nil {
+		return domain.Record{}, nil, err
+	}
+	parent := top.parent
+	if top.depth == 0 {
+		parent = rootParent
+	}
+	if rec, err = withComputedField(rec, tree.ParentField, parent, budget); err != nil {
+		return domain.Record{}, nil, err
+	}
+	if rec, err = withComputedField(rec, tree.DepthField, top.depth, budget); err != nil {
+		return domain.Record{}, nil, err
+	}
+	children, found, err := treeChildren(top.node, tree.Children)
+	if err != nil {
+		return domain.Record{}, nil, err
+	}
+	if !found {
+		return rec, nil, nil
+	}
+	return rec, children, nil
 }
 
 // treeChildren returns the child nodes at the children pointer of one tree node. A missing or null value ends the
@@ -631,24 +644,24 @@ func treeChildren(node map[string]any, pointer string) ([]any, bool, error) {
 
 // pageItems maps one page of a paged read: a tree page flattens depth first, a merged page merges its lists, and any
 // other page maps its list. A merged read concatenates the merged items of its pages in page order.
-func pageItems(o spec.Operation, args domain.Args, root any, budget *int, base string) ([]domain.Record, error) {
-	if o.Response.Tree != nil {
-		return treeRecords(o, args, root, budget, base)
+func pageItems(operation spec.Operation, args domain.Args, root any, budget *int, base string) ([]domain.Record, error) {
+	if operation.Response.Tree != nil {
+		return treeRecords(operation, args, root, budget, base)
 	}
-	if o.Response.Merge != nil {
-		return mergeRecords(o, root, budget, base)
+	if operation.Response.Merge != nil {
+		return mergeRecords(operation, root, budget, base)
 	}
-	return listItems(o, root, budget, base)
+	return listItems(operation, root, budget, base)
 }
 
 // plainValue returns the Go value of a spec default or example value: a whole number as an int, and any other number as
 // its text. Other values pass through.
-func plainValue(v any) any {
-	if n, ok := v.(json.Number); ok {
+func plainValue(value any) any {
+	if n, ok := value.(json.Number); ok {
 		if i, err := n.Int64(); err == nil {
 			return int(i)
 		}
 		return n.String()
 	}
-	return v
+	return value
 }

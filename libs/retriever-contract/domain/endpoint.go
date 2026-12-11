@@ -40,13 +40,16 @@ func NewEndpoint(raw string) (Endpoint, error) {
 	return Endpoint{host: host}, nil
 }
 
+// minHostLabels is the fewest dot-separated labels a host name holds: a name and a top-level domain.
+const minHostLabels = 2
+
 // validHostName reports whether host meets the endpoint host rules.
 func validHostName(host string) bool {
 	if len(host) < 1 || len(host) > maxHostLength {
 		return false
 	}
 	labels := strings.Split(host, ".")
-	if len(labels) < 2 {
+	if len(labels) < minHostLabels {
 		return false
 	}
 	for _, label := range labels {

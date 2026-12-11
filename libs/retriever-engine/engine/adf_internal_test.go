@@ -13,13 +13,15 @@ import (
 // TestSinkWritePastAnExactlyFullSinkWritesNothing checks the bounded-buffer edge: a write that starts where the room
 // ends is cut to nothing, marks the sink full, and leaves the bytes alone.
 func TestSinkWritePastAnExactlyFullSinkWritesNothing(t *testing.T) {
-	k := &sink{limit: 3}
-	k.write("abc")
-	k.write("d")
-	if !k.full {
+	t.Parallel()
+
+	out := &sink{limit: 3, b: strings.Builder{}, full: false, last: 0, wrote: false}
+	out.write("abc")
+	out.write("d")
+	if !out.full {
 		t.Fatal("a write past an exactly full sink leaves it unmarked")
 	}
-	if got := k.b.String(); got != "abc" {
+	if got := out.b.String(); got != "abc" {
 		t.Fatalf("bytes = %q, want %q", got, "abc")
 	}
 }
@@ -27,6 +29,8 @@ func TestSinkWritePastAnExactlyFullSinkWritesNothing(t *testing.T) {
 // TestRenderADFRefusesABrokenString checks that a JSON string that does not parse fails as an unexpected response,
 // with no partial Markdown.
 func TestRenderADFRefusesABrokenString(t *testing.T) {
+	t.Parallel()
+
 	if _, err := RenderADF(json.RawMessage(`"abc`)); !errors.Is(err, domain.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
@@ -35,6 +39,8 @@ func TestRenderADFRefusesABrokenString(t *testing.T) {
 // TestRenderADFCaptureOverflowTruncates checks that a captured render that does not fit marks the result truncated: a
 // blockquote holding an oversized code block ends with the marker and leaves no fence open.
 func TestRenderADFCaptureOverflowTruncates(t *testing.T) {
+	t.Parallel()
+
 	code := strings.Repeat("x", MaxTextBytes)
 	in := adfDoc(`{"type":"blockquote","content":[{"type":"codeBlock","content":[{"type":"text","text":` + jsonString(code) + `}]}]}`)
 	got, err := RenderADF(in)
@@ -53,21 +59,23 @@ func TestRenderADFCaptureOverflowTruncates(t *testing.T) {
 // later construct too: the task list, the table, and the trailing paragraph render nothing, the output ends with the
 // marker, and nothing panics.
 func TestRenderADFNodeCapAcrossListsTablesAndInlines(t *testing.T) {
-	var b strings.Builder
-	b.WriteString(`{"type":"doc","content":[`)
-	b.WriteString(`{"type":"bulletList","content":[`)
-	for i := 0; i < maxADFNodes+10; i++ {
+	t.Parallel()
+
+	var builder strings.Builder
+	builder.WriteString(`{"type":"doc","content":[`)
+	builder.WriteString(`{"type":"bulletList","content":[`)
+	for i := range maxADFNodes + 10 {
 		if i > 0 {
-			b.WriteByte(',')
+			builder.WriteByte(',')
 		}
-		b.WriteString(`{"type":"listItem","content":[{"type":"rule"}]}`)
+		builder.WriteString(`{"type":"listItem","content":[{"type":"rule"}]}`)
 	}
-	b.WriteString(`]},`)
-	b.WriteString(`{"type":"taskList","content":[{"type":"taskItem","attrs":{"state":"DONE"},"content":[{"type":"text","text":"done"}]}]},`)
-	b.WriteString(`{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableCell","content":[` + para("cell") + `]}]}]},`)
-	b.WriteString(para("after"))
-	b.WriteString(`]}`)
-	got, err := RenderADF(json.RawMessage(b.String()))
+	builder.WriteString(`]},`)
+	builder.WriteString(`{"type":"taskList","content":[{"type":"taskItem","attrs":{"state":"DONE"},"content":[{"type":"text","text":"done"}]}]},`)
+	builder.WriteString(`{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableCell","content":[` + para("cell") + `]}]}]},`)
+	builder.WriteString(para("after"))
+	builder.WriteString(`]}`)
+	got, err := RenderADF(json.RawMessage(builder.String()))
 	if err != nil {
 		t.Fatalf("RenderADF: %v", err)
 	}
@@ -85,17 +93,19 @@ func TestRenderADFNodeCapAcrossListsTablesAndInlines(t *testing.T) {
 // stops that construct: a task list, a table, and a paragraph of inline nodes each render what fits and end with the
 // marker, and nothing panics.
 func TestRenderADFNodeCapEndsEveryRepeatingConstruct(t *testing.T) {
-	build := func(open, item, close string) json.RawMessage {
-		var b strings.Builder
-		b.WriteString(`{"type":"doc","content":[` + open)
-		for i := 0; i < maxADFNodes+10; i++ {
+	t.Parallel()
+
+	build := func(open, item, closing string) json.RawMessage {
+		var builder strings.Builder
+		builder.WriteString(`{"type":"doc","content":[` + open)
+		for i := range maxADFNodes + 10 {
 			if i > 0 {
-				b.WriteByte(',')
+				builder.WriteByte(',')
 			}
-			b.WriteString(item)
+			builder.WriteString(item)
 		}
-		b.WriteString(close + `]}`)
-		return json.RawMessage(b.String())
+		builder.WriteString(closing + `]}`)
+		return json.RawMessage(builder.String())
 	}
 	docs := map[string]json.RawMessage{
 		"task list": build(`{"type":"taskList","content":[`,
@@ -125,6 +135,8 @@ func TestRenderADFNodeCapEndsEveryRepeatingConstruct(t *testing.T) {
 // TestRenderADFDateWithANonScalarTimestamp checks that a date whose timestamp is neither text nor a number renders the
 // unsupported marker instead of a date.
 func TestRenderADFDateWithANonScalarTimestamp(t *testing.T) {
+	t.Parallel()
+
 	in := adfDoc(`{"type":"paragraph","content":[{"type":"date","attrs":{"timestamp":true}}]}`)
 	got, err := RenderADF(in)
 	if err != nil {
@@ -138,6 +150,8 @@ func TestRenderADFDateWithANonScalarTimestamp(t *testing.T) {
 // TestADFConvertRefusesAnUnmarshalableValue checks that a reply value with no JSON shape fails as an unexpected
 // response instead of reaching the renderer.
 func TestADFConvertRefusesAnUnmarshalableValue(t *testing.T) {
+	t.Parallel()
+
 	budget := 100
 	if _, err := adfConvert(math.NaN(), &budget); !errors.Is(err, domain.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
@@ -147,6 +161,8 @@ func TestADFConvertRefusesAnUnmarshalableValue(t *testing.T) {
 // TestADFConvertBudgetExceeded checks that Markdown longer than the remaining output budget fails instead of growing
 // past the reply cap.
 func TestADFConvertBudgetExceeded(t *testing.T) {
+	t.Parallel()
+
 	var raw any
 	if err := json.Unmarshal(adfDoc(para("Hello")), &raw); err != nil {
 		t.Fatalf("decode the fixture: %v", err)
@@ -160,6 +176,8 @@ func TestADFConvertBudgetExceeded(t *testing.T) {
 // TestStripControlsRemovesTheRemainingHiddenClasses checks the two hidden classes the converter tables do not reach:
 // C1 controls and isolate controls.
 func TestStripControlsRemovesTheRemainingHiddenClasses(t *testing.T) {
+	t.Parallel()
+
 	if got := stripControls("a\u0080b\u009fc"); got != "abc" {
 		t.Fatalf("C1 controls stay: %q", got)
 	}
@@ -171,6 +189,8 @@ func TestStripControlsRemovesTheRemainingHiddenClasses(t *testing.T) {
 // TestSafeURLRefusesEmptyAndHiddenCharacters checks that an empty address and an address with a hidden character are
 // never written as links.
 func TestSafeURLRefusesEmptyAndHiddenCharacters(t *testing.T) {
+	t.Parallel()
+
 	if safeURL("") {
 		t.Fatal("an empty address is a safe URL")
 	}

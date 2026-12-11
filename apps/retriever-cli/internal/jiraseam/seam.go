@@ -79,47 +79,69 @@ func seamFromEnv(getenv func(string) string, readFile func(string) ([]byte, erro
 	caFile := getenv(CAFileEnv)
 	timeoutText := getenv(TimeoutEnv)
 	if base == "" {
-		switch {
-		case caFile != "":
-			return Seam{}, errSeamNeedsBase
-		case timeoutText != "":
-			return Seam{}, errSeamTimeoutNeedsBase
-		}
-		return Seam{}, nil
+		return Seam{}, seamOffError(caFile, timeoutText)
 	}
-
-	u, parseErr := url.Parse(base)
-	switch {
-	case parseErr != nil:
-		return Seam{}, errSeamBaseNotParsed
-	case u.Scheme != "https":
-		return Seam{}, fmt.Errorf("%s must be an https URL: %w", BaseURLEnv, kindError(domain.ErrHTTPSRequired))
-	case u.User != nil:
-		return Seam{}, errSeamUserInfo
-	case !isLoopbackHost(u.Hostname()):
-		return Seam{}, errSeamNotLoopback
-	case caFile == "":
-		return Seam{}, errSeamNeedsCAFile
+	if err := checkSeamBase(base, caFile); err != nil {
+		return Seam{}, err
 	}
 	timeout, err := parseSeamTimeout(timeoutText)
 	if err != nil {
 		return Seam{}, err
 	}
+	client, err := seamClient(readFile, caFile)
+	if err != nil {
+		return Seam{}, err
+	}
+	return Seam{BaseURL: base, Client: client, Timeout: timeout, Enabled: true}, nil
+}
 
+// seamOffError returns why a seam with no base URL is refused: a CA file or a timeout needs a base. With neither, the
+// seam is simply off, and the error is nil.
+func seamOffError(caFile, timeoutText string) error {
+	switch {
+	case caFile != "":
+		return errSeamNeedsBase
+	case timeoutText != "":
+		return errSeamTimeoutNeedsBase
+	}
+	return nil
+}
+
+// checkSeamBase refuses a base URL that is not an https URL on a loopback address with no user info, and a seam that
+// names no CA file.
+func checkSeamBase(base, caFile string) error {
+	link, parseErr := url.Parse(base)
+	switch {
+	case parseErr != nil:
+		return errSeamBaseNotParsed
+	case link.Scheme != "https":
+		return fmt.Errorf("%s must be an https URL: %w", BaseURLEnv, kindError(domain.ErrHTTPSRequired))
+	case link.User != nil:
+		return errSeamUserInfo
+	case !isLoopbackHost(link.Hostname()):
+		return errSeamNotLoopback
+	case caFile == "":
+		return errSeamNeedsCAFile
+	}
+	return nil
+}
+
+// seamClient returns the client of the seam: it trusts only the certificates of the CA file, uses no proxy, and
+// follows no redirect.
+func seamClient(readFile func(string) ([]byte, error), caFile string) (*http.Client, error) {
 	pemBytes, readErr := readFile(caFile)
 	if readErr != nil {
-		return Seam{}, fmt.Errorf("read %s: %w", CAFileEnv, readErr)
+		return nil, fmt.Errorf("read %s: %w", CAFileEnv, readErr)
 	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(pemBytes) {
-		return Seam{}, errSeamNoCertificate
+		return nil, errSeamNoCertificate
 	}
 	transport := &http.Transport{
 		Proxy:           nil,
 		TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
 	}
-	client := &http.Client{Transport: transport, CheckRedirect: refuseRedirects}
-	return Seam{BaseURL: base, Client: client, Timeout: timeout, Enabled: true}, nil
+	return &http.Client{Transport: transport, CheckRedirect: refuseRedirects}, nil
 }
 
 // isLoopbackHost reports whether host is a loopback IP address. A name is never loopback here, so the seam does not depend on
@@ -132,13 +154,13 @@ func isLoopbackHost(host string) bool {
 // CheckBaseURL reports whether baseURL can be a Jira connection base: an HTTPS URL with a host and no user information. Any
 // other scheme returns domain.ErrHTTPSRequired.
 func CheckBaseURL(baseURL string) error {
-	u, err := url.Parse(baseURL)
+	link, err := url.Parse(baseURL)
 	switch {
 	case err != nil:
 		return errInvalidBaseURL
-	case u.Scheme != "https":
+	case link.Scheme != "https":
 		return domain.ErrHTTPSRequired
-	case u.Host == "" || u.User != nil:
+	case link.Host == "" || link.User != nil:
 		return errInvalidBaseURL
 	}
 	return nil
@@ -159,8 +181,7 @@ func kindError(err error) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
-	var named domain.KindError
-	if errors.As(err, &named) {
+	if _, ok := errors.AsType[domain.KindError](err); ok {
 		return err
 	}
 	return domain.KindError{Kind: domain.KindJira, Err: err}

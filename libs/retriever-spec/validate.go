@@ -29,24 +29,24 @@ func Validate(data []byte) Result {
 // refuses the document. Parse refuses the kind of a built-in source and the catalog_id field, which only the loader
 // of the embedded specs may take through ParseBundled.
 func Parse(data []byte) Result {
-	value, fs := parseDocument(data)
-	if len(fs) == 0 {
-		fs = checkSchema(value)
+	value, findings := parseDocument(data)
+	if len(findings) == 0 {
+		findings = checkSchema(value)
 	}
-	if len(fs) == 0 {
-		s, modelFs := toModel(value)
+	if len(findings) == 0 {
+		model, modelFs := toModel(value)
 		if len(modelFs) == 0 {
-			modelFs = semanticFindings(s)
+			modelFs = semanticFindings(&model)
 		}
 		if len(modelFs) == 0 {
-			modelFs = checkCatalogIDRefused(s)
+			modelFs = checkCatalogIDRefused(&model)
 		}
 		if len(modelFs) == 0 {
-			return Result{Spec: s}
+			return Result{Spec: &model, Findings: nil}
 		}
-		fs = modelFs
+		findings = modelFs
 	}
-	return Result{Findings: sortFindings(fs)}
+	return Result{Findings: sortFindings(findings), Spec: nil}
 }
 
 // ParseBundled reads one embedded spec document and returns its model, or the findings that refuse it. It runs the
@@ -55,21 +55,21 @@ func Parse(data []byte) Result {
 // and an operation that no row names stays off both surfaces. Only the loader of the embedded specs calls it: the
 // embedded bytes come from go:embed, so no file, flag, or catalog field reaches the exception.
 func ParseBundled(data []byte) Result {
-	value, fs := parseDocument(data)
-	if len(fs) == 0 {
-		fs = checkSchema(value)
+	value, findings := parseDocument(data)
+	if len(findings) == 0 {
+		findings = checkSchema(value)
 	}
-	if len(fs) == 0 {
-		s, modelFs := toModel(value)
+	if len(findings) == 0 {
+		model, modelFs := toModel(value)
 		if len(modelFs) == 0 {
-			modelFs = bundledFindings(s)
+			modelFs = bundledFindings(&model)
 		}
 		if len(modelFs) == 0 {
-			return Result{Spec: s}
+			return Result{Spec: &model, Findings: nil}
 		}
-		fs = modelFs
+		findings = modelFs
 	}
-	return Result{Findings: sortFindings(fs)}
+	return Result{Findings: sortFindings(findings), Spec: nil}
 }
 
 // bundledFindings checks a bundled spec: the shared rules that a JSON Schema cannot state, and the ID mapping
@@ -80,16 +80,16 @@ func bundledFindings(s *Spec) []Finding {
 }
 
 // sortFindings orders findings by path and then by rule, and drops a repeat, so one document always gives one list.
-func sortFindings(fs []Finding) []Finding {
-	sort.SliceStable(fs, func(i, j int) bool {
-		if fs[i].Path != fs[j].Path {
-			return fs[i].Path < fs[j].Path
+func sortFindings(findings []Finding) []Finding {
+	sort.SliceStable(findings, func(i, j int) bool {
+		if findings[i].Path != findings[j].Path {
+			return findings[i].Path < findings[j].Path
 		}
-		return fs[i].Rule < fs[j].Rule
+		return findings[i].Rule < findings[j].Rule
 	})
-	out := make([]Finding, 0, len(fs))
-	for i, f := range fs {
-		if i > 0 && f == fs[i-1] {
+	out := make([]Finding, 0, len(findings))
+	for i, f := range findings {
+		if i > 0 && f == findings[i-1] {
 			continue
 		}
 		out = append(out, f)
@@ -98,16 +98,17 @@ func sortFindings(fs []Finding) []Finding {
 }
 
 // toModel decodes a checked value into the model. Each number is read as a json.Number, so an integer keeps its digits.
-func toModel(value any) (*Spec, []Finding) {
+// The model is the zero Spec when the findings refuse the value.
+func toModel(value any) (Spec, []Finding) {
 	raw, err := json.Marshal(value)
 	if err != nil {
-		return nil, []Finding{finding("", "is not a value that the spec can hold")}
+		return Spec{}, []Finding{finding("", "is not a value that the spec can hold")}
 	}
-	var s Spec
+	var spec Spec
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
-	if err := dec.Decode(&s); err != nil {
-		return nil, []Finding{finding("", "does not fit the spec model")}
+	if err := dec.Decode(&spec); err != nil {
+		return Spec{}, []Finding{finding("", "does not fit the spec model")}
 	}
-	return &s, nil
+	return spec, nil
 }

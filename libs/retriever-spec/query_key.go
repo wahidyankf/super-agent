@@ -27,44 +27,51 @@ const (
 // it, so a model built by hand meets the same refusals as a document. Each finding names the field path and a fixed
 // rule.
 func CheckQueryKeys(s *Spec) []Finding {
-	var fs []Finding
-	for i, op := range s.Operations {
+	var findings []Finding
+	for i, operation := range s.Operations {
 		base := "/operations/" + strconv.Itoa(i)
-		for j, p := range op.Params {
-			if p.QueryKey == "" {
+		for j, param := range operation.Params {
+			if param.QueryKey == "" {
 				continue
 			}
-			at := paramAt(base, j) + "/query_key"
-			if p.In != "query" {
-				fs = append(fs, finding(at, ruleQueryKeyLocation))
-				continue
-			}
-			if !queryKeyPattern.MatchString(p.QueryKey) {
-				fs = append(fs, finding(at, ruleQueryKeyShape))
-				continue
-			}
-			if p.QueryKey == p.Name {
-				fs = append(fs, finding(at, ruleQueryKeySame))
-				continue
-			}
-			seen := false
-			for _, q := range op.Params[:j] {
-				if q.In != "query" {
-					continue
-				}
-				other := q.Name
-				if q.QueryKey != "" {
-					other = q.QueryKey
-				}
-				if other == p.QueryKey {
-					seen = true
-					break
-				}
-			}
-			if seen {
-				fs = append(fs, finding(at, ruleQueryKeyCollision))
+			if rule := queryKeyRule(param, operation.Params[:j]); rule != "" {
+				findings = append(findings, finding(paramAt(base, j)+"/query_key", rule))
 			}
 		}
 	}
-	return fs
+	return findings
+}
+
+// queryKeyRule returns the rule that the wire alias of a parameter breaks, or "" when it keeps every rule. Earlier
+// holds the parameters declared before it, whose wire keys the alias must not repeat.
+func queryKeyRule(param Param, earlier []Param) string {
+	switch {
+	case param.In != inQuery:
+		return ruleQueryKeyLocation
+	case !queryKeyPattern.MatchString(param.QueryKey):
+		return ruleQueryKeyShape
+	case param.QueryKey == param.Name:
+		return ruleQueryKeySame
+	case wireKeyTaken(param.QueryKey, earlier):
+		return ruleQueryKeyCollision
+	}
+	return ""
+}
+
+// wireKeyTaken reports whether a query parameter of the list already travels under the wire key: its alias, or its
+// name when it has none.
+func wireKeyTaken(key string, params []Param) bool {
+	for _, other := range params {
+		if other.In != inQuery {
+			continue
+		}
+		wire := other.Name
+		if other.QueryKey != "" {
+			wire = other.QueryKey
+		}
+		if wire == key {
+			return true
+		}
+	}
+	return false
 }

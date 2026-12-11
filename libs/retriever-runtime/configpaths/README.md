@@ -6,5 +6,6 @@ takes one profile from `--profile` or `RETRIEVER_PROFILE` and reads only its fol
 [configuration](../../../docs/reference/retriever-cli-configuration.md).
 
 - `configpaths.go` resolves the two paths. It reads no file.
-- `configpaths_test.go` tests the order and the relative-path handling. `configpaths_refusal_test.go` tests the refused
-  cases. `profiles_test.go` tests the profile selection and the folder isolation.
+- `configpaths_internal_test.go` tests the order and the relative-path handling.
+  `configpaths_refusal_internal_test.go` tests the refused cases. `profiles_internal_test.go` tests the profile
+  selection and the folder isolation.

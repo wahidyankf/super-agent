@@ -8,6 +8,7 @@ import (
 	"testing/fstest"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-runtime/catalog"
 )
 
@@ -24,10 +25,10 @@ sources:
 func kindsWithAcme(t *testing.T) domain.KindSet {
 	t.Helper()
 	kinds, err := domain.NewKindSet(
-		domain.KindDefinition{Name: "outline", Display: "Outline"},
-		domain.KindDefinition{Name: "kiwi", Display: "Kiwi"},
+		domain.KindDefinition{Name: "outline", Display: "Outline", UsesIdentity: false},
+		domain.KindDefinition{Name: "kiwi", Display: "Kiwi", UsesIdentity: false},
 		domain.KindDefinition{Name: "jira", Display: "Jira", UsesIdentity: true},
-		domain.KindDefinition{Name: "acme"},
+		domain.KindDefinition{Name: "acme", Display: "", UsesIdentity: false},
 	)
 	if err != nil {
 		t.Fatalf("NewKindSet: %v", err)
@@ -63,6 +64,8 @@ func wantRule(t *testing.T, err error, rule string) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A catalog file that is absent names where to set the path
 func TestACatalogFileThatIsAbsentNamesWhereToSetThePath(t *testing.T) {
+	t.Parallel()
+
 	cat, err := loadCatalog(t, "", domain.BuiltinKinds(), nil)
 	wantRule(t, err, "not found: set --catalog or RETRIEVER_CATALOG, or create ./sources.yml")
 	if len(cat.All()) != 0 {
@@ -72,6 +75,8 @@ func TestACatalogFileThatIsAbsentNamesWhereToSetThePath(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A catalog file that is present is the whole catalog
 func TestACatalogFileThatIsPresentIsTheWholeCatalog(t *testing.T) {
+	t.Parallel()
+
 	content := `version: 1
 sources:
   - id: docs
@@ -87,7 +92,7 @@ sources:
 	if err != nil {
 		t.Fatalf("Load error = %v, want the catalog", err)
 	}
-	var ids []string
+	ids := make([]string, 0, len(cat.All()))
 	for _, src := range cat.All() {
 		ids = append(ids, src.ID().String())
 	}
@@ -98,6 +103,8 @@ sources:
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A catalog path that is a symbolic link or a folder is refused
 func TestACatalogPathThatIsASymbolicLinkOrAFolderIsRefused(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		mode fs.FileMode
@@ -107,6 +114,8 @@ func TestACatalogPathThatIsASymbolicLinkOrAFolderIsRefused(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			folder := fstest.MapFS{"sources.yml": &fstest.MapFile{Mode: tc.mode}}
 			l, err := catalog.NewWithFiles("/work/sources.yml", catalog.Files{FS: folder, SameFile: sameByName}, domain.BuiltinKinds())
 			if err != nil {
@@ -123,6 +132,8 @@ func TestACatalogPathThatIsASymbolicLinkOrAFolderIsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A catalog at the size limit is read and one byte over is refused
 func TestACatalogAtTheSizeLimitIsReadAndOneByteOverIsRefused(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		size int
@@ -131,11 +142,13 @@ func TestACatalogAtTheSizeLimitIsReadAndOneByteOverIsRefused(t *testing.T) {
 		{"65536 bytes", 65536, true},
 		{"65537 bytes", 65537, false},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			content := padToSize(outlineDocsYAML, tc.size)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			content := padToSize(outlineDocsYAML, testCase.size)
 			cat, err := loadCatalog(t, content, domain.BuiltinKinds(), nil)
-			if tc.ok {
+			if testCase.ok {
 				if err != nil || len(cat.All()) != 1 {
 					t.Fatalf("Load = %d sources, error %v; want the catalog loaded", len(cat.All()), err)
 				}
@@ -155,6 +168,8 @@ func padToSize(yaml string, size int) string {
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A catalog that still holds the removed access key is refused
 func TestACatalogThatStillHoldsTheRemovedAccessKeyIsRefused(t *testing.T) {
+	t.Parallel()
+
 	content := `version: 1
 sources:
   - id: docs
@@ -172,6 +187,8 @@ sources:
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A catalog that is invalid YAML, or has an unknown or repeated field
 func TestACatalogThatIsInvalidYAMLOrHasAnUnknownOrRepeatedFieldIsRefused(t *testing.T) {
+	t.Parallel()
+
 	const rule = "the file is not valid YAML, or it has an unknown or repeated field"
 	cases := []struct {
 		name    string
@@ -183,6 +200,8 @@ func TestACatalogThatIsInvalidYAMLOrHasAnUnknownOrRepeatedFieldIsRefused(t *test
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := loadCatalog(t, tc.content, domain.BuiltinKinds(), nil)
 			wantRule(t, err, rule)
 		})
@@ -191,6 +210,8 @@ func TestACatalogThatIsInvalidYAMLOrHasAnUnknownOrRepeatedFieldIsRefused(t *test
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A catalog whose version is not 1 is refused
 func TestACatalogWhoseVersionIsNot1IsRefused(t *testing.T) {
+	t.Parallel()
+
 	content := strings.Replace(outlineDocsYAML, "version: 1", "version: 2", 1)
 	_, err := loadCatalog(t, content, domain.BuiltinKinds(), nil)
 	wantRule(t, err, "version: must be 1")
@@ -198,12 +219,16 @@ func TestACatalogWhoseVersionIsNot1IsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A catalog file that holds two YAML documents is refused
 func TestACatalogFileThatHoldsTwoYAMLDocumentsIsRefused(t *testing.T) {
+	t.Parallel()
+
 	_, err := loadCatalog(t, outlineDocsYAML+"---\nversion: 1\n", domain.BuiltinKinds(), nil)
 	wantRule(t, err, "the file must hold one YAML document")
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A catalog path that is not absolute is refused when the loader is made
 func TestACatalogPathThatIsNotAbsoluteIsRefusedWhenTheLoaderIsMade(t *testing.T) {
+	t.Parallel()
+
 	l, err := catalog.NewWithFiles("sources.yml", catalog.Files{FS: fstest.MapFS{}, SameFile: sameByName}, domain.BuiltinKinds())
 	if err == nil || err.Error() != "the catalog path must be absolute" {
 		t.Fatalf("NewWithFiles error = %v, want the absolute-path rule", err)
@@ -215,17 +240,18 @@ func TestACatalogPathThatIsNotAbsoluteIsRefusedWhenTheLoaderIsMade(t *testing.T)
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A source of a kind that the kind set does not register is refused
 func TestASourceOfAKindThatTheKindSetDoesNotRegisterIsRefused(t *testing.T) {
+	t.Parallel()
+
 	kinds, err := domain.NewKindSet(
-		domain.KindDefinition{Name: "outline", Display: "Outline"},
-		domain.KindDefinition{Name: "kiwi", Display: "Kiwi"},
+		domain.KindDefinition{Name: "outline", Display: "Outline", UsesIdentity: false},
+		domain.KindDefinition{Name: "kiwi", Display: "Kiwi", UsesIdentity: false},
 	)
 	if err != nil {
 		t.Fatalf("NewKindSet: %v", err)
 	}
 	content := strings.Replace(outlineDocsYAML, "kind: outline", "kind: github", 1)
 	cat, err := loadCatalog(t, content, kinds, nil)
-	var unknown domain.UnknownKindError
-	if !errors.As(err, &unknown) {
+	if _, ok := errors.AsType[domain.UnknownKindError](err); !ok {
 		t.Fatalf("error = %#v, want the unknown source kind error", err)
 	}
 	if len(cat.All()) != 0 {
@@ -235,7 +261,7 @@ func TestASourceOfAKindThatTheKindSetDoesNotRegisterIsRefused(t *testing.T) {
 
 // specDigest is the digest of the loaded acme spec file in these bindings. A pin is compared with the text, so no real hash
 // is needed.
-var specDigest = strings.Repeat("a", 64)
+const specDigest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 // acmeSourceYAML returns a catalog with one acme source that pins the given spec_sha256 value.
 func acmeSourceYAML(pin string) string {
@@ -251,6 +277,8 @@ sources:
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A spec pin that matches the loaded spec file loads the source
 func TestASpecPinThatMatchesTheLoadedSpecFileLoadsTheSource(t *testing.T) {
+	t.Parallel()
+
 	cat, err := loadCatalog(t, acmeSourceYAML(specDigest), kindsWithAcme(t), map[string]string{"acme": specDigest})
 	if err != nil {
 		t.Fatalf("Load error = %v, want the source", err)
@@ -262,6 +290,8 @@ func TestASpecPinThatMatchesTheLoadedSpecFileLoadsTheSource(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A spec pin that does not match the loaded spec fails with its code
 func TestASpecPinThatDoesNotMatchTheLoadedSpecFailsWithItsCode(t *testing.T) {
+	t.Parallel()
+
 	cat, err := loadCatalog(t, acmeSourceYAML(strings.Repeat("b", 64)), kindsWithAcme(t), map[string]string{"acme": specDigest})
 	var pin catalog.PinMismatchError
 	if !errors.As(err, &pin) {
@@ -277,6 +307,8 @@ func TestASpecPinThatDoesNotMatchTheLoadedSpecFailsWithItsCode(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A spec pin that is not 64 lower-case hex characters is refused
 func TestASpecPinThatIsNot64LowerCaseHexCharactersIsRefused(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		pin  string
@@ -286,6 +318,8 @@ func TestASpecPinThatIsNot64LowerCaseHexCharactersIsRefused(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			cat, err := loadCatalog(t, acmeSourceYAML(tc.pin), kindsWithAcme(t), map[string]string{"acme": specDigest})
 			wantRule(t, err, "must be 64 lower-case hex characters")
 			if len(cat.All()) != 0 {
@@ -297,6 +331,8 @@ func TestASpecPinThatIsNot64LowerCaseHexCharactersIsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A spec pin on a built-in kind is refused because it is not a spec kind
 func TestASpecPinOnABuiltInKindIsRefusedBecauseItIsNotASpecKind(t *testing.T) {
+	t.Parallel()
+
 	content := `version: 1
 sources:
   - id: docs
@@ -311,6 +347,8 @@ sources:
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A spec kind is pinned only when every source of it pins its spec
 func TestASpecKindIsPinnedOnlyWhenEverySourceOfItPinsItsSpec(t *testing.T) {
+	t.Parallel()
+
 	content := `version: 1
 sources:
   - id: wiki-a
@@ -323,34 +361,38 @@ sources:
     endpoint: https://wiki-b.example.test
     credential_env: EXAMPLE_ACME_B_API_KEY
 `
-	l, err := catalog.NewWithFiles("/work/sources.yml", catalog.Files{FS: fileSet(map[string]string{"sources.yml": content}), SameFile: sameByName}, kindsWithAcme(t))
+	loader, err := catalog.NewWithFiles("/work/sources.yml", catalog.Files{FS: fileSet(map[string]string{"sources.yml": content}), SameFile: sameByName}, kindsWithAcme(t))
 	if err != nil {
 		t.Fatalf("NewWithFiles: %v", err)
 	}
-	if _, err := l.WithSpecDigests(map[string]string{"acme": specDigest}).Load(); err != nil {
+	if _, err := loader.WithSpecDigests(map[string]string{"acme": specDigest}).Load(); err != nil {
 		t.Fatalf("Load error = %v, want the two sources", err)
 	}
-	if l.PinnedKinds()["acme"] {
+	if loader.PinnedKinds()["acme"] {
 		t.Fatalf("acme is pinned, want it not pinned while one source does not pin")
 	}
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A spec kind with no source is not pinned
 func TestASpecKindWithNoSourceIsNotPinned(t *testing.T) {
-	l, err := catalog.NewWithFiles("/work/sources.yml", catalog.Files{FS: fileSet(map[string]string{"sources.yml": outlineDocsYAML}), SameFile: sameByName}, kindsWithAcme(t))
+	t.Parallel()
+
+	loader, err := catalog.NewWithFiles("/work/sources.yml", catalog.Files{FS: fileSet(map[string]string{"sources.yml": outlineDocsYAML}), SameFile: sameByName}, kindsWithAcme(t))
 	if err != nil {
 		t.Fatalf("NewWithFiles: %v", err)
 	}
-	if _, err := l.Load(); err != nil {
+	if _, err := loader.Load(); err != nil {
 		t.Fatalf("Load error = %v", err)
 	}
-	if l.PinnedKinds()["acme"] {
+	if loader.PinnedKinds()["acme"] {
 		t.Fatalf("acme is pinned, want it not pinned with no source of it")
 	}
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A plugin block enables a plugin, and a source without one has none
 func TestAPluginBlockEnablesAPluginAndASourceWithoutOneHasNone(t *testing.T) {
+	t.Parallel()
+
 	content := `version: 1
 sources:
   - id: docs
@@ -383,6 +425,8 @@ sources:
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A plugin block with a relative path or a misshaped pin refuses the catalog
 func TestAPluginBlockWithARelativePathOrAMisshapedPinRefusesTheCatalog(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		path   string
@@ -391,8 +435,10 @@ func TestAPluginBlockWithARelativePathOrAMisshapedPinRefusesTheCatalog(t *testin
 		{"a relative path", "plugins/x", strings.Repeat("c", 64)},
 		{"a pin of 63 hex characters", "/opt/retriever/plugins/example", strings.Repeat("c", 63)},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			content := `version: 1
 sources:
   - id: docs
@@ -400,8 +446,8 @@ sources:
     endpoint: https://docs.example.test
     credential_env: EXAMPLE_OUTLINE_API_KEY
     plugin:
-      path: ` + tc.path + `
-      sha256: ` + tc.digest + `
+      path: ` + testCase.path + `
+      sha256: ` + testCase.digest + `
 `
 			cat, err := loadCatalog(t, content, domain.BuiltinKinds(), nil)
 			if err == nil {
@@ -416,6 +462,8 @@ sources:
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A profile catalog refuses a credential name without the profile prefix
 func TestAProfileCatalogRefusesACredentialNameWithoutTheProfilePrefix(t *testing.T) {
+	t.Parallel()
+
 	l, err := catalog.NewWithFiles("/work/sources.yml", catalog.Files{FS: fileSet(map[string]string{"sources.yml": outlineDocsYAML}), SameFile: sameByName}, domain.BuiltinKinds())
 	if err != nil {
 		t.Fatalf("NewWithFiles: %v", err)
@@ -426,6 +474,8 @@ func TestAProfileCatalogRefusesACredentialNameWithoutTheProfilePrefix(t *testing
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A hyphenated profile name gives an underscore prefix that is accepted
 func TestAHyphenatedProfileNameGivesAnUnderscorePrefixThatIsAccepted(t *testing.T) {
+	t.Parallel()
+
 	content := `version: 1
 sources:
   - id: docs
@@ -448,6 +498,8 @@ sources:
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A single catalog with no profile keeps the names it was written with
 func TestASingleCatalogWithNoProfileKeepsTheNamesItWasWrittenWith(t *testing.T) {
+	t.Parallel()
+
 	cat, err := loadCatalog(t, outlineDocsYAML, domain.BuiltinKinds(), nil)
 	if err != nil {
 		t.Fatalf("Load error = %v", err)
@@ -459,6 +511,8 @@ func TestASingleCatalogWithNoProfileKeepsTheNamesItWasWrittenWith(t *testing.T) 
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A catalog holds one identity name on one host and loads
 func TestACatalogHoldsOneIdentityNameOnOneHostAndLoads(t *testing.T) {
+	t.Parallel()
+
 	content := `version: 1
 sources:
   - id: jira-a
@@ -483,6 +537,8 @@ sources:
 
 // @scenario specs/libs/retriever-runtime/behaviours/catalog-loading.feature: A catalog error for an unknown kind never echoes the value that was given
 func TestACatalogErrorForAnUnknownKindNeverEchoesTheValueGiven(t *testing.T) {
+	t.Parallel()
+
 	content := strings.Replace(outlineDocsYAML, "kind: outline", "kind: EXAMPLE-SECRET-VALUE", 1)
 	_, err := loadCatalog(t, content, domain.BuiltinKinds(), nil)
 	if err == nil {

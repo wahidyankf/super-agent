@@ -7,4 +7,5 @@ reaches a host outside the machine.
 
 Each `*_test.go` file covers the boundary scenarios of one feature file of
 [the feature corpus](../../../../specs/libs/retriever-testkit/behaviours/), and it takes the feature's name. Shared
-helpers for running a command in process live in `commands_helpers_test.go`.
+helpers for running a command in process live in `commands_helpers_test.go`, and the helpers that send a request with
+a context and close its reply live in `reply_helpers_test.go`.

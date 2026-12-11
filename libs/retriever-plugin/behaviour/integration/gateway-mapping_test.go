@@ -9,37 +9,38 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	plugin "github.com/wahidyankf/super-agent/libs/retriever-plugin"
 )
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: A read or write sends its operation and bound arguments in the request and maps the reply fields in name order
 func TestARealReadOrWriteSendsItsRequestAndMapsFieldsInNameOrder(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	requestFile := filepath.Join(dir, "request.json")
 	script := writeScript(t, dir, "plugin", "#!/bin/sh\ncat > '"+requestFile+"'\n"+
 		"printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"fields\":{\"zeta\":1,\"alpha\":\"a\"}}}'\n")
-	gw := gatewayFor(t, script, false, &fixedCredentials{})
+	gateway := gatewayFor(t, script, false, &fixedCredentials{})
 	args := domain.NewArgs(map[string]any{"documentId": "doc-1"})
 	for _, method := range []string{"read", "write"} {
 		var rec domain.Record
 		var err error
 		if method == "read" {
-			rec, err = gw.Read(context.Background(), domain.OpDocumentsGet, args)
+			rec, err = gateway.Read(context.Background(), domain.OpDocumentsGet, args)
 		} else {
-			rec, err = gw.Write(context.Background(), domain.OpDocumentsGet, args)
+			rec, err = gateway.Write(context.Background(), domain.OpDocumentsGet, args)
 		}
 		if err != nil {
 			t.Fatalf("%s error = %v", method, err)
 		}
-		var names []string
-		for _, f := range rec.Fields() {
-			names = append(names, f.Name)
-		}
+		names := fieldNames(rec)
 		if !reflect.DeepEqual(names, []string{"alpha", "zeta"}) {
 			t.Fatalf("%s fields = %q, want name order", method, names)
 		}
@@ -64,6 +65,8 @@ func TestARealReadOrWriteSendsItsRequestAndMapsFieldsInNameOrder(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: A failure of the plugin call reaches the caller unchanged from every gateway method
+//
+//nolint:paralleltest // a real process runs under a short time limit, which parallel load can outlast.
 func TestAFailureOfARealPluginReachesTheCallerUnchangedFromEveryMethod(t *testing.T) {
 	dir := t.TempDir()
 	silent := writeScript(t, dir, "silent", "#!/bin/sh\nsleep 300\n")
@@ -97,9 +100,9 @@ func TestAFailureOfARealPluginReachesTheCallerUnchangedFromEveryMethod(t *testin
 			return errors.As(err, &timeout)
 		}},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			gw := tc.setup()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			gateway := testCase.setup()
 			ctx := context.Background()
 			doc, err := domain.NewDocumentID("doc-1")
 			if err != nil {
@@ -111,15 +114,15 @@ func TestAFailureOfARealPluginReachesTheCallerUnchangedFromEveryMethod(t *testin
 			}
 			args := domain.NewArgs(map[string]any{"documentId": "doc-1"})
 			calls := map[string]func() error{
-				"ListCollections": func() error { _, err := gw.ListCollections(ctx); return err },
-				"CollectionTree":  func() error { _, err := gw.CollectionTree(ctx, col); return err },
-				"Document":        func() error { _, err := gw.Document(ctx, doc); return err },
-				"Read":            func() error { _, err := gw.Read(ctx, domain.OpDocumentsGet, args); return err },
-				"Write":           func() error { _, err := gw.Write(ctx, domain.OpDocumentsGet, args); return err },
+				"ListCollections": func() error { _, err := gateway.ListCollections(ctx); return err },
+				"CollectionTree":  func() error { _, err := gateway.CollectionTree(ctx, col); return err },
+				"Document":        func() error { _, err := gateway.Document(ctx, doc); return err },
+				"Read":            func() error { _, err := gateway.Read(ctx, domain.OpDocumentsGet, args); return err },
+				"Write":           func() error { _, err := gateway.Write(ctx, domain.OpDocumentsGet, args); return err },
 			}
 			for method, call := range calls {
-				if err := call(); !tc.check(err) {
-					t.Fatalf("%s error = %#v, want the %s failure unchanged", method, err, tc.name)
+				if err := call(); !testCase.check(err) {
+					t.Fatalf("%s error = %#v, want the %s failure unchanged", method, err, testCase.name)
 				}
 			}
 		})
@@ -127,6 +130,8 @@ func TestAFailureOfARealPluginReachesTheCallerUnchangedFromEveryMethod(t *testin
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: A timeout of the plugin call surfaces through the gateway with exit status 124
+//
+//nolint:paralleltest // a real process runs under a short time limit, which parallel load can outlast.
 func TestATimeoutOfARealPluginSurfacesThroughTheGateway(t *testing.T) {
 	dir := t.TempDir()
 	silent := writeScript(t, dir, "silent", "#!/bin/sh\nsleep 300\n")
@@ -141,6 +146,8 @@ func TestATimeoutOfARealPluginSurfacesThroughTheGateway(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: A source with an identity resolves its address and passes both variables to the plugin
 func TestASourceWithAnIdentityPassesBothVariablesThroughTheGateway(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	envFile := filepath.Join(dir, "env.txt")
 	script := writeScript(t, dir, "plugin", "#!/bin/sh\nread line\nenv > '"+envFile+"'\n"+
@@ -163,10 +170,15 @@ func TestASourceWithAnIdentityPassesBothVariablesThroughTheGateway(t *testing.T)
 
 // contains reports whether list holds want.
 func contains(list []string, want string) bool {
-	for _, item := range list {
-		if item == want {
-			return true
-		}
+	return slices.Contains(list, want)
+}
+
+// fieldNames returns the names of the record's fields, in their order.
+func fieldNames(rec domain.Record) []string {
+	fields := rec.Fields()
+	names := make([]string, 0, len(fields))
+	for _, field := range fields {
+		names = append(names, field.Name)
 	}
-	return false
+	return names
 }

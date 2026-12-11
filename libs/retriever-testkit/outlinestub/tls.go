@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
@@ -15,12 +16,14 @@ import (
 	"time"
 )
 
-// CatalogHosts are the endpoint hosts of the test catalogs. A gateway checks the TLS name of its source's endpoint,
+// CatalogHosts returns the endpoint hosts of the test catalogs. A gateway checks the TLS name of its source's endpoint,
 // so the certificate of a started stub is valid for each of these names.
-var CatalogHosts = []string{"docs.example.test", "wiki.engineering.example.com"}
+func CatalogHosts() []string { return []string{"docs.example.test", "wiki.engineering.example.com"} }
 
 // The seams of a started TLS server: the listener it serves on and the clock that dates its certificate. The defaults
 // open a real loopback port and read the real clock. A unit test replaces them, so it opens no socket.
+//
+//nolint:gochecknoglobals // a test seam: a unit test replaces it to reach a failure path without the real effect
 var (
 	listenTCP = net.Listen
 	tlsNow    = time.Now
@@ -28,9 +31,14 @@ var (
 
 // generateKey makes the P-256 key of the stub certificate. It is a variable so a unit test can fail the key step: the
 // standard library's key generation does not always read the entropy source it is given.
+//
+//nolint:gochecknoglobals // a test seam: a unit test replaces it to reach a failure path without the real effect
 var generateKey = func(random io.Reader) (*ecdsa.PrivateKey, error) {
 	return ecdsa.GenerateKey(elliptic.P256(), random)
 }
+
+// serialBits bounds the random serial number of the stub certificate.
+const serialBits = 62
 
 // makeStubCertificate returns a self-signed certificate that is valid for CatalogHosts and the loopback addresses. It is
 // dated from an hour before now for a year. The certificate is its own trust root, so the PEM of the leaf is the CA file
@@ -40,9 +48,9 @@ func makeStubCertificate(now time.Time, random io.Reader) (tls.Certificate, erro
 	if err != nil {
 		return tls.Certificate{}, err
 	}
-	serial, err := rand.Int(random, new(big.Int).Lsh(big.NewInt(1), 62))
+	serial, err := rand.Int(random, new(big.Int).Lsh(big.NewInt(1), serialBits))
 	if err != nil {
-		return tls.Certificate{}, err
+		return tls.Certificate{}, fmt.Errorf("draw the serial number: %w", err)
 	}
 	template := &x509.Certificate{
 		SerialNumber:          serial,
@@ -53,12 +61,12 @@ func makeStubCertificate(now time.Time, random io.Reader) (tls.Certificate, erro
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
 		IsCA:                  true,
-		DNSNames:              CatalogHosts,
-		IPAddresses:           []net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback},
+		DNSNames:              CatalogHosts(),
+		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1"), net.IPv6loopback},
 	}
 	der, err := x509.CreateCertificate(random, template, template, &key.PublicKey, key)
 	if err != nil {
-		return tls.Certificate{}, err
+		return tls.Certificate{}, fmt.Errorf("sign the certificate: %w", err)
 	}
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil
 }
@@ -85,7 +93,7 @@ func NewTLSServerWith(h http.Handler, listen func(network, address string) (net.
 
 // newTLSServer is NewTLSServerWith with the entropy source of the certificate supplied too. The certificate is made
 // before the listener opens, so a certificate that cannot be made never leaves a socket behind.
-func newTLSServer(h http.Handler, listen func(network, address string) (net.Listener, error), now func() time.Time, random io.Reader) (*httptest.Server, error) {
+func newTLSServer(handler http.Handler, listen func(network, address string) (net.Listener, error), now func() time.Time, random io.Reader) (*httptest.Server, error) {
 	cert, err := makeStubCertificate(now(), random)
 	if err != nil {
 		return nil, err
@@ -96,7 +104,7 @@ func newTLSServer(h http.Handler, listen func(network, address string) (net.List
 	}
 	srv := &httptest.Server{
 		Listener: ln,
-		Config:   &http.Server{Handler: h},
+		Config:   &http.Server{Handler: handler}, //nolint:gosec // G112: a loopback test server; a slow client is the test itself
 		TLS:      &tls.Config{Certificates: []tls.Certificate{cert}},
 	}
 	srv.StartTLS()

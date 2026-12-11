@@ -86,7 +86,7 @@ func statusError(status int, write bool) error {
 		return domain.ErrKeyRejected
 	case status == http.StatusForbidden:
 		return domain.ErrAccessDenied
-	case status >= 500:
+	case status >= http.StatusInternalServerError:
 		return unmatched(write)
 	}
 	return domain.ErrUnexpectedResponse

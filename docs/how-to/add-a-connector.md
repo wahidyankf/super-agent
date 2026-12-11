@@ -44,7 +44,7 @@ validator and a test for it, as the package comment asks.
 Create `libs/retriever-connector-<name>/` with these files:
 
 - `go.mod`: the module path `github.com/wahidyankf/super-agent/libs/retriever-connector-<name>`, `go 1.27.0`,
-  `toolchain go1.27.4`, and requirements on the contract and the testkit at the current version. Each requirement gets a
+  `toolchain go1.27.5`, and requirements on the contract and the testkit at the current version. Each requirement gets a
   `replace` to `../retriever-contract` or `../retriever-testkit`. Copy `libs/retriever-connector-kiwi/go.mod`.
 - `project.json`: copy `libs/retriever-connector-kiwi/project.json`. Change the names and paths, set the tags to
   `type:connector`, `lang:go`, `domain:retriever`, and `source:<name>`, and list `retriever-contract` and
@@ -75,12 +75,12 @@ A connector's tests run against a stub on loopback. Follow Kiwi:
 
 ## 6. Run the source contract
 
-Add a `contract_test.go` in the connector that runs the `sourcecontract` suite, as the Kiwi and Outline modules do. The
-suite is in [libs/retriever-testkit/sourcecontract](../../libs/retriever-testkit/sourcecontract/README.md).
+Add a `contract_internal_test.go` in the connector that runs the `sourcecontract` suite, as the Kiwi and Outline modules
+do. The suite is in [libs/retriever-testkit/sourcecontract](../../libs/retriever-testkit/sourcecontract/README.md).
 
 ## 7. Wire it into the app
 
-In `apps/retriever-cli/cmd/retriever/wiring.go`, add the new kind in three places:
+In `apps/retriever-cli/internal/wiring/wiring.go`, add the new kind in three places:
 
 - `seamKinds`, the list of kinds that have a seam;
 - the switch that reads each kind's seam; and

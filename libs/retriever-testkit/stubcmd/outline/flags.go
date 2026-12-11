@@ -1,11 +1,15 @@
 package outline
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-testkit/outlinestub"
 )
+
+// errCollectionFlag starts the error of a -collection value that is not id=name.
+var errCollectionFlag = errors.New("-collection wants id=name")
 
 // collectionFlag collects repeated -collection id=name flags in listing order.
 type collectionFlag []outlinestub.Collection
@@ -17,7 +21,7 @@ func (c *collectionFlag) String() string { return fmt.Sprint(*c) }
 func (c *collectionFlag) Set(value string) error {
 	id, name, found := strings.Cut(value, "=")
 	if !found || id == "" || name == "" {
-		return fmt.Errorf("-collection wants id=name, got %q", value)
+		return fmt.Errorf("%w, got %q", errCollectionFlag, value)
 	}
 	*c = append(*c, outlinestub.Collection{ID: id, Name: name})
 	return nil

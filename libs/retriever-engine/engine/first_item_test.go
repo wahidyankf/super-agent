@@ -45,6 +45,8 @@ operations:
 // TestFirstTakesIndexZeroOnly plants two shares in the reply and proves the read maps item 0 only: the id of the
 // first share, never the second.
 func TestFirstTakesIndexZeroOnly(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, firstDoc))
 	stub.Script("GET", "/v1/shares", page(`{"data":[{"id":"share-1"},{"id":"share-2"}]}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.shares.get", domain.NewArgs(nil))
@@ -59,6 +61,8 @@ func TestFirstTakesIndexZeroOnly(t *testing.T) {
 // TestFirstOfEmptyListIsNotFound proves the gate of PR 11: an empty list ends with retriever.<kind>.not_found, and no
 // partial record comes back with the failure.
 func TestFirstOfEmptyListIsNotFound(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, firstDoc))
 	stub.Script("GET", "/v1/shares", page(`{"data":[]}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.shares.get", domain.NewArgs(nil))
@@ -73,6 +77,8 @@ func TestFirstOfEmptyListIsNotFound(t *testing.T) {
 // TestFirstOfNonListIsUnexpected proves a value that is not a list is an unexpected response: an object and a text
 // at the first pointer both fail the read.
 func TestFirstOfNonListIsUnexpected(t *testing.T) {
+	t.Parallel()
+
 	for _, body := range []string{`{"data":{"id":"share-1"}}`, `{"data":"share-1"}`} {
 		eng, stub, _ := newStubEngine(t, loadSpecFrom(t, firstDoc))
 		stub.Script("GET", "/v1/shares", page(body))

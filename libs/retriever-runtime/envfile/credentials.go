@@ -41,12 +41,19 @@ var (
 	_ ports.Identities  = (*Credentials)(nil)
 )
 
+// The faults of the env file path and of the file itself. Each names the broken rule and never a value.
+var (
+	errRelativeEnvPath = errors.New("the env file path must be absolute")
+	errEnvNotRegular   = errors.New("local env file must be a regular file, not a symlink or a folder")
+	errEnvChanged      = errors.New("local env file changed while it was being opened")
+)
+
 // NewWithFiles returns Credentials that read the environment through getenv and the env file at envPath through files.
 // envPath must be absolute. A missing file is not an error: the key is then reported as missing. A unit test passes a
 // fake lookup and an in-memory set, so no real variable or file is read.
 func NewWithFiles(envPath string, getenv func(string) string, files Files) (*Credentials, error) {
 	if !filepath.IsAbs(envPath) {
-		return nil, errors.New("the env file path must be absolute")
+		return nil, errRelativeEnvPath
 	}
 	return &Credentials{envPath: envPath, getenv: getenv, files: files}, nil
 }
@@ -92,7 +99,7 @@ func (c *Credentials) value(variable string) (string, error) {
 
 // fileValue returns the value of variable in the local env file. It returns "" with no error when the file does not
 // exist. It refuses a path that is not a regular file, including a symlink, and a file that changes while it is opened.
-func (c *Credentials) fileValue(variable string) (value string, err error) {
+func (c *Credentials) fileValue(variable string) (string, error) {
 	name := filepath.Base(c.envPath)
 	info, err := fs.Lstat(c.files.FS, name)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -102,21 +109,24 @@ func (c *Credentials) fileValue(variable string) (value string, err error) {
 		return "", fmt.Errorf("checking local env file: %w", err)
 	}
 	if !info.Mode().IsRegular() {
-		return "", errors.New("local env file must be a regular file, not a symlink or a folder")
+		return "", errEnvNotRegular
 	}
-	f, err := c.files.FS.Open(name)
+	envFile, err := c.files.FS.Open(name)
 	if err != nil {
 		return "", fmt.Errorf("opening local env file: %w", err)
 	}
-	defer func() {
-		err = errors.Join(err, f.Close())
-	}()
-	opened, err := f.Stat()
+	value, err := c.readOpened(envFile, info, variable)
+	return value, errors.Join(err, envFile.Close())
+}
+
+// readOpened reads variable from the opened env file, after checking that it is still the file that info describes.
+func (c *Credentials) readOpened(envFile fs.File, info fs.FileInfo, variable string) (string, error) {
+	opened, err := envFile.Stat()
 	if err != nil {
 		return "", fmt.Errorf("checking local env file: %w", err)
 	}
 	if !c.files.SameFile(info, opened) {
-		return "", errors.New("local env file changed while it was being opened")
+		return "", errEnvChanged
 	}
-	return lookup(f, variable)
+	return lookup(envFile, variable)
 }

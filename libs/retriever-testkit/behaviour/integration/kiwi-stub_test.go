@@ -21,11 +21,13 @@ const kiwiKey = "EXAMPLE_KEY"
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: The stub listens on the loopback and certifies the catalog hosts
 func TestStartedStubListensOnLoopbackAndCertifiesCatalogHosts(t *testing.T) {
+	t.Parallel()
+
 	stub := kiwistub.New(kiwiKey)
 	if err := stub.Start(); err != nil {
 		t.Fatalf("start the stub: %v", err)
 	}
-	defer stub.Close()
+	t.Cleanup(func() { stub.Close() })
 	if !strings.HasPrefix(stub.URL(), "https://127.0.0.1:") {
 		t.Fatalf("the stub URL %q is not a loopback TLS address", stub.URL())
 	}
@@ -37,7 +39,7 @@ func TestStartedStubListensOnLoopbackAndCertifiesCatalogHosts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse the certificate: %v", err)
 	}
-	for _, host := range append([]string{"127.0.0.1"}, kiwistub.CatalogHosts...) {
+	for _, host := range append([]string{"127.0.0.1"}, kiwistub.CatalogHosts()...) {
 		if err := leaf.VerifyHostname(host); err != nil {
 			t.Fatalf("the certificate does not cover %s: %v", host, err)
 		}
@@ -46,11 +48,13 @@ func TestStartedStubListensOnLoopbackAndCertifiesCatalogHosts(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: A client made from the stub trusts the stub only
 func TestClientMadeFromStartedStubConnectsAndOtherTLSServerIsRefused(t *testing.T) {
+	t.Parallel()
+
 	stub := kiwistub.New(kiwiKey)
 	if err := stub.Start(); err != nil {
 		t.Fatalf("start the stub: %v", err)
 	}
-	defer stub.Close()
+	t.Cleanup(func() { stub.Close() })
 	client, err := stub.Client()
 	if err != nil {
 		t.Fatalf("make the client: %v", err)
@@ -71,7 +75,7 @@ func TestClientMadeFromStartedStubConnectsAndOtherTLSServerIsRefused(t *testing.
 	if err != nil {
 		t.Fatalf("the client did not connect to the stub: %v", err)
 	}
-	resp.Body.Close()
+	closeReply(t, resp)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("the stub answered %d, want 200", resp.StatusCode)
 	}
@@ -79,14 +83,13 @@ func TestClientMadeFromStartedStubConnectsAndOtherTLSServerIsRefused(t *testing.
 	other := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
-	defer other.Close()
-	otherResp, err := client.Get(other.URL)
+	t.Cleanup(func() { other.Close() })
+	otherResp, err := getWithContext(client, other.URL)
 	if err == nil {
-		otherResp.Body.Close()
+		closeReply(t, otherResp)
 		t.Fatal("the client trusted a TLS server that is not the stub")
 	}
-	var unknown x509.UnknownAuthorityError
-	if !errors.As(err, &unknown) {
+	if _, ok := errors.AsType[x509.UnknownAuthorityError](err); !ok {
 		t.Fatalf("the other server was refused with %v, want an unknown certificate authority", err)
 	}
 }

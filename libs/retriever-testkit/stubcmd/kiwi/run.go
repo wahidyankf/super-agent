@@ -25,6 +25,9 @@ import (
 	"github.com/wahidyankf/super-agent/libs/retriever-testkit/kiwistub"
 )
 
+// caFileMode keeps the written CA file to its owner.
+const caFileMode = 0o600
+
 // keyVariable names the variable that holds the synthetic Bearer key the stub accepts. Its text names the variable only.
 const keyVariable = "KIWISTUB_API_KEY"
 
@@ -46,15 +49,17 @@ type Host struct {
 	Notify    func(parent context.Context, signals ...os.Signal) (context.Context, context.CancelFunc)
 }
 
-// Real is the host of a process: the real environment, clock, files, loopback socket, entropy, and stop signals.
-var Real = Host{
-	Getenv:    os.Getenv,
-	Now:       time.Now,
-	ReadFile:  os.ReadFile,
-	WriteFile: os.WriteFile,
-	Listen:    net.Listen,
-	Random:    rand.Reader,
-	Notify:    signal.NotifyContext,
+// Real returns the host of a process: the real environment, clock, files, loopback socket, entropy, and stop signals.
+func Real() Host {
+	return Host{
+		Getenv:    os.Getenv,
+		Now:       time.Now,
+		ReadFile:  os.ReadFile,
+		WriteFile: os.WriteFile,
+		Listen:    net.Listen,
+		Random:    rand.Reader,
+		Notify:    signal.NotifyContext,
+	}
 }
 
 // config is what the command needs to start the stub.
@@ -80,12 +85,12 @@ func readDataset(h Host, path string) (kiwistub.Dataset, error) {
 
 // start serves the stub over TLS and writes its certificate to cfg.caFile. A faultStatus answers every request with that
 // HTTP status. The caller closes the returned stub.
-func start(cfg config, h Host) (*kiwistub.Stub, error) {
+func start(cfg config, host Host) (*kiwistub.Stub, error) {
 	stub := kiwistub.New(cfg.key,
 		kiwistub.WithDataset(cfg.dataset),
-		kiwistub.WithClock(h.Now),
-		kiwistub.WithListener(h.Listen),
-		kiwistub.WithRandom(h.Random),
+		kiwistub.WithClock(host.Now),
+		kiwistub.WithListener(host.Listen),
+		kiwistub.WithRandom(host.Random),
 	)
 	if cfg.faultStatus > 0 {
 		stub.SetFault(kiwistub.Fault{Status: cfg.faultStatus})
@@ -93,7 +98,7 @@ func start(cfg config, h Host) (*kiwistub.Stub, error) {
 	if err := stub.Start(); err != nil {
 		return nil, fmt.Errorf("start the Kiwi stub: %w", err)
 	}
-	if err := h.WriteFile(cfg.caFile, stub.CAPEM(), 0o600); err != nil {
+	if err := host.WriteFile(cfg.caFile, stub.CAPEM(), caFileMode); err != nil {
 		stub.Close()
 		return nil, fmt.Errorf("write the CA file: %w", err)
 	}
@@ -102,41 +107,41 @@ func start(cfg config, h Host) (*kiwistub.Stub, error) {
 
 // run parses the flags, starts the stub, prints its address to stdout, and waits until ctx is done or a stop signal
 // arrives. Flag diagnostics go to stderr.
-func run(ctx context.Context, args []string, stdout, stderr io.Writer, h Host) error {
+func run(ctx context.Context, args []string, stdout, stderr io.Writer, host Host) error {
 	flags := flag.NewFlagSet("kiwistubcmd", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	caFile := flags.String("ca-file", "", "where to write the PEM certificate of the stub")
 	datasetFile := flags.String("dataset-file", "", "a JSON file of the dataset the stub holds")
 	faultStatus := flags.Int("fault-status", 0, "answer every request with this HTTP status; 0 replays normally")
 	if err := flags.Parse(args); err != nil {
-		return err
+		return err //nolint:wrapcheck // the flag package names the flag, and the command prints its error as it is
 	}
 	if *caFile == "" {
 		return errNoCAFile
 	}
-	key := h.Getenv(keyVariable)
+	key := host.Getenv(keyVariable)
 	if key == "" {
 		return errNoKey
 	}
 	dataset := kiwistub.Dataset{}
 	if *datasetFile != "" {
-		d, err := readDataset(h, *datasetFile)
+		d, err := readDataset(host, *datasetFile)
 		if err != nil {
 			return err
 		}
 		dataset = d
 	}
 
-	stub, err := start(config{caFile: *caFile, key: key, dataset: dataset, faultStatus: *faultStatus}, h)
+	stub, err := start(config{caFile: *caFile, key: key, dataset: dataset, faultStatus: *faultStatus}, host)
 	if err != nil {
 		return err
 	}
 	defer stub.Close()
 
-	ctx, stop := h.Notify(ctx, os.Interrupt, syscall.SIGTERM)
+	ctx, stop := host.Notify(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	fmt.Fprintf(stdout, "kiwi stub listening on %s\n", stub.URL())
+	fmt.Fprintf(stdout, "kiwi stub listening on %s\n", stub.URL()) //nolint:errcheck // a caller that cannot read the line never connects
 
 	<-ctx.Done()
 	return nil
@@ -153,6 +158,6 @@ func exitStatus(stderr io.Writer, err error) int {
 	if err == nil {
 		return 0
 	}
-	fmt.Fprintln(stderr, err)
+	fmt.Fprintln(stderr, err) //nolint:errcheck // the status already reports the failure
 	return 1
 }

@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net"
+	"net" //nolint:depguard // net.Conn is the type the Network port dials; the test opens no socket
 	"net/http"
 	"net/netip"
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
 )
@@ -132,6 +133,8 @@ func (failingIdentities) Identity(domain.IdentityRef) (domain.Identity, error) {
 // TestGatewayReadsRunTheirRoleOperations checks the collection tree and the document read: each sends its declared
 // request, and maps the flat tree with its parent IDs and its depths.
 func TestGatewayReadsRunTheirRoleOperations(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, wikiYAML+gatewayOps))
 	col, err := domain.NewCollectionID("col-1")
 	if err != nil {
@@ -141,12 +144,7 @@ func TestGatewayReadsRunTheirRoleOperations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CollectionTree: %v", err)
 	}
-	if len(nodes) != 2 || nodes[0].ParentID != nil || nodes[0].Depth != 0 {
-		t.Fatalf("the root node = %+v, want no parent at depth 0", nodes)
-	}
-	if nodes[1].ParentID == nil || *nodes[1].ParentID != "doc-1" || nodes[1].Depth != 1 || nodes[1].URL == "" {
-		t.Fatalf("the child node = %+v, want parent doc-1 at depth 1 with a URL", nodes[1])
-	}
+	checkRoleTree(t, nodes)
 	doc, err := domain.NewDocumentID("doc-1")
 	if err != nil {
 		t.Fatal(err)
@@ -158,8 +156,14 @@ func TestGatewayReadsRunTheirRoleOperations(t *testing.T) {
 	if got.Markdown != "# Hello" || got.CollectionID != "col-1" || got.Title != "First document" {
 		t.Fatalf("the document = %+v", got)
 	}
-	paths := []string{}
-	for _, r := range stub.Requests() {
+	checkRolePaths(t, stub.Requests())
+}
+
+// checkRolePaths checks that the two role reads went to the collection documents path and then the document path.
+func checkRolePaths(t *testing.T, requests []replay.Request) {
+	t.Helper()
+	paths := make([]string, 0, len(requests))
+	for _, r := range requests {
 		paths = append(paths, r.Path)
 	}
 	if len(paths) != 2 || paths[0] != "/v1/collections/col-1/docs" || paths[1] != "/v1/documents/doc-1" {
@@ -167,8 +171,22 @@ func TestGatewayReadsRunTheirRoleOperations(t *testing.T) {
 	}
 }
 
+// checkRoleTree checks the tree of the role read: a root with no parent at depth 0, and its child under doc-1 at depth
+// 1 with a URL.
+func checkRoleTree(t *testing.T, nodes []domain.TreeNode) {
+	t.Helper()
+	if len(nodes) != 2 || nodes[0].ParentID != nil || nodes[0].Depth != 0 {
+		t.Fatalf("the root node = %+v, want no parent at depth 0", nodes)
+	}
+	if nodes[1].ParentID == nil || *nodes[1].ParentID != "doc-1" || nodes[1].Depth != 1 || nodes[1].URL == "" {
+		t.Fatalf("the child node = %+v, want parent doc-1 at depth 1 with a URL", nodes[1])
+	}
+}
+
 // TestListCollectionsWithoutTheRoleIsUnsupported checks a spec that gives no operation the list-collections role.
 func TestListCollectionsWithoutTheRoleIsUnsupported(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, replaceIn(t, wikiYAML, "    role: list-collections\n", "")))
 	if _, err := eng.ListCollections(context.Background()); !errors.Is(err, domain.ErrUnsupportedOperation) {
 		t.Fatalf("err = %v, want ErrUnsupportedOperation", err)
@@ -180,8 +198,10 @@ func TestListCollectionsWithoutTheRoleIsUnsupported(t *testing.T) {
 
 // TestListCollectionsPropagatesAFailedRead checks that a failed reply is returned, not mapped.
 func TestListCollectionsPropagatesAFailedRead(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
-	stub.Script("GET", "/v1/collections", replay.Reply{Status: 500})
+	stub.Script("GET", "/v1/collections", replay.Reply{Status: 500, Header: nil, Body: nil})
 	if _, err := eng.ListCollections(context.Background()); !errors.Is(err, domain.ErrUpstreamFailure) {
 		t.Fatalf("err = %v, want ErrUpstreamFailure", err)
 	}
@@ -189,6 +209,8 @@ func TestListCollectionsPropagatesAFailedRead(t *testing.T) {
 
 // TestListCollectionsRefusesAListThatIsNotAList checks a reply whose items are not a list.
 func TestListCollectionsRefusesAListThatIsNotAList(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	stub.Script("GET", "/v1/collections", page(`{"items":"col-1"}`))
 	if _, err := eng.ListCollections(context.Background()); !errors.Is(err, domain.ErrUnexpectedResponse) {
@@ -198,6 +220,8 @@ func TestListCollectionsRefusesAListThatIsNotAList(t *testing.T) {
 
 // TestObjectReadRefusesAReplyThatIsNotAnObject checks an object read whose reply is a list.
 func TestObjectReadRefusesAReplyThatIsNotAnObject(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	stub.Script("GET", "/v1/docs/search?note=first", page(`[1]`))
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.search", domain.NewArgs(map[string]any{"note": "first"})); !errors.Is(err, domain.ErrUnexpectedResponse) {
@@ -207,8 +231,10 @@ func TestObjectReadRefusesAReplyThatIsNotAnObject(t *testing.T) {
 
 // TestOffsetReadStopsAtAFailedPage checks that a failed page ends the read with its error.
 func TestOffsetReadStopsAtAFailedPage(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
-	stub.Script("GET", "/v1/docs/page?limit=2&offset=0", replay.Reply{Status: 503})
+	stub.Script("GET", "/v1/docs/page?limit=2&offset=0", replay.Reply{Status: 503, Header: nil, Body: nil})
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.page", domain.NewArgs(map[string]any{"limit": 2})); !errors.Is(err, domain.ErrUpstreamFailure) {
 		t.Fatalf("err = %v, want ErrUpstreamFailure", err)
 	}
@@ -216,6 +242,8 @@ func TestOffsetReadStopsAtAFailedPage(t *testing.T) {
 
 // TestOffsetReadRefusesAPageThatIsNotAList checks that a page whose items are not a list fails the read.
 func TestOffsetReadRefusesAPageThatIsNotAList(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	stub.Script("GET", "/v1/docs/page?limit=2&offset=0", page(`{"items":"doc-1"}`))
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.page", domain.NewArgs(map[string]any{"limit": 2})); !errors.Is(err, domain.ErrUnexpectedResponse) {
@@ -225,6 +253,8 @@ func TestOffsetReadRefusesAPageThatIsNotAList(t *testing.T) {
 
 // TestOffsetReadNeedsAPageSize checks an offset read whose page size has no value: the read refuses it before any request.
 func TestOffsetReadNeedsAPageSize(t *testing.T) {
+	t.Parallel()
+
 	doc := replaceIn(t, wikiYAML, "        default: 2\n      - name: offset", "      - name: offset")
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, doc))
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.page", domain.NewArgs(nil)); !errors.Is(err, domain.ErrInvalidLimit) {
@@ -237,8 +267,10 @@ func TestOffsetReadNeedsAPageSize(t *testing.T) {
 
 // TestCursorReadStopsAtAFailedPage checks a failed first page of a cursor read.
 func TestCursorReadStopsAtAFailedPage(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
-	stub.Script("GET", "/v1/docs?limit=20", replay.Reply{Status: 500})
+	stub.Script("GET", "/v1/docs?limit=20", replay.Reply{Status: 500, Header: nil, Body: nil})
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil)); !errors.Is(err, domain.ErrUpstreamFailure) {
 		t.Fatalf("err = %v, want ErrUpstreamFailure", err)
 	}
@@ -246,6 +278,8 @@ func TestCursorReadStopsAtAFailedPage(t *testing.T) {
 
 // TestCursorReadRefusesAPageThatIsNotAList checks a cursor page whose items are not a list.
 func TestCursorReadRefusesAPageThatIsNotAList(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	stub.Script("GET", "/v1/docs?limit=20", page(`{"items":"doc-1","next_cursor":null}`))
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil)); !errors.Is(err, domain.ErrUnexpectedResponse) {
@@ -255,6 +289,8 @@ func TestCursorReadRefusesAPageThatIsNotAList(t *testing.T) {
 
 // TestCursorReadFollowsANumericCursor checks a cursor that the source sends as a whole number.
 func TestCursorReadFollowsANumericCursor(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	stub.Script("GET", "/v1/docs?limit=20", page(`{"items":[{"id":"doc-1"}],"next_cursor":7}`))
 	stub.Script("GET", "/v1/docs?cursor=7&limit=20", page(`{"items":[{"id":"doc-2"}],"next_cursor":null}`))
@@ -269,6 +305,8 @@ func TestCursorReadFollowsANumericCursor(t *testing.T) {
 
 // TestCursorReadRefusesAnObjectAsTheCursor checks a next cursor that is neither text nor a number.
 func TestCursorReadRefusesAnObjectAsTheCursor(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	stub.Script("GET", "/v1/docs?limit=20", page(`{"items":[{"id":"doc-1"}],"next_cursor":{"a":1}}`))
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil)); !errors.Is(err, domain.ErrUnexpectedResponse) {
@@ -278,6 +316,8 @@ func TestCursorReadRefusesAnObjectAsTheCursor(t *testing.T) {
 
 // TestAFailedKeyStopsTheRequestBeforeItIsSent checks that a credentials port that fails sends nothing.
 func TestAFailedKeyStopsTheRequestBeforeItIsSent(t *testing.T) {
+	t.Parallel()
+
 	stub, err := replay.New(loadSpec(t))
 	if err != nil {
 		t.Fatal(err)
@@ -298,6 +338,8 @@ func TestAFailedKeyStopsTheRequestBeforeItIsSent(t *testing.T) {
 
 // TestAFailedIdentityStopsBasicAuthBeforeItIsSent checks that a basic-auth read with no identity sends nothing.
 func TestAFailedIdentityStopsBasicAuthBeforeItIsSent(t *testing.T) {
+	t.Parallel()
+
 	s := basicSpec(t)
 	stub, err := replay.New(s)
 	if err != nil {
@@ -320,6 +362,8 @@ func TestAFailedIdentityStopsBasicAuthBeforeItIsSent(t *testing.T) {
 // TestAReplyBodyThatFailsIsUnreachable checks that a connection that drops while the reply is read is reported as
 // unreachable, with no key in the text.
 func TestAReplyBodyThatFailsIsUnreachable(t *testing.T) {
+	t.Parallel()
+
 	transport := roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(brokenBody{})}, nil
 	})
@@ -340,8 +384,10 @@ func TestAReplyBodyThatFailsIsUnreachable(t *testing.T) {
 // setting a loopback address is refused and never dialed. With it, the checked loopback address is dialed, and the
 // fake dialer refuses the connection, so no socket is opened.
 func TestAllowPrivateNetworkIsOnlyAKeyOfTheCatalog(t *testing.T) {
+	t.Parallel()
+
 	loopback := netip.MustParseAddr("127.0.0.1")
-	build := func(opts ...engine.Option) (*engine.Engine, *[]string) {
+	build := func(opts ...engine.Option) (*engine.Engine, func() []string) {
 		var dialed []string
 		eng, err := engine.New(loadSpec(t), testSource(t), engine.Ports{
 			Credentials: &fakeCredentials{},
@@ -357,29 +403,31 @@ func TestAllowPrivateNetworkIsOnlyAKeyOfTheCatalog(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return eng, &dialed
+		return eng, func() []string { return dialed }
 	}
 
-	refused, dialed := build()
+	refused, dialedBy := build()
 	if _, err := refused.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil)); !errors.Is(err, engine.ErrNetworkRefused) {
 		t.Fatalf("without the setting: err = %v, want ErrNetworkRefused", err)
 	}
-	if len(*dialed) != 0 {
-		t.Fatalf("without the setting the loopback address was dialed: %v", *dialed)
+	if dialed := dialedBy(); len(dialed) != 0 {
+		t.Fatalf("without the setting the loopback address was dialed: %v", dialed)
 	}
 
-	allowed, dialed := build(engine.AllowPrivateNetwork())
+	allowed, dialedBy := build(engine.AllowPrivateNetwork())
 	if _, err := allowed.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil)); !errors.Is(err, domain.ErrUnreachable) {
 		t.Fatalf("with the setting: err = %v, want ErrUnreachable from the fake dialer", err)
 	}
-	if len(*dialed) != 1 || (*dialed)[0] != "127.0.0.1:443" {
-		t.Fatalf("with the setting dialed %v, want only 127.0.0.1:443", *dialed)
+	if dialed := dialedBy(); len(dialed) != 1 || dialed[0] != "127.0.0.1:443" {
+		t.Fatalf("with the setting dialed %v, want only 127.0.0.1:443", dialed)
 	}
 }
 
 // TestADialDeadlineIsReportedAsTimedOut checks that a dial which reports the deadline is a timeout, with the exit status
 // of a timeout. The fake dialer returns the deadline at once, so no socket waits.
 func TestADialDeadlineIsReportedAsTimedOut(t *testing.T) {
+	t.Parallel()
+
 	eng, err := engine.New(loadSpec(t), testSource(t), engine.Ports{
 		Credentials: &fakeCredentials{},
 		Clock:       &fakeClock{},

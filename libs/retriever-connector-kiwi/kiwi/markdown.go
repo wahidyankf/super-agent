@@ -33,21 +33,29 @@ type planDocument struct {
 	Cases   []caseLine
 }
 
+// The single characters that clean refers to by name: the first character that is not a C0 control, DEL, and the
+// byte order mark.
+const (
+	firstPrintable = 0x20
+	deleteChar     = 0x7f
+	byteOrderMark  = 0xfeff
+)
+
 // clean unescapes one level of the HTML escaping that Kiwi applies to its replies, then removes the characters that
 // hide or reorder text: C0 and C1 controls except tab and newline, DEL, zero-width characters, bidirectional controls,
 // and the byte order mark. Kiwi text is untrusted data, so Retriever renders none of it as markup.
 func clean(raw string) string {
-	return strings.Map(func(r rune) rune {
-		if r == '\n' || r == '\t' {
-			return r
+	return strings.Map(func(char rune) rune {
+		if char == '\n' || char == '\t' {
+			return char
 		}
 		switch {
-		case r < 0x20, r == 0x7f, r >= 0x80 && r <= 0x9f:
+		case char < firstPrintable, char == deleteChar, char >= 0x80 && char <= 0x9f:
 			return -1
-		case r >= 0x200b && r <= 0x200f, r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069, r == 0xfeff:
+		case char >= 0x200b && char <= 0x200f, char >= 0x202a && char <= 0x202e, char >= 0x2066 && char <= 0x2069, char == byteOrderMark:
 			return -1
 		}
-		return r
+		return char
 	}, html.UnescapeString(raw))
 }
 

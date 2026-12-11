@@ -32,7 +32,8 @@ operation that needs it fails before any request is sent.
 The production code imports the contract (`retriever-contract`), the spec (`retriever-spec`), and the standard library.
 `go.mod` requires the contract and the spec at `v0.4.0`, through `replace` directives to the sibling folders. The
 architecture tests in `apps/retriever-cli/tests/architecture` forbid the engine from importing a package that reads files
-or runs processes.
+or runs processes. Read [architecture.md](./architecture.md) for the dependency rule of each package and the checks that
+hold it, including the module's own architecture test.
 
 ## Safeguards
 
@@ -63,5 +64,6 @@ The same safeguards apply to a read and to a write. The table gives each one in 
   the safeguards in full, the stable codes, and the exit status.
 - [engine/README.md](./engine/README.md): the files, the tests, the rules that the code follows, and what is partly met
   or not yet in this module.
+- [architecture.md](./architecture.md): the packages, their dependency rule, and the checks that hold it.
 - [ADR 001](../../docs/explanation/decisions/001-user-defined-connectors-and-profiles.md): the design this engine
   implements.

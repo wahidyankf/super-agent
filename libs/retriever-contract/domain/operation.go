@@ -67,7 +67,8 @@ const (
 	OpViewsList                OperationID = "views.list"
 
 	// The reads of stage a: wiki settings and integration data, read like any other read.
-	OpAPIKeysList                 OperationID = "api-keys.list"
+
+	OpAPIKeysList                 OperationID = "api-keys.list" //nolint:gosec // G101: an operation ID names an API resource and holds no credential.
 	OpAuthenticationProvidersGet  OperationID = "authentication-providers.get"
 	OpAuthenticationProvidersList OperationID = "authentication-providers.list"
 	OpImportsGet                  OperationID = "imports.get"
@@ -76,7 +77,7 @@ const (
 	OpIntegrationsList            OperationID = "integrations.list"
 	OpOAuthClientsGet             OperationID = "oauth-clients.get"
 	OpOAuthClientsList            OperationID = "oauth-clients.list"
-	OpWebhookSubscriptionsList    OperationID = "webhook-subscriptions.list"
+	OpWebhookSubscriptionsList    OperationID = "webhook-subscriptions.list" //nolint:gosec // G101: an operation ID names an API resource and holds no credential.
 )
 
 // The write operations of stage b, the documents writes. Each is a non-destructive change. A new write is a new constant and one catalog row.
@@ -224,16 +225,16 @@ const (
 	OpOAuthAuthenticationsDelete OperationID = "oauth-authentications.delete"
 	OpOAuthClientsCreate         OperationID = "oauth-clients.create"
 	OpOAuthClientsDelete         OperationID = "oauth-clients.delete"
-	OpOAuthClientsRotateSecret   OperationID = "oauth-clients.rotate-secret"
+	OpOAuthClientsRotateSecret   OperationID = "oauth-clients.rotate-secret" //nolint:gosec // G101: an operation ID names an API resource and holds no credential.
 	OpOAuthClientsUpdate         OperationID = "oauth-clients.update"
 	OpRevisionsDelete            OperationID = "revisions.delete"
 	OpSharesCreate               OperationID = "shares.create"
 	OpSharesRevoke               OperationID = "shares.revoke"
 	OpSharesUpdate               OperationID = "shares.update"
 	OpTemplatesDelete            OperationID = "templates.delete"
-	OpWebhookSubscriptionsCreate OperationID = "webhook-subscriptions.create"
-	OpWebhookSubscriptionsDelete OperationID = "webhook-subscriptions.delete"
-	OpWebhookSubscriptionsUpdate OperationID = "webhook-subscriptions.update"
+	OpWebhookSubscriptionsCreate OperationID = "webhook-subscriptions.create" //nolint:gosec // G101: an operation ID names an API resource and holds no credential.
+	OpWebhookSubscriptionsDelete OperationID = "webhook-subscriptions.delete" //nolint:gosec // G101: an operation ID names an API resource and holds no credential.
+	OpWebhookSubscriptionsUpdate OperationID = "webhook-subscriptions.update" //nolint:gosec // G101: an operation ID names an API resource and holds no credential.
 )
 
 // Effect says what an operation does to the data it touches. Only read operations exist in

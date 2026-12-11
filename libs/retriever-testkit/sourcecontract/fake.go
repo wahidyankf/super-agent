@@ -24,13 +24,14 @@ var _ Gateway = fake{}
 
 // NewFake returns an in-memory gateway that serves the Wiring's dataset and answers
 // with its fault. It is the unit-level implementation the contract suite runs against.
-func NewFake(w Wiring) Gateway {
+func NewFake(w Wiring) Gateway { //nolint:ireturn // the fake is reached only through the gateway ports it implements
 	return fake{wiring: w}
 }
 
 // failure returns the error the fault answers every call with, or nil.
 func (f fake) failure() error {
 	switch f.wiring.Fault {
+	case FaultNone:
 	case FaultKeyRejected:
 		return domain.ErrKeyRejected
 	case FaultAccessDenied:
@@ -56,14 +57,14 @@ func (f fake) ListCollections(context.Context) ([]domain.Collection, error) {
 }
 
 // CollectionTree returns the documents of one collection, flattened depth first.
-func (f fake) CollectionTree(_ context.Context, id domain.CollectionID) ([]domain.TreeNode, error) {
+func (f fake) CollectionTree(_ context.Context, collectionID domain.CollectionID) ([]domain.TreeNode, error) {
 	if err := f.failure(); err != nil {
 		return nil, err
 	}
-	if !f.hasCollection(id.String()) {
+	if !f.hasCollection(collectionID.String()) {
 		return nil, domain.ErrCollectionNotFound
 	}
-	return flattenTree(f.wiring.Dataset.Documents, id.String()), nil
+	return flattenTree(f.wiring.Dataset.Documents, collectionID.String()), nil
 }
 
 // Document returns one document of the dataset.
@@ -71,14 +72,14 @@ func (f fake) Document(_ context.Context, id domain.DocumentID) (domain.SourceDo
 	if err := f.failure(); err != nil {
 		return domain.SourceDocument{}, err
 	}
-	for _, d := range f.wiring.Dataset.Documents {
-		if d.ID == id.String() {
+	for _, document := range f.wiring.Dataset.Documents {
+		if document.ID == id.String() {
 			return domain.SourceDocument{
-				ID:           d.ID,
-				Title:        d.Title,
-				URL:          d.URL,
-				Markdown:     d.Markdown,
-				CollectionID: d.CollectionID,
+				ID:           document.ID,
+				Title:        document.Title,
+				URL:          document.URL,
+				Markdown:     document.Markdown,
+				CollectionID: document.CollectionID,
 			}, nil
 		}
 	}
@@ -87,11 +88,11 @@ func (f fake) Document(_ context.Context, id domain.DocumentID) (domain.SourceDo
 
 // Read runs one catalog operation over the dataset. The arguments are the ones the catalog's binder checked, so a
 // missing argument reads as its zero value. The whoami operation is not served, because the dataset holds no account.
-func (f fake) Read(_ context.Context, op domain.OperationID, a domain.Args) (domain.Record, error) {
+func (f fake) Read(_ context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
 	if err := f.failure(); err != nil {
 		return domain.Record{}, err
 	}
-	switch op {
+	switch op { //nolint:exhaustive // the fake serves the dataset reads; every other operation is unsupported below
 	case domain.OpCollectionsList:
 		items := make([]domain.Record, 0, len(f.wiring.Dataset.Collections))
 		for _, c := range f.wiring.Dataset.Collections {
@@ -99,68 +100,82 @@ func (f fake) Read(_ context.Context, op domain.OperationID, a domain.Args) (dom
 		}
 		return domain.NewList(items), nil
 	case domain.OpCollectionsInfo:
-		for _, c := range f.wiring.Dataset.Collections {
-			if c.ID == a.String("collectionId") {
-				return collectionRecord(c.ID, c.Name), nil
-			}
-		}
-		return domain.Record{}, domain.ErrCollectionNotFound
+		return f.collectionInfo(args.String("collectionId"))
 	case domain.OpCollectionsDocuments:
-		id := a.String("collectionId")
-		if !f.hasCollection(id) {
-			return domain.Record{}, domain.ErrCollectionNotFound
-		}
-		nodes := flattenTree(f.wiring.Dataset.Documents, id)
-		items := make([]domain.Record, 0, len(nodes))
-		for _, n := range nodes {
-			var parent any
-			if n.ParentID != nil {
-				parent = *n.ParentID
-			}
-			items = append(items, domain.NewRecord(
-				domain.Field{Name: "id", Value: n.ID},
-				domain.Field{Name: "title", Value: n.Title},
-				domain.Field{Name: "url", Value: n.URL},
-				domain.Field{Name: "parentId", Value: parent},
-				domain.Field{Name: "depth", Value: n.Depth},
-			))
-		}
-		return domain.NewList(items), nil
+		return f.collectionTree(args.String("collectionId"))
 	case domain.OpDocumentsGet:
-		for _, d := range f.wiring.Dataset.Documents {
-			if d.ID == a.String("documentId") {
-				return domain.NewRecord(
-					domain.Field{Name: "id", Value: d.ID},
-					domain.Field{Name: "title", Value: d.Title},
-					domain.Field{Name: "url", Value: d.URL},
-					domain.Field{Name: "collectionId", Value: d.CollectionID},
-					domain.Field{Name: "revision", Value: 1},
-					domain.Field{Name: "markdown", Value: d.Markdown},
-				), nil
-			}
-		}
-		return domain.Record{}, domain.ErrDocumentNotFound
+		return f.documentGet(args.String("documentId"))
 	case domain.OpDocumentsList:
-		return f.documentPage(a.String("collectionId"), false, "", a.Int("offset"), a.Int("limit")), nil
+		return f.documentPage(args.String("collectionId"), false, "", args.Int("offset"), args.Int("limit")), nil
 	case domain.OpDocumentsSearch:
-		return f.documentPage("", true, a.String("query"), a.Int("offset"), a.Int("limit")), nil
+		return f.documentPage("", true, args.String("query"), args.Int("offset"), args.Int("limit")), nil
 	}
 	return domain.Record{}, domain.ErrUnsupportedOperation
+}
+
+// collectionInfo returns the collection with the id, or reports that the dataset has none.
+func (f fake) collectionInfo(id string) (domain.Record, error) {
+	for _, c := range f.wiring.Dataset.Collections {
+		if c.ID == id {
+			return collectionRecord(c.ID, c.Name), nil
+		}
+	}
+	return domain.Record{}, domain.ErrCollectionNotFound
+}
+
+// collectionTree returns the flattened document tree of the collection with the id.
+func (f fake) collectionTree(id string) (domain.Record, error) {
+	if !f.hasCollection(id) {
+		return domain.Record{}, domain.ErrCollectionNotFound
+	}
+	nodes := flattenTree(f.wiring.Dataset.Documents, id)
+	items := make([]domain.Record, 0, len(nodes))
+	for _, treeNode := range nodes {
+		var parent any
+		if treeNode.ParentID != nil {
+			parent = *treeNode.ParentID
+		}
+		items = append(items, domain.NewRecord(
+			domain.Field{Name: "id", Value: treeNode.ID},
+			domain.Field{Name: "title", Value: treeNode.Title},
+			domain.Field{Name: "url", Value: treeNode.URL},
+			domain.Field{Name: "parentId", Value: parent},
+			domain.Field{Name: "depth", Value: treeNode.Depth},
+		))
+	}
+	return domain.NewList(items), nil
+}
+
+// documentGet returns the document with the id, or reports that the dataset has none.
+func (f fake) documentGet(id string) (domain.Record, error) {
+	for _, document := range f.wiring.Dataset.Documents {
+		if document.ID == id {
+			return domain.NewRecord(
+				domain.Field{Name: "id", Value: document.ID},
+				domain.Field{Name: "title", Value: document.Title},
+				domain.Field{Name: "url", Value: document.URL},
+				domain.Field{Name: "collectionId", Value: document.CollectionID},
+				domain.Field{Name: "revision", Value: 1},
+				domain.Field{Name: "markdown", Value: document.Markdown},
+			), nil
+		}
+	}
+	return domain.Record{}, domain.ErrDocumentNotFound
 }
 
 // documentPage returns one page of the documents, in dataset order. A collection filter applies when collectionID is
 // set. A search keeps the documents whose title or Markdown holds the query, without regard to case, as the Outline
 // search does.
 func (f fake) documentPage(collectionID string, search bool, query string, offset, limit int) domain.Record {
-	var matches []Document
-	for _, d := range f.wiring.Dataset.Documents {
-		if collectionID != "" && d.CollectionID != collectionID {
+	matches := []Document{}
+	for _, document := range f.wiring.Dataset.Documents {
+		if collectionID != "" && document.CollectionID != collectionID {
 			continue
 		}
-		if search && !containsFold(d.Title, query) && !containsFold(d.Markdown, query) {
+		if search && !containsFold(document.Title, query) && !containsFold(document.Markdown, query) {
 			continue
 		}
-		matches = append(matches, d)
+		matches = append(matches, document)
 	}
 	start := min(offset, len(matches))
 	end := min(start+limit, len(matches))
@@ -201,17 +216,23 @@ func flattenTree(documents []Document, collectionID string) []domain.TreeNode {
 	var out []domain.TreeNode
 	var walk func(parentID string, depth int)
 	walk = func(parentID string, depth int) {
-		for _, d := range documents {
-			if d.CollectionID != collectionID || d.ParentID != parentID {
+		for _, document := range documents {
+			if document.CollectionID != collectionID || document.ParentID != parentID {
 				continue
 			}
-			node := domain.TreeNode{ID: d.ID, Title: d.Title, URL: d.URL, Depth: depth}
+			node := domain.TreeNode{
+				ID:       document.ID,
+				Title:    document.Title,
+				URL:      document.URL,
+				Depth:    depth,
+				ParentID: nil,
+			}
 			if parentID != "" {
 				parent := parentID
 				node.ParentID = &parent
 			}
 			out = append(out, node)
-			walk(d.ID, depth+1)
+			walk(document.ID, depth+1)
 		}
 	}
 	walk("", 0)

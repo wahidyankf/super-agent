@@ -2,6 +2,7 @@ package unit_test
 
 import (
 	"errors"
+	"maps"
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-runtime/configpaths"
@@ -10,16 +11,16 @@ import (
 // profilesDir is the profiles folder under the home folder /srv/retriever/home.
 const profilesDir = "/srv/retriever/home/.config/retriever/profiles"
 
-// pathInputs returns the resolver inputs over the environment, the working directory, and the files that exist. Each
-// existence check is a map lookup, so no disk is read.
-func pathInputs(env map[string]string, wd string, existing ...string) configpaths.Inputs {
+// pathInputs returns the resolver inputs over the environment, the working directory /work, and the files that
+// exist. Each existence check is a map lookup, so no disk is read.
+func pathInputs(env map[string]string, existing ...string) configpaths.Inputs {
 	present := map[string]bool{}
 	for _, path := range existing {
 		present[path] = true
 	}
 	return configpaths.Inputs{
 		Getenv: lookup(env),
-		Getwd:  func() (string, error) { return wd, nil },
+		Getwd:  func() (string, error) { return "/work", nil },
 		Exists: func(path string) bool { return present[path] },
 	}
 }
@@ -32,9 +33,7 @@ func home() map[string]string {
 // withVar returns a copy of env with one more variable.
 func withVar(env map[string]string, name, value string) map[string]string {
 	out := map[string]string{}
-	for k, v := range env {
-		out[k] = v
-	}
+	maps.Copy(out, env)
 	out[name] = value
 	return out
 }
@@ -54,6 +53,8 @@ func wantCode(t *testing.T, err error, message, code string) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/config-paths.feature: The first rule that applies sets the catalog path
 func TestTheFirstRuleThatAppliesSetsTheCatalogPath(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		flag  string
@@ -66,24 +67,26 @@ func TestTheFirstRuleThatAppliesSetsTheCatalogPath(t *testing.T) {
 		{"the working directory file is next", "", "", true, "/work/sources.yml"},
 		{"the user folder is last", "", "", false, "/srv/retriever/home/.config/retriever/sources.yml"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			env := home()
-			if tc.env != "" {
-				env = withVar(env, "RETRIEVER_CATALOG", tc.env)
+			if testCase.env != "" {
+				env = withVar(env, "RETRIEVER_CATALOG", testCase.env)
 			}
 			var existing []string
-			if tc.atCwd {
+			if testCase.atCwd {
 				existing = []string{"/work/sources.yml"}
 			}
-			in := pathInputs(env, "/work", existing...)
-			in.CatalogFlag = tc.flag
+			in := pathInputs(env, existing...)
+			in.CatalogFlag = testCase.flag
 			paths, err := configpaths.Resolve(in)
 			if err != nil {
 				t.Fatalf("Resolve error = %v", err)
 			}
-			if paths.Catalog != tc.path {
-				t.Fatalf("catalog path = %q, want %q", paths.Catalog, tc.path)
+			if paths.Catalog != testCase.path {
+				t.Fatalf("catalog path = %q, want %q", paths.Catalog, testCase.path)
 			}
 		})
 	}
@@ -91,8 +94,10 @@ func TestTheFirstRuleThatAppliesSetsTheCatalogPath(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/config-paths.feature: An empty environment variable counts as unset
 func TestAnEmptyEnvironmentVariableCountsAsUnset(t *testing.T) {
+	t.Parallel()
+
 	env := withVar(home(), "RETRIEVER_CATALOG", "")
-	paths, err := configpaths.Resolve(pathInputs(env, "/work", "/work/sources.yml"))
+	paths, err := configpaths.Resolve(pathInputs(env, "/work/sources.yml"))
 	if err != nil {
 		t.Fatalf("Resolve error = %v", err)
 	}
@@ -103,7 +108,9 @@ func TestAnEmptyEnvironmentVariableCountsAsUnset(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/config-paths.feature: A relative flag is made absolute against the working directory
 func TestARelativeFlagIsMadeAbsoluteAgainstTheWorkingDirectory(t *testing.T) {
-	in := pathInputs(home(), "/work")
+	t.Parallel()
+
+	in := pathInputs(home())
 	in.CatalogFlag = "config/sources.yml"
 	paths, err := configpaths.Resolve(in)
 	if err != nil {
@@ -116,6 +123,8 @@ func TestARelativeFlagIsMadeAbsoluteAgainstTheWorkingDirectory(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/config-paths.feature: The user folder is XDG_CONFIG_HOME when set, else HOME/.config
 func TestTheUserFolderIsXDGConfigHomeWhenSetElseHomeDotConfig(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		xdg  string
@@ -124,18 +133,20 @@ func TestTheUserFolderIsXDGConfigHomeWhenSetElseHomeDotConfig(t *testing.T) {
 		{"XDG_CONFIG_HOME is set", "/xdg", "/xdg/retriever/sources.yml"},
 		{"XDG_CONFIG_HOME is not set", "", "/srv/retriever/home/.config/retriever/sources.yml"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			env := home()
-			if tc.xdg != "" {
-				env = withVar(env, "XDG_CONFIG_HOME", tc.xdg)
+			if testCase.xdg != "" {
+				env = withVar(env, "XDG_CONFIG_HOME", testCase.xdg)
 			}
-			paths, err := configpaths.Resolve(pathInputs(env, "/work"))
+			paths, err := configpaths.Resolve(pathInputs(env))
 			if err != nil {
 				t.Fatalf("Resolve error = %v", err)
 			}
-			if paths.Catalog != tc.path {
-				t.Fatalf("catalog path = %q, want %q", paths.Catalog, tc.path)
+			if paths.Catalog != testCase.path {
+				t.Fatalf("catalog path = %q, want %q", paths.Catalog, testCase.path)
 			}
 		})
 	}
@@ -143,6 +154,8 @@ func TestTheUserFolderIsXDGConfigHomeWhenSetElseHomeDotConfig(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/config-paths.feature: An unreadable working directory refuses the rules that need it
 func TestAnUnreadableWorkingDirectoryRefusesTheRulesThatNeedIt(t *testing.T) {
+	t.Parallel()
+
 	in := configpaths.Inputs{
 		Getenv: lookup(home()),
 		Getwd:  func() (string, error) { return "", errors.New("permission denied") },
@@ -154,13 +167,17 @@ func TestAnUnreadableWorkingDirectoryRefusesTheRulesThatNeedIt(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/config-paths.feature: No home folder refuses only when the user folder is needed
 func TestNoHomeFolderRefusesOnlyWhenTheUserFolderIsNeeded(t *testing.T) {
-	_, err := configpaths.Resolve(pathInputs(nil, "/work"))
+	t.Parallel()
+
+	_, err := configpaths.Resolve(pathInputs(nil))
 	wantError(t, err, configpaths.ErrRefused.Error())
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/config-paths.feature: The explicit flags resolve the paths even with no home folder
 func TestTheExplicitFlagsResolveThePathsEvenWithNoHomeFolder(t *testing.T) {
-	in := pathInputs(nil, "/work")
+	t.Parallel()
+
+	in := pathInputs(nil)
 	in.CatalogFlag = "/flag/sources.yml"
 	in.EnvFileFlag = "/flag/.env.local"
 	paths, err := configpaths.Resolve(in)
@@ -174,8 +191,8 @@ func TestTheExplicitFlagsResolveThePathsEvenWithNoHomeFolder(t *testing.T) {
 
 // profileInputs returns the resolver inputs of a home folder that holds the profiles folder, with the given profile flag
 // and environment. IsDir reports the profiles folder as a real folder, and IsSymlink reports the symlink given.
-func profileInputs(env map[string]string, profileFlag string, symlink string) configpaths.Inputs {
-	in := pathInputs(env, "/work")
+func profileInputs(env map[string]string, profileFlag, symlink string) configpaths.Inputs {
+	in := pathInputs(env)
 	in.ProfileFlag = profileFlag
 	in.IsDir = func(path string) bool { return path == profilesDir }
 	in.IsSymlink = func(path string) bool { return symlink != "" && path == symlink }
@@ -184,6 +201,8 @@ func profileInputs(env map[string]string, profileFlag string, symlink string) co
 
 // @scenario specs/libs/retriever-runtime/behaviours/config-paths.feature: A profile flag wins over the profile variable
 func TestAProfileFlagWinsOverTheProfileVariable(t *testing.T) {
+	t.Parallel()
+
 	env := withVar(home(), "RETRIEVER_PROFILE", "home")
 	paths, err := configpaths.Resolve(profileInputs(env, "work", ""))
 	if err != nil {
@@ -199,6 +218,8 @@ func TestAProfileFlagWinsOverTheProfileVariable(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/config-paths.feature: The profile variable selects the profile when no flag is given
 func TestTheProfileVariableSelectsTheProfileWhenNoFlagIsGiven(t *testing.T) {
+	t.Parallel()
+
 	env := withVar(home(), "RETRIEVER_PROFILE", "home")
 	paths, err := configpaths.Resolve(profileInputs(env, "", ""))
 	if err != nil {
@@ -211,12 +232,16 @@ func TestTheProfileVariableSelectsTheProfileWhenNoFlagIsGiven(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/config-paths.feature: A profiles folder with no selected profile is refused as required
 func TestAProfilesFolderWithNoSelectedProfileIsRefusedAsRequired(t *testing.T) {
+	t.Parallel()
+
 	_, err := configpaths.Resolve(profileInputs(home(), "", ""))
 	wantCode(t, err, "no profile was selected: pass --profile <name> or set RETRIEVER_PROFILE", configpaths.ProfileRequiredCode)
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/config-paths.feature: An invalid profile name is refused with the profile invalid code
 func TestAnInvalidProfileNameIsRefusedWithTheProfileInvalidCode(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		profile string
@@ -228,6 +253,8 @@ func TestAnInvalidProfileNameIsRefusedWithTheProfileInvalidCode(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := configpaths.Resolve(profileInputs(home(), tc.profile, ""))
 			wantCode(t, err, tc.message, configpaths.ProfileInvalidCode)
 		})
@@ -236,6 +263,8 @@ func TestAnInvalidProfileNameIsRefusedWithTheProfileInvalidCode(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/config-paths.feature: An explicit catalog path is refused when profiles exist
 func TestAnExplicitCatalogPathIsRefusedWhenProfilesExist(t *testing.T) {
+	t.Parallel()
+
 	in := profileInputs(home(), "work", "")
 	in.CatalogFlag = "/flag/sources.yml"
 	_, err := configpaths.Resolve(in)
@@ -244,7 +273,9 @@ func TestAnExplicitCatalogPathIsRefusedWhenProfilesExist(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/config-paths.feature: The profile flag is refused when no profiles folder exists
 func TestTheProfileFlagIsRefusedWhenNoProfilesFolderExists(t *testing.T) {
-	in := pathInputs(home(), "/work")
+	t.Parallel()
+
+	in := pathInputs(home())
 	in.ProfileFlag = "work"
 	_, err := configpaths.Resolve(in)
 	wantCode(t, err, "no profiles are configured: --profile needs a profiles folder", configpaths.ProfileInvalidCode)
@@ -252,12 +283,16 @@ func TestTheProfileFlagIsRefusedWhenNoProfilesFolderExists(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/config-paths.feature: A profile folder that is a symbolic link is refused
 func TestAProfileFolderThatIsASymbolicLinkIsRefused(t *testing.T) {
+	t.Parallel()
+
 	_, err := configpaths.Resolve(profileInputs(home(), "work", profilesDir+"/work"))
 	wantCode(t, err, "the profile folder is a symbolic link, which is refused", configpaths.ProfileInvalidCode)
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/config-paths.feature: The connectors folder is the flag, else the user folder's connectors
 func TestTheConnectorsFolderIsTheFlagElseTheUserFoldersConnectors(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		flag   string
@@ -266,16 +301,18 @@ func TestTheConnectorsFolderIsTheFlagElseTheUserFoldersConnectors(t *testing.T) 
 		{"the flag is given", "/custom/specs", "/custom/specs"},
 		{"no flag is given", "", "/xdg/retriever/connectors"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			in := pathInputs(withVar(home(), "XDG_CONFIG_HOME", "/xdg"), "/work")
-			in.ConnectorsFlag = tc.flag
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			in := pathInputs(withVar(home(), "XDG_CONFIG_HOME", "/xdg"))
+			in.ConnectorsFlag = testCase.flag
 			paths, err := configpaths.Resolve(in)
 			if err != nil {
 				t.Fatalf("Resolve error = %v", err)
 			}
-			if paths.Connectors != tc.folder {
-				t.Fatalf("connectors folder = %q, want %q", paths.Connectors, tc.folder)
+			if paths.Connectors != testCase.folder {
+				t.Fatalf("connectors folder = %q, want %q", paths.Connectors, testCase.folder)
 			}
 		})
 	}
@@ -283,7 +320,9 @@ func TestTheConnectorsFolderIsTheFlagElseTheUserFoldersConnectors(t *testing.T) 
 
 // @scenario specs/libs/retriever-runtime/behaviours/config-paths.feature: No user configuration folder leaves no default connectors folder
 func TestNoUserConfigurationFolderLeavesNoDefaultConnectorsFolder(t *testing.T) {
-	in := pathInputs(nil, "/work")
+	t.Parallel()
+
+	in := pathInputs(nil)
 	in.CatalogFlag = "/flag/sources.yml"
 	in.EnvFileFlag = "/flag/env-file"
 	paths, err := configpaths.Resolve(in)

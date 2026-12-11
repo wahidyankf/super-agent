@@ -27,7 +27,10 @@ func requestOf(t *testing.T, stub *kiwistub.Stub, method string) map[string]any 
 // valuesOf returns the values object the server received in the first call of a method.
 func valuesOf(t *testing.T, stub *kiwistub.Stub, method string) map[string]any {
 	t.Helper()
-	values, _ := requestOf(t, stub, method)["values"].(map[string]any)
+	values, ok := requestOf(t, stub, method)["values"].(map[string]any)
+	if !ok {
+		return nil
+	}
 	return values
 }
 
@@ -40,6 +43,8 @@ func createArgs(category string) domain.Args {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/writes.feature: Creating a case resolves its names to IDs and sends one create
 func TestCreatingCaseResolvesNamesToIDsAndSendsOneCreate(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	gw := gatewayAt(t, srv, staticCreds{})
 	rec, err := gw.Write(context.Background(), domain.OpKiwiTestCasesCreate, createArgs("Functional"))
@@ -58,6 +63,8 @@ func TestCreatingCaseResolvesNamesToIDsAndSendsOneCreate(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/writes.feature: Creating a case sends the optional status and text when the caller gives them
 func TestCreatingCaseSendsOptionalStatusAndText(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	gw := gatewayAt(t, srv, staticCreds{})
 	_, err := gw.Write(context.Background(), domain.OpKiwiTestCasesCreate, domain.NewArgs(map[string]any{
@@ -72,12 +79,16 @@ func TestCreatingCaseSendsOptionalStatusAndText(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/writes.feature: A create whose name matches <matches> sends no write
 func TestCreateWhoseNameMatchesNoRowOrSeveralSendsNoWrite(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct{ matches, category string }{
 		{"no row", "Missing"},
 		{"several rows", "Regression"},
 	}
 	for _, row := range rows {
 		t.Run(row.matches, func(t *testing.T) {
+			t.Parallel()
+
 			srv := serveKiwi(t, newStub(sampleDataset()), nil)
 			gw := gatewayAt(t, srv, staticCreds{})
 			_, err := gw.Write(context.Background(), domain.OpKiwiTestCasesCreate, createArgs(row.category))
@@ -93,6 +104,8 @@ func TestCreateWhoseNameMatchesNoRowOrSeveralSendsNoWrite(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/writes.feature: Updating a case sends only the field the caller names
 func TestUpdatingCaseSendsOnlyTheNamedField(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	gw := gatewayAt(t, srv, staticCreds{})
 	_, err := gw.Write(context.Background(), domain.OpKiwiTestCasesUpdate, domain.NewArgs(map[string]any{
@@ -111,6 +124,8 @@ func TestUpdatingCaseSendsOnlyTheNamedField(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/writes.feature: Updating a case with a status and a priority resolves both names to IDs
 func TestUpdatingCaseWithStatusAndPriorityResolvesBothNames(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	gw := gatewayAt(t, srv, staticCreds{})
 	_, err := gw.Write(context.Background(), domain.OpKiwiTestCasesUpdate, domain.NewArgs(map[string]any{
@@ -125,6 +140,8 @@ func TestUpdatingCaseWithStatusAndPriorityResolvesBothNames(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/writes.feature: Updating a case that does not exist sends no update
 func TestUpdatingMissingCaseSendsNoUpdate(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	gw := gatewayAt(t, srv, staticCreds{})
 	_, err := gw.Write(context.Background(), domain.OpKiwiTestCasesUpdate, domain.NewArgs(map[string]any{
@@ -140,6 +157,8 @@ func TestUpdatingMissingCaseSendsNoUpdate(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/writes.feature: Adding a case to a plan sends one add that links the plan and the case
 func TestAddingCaseToPlanSendsOneAddThatLinksBoth(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	gw := gatewayAt(t, srv, staticCreds{})
 	rec, err := gw.Write(context.Background(), domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{
@@ -160,6 +179,8 @@ func TestAddingCaseToPlanSendsOneAddThatLinksBoth(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/writes.feature: Adding a case to a plan that does not exist is named as not found
 func TestAddingCaseToMissingPlanIsNamedAsNotFound(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	gw := gatewayAt(t, srv, staticCreds{})
 	_, err := gw.Write(context.Background(), domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{
@@ -172,6 +193,8 @@ func TestAddingCaseToMissingPlanIsNamedAsNotFound(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/writes.feature: A create whose name lookup fails stops before the write is sent
 func TestCreateWhoseNameLookupFailsStopsBeforeWrite(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	srv.Stub.SetMethodFault("Category.filter", kiwistub.Fault{Status: http.StatusInternalServerError})
 	gw := gatewayAt(t, srv, staticCreds{})
@@ -186,6 +209,8 @@ func TestCreateWhoseNameLookupFailsStopsBeforeWrite(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/writes.feature: An update whose <step> fails stops before the write is sent
 func TestUpdateWhoseStepFailsStopsBeforeWrite(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		step, method string
 		values       map[string]any
@@ -195,6 +220,8 @@ func TestUpdateWhoseStepFailsStopsBeforeWrite(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.step, func(t *testing.T) {
+			t.Parallel()
+
 			srv := serveKiwi(t, newStub(sampleDataset()), nil)
 			srv.Stub.SetMethodFault(row.method, kiwistub.Fault{Status: http.StatusInternalServerError})
 			gw := gatewayAt(t, srv, staticCreds{})
@@ -211,6 +238,8 @@ func TestUpdateWhoseStepFailsStopsBeforeWrite(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/writes.feature: A create whose reply does not name the new case is an unknown outcome and is not sent again
 func TestCreateWhoseReplyDoesNotNameCaseIsUnknownOutcome(t *testing.T) {
+	t.Parallel()
+
 	mux := &rpcMux{results: map[string]string{"TestCase.create": "{}"}}
 	srv := serveKiwi(t, newStub(sampleDataset()), mux.wrap)
 	gw := gatewayAt(t, srv, staticCreds{})
@@ -225,6 +254,8 @@ func TestCreateWhoseReplyDoesNotNameCaseIsUnknownOutcome(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/writes.feature: An add-case whose exchange fails is an unknown outcome and is not sent again
 func TestAddCaseWhoseExchangeFailsIsUnknownOutcome(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	srv.Stub.SetMethodFault("TestPlan.add_case", kiwistub.Fault{Drop: true})
 	gw := gatewayAt(t, srv, staticCreds{})
@@ -239,6 +270,8 @@ func TestAddCaseWhoseExchangeFailsIsUnknownOutcome(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/writes.feature: A write whose body breaks after Kiwi answered its status is an unknown outcome
 func TestWriteWhoseBodyBreaksAfterStatusIsUnknownOutcome(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), breakBody)
 	gw := gatewayAt(t, srv, staticCreds{})
 	err := addCase(gw)

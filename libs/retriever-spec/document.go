@@ -54,37 +54,58 @@ const (
 // engine constructor both call it, so a model built by hand meets the same refusals as a document. Each finding
 // names the field path and a fixed rule.
 func CheckDocument(s *Spec) []Finding {
-	var fs []Finding
+	var findings []Finding
 	for i, op := range s.Operations {
 		if op.Response.Document == nil {
 			continue
 		}
-		fs = append(fs, checkDocument(op, "/operations/"+strconv.Itoa(i)+"/response/document")...)
+		findings = append(findings, checkDocument(op, "/operations/"+strconv.Itoa(i)+"/response/document")...)
 	}
-	return fs
+	return findings
 }
 
 // checkDocument checks the document layout of one operation against its own fields.
-func checkDocument(op Operation, base string) []Finding {
-	if op.Access != "read" || !isObjectRead(op) {
+func checkDocument(operation Operation, base string) []Finding {
+	if operation.Access != accessRead || !isObjectRead(operation) {
 		return []Finding{finding(base, ruleDocumentShape)}
 	}
-	var fs []Finding
-	if op.Response.Markdown != "" {
-		fs = append(fs, finding(base, ruleDocumentBoth))
+	var findings []Finding
+	if operation.Response.Markdown != "" {
+		findings = append(findings, finding(base, ruleDocumentBoth))
 	}
-	doc := op.Response.Document
-	fs = append(fs, checkDocumentField(op, base+"/title", doc.Title, false)...)
+	doc := operation.Response.Document
+	findings = append(findings, checkDocumentField(operation, base+"/title", doc.Title, false)...)
 	for i, line := range doc.Lines {
-		fs = append(fs, checkDocumentLine(op, base+"/lines/"+strconv.Itoa(i), line)...)
+		findings = append(findings, checkDocumentLine(operation, base+"/lines/"+strconv.Itoa(i), line)...)
 	}
-	fs = append(fs, checkDocumentBody(op, base+"/body", doc.Body)...)
-	return fs
+	findings = append(findings, checkDocumentBody(operation, base+"/body", doc.Body)...)
+	return findings
 }
 
 // checkDocumentLine checks one metadata line: exactly one closed kind, field references that name scalar fields of
 // the operation, a join on the fixed separator of a strings field, and no default, skip, or valid check on a pair.
-func checkDocumentLine(op Operation, base string, line DocLine) []Finding {
+func checkDocumentLine(operation Operation, base string, line DocLine) []Finding {
+	if documentLineKinds(line) != 1 {
+		return []Finding{finding(base, ruleDocumentLine)}
+	}
+	if line.Pair != nil {
+		return checkDocumentPair(operation, base, line)
+	}
+	name, pointer, join := line.Field, base+"/field", true
+	if line.Verbatim != "" {
+		name, pointer, join = line.Verbatim, base+"/verbatim", false
+	}
+	var findings []Finding
+	findings = append(findings, checkDocumentField(operation, pointer, name, join)...)
+	findings = append(findings, checkDocumentJoin(operation, base, line, name)...)
+	if line.Valid != "" && line.Valid != documentValidIssueKey {
+		findings = append(findings, finding(base+"/valid", ruleDocumentValid))
+	}
+	return findings
+}
+
+// documentLineKinds returns how many of the closed kinds a metadata line sets: a field, a verbatim field, and a pair.
+func documentLineKinds(line DocLine) int {
 	kinds := 0
 	for _, kind := range []string{line.Field, line.Verbatim} {
 		if kind != "" {
@@ -94,65 +115,60 @@ func checkDocumentLine(op Operation, base string, line DocLine) []Finding {
 	if line.Pair != nil {
 		kinds++
 	}
-	if kinds != 1 {
-		return []Finding{finding(base, ruleDocumentLine)}
+	return kinds
+}
+
+// checkDocumentPair checks a pair line: both references name scalar fields of the operation, and the line sets no
+// default, skip, valid check, or join, which only a single field takes.
+func checkDocumentPair(operation Operation, base string, line DocLine) []Finding {
+	var findings []Finding
+	findings = append(findings, checkDocumentField(operation, base+"/pair/name", line.Pair.Name, false)...)
+	findings = append(findings, checkDocumentField(operation, base+"/pair/key", line.Pair.Key, false)...)
+	if line.Default != "" {
+		findings = append(findings, finding(base+"/default", ruleDocumentScalar))
 	}
-	if line.Pair != nil {
-		var fs []Finding
-		fs = append(fs, checkDocumentField(op, base+"/pair/name", line.Pair.Name, false)...)
-		fs = append(fs, checkDocumentField(op, base+"/pair/key", line.Pair.Key, false)...)
-		if line.Default != "" {
-			fs = append(fs, finding(base+"/default", ruleDocumentScalar))
-		}
-		if line.SkipEmpty {
-			fs = append(fs, finding(base+"/skip_empty", ruleDocumentScalar))
-		}
-		if line.Valid != "" {
-			fs = append(fs, finding(base+"/valid", ruleDocumentScalar))
-		}
-		if line.Join != "" {
-			fs = append(fs, finding(base+"/join", ruleDocumentJoinLine))
-		}
-		return fs
+	if line.SkipEmpty {
+		findings = append(findings, finding(base+"/skip_empty", ruleDocumentScalar))
 	}
-	name := line.Field
-	at := base + "/field"
-	join := true
-	if line.Verbatim != "" {
-		name = line.Verbatim
-		at = base + "/verbatim"
-		join = false
+	if line.Valid != "" {
+		findings = append(findings, finding(base+"/valid", ruleDocumentScalar))
 	}
-	var fs []Finding
-	fs = append(fs, checkDocumentField(op, at, name, join)...)
 	if line.Join != "" {
-		if line.Verbatim != "" {
-			fs = append(fs, finding(base+"/join", ruleDocumentJoinLine))
-		} else if line.Join != documentJoinSeparator {
-			fs = append(fs, finding(base+"/join", ruleDocumentJoinList))
-		} else if f, ok := op.Response.Fields[name]; ok && f.Format != "strings" {
-			fs = append(fs, finding(base+"/join", ruleDocumentJoinList))
-		}
+		findings = append(findings, finding(base+"/join", ruleDocumentJoinLine))
 	}
-	if line.Valid != "" && line.Valid != documentValidIssueKey {
-		fs = append(fs, finding(base+"/valid", ruleDocumentValid))
+	return findings
+}
+
+// checkDocumentJoin checks the join of a field line: a verbatim line takes none, and a join uses the fixed separator
+// on a strings field.
+func checkDocumentJoin(operation Operation, base string, line DocLine, name string) []Finding {
+	switch {
+	case line.Join == "":
+		return nil
+	case line.Verbatim != "":
+		return []Finding{finding(base+"/join", ruleDocumentJoinLine)}
+	case line.Join != documentJoinSeparator:
+		return []Finding{finding(base+"/join", ruleDocumentJoinList)}
 	}
-	return fs
+	if field, ok := operation.Response.Fields[name]; ok && field.Format != "strings" {
+		return []Finding{finding(base+"/join", ruleDocumentJoinList)}
+	}
+	return nil
 }
 
 // checkDocumentField checks that a document reference names a scalar field of the operation: no missing field, no
 // nested record or bool map, and no strings field where no join renders it. With join, the caller checks the join
 // itself.
-func checkDocumentField(op Operation, at, name string, join bool) []Finding {
-	f, ok := op.Response.Fields[name]
+func checkDocumentField(op Operation, pointer, name string, join bool) []Finding {
+	field, ok := op.Response.Fields[name]
 	if !ok {
-		return []Finding{finding(at, ruleDocumentField)}
+		return []Finding{finding(pointer, ruleDocumentField)}
 	}
-	if f.Object != nil || f.BoolMap {
-		return []Finding{finding(at, ruleDocumentRecord)}
+	if field.Object != nil || field.BoolMap {
+		return []Finding{finding(pointer, ruleDocumentRecord)}
 	}
-	if f.Format == "strings" && !join {
-		return []Finding{finding(at, ruleDocumentStrings)}
+	if field.Format == "strings" && !join {
+		return []Finding{finding(pointer, ruleDocumentStrings)}
 	}
 	return nil
 }

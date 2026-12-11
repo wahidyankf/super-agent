@@ -65,8 +65,8 @@ func (g *Gateway) Read(ctx context.Context, op domain.OperationID, args domain.A
 
 // read binds the arguments with the catalog's rules, so a value that reaches a request has passed them, then runs the
 // operation.
-func (g *Gateway) read(ctx context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
-	row, ok := operations.Lookup(op)
+func (g *Gateway) read(ctx context.Context, operation domain.OperationID, args domain.Args) (domain.Record, error) {
+	row, ok := operations.Lookup(operation)
 	if !ok {
 		return domain.Record{}, domain.ErrUnsupportedOperation
 	}
@@ -77,7 +77,7 @@ func (g *Gateway) read(ctx context.Context, op domain.OperationID, args domain.A
 	if err != nil {
 		return domain.Record{}, err
 	}
-	switch op {
+	switch operation { //nolint:exhaustive // the Kiwi read rows only; the default refuses every other operation
 	case domain.OpKiwiProductsList:
 		return g.productsList(ctx)
 	case domain.OpKiwiProductsTree:
@@ -112,14 +112,14 @@ func (g *Gateway) productsTree(ctx context.Context, rawID string) (domain.Record
 		return domain.Record{}, err
 	}
 	items := make([]domain.Record, 0, len(nodes))
-	for _, n := range nodes {
+	for _, node := range nodes {
 		var parent any
-		if n.ParentID != nil {
-			parent = *n.ParentID
+		if node.ParentID != nil {
+			parent = *node.ParentID
 		}
 		items = append(items, domain.NewRecord(
-			field("id", n.ID), field("title", n.Title), field("url", n.URL),
-			field("parentId", parent), field("depth", n.Depth),
+			field("id", node.ID), field("title", node.Title), field("url", node.URL),
+			field("parentId", parent), field("depth", node.Depth),
 		))
 	}
 	return domain.NewList(items), nil
@@ -144,18 +144,28 @@ func (g *Gateway) documentsGet(ctx context.Context, rawID string) (domain.Record
 // collectionTree reads the plans of one product, then the cases of each plan, and flattens them depth first. The product
 // must exist, and a product with more than planCap plans is refused before any case is read.
 func (g *Gateway) collectionTree(ctx context.Context, id domain.CollectionID) ([]domain.TreeNode, error) {
-	n, err := parseProductID(id.String())
+	productNumber, err := parseProductID(id.String())
 	if err != nil {
 		return nil, err
 	}
-	products, err := filterRows[wireProduct](ctx, g, methodProductFilter, map[string]any{"id": n})
+	plans, err := g.productPlans(ctx, productNumber)
+	if err != nil {
+		return nil, err
+	}
+	return g.flattenPlans(ctx, newPlanTree(plans))
+}
+
+// productPlans returns the plans of one product. The product must exist, a product with more than planCap plans is
+// refused, and every plan ID must be a valid number.
+func (g *Gateway) productPlans(ctx context.Context, productNumber int) ([]wirePlan, error) {
+	products, err := filterRows[wireProduct](ctx, g, methodProductFilter, map[string]any{"id": productNumber})
 	if err != nil {
 		return nil, err
 	}
 	if len(products) == 0 {
 		return nil, domain.ErrCollectionNotFound
 	}
-	plans, err := filterRows[wirePlan](ctx, g, methodTestPlanFilter, map[string]any{"product": n})
+	plans, err := filterRows[wirePlan](ctx, g, methodTestPlanFilter, map[string]any{"product": productNumber})
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +177,11 @@ func (g *Gateway) collectionTree(ctx context.Context, id domain.CollectionID) ([
 			return nil, domain.ErrUnexpectedResponse
 		}
 	}
-	tree := newPlanTree(plans)
+	return plans, nil
+}
+
+// flattenPlans walks the tree depth first from each root, then from each plan that no root reached.
+func (g *Gateway) flattenPlans(ctx context.Context, tree planTree) ([]domain.TreeNode, error) {
 	var out []domain.TreeNode
 	visited := map[int]bool{}
 	for _, root := range tree.roots {
@@ -176,8 +190,8 @@ func (g *Gateway) collectionTree(ctx context.Context, id domain.CollectionID) ([
 		}
 	}
 	// A loop of parent links is reached from no root, so each plan the roots did not reach is listed as a root too.
-	for _, id := range tree.order {
-		if err := g.walkPlan(ctx, tree, id, 0, nil, visited, &out); err != nil {
+	for _, planNumber := range tree.order {
+		if err := g.walkPlan(ctx, tree, planNumber, 0, nil, visited, &out); err != nil {
 			return nil, err
 		}
 	}
@@ -196,34 +210,34 @@ type planTree struct {
 func newPlanTree(plans []wirePlan) planTree {
 	sorted := append([]wirePlan(nil), plans...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
-	tree := planTree{plans: map[int]wirePlan{}, children: map[int][]int{}}
+	tree := planTree{plans: map[int]wirePlan{}, children: map[int][]int{}, roots: nil, order: nil}
 	for _, p := range sorted {
 		tree.plans[p.ID] = p
 		tree.order = append(tree.order, p.ID)
 	}
-	for _, p := range sorted {
-		if p.Parent != nil && *p.Parent != p.ID {
-			if _, known := tree.plans[*p.Parent]; known {
-				tree.children[*p.Parent] = append(tree.children[*p.Parent], p.ID)
+	for _, plan := range sorted {
+		if plan.Parent != nil && *plan.Parent != plan.ID {
+			if _, known := tree.plans[*plan.Parent]; known {
+				tree.children[*plan.Parent] = append(tree.children[*plan.Parent], plan.ID)
 				continue
 			}
 		}
-		tree.roots = append(tree.roots, p.ID)
+		tree.roots = append(tree.roots, plan.ID)
 	}
 	return tree
 }
 
 // walkPlan appends a plan, then its cases in sort order, then its child plans. A plan is visited once, so a loop of parent
 // links cannot repeat it.
-func (g *Gateway) walkPlan(ctx context.Context, tree planTree, id, depth int, parent *string, visited map[int]bool, out *[]domain.TreeNode) error {
-	if visited[id] {
+func (g *Gateway) walkPlan(ctx context.Context, tree planTree, planNumber, depth int, parent *string, visited map[int]bool, out *[]domain.TreeNode) error {
+	if visited[planNumber] {
 		return nil
 	}
-	visited[id] = true
-	plan := tree.plans[id]
-	pid := planID(id)
-	*out = append(*out, domain.TreeNode{ID: pid, Title: title(plan.Name), URL: g.planURL(id), ParentID: parent, Depth: depth})
-	cases, err := g.planCases(ctx, id)
+	visited[planNumber] = true
+	plan := tree.plans[planNumber]
+	pid := planID(planNumber)
+	*out = append(*out, domain.TreeNode{ID: pid, Title: title(plan.Name), URL: g.planURL(planNumber), ParentID: parent, Depth: depth})
+	cases, err := g.planCases(ctx, planNumber)
 	if err != nil {
 		return err
 	}
@@ -231,7 +245,7 @@ func (g *Gateway) walkPlan(ctx context.Context, tree planTree, id, depth int, pa
 		under := pid
 		*out = append(*out, domain.TreeNode{ID: caseID(c.ID), Title: title(c.Summary), URL: g.caseURL(c.ID), ParentID: &under, Depth: depth + 1})
 	}
-	for _, child := range tree.children[id] {
+	for _, child := range tree.children[planNumber] {
 		under := pid
 		if err := g.walkPlan(ctx, tree, child, depth+1, &under, visited, out); err != nil {
 			return err
@@ -271,19 +285,19 @@ func (g *Gateway) planCases(ctx context.Context, plan int) ([]wireCase, error) {
 
 // document returns the plan or case that an ID names, with its Markdown.
 func (g *Gateway) document(ctx context.Context, rawID string) (domain.SourceDocument, error) {
-	kind, n, err := parseDocumentID(rawID)
+	kind, number, err := parseDocumentID(rawID)
 	if err != nil {
 		return domain.SourceDocument{}, err
 	}
 	if kind == docPlan {
-		return g.readPlan(ctx, n)
+		return g.readPlan(ctx, number)
 	}
-	return g.readCase(ctx, n)
+	return g.readCase(ctx, number)
 }
 
 // readPlan reads one plan, its cases, and its parent into a plan document.
-func (g *Gateway) readPlan(ctx context.Context, n int) (domain.SourceDocument, error) {
-	plans, err := filterRows[wirePlan](ctx, g, methodTestPlanFilter, map[string]any{"id": n})
+func (g *Gateway) readPlan(ctx context.Context, planNumber int) (domain.SourceDocument, error) {
+	plans, err := filterRows[wirePlan](ctx, g, methodTestPlanFilter, map[string]any{"id": planNumber})
 	if err != nil {
 		return domain.SourceDocument{}, err
 	}
@@ -294,7 +308,7 @@ func (g *Gateway) readPlan(ctx context.Context, n int) (domain.SourceDocument, e
 	if !validNumber(plan.Product) {
 		return domain.SourceDocument{}, domain.ErrUnexpectedResponse
 	}
-	cases, err := g.planCases(ctx, n)
+	cases, err := g.planCases(ctx, planNumber)
 	if err != nil {
 		return domain.SourceDocument{}, err
 	}
@@ -307,9 +321,9 @@ func (g *Gateway) readPlan(ctx context.Context, n int) (domain.SourceDocument, e
 		parent = planID(*plan.Parent)
 	}
 	return domain.SourceDocument{
-		ID:    planID(n),
+		ID:    planID(planNumber),
 		Title: title(plan.Name),
-		URL:   g.planURL(n),
+		URL:   g.planURL(planNumber),
 		Markdown: planMarkdown(planDocument{
 			Name:    plan.Name,
 			Product: productID(plan.Product),
@@ -323,38 +337,38 @@ func (g *Gateway) readPlan(ctx context.Context, n int) (domain.SourceDocument, e
 
 // readCase reads one case and resolves its category, priority, and status names from the lookup tables. The product
 // of a case is the product of its category.
-func (g *Gateway) readCase(ctx context.Context, n int) (domain.SourceDocument, error) {
-	cases, err := filterRows[wireCase](ctx, g, methodTestCaseFilter, map[string]any{"id": n})
+func (g *Gateway) readCase(ctx context.Context, caseNumber int) (domain.SourceDocument, error) {
+	cases, err := filterRows[wireCase](ctx, g, methodTestCaseFilter, map[string]any{"id": caseNumber})
 	if err != nil {
 		return domain.SourceDocument{}, err
 	}
 	if len(cases) == 0 {
 		return domain.SourceDocument{}, domain.ErrDocumentNotFound
 	}
-	c := cases[0]
+	testCase := cases[0]
 	tables, err := g.loadLookups(ctx)
 	if err != nil {
 		return domain.SourceDocument{}, err
 	}
-	category := tables.categories[c.Category]
+	category := tables.categories[testCase.Category]
 	var collection string
 	if validNumber(category.Product) {
 		collection = productID(category.Product)
 	}
 	return domain.SourceDocument{
-		ID:    caseID(n),
-		Title: title(c.Summary),
-		URL:   g.caseURL(n),
+		ID:    caseID(caseNumber),
+		Title: title(testCase.Summary),
+		URL:   g.caseURL(caseNumber),
 		Markdown: caseMarkdown(caseDocument{
-			Summary:   c.Summary,
-			Status:    tables.statuses[c.CaseStatus].Name,
-			Priority:  tables.priorities[c.Priority].Value,
+			Summary:   testCase.Summary,
+			Status:    tables.statuses[testCase.CaseStatus].Name,
+			Priority:  tables.priorities[testCase.Priority].Value,
 			Category:  category.Name,
-			Text:      c.Text,
-			Setup:     c.Setup,
-			Action:    c.Action,
-			Effect:    c.Effect,
-			Breakdown: c.Breakdown,
+			Text:      testCase.Text,
+			Setup:     testCase.Setup,
+			Action:    testCase.Action,
+			Effect:    testCase.Effect,
+			Breakdown: testCase.Breakdown,
 		}),
 		CollectionID: collection,
 	}, nil

@@ -22,13 +22,13 @@ const (
 // checkCatalogIDRefused returns a finding for each catalog_id of a user spec. Only a bundled spec may name one, so
 // the user-folder entry refuses the field wherever it appears.
 func checkCatalogIDRefused(s *Spec) []Finding {
-	var fs []Finding
+	var findings []Finding
 	for i := range s.Operations {
 		if s.Operations[i].CatalogID != "" {
-			fs = append(fs, finding("/operations/"+strconv.Itoa(i)+"/catalog_id", ruleCatalogIDUserOnly))
+			findings = append(findings, finding("/operations/"+strconv.Itoa(i)+"/catalog_id", ruleCatalogIDUserOnly))
 		}
 	}
-	return fs
+	return findings
 }
 
 // CheckBundledMapping returns the findings of the ID mapping of a bundled spec model: each catalog_id names one
@@ -37,53 +37,53 @@ func checkCatalogIDRefused(s *Spec) []Finding {
 // and required flags. The validation calls it for every bundled document, so the mapping cannot drift from the
 // catalog row that stays the source of the CLI name, the MCP tool name, and the parameters. Each finding names the
 // field path and a fixed rule.
-func CheckBundledMapping(s *Spec) []Finding {
+func CheckBundledMapping(spec *Spec) []Finding {
 	catalog := operations.BuiltinCatalog()
-	var fs []Finding
-	claimed := make(map[domain.OperationID]bool, len(s.Operations))
-	for i := range s.Operations {
-		op := &s.Operations[i]
+	var findings []Finding
+	claimed := make(map[domain.OperationID]bool, len(spec.Operations))
+	for i := range spec.Operations {
+		operation := &spec.Operations[i]
 		base := "/operations/" + strconv.Itoa(i)
-		if op.CatalogID == "" {
-			if op.CLI.Enabled {
-				fs = append(fs, finding(base+"/cli", ruleCatalogIDHidden))
+		if operation.CatalogID == "" {
+			if operation.CLI.Enabled {
+				findings = append(findings, finding(base+"/cli", ruleCatalogIDHidden))
 			}
-			if op.MCP.Enabled {
-				fs = append(fs, finding(base+"/mcp", ruleCatalogIDHidden))
+			if operation.MCP.Enabled {
+				findings = append(findings, finding(base+"/mcp", ruleCatalogIDHidden))
 			}
 			continue
 		}
-		row, ok := catalog.Lookup(domain.OperationID(op.CatalogID))
-		if !ok {
-			fs = append(fs, finding(base+"/catalog_id", ruleCatalogIDRow))
+		row, found := catalog.Lookup(domain.OperationID(operation.CatalogID))
+		if !found {
+			findings = append(findings, finding(base+"/catalog_id", ruleCatalogIDRow))
 			continue
 		}
-		kind, ok := catalog.KindOf(row)
-		if !ok || kind.String() != s.Kind {
-			fs = append(fs, finding(base+"/catalog_id", ruleCatalogIDRow))
+		kind, found := catalog.KindOf(row)
+		if !found || kind.String() != spec.Kind {
+			findings = append(findings, finding(base+"/catalog_id", ruleCatalogIDRow))
 			continue
 		}
 		if claimed[row.ID] {
-			fs = append(fs, finding(base+"/catalog_id", ruleCatalogIDClaimed))
+			findings = append(findings, finding(base+"/catalog_id", ruleCatalogIDClaimed))
 			continue
 		}
 		claimed[row.ID] = true
-		fs = append(fs, checkBundledParams(base, op, row)...)
+		findings = append(findings, checkBundledParams(base, operation, row)...)
 	}
-	return fs
+	return findings
 }
 
 // checkBundledParams returns the findings of one claimed operation against its catalog row: every row parameter has
 // a spec parameter of the same name, type, and required flag, and every spec parameter names a parameter of the row.
 // The names compare exactly, so a port that needs another spelling extends the language first.
-func checkBundledParams(base string, op *Operation, row operations.Row) []Finding {
-	var fs []Finding
+func checkBundledParams(base string, operation *Operation, row operations.Row) []Finding {
+	var findings []Finding
 	type placed struct {
 		param Param
 		index int
 	}
-	byName := make(map[string]placed, len(op.Params))
-	for j, p := range op.Params {
+	byName := make(map[string]placed, len(operation.Params))
+	for j, p := range operation.Params {
 		if _, repeated := byName[p.Name]; !repeated {
 			byName[p.Name] = placed{param: p, index: j}
 		}
@@ -91,25 +91,25 @@ func checkBundledParams(base string, op *Operation, row operations.Row) []Findin
 	for _, want := range row.Params {
 		got, ok := byName[want.Name]
 		if !ok {
-			fs = append(fs, finding(base+"/params", ruleCatalogIDMissing))
+			findings = append(findings, finding(base+"/params", ruleCatalogIDMissing))
 			continue
 		}
 		at := base + "/params/" + strconv.Itoa(got.index)
 		if got.param.Type != string(want.Kind) {
-			fs = append(fs, finding(at+"/type", ruleCatalogIDType))
+			findings = append(findings, finding(at+"/type", ruleCatalogIDType))
 		}
 		if got.param.Required != want.Required {
-			fs = append(fs, finding(at+"/required", ruleCatalogIDRequired))
+			findings = append(findings, finding(at+"/required", ruleCatalogIDRequired))
 		}
 	}
 	rowNames := make(map[string]bool, len(row.Params))
 	for _, want := range row.Params {
 		rowNames[want.Name] = true
 	}
-	for j, p := range op.Params {
+	for j, p := range operation.Params {
 		if !rowNames[p.Name] {
-			fs = append(fs, finding(base+"/params/"+strconv.Itoa(j)+"/name", ruleCatalogIDParam))
+			findings = append(findings, finding(base+"/params/"+strconv.Itoa(j)+"/name", ruleCatalogIDParam))
 		}
 	}
-	return fs
+	return findings
 }

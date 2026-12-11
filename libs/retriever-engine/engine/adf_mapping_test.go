@@ -115,6 +115,8 @@ func adfDocBody(body, notes string) string {
 // markdown-from-adf is served: the reply ADF maps to Markdown, in a plain
 // field and in a nested record, and the request is sent.
 func TestAnADFReadMapsTheDocumentToMarkdown(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, adfYAML))
 	stub.Script("GET", "/v1/docs/doc-1", page(adfDocBody("Hello", "Hi")))
 	rec, err := eng.Read(context.Background(), "example-wiki.docs.adf", domain.NewArgs(map[string]any{"id": "doc-1"}))
@@ -143,6 +145,8 @@ func TestAnADFReadMapsTheDocumentToMarkdown(t *testing.T) {
 // TestAnADFWriteMapsTheDocumentToMarkdown checks that a write naming
 // markdown-from-adf is served too: the reply ADF maps to Markdown.
 func TestAnADFWriteMapsTheDocumentToMarkdown(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, adfYAML))
 	stub.Script("POST", "/v1/docs/doc-1/revise", page(`{"id":"doc-1","body":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Revised"}]}]}}`))
 	rec, err := eng.Write(context.Background(), "example-wiki.docs.adfrevise", domain.NewArgs(map[string]any{"id": "doc-1", "title": "Second title"}))
@@ -157,6 +161,8 @@ func TestAnADFWriteMapsTheDocumentToMarkdown(t *testing.T) {
 // TestAnADFMissingFieldMapsToNull checks that a reply without the ADF value
 // maps the optional field to null, like any other missing optional field.
 func TestAnADFMissingFieldMapsToNull(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, adfYAML))
 	stub.Script("GET", "/v1/docs/doc-1", page(`{"title":"First document"}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.docs.adf", domain.NewArgs(map[string]any{"id": "doc-1"}))
@@ -171,6 +177,8 @@ func TestAnADFMissingFieldMapsToNull(t *testing.T) {
 // TestAnADFNonDocumentFailsUnexpected checks that a reply value that is not
 // an ADF document fails the read, naming no value.
 func TestAnADFNonDocumentFailsUnexpected(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, adfYAML))
 	stub.Script("GET", "/v1/docs/doc-1", page(`{"title":"First document","body":7}`))
 	_, err := eng.Read(context.Background(), "example-wiki.docs.adf", domain.NewArgs(map[string]any{"id": "doc-1"}))

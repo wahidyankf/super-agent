@@ -63,7 +63,7 @@ func (g *Gateway) loadLookups(ctx context.Context) (*lookupTables, error) {
 
 // resolveName returns the ID of the one row that a name query matches. Zero or several matches are ErrUnresolvedName, and
 // the caller sends no write in that case.
-func resolveName[T any](ctx context.Context, g *Gateway, method string, query map[string]any, id func(T) int) (int, error) {
+func resolveName[T any](ctx context.Context, g *Gateway, method string, query map[string]any, idOf func(T) int) (int, error) {
 	rows, err := filterRows[T](ctx, g, method, query)
 	if err != nil {
 		return 0, err
@@ -71,7 +71,7 @@ func resolveName[T any](ctx context.Context, g *Gateway, method string, query ma
 	if len(rows) != 1 {
 		return 0, domain.ErrUnresolvedName
 	}
-	n := id(rows[0])
+	n := idOf(rows[0])
 	if !validNumber(n) {
 		return 0, domain.ErrUnexpectedResponse
 	}

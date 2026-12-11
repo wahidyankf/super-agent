@@ -9,14 +9,14 @@ import (
 // the kept rows and the truncated flag, so the flag is counted in the size. truncated is true when a row was left out.
 // An answer that cannot be encoded is an error, because a server answer is always plain data.
 func fitRows[T any](rows []T, render func(kept []T, truncated bool) any) ([]T, bool, error) {
-	for n := len(rows); n >= 0; n-- {
-		truncated := n < len(rows)
-		raw, err := json.Marshal(render(rows[:n], truncated))
+	for count := len(rows); count >= 0; count-- {
+		truncated := count < len(rows)
+		raw, err := json.Marshal(render(rows[:count], truncated))
 		if err != nil {
-			return nil, false, err
+			return nil, false, err //nolint:wrapcheck // fitPlainRows panics with this error as it is; its type is what the log names.
 		}
 		if len(raw) <= pageCap {
-			return rows[:n], truncated, nil
+			return rows[:count], truncated, nil
 		}
 	}
 	return nil, len(rows) > 0, nil
@@ -48,69 +48,71 @@ func cutToCap(row map[string]any, wrap func(map[string]any) any) (map[string]any
 		return row, false
 	}
 	best := -1
-	lo, hi := 0, longestString(row)
-	for lo <= hi {
-		mid := (lo + hi) / 2
+	low, high := 0, longestString(row)
+	for low <= high {
+		mid := int(uint(low+high) >> 1)
+		//nolint:errcheck,forcetypeassert // cutStrings keeps the shape of its input, so a map comes back as a map.
 		if fitsCap(wrap(cutStrings(row, mid).(map[string]any))) {
 			best = mid
-			lo = mid + 1
+			low = mid + 1
 		} else {
-			hi = mid - 1
+			high = mid - 1
 		}
 	}
 	if best >= 0 {
+		//nolint:errcheck,forcetypeassert // cutStrings keeps the shape of its input, so a map comes back as a map.
 		return cutStrings(row, best).(map[string]any), true
 	}
 	return scalarsOf(row), true
 }
 
 // cutStrings returns a copy of v in which every string is cut to at most limit bytes, on a character boundary.
-func cutStrings(v any, limit int) any {
-	switch x := v.(type) {
+func cutStrings(value any, limit int) any {
+	switch typed := value.(type) {
 	case string:
-		return cutText(x, limit)
+		return cutText(typed, limit)
 	case map[string]any:
-		out := make(map[string]any, len(x))
-		for k, item := range x {
+		out := make(map[string]any, len(typed))
+		for k, item := range typed {
 			out[k] = cutStrings(item, limit)
 		}
 		return out
 	case []any:
-		out := make([]any, len(x))
-		for i, item := range x {
+		out := make([]any, len(typed))
+		for i, item := range typed {
 			out[i] = cutStrings(item, limit)
 		}
 		return out
 	}
-	return v
+	return value
 }
 
 // cutText cuts s to at most limit bytes without splitting a character.
-func cutText(s string, limit int) string {
-	if len(s) <= limit {
-		return s
+func cutText(str string, limit int) string {
+	if len(str) <= limit {
+		return str
 	}
 	end := limit
-	for end > 0 && !utf8.RuneStart(s[end]) {
+	for end > 0 && !utf8.RuneStart(str[end]) {
 		end--
 	}
-	return s[:end]
+	return str[:end]
 }
 
 // longestString returns the length in bytes of the longest string under v.
 func longestString(v any) int {
-	switch x := v.(type) {
+	switch typed := v.(type) {
 	case string:
-		return len(x)
+		return len(typed)
 	case map[string]any:
 		n := 0
-		for _, item := range x {
+		for _, item := range typed {
 			n = max(n, longestString(item))
 		}
 		return n
 	case []any:
 		n := 0
-		for _, item := range x {
+		for _, item := range typed {
 			n = max(n, longestString(item))
 		}
 		return n

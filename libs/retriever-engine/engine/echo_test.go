@@ -7,9 +7,10 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // echoYAML is a read of one issue with the key echo: the reply value at /key must equal the issueKey argument. It
@@ -54,6 +55,8 @@ operations:
 // TestKeyEchoMismatchIsUnexpected checks that a reply held for the wrong key fails: the value at the echo pointer
 // must equal the request argument exactly, so a planted key for another issue ends with unexpected_response.
 func TestKeyEchoMismatchIsUnexpected(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, echoYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"key":"EXAMPLE-99"}`))
 	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
@@ -68,6 +71,8 @@ func TestKeyEchoMismatchIsUnexpected(t *testing.T) {
 // TestKeyEchoRefusalNamesPath checks that the echo failure names the pointer path and never the values: neither the
 // request key nor the planted reply key reaches the message.
 func TestKeyEchoRefusalNamesPath(t *testing.T) {
+	t.Parallel()
+
 	const planted = "PLANTED-999"
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, echoYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"key":"`+planted+`"}`))
@@ -87,6 +92,8 @@ func TestKeyEchoRefusalNamesPath(t *testing.T) {
 
 // TestKeyEchoMatchIsAccepted checks that a reply echoing the request key is served: the mapped record is returned.
 func TestKeyEchoMatchIsAccepted(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, echoYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"key":"EXAMPLE-12"}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
@@ -104,6 +111,8 @@ func TestKeyEchoMatchIsAccepted(t *testing.T) {
 // TestKeyEchoNonTextIsUnexpected checks that an echo pointer to a non-text value fails the same way as a mismatch:
 // the check reads text only, so a number at the pointer is an unexpected response naming the path.
 func TestKeyEchoNonTextIsUnexpected(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, echoYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"key":12}`))
 	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
@@ -117,6 +126,8 @@ func TestKeyEchoNonTextIsUnexpected(t *testing.T) {
 
 // TestKeyEchoMissingIsUnexpected checks that a reply with no value at the echo pointer fails naming the path.
 func TestKeyEchoMissingIsUnexpected(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, echoYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"other":"EXAMPLE-12"}`))
 	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
@@ -131,14 +142,16 @@ func TestKeyEchoMissingIsUnexpected(t *testing.T) {
 // TestKeyEchoOnListIsRefused checks that the engine refuses a hand-built model with an echo on a list response, the
 // same refusal that validation reports, before any request is sent.
 func TestKeyEchoOnListIsRefused(t *testing.T) {
-	s := loadSpecFrom(t, echoYAML)
-	s.Operations[0].Response.Items = "/issues"
-	s.Operations[0].Response.Fields = map[string]spec.Field{"key": {Pointer: "/key"}}
+	t.Parallel()
+
+	model := loadSpecFrom(t, echoYAML)
+	model.Operations[0].Response.Items = "/issues"
+	model.Operations[0].Response.Fields = map[string]spec.Field{"key": {Pointer: "/key"}}
 	stub, err := replay.New(loadSpecFrom(t, echoYAML))
 	if err != nil {
 		t.Fatalf("build the replay stub: %v", err)
 	}
-	if _, err := engine.New(s, testSource(t), stubPorts(stub, &fakeClock{})); err == nil {
+	if _, err := engine.New(model, testSource(t), stubPorts(stub, &fakeClock{})); err == nil {
 		t.Fatal("an echo on a list response is accepted")
 	} else if !strings.Contains(err.Error(), "/operations/0/response/echo") {
 		t.Fatalf("the refusal names no echo path: %q", err.Error())

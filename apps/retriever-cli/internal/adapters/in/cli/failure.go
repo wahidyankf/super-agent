@@ -7,9 +7,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-plugin"
+	plugin "github.com/wahidyankf/super-agent/libs/retriever-plugin"
 )
 
 // errNotConfigured reports a command whose collaborator the composition root did not supply.
@@ -31,6 +30,13 @@ type codedError interface {
 	ErrorCode() string
 }
 
+// specFileError is the error of a connector spec file that the spec loader refuses. Its text names the file, the field,
+// and the rule, never a value, so publicMessage shows it as it is.
+type specFileError interface {
+	error
+	SpecFile() string
+}
+
 // usageError is a mistake in the command line that the CLI found itself, such as a --port value out of range. Its text is
 // written by the CLI and names only the flag and the value the user typed, so publicMessage shows it as it is.
 type usageError struct {
@@ -50,99 +56,110 @@ func formatFor(name string) domain.OutputFormat {
 
 // writeJSON writes one JSON document, followed by a newline, to w.
 func writeJSON(w io.Writer, v any) error {
-	return json.NewEncoder(w).Encode(v)
+	return json.NewEncoder(w).Encode(v) //nolint:wrapcheck // a failed write goes back as it is; Run's pipe check reads it.
 }
 
 // publicMessage maps a use-case error onto text that is safe to print. Only fixed texts reach the terminal, plus the
 // texts of the typed errors that name a source or a setting and carry no secret. Any other error gets a generic text,
-// because its raw text can carry upstream detail or a local path.
+// because its raw text can carry upstream detail or a local path. The first rule that matches gives the text.
 func publicMessage(err error) string {
-	var usage usageError
-	if errors.As(err, &usage) {
-		return usage.msg
-	}
-	var refused refusedError
-	if errors.As(err, &refused) {
-		return refused.Error()
-	}
-	var catalog domain.CatalogError
-	if errors.As(err, &catalog) {
-		return catalog.Error()
-	}
-	var setup setupError
-	if errors.As(err, &setup) {
-		return setup.Error()
-	}
-	var connector *connectorFailure
-	if errors.As(err, &connector) {
-		return connector.msg
-	}
-	var specErr *connectorspec.Error
-	if errors.As(err, &specErr) {
-		return specErr.Error()
-	}
-	var missing domain.MissingKeyError
-	if errors.As(err, &missing) {
-		return missing.Error()
-	}
-	var invalidIdentity domain.InvalidIdentityError
-	if errors.As(err, &invalidIdentity) {
-		return invalidIdentity.Error()
-	}
-	var unknown domain.UnknownSourceError
-	if errors.As(err, &unknown) {
-		return fmt.Sprintf("unknown source %q; run retriever sources list", unknown.ID)
-	}
-	var ambiguous domain.AmbiguousSourceError
-	if errors.As(err, &ambiguous) {
-		return fmt.Sprintf("more than one %s source exists (%s); pass --source <id>",
-			ambiguous.Kind, strings.Join(ambiguous.IDs, ", "))
-	}
-	var unavailable domain.OperationUnavailableError
-	if errors.As(err, &unavailable) {
-		return unavailable.Error()
-	}
-	// A plugin failure keeps its fixed text in every command that reports it: the text names the rule and never a
-	// value, because a frame may echo a secret. The timeout unwraps to the bounded wait below.
-	var pin plugin.PinMismatchError
-	if errors.As(err, &pin) {
-		return pin.Error()
-	}
-	var protocol plugin.ProtocolError
-	if errors.As(err, &protocol) {
-		return protocol.Error()
-	}
-	var start plugin.StartError
-	if errors.As(err, &start) {
-		return start.Error()
-	}
-	var noSource domain.NoSourceOfKindError
-	if errors.As(err, &noSource) {
-		return noSource.Error()
-	}
-	if errors.Is(err, domain.ErrNoSourceOfKind) {
-		// A raw sentinel names no kind, so it gets the default kind's text.
-		return "no outline source is configured"
-	}
-	if errors.Is(err, errNotConfigured) {
-		return err.Error()
-	}
-	var kindErr domain.KindError
-	if errors.As(err, &kindErr) {
-		if text, ok := kindErr.PublicText(); ok {
+	for _, rule := range messageRules() {
+		if text, ok := rule(err); ok {
 			return text
-		}
-	}
-	for _, typed := range domain.PublicErrors() {
-		if errors.Is(err, typed) {
-			return typed.Error()
 		}
 	}
 	return "unexpected error"
 }
 
+// messageRule returns the public text of an error it recognises, and false for any other error.
+type messageRule func(err error) (string, bool)
+
+// messageRules returns the rules of publicMessage in the order they are tried. A plugin failure keeps its fixed text
+// in every command that reports it: the text names the rule and never a value, because a frame may echo a secret. The
+// timeout unwraps to the bounded wait the sentinel rules name.
+func messageRules() []messageRule {
+	return []messageRule{
+		textOf(func(e usageError) string { return e.msg }),
+		ownText[refusedError](),
+		ownText[domain.CatalogError](),
+		ownText[setupError](),
+		textOf(func(e *connectorError) string { return e.msg }),
+		ownText[specFileError](),
+		ownText[domain.MissingKeyError](),
+		ownText[domain.InvalidIdentityError](),
+		textOf(func(e domain.UnknownSourceError) string {
+			return fmt.Sprintf("unknown source %q; run retriever sources list", e.ID)
+		}),
+		textOf(func(e domain.AmbiguousSourceError) string {
+			return fmt.Sprintf("more than one %s source exists (%s); pass --source <id>", e.Kind, strings.Join(e.IDs, ", "))
+		}),
+		ownText[domain.OperationUnavailableError](),
+		ownText[plugin.PinMismatchError](),
+		ownText[plugin.ProtocolError](),
+		ownText[plugin.StartError](),
+		ownText[domain.NoSourceOfKindError](),
+		rawNoSourceText,
+		notConfiguredText,
+		kindPublicText,
+		sentinelText,
+	}
+}
+
+// textOf returns the rule that matches an error of type E and gives the text that text builds from it.
+func textOf[E error](text func(E) string) messageRule {
+	return func(err error) (string, bool) {
+		typed, ok := errors.AsType[E](err)
+		if !ok {
+			return "", false
+		}
+		return text(typed), true
+	}
+}
+
+// ownText returns the rule that matches an error of type E and gives that error's own text.
+func ownText[E error]() messageRule {
+	return textOf(func(e E) string { return e.Error() })
+}
+
+// rawNoSourceText gives the default kind's text to the raw no-source sentinel, which names no kind.
+func rawNoSourceText(err error) (string, bool) {
+	if errors.Is(err, domain.ErrNoSourceOfKind) {
+		return "no outline source is configured", true
+	}
+	return "", false
+}
+
+// notConfiguredText gives the text of a command the wiring does not serve.
+func notConfiguredText(err error) (string, bool) {
+	if errors.Is(err, errNotConfigured) {
+		return err.Error(), true
+	}
+	return "", false
+}
+
+// kindPublicText gives the public text of a kind-named error, when its kind has one.
+func kindPublicText(err error) (string, bool) {
+	kindErr, ok := errors.AsType[domain.KindError](err)
+	if !ok {
+		return "", false
+	}
+	return kindErr.PublicText()
+}
+
+// sentinelText gives the fixed text of a public sentinel of the domain.
+func sentinelText(err error) (string, bool) {
+	for _, typed := range domain.PublicErrors() {
+		if errors.Is(err, typed) {
+			return typed.Error(), true
+		}
+	}
+	return "", false
+}
+
 // errorReasons maps every public sentinel onto the reason of its JSON error code. Each entry has its own code, and a test
 // checks that the codes are distinct and that none is the generic code.
+//
+//nolint:gochecknoglobals // a read-only table that the tests range over to check every code.
 var errorReasons = []struct {
 	err    error
 	reason string
@@ -217,51 +234,49 @@ func errorCode(err error, area string) string {
 	if errors.As(err, &coded) {
 		return coded.ErrorCode()
 	}
-	prefix := "retriever." + areaFor(err, area) + "."
-	var usage usageError
-	if errors.As(err, &usage) {
-		return prefix + "usage_invalid_argument"
+	return "retriever." + areaFor(err, area) + "." + reasonOf(err)
+}
+
+// reasonOf returns the reason part of an error's code: the reason of its type, then of its public sentinel, then of a
+// catalog error, and otherwise the generic reason.
+func reasonOf(err error) string {
+	typed := []struct {
+		is     func(error) bool
+		reason string
+	}{
+		{isA[usageError], "usage_invalid_argument"},
+		{isA[refusedError], "refused"},
+		{isA[domain.MissingKeyError], "key_missing"},
+		{isA[domain.InvalidIdentityError], "identity_invalid"},
+		{isA[domain.UnknownSourceError], "unknown_source"},
+		{isA[domain.AmbiguousSourceError], "ambiguous_source"},
+		{isA[domain.OperationUnavailableError], "operation_unavailable"},
 	}
-	var refused refusedError
-	if errors.As(err, &refused) {
-		return prefix + "refused"
-	}
-	var missing domain.MissingKeyError
-	if errors.As(err, &missing) {
-		return prefix + "key_missing"
-	}
-	var invalidIdentity domain.InvalidIdentityError
-	if errors.As(err, &invalidIdentity) {
-		return prefix + "identity_invalid"
-	}
-	var unknown domain.UnknownSourceError
-	if errors.As(err, &unknown) {
-		return prefix + "unknown_source"
-	}
-	var ambiguous domain.AmbiguousSourceError
-	if errors.As(err, &ambiguous) {
-		return prefix + "ambiguous_source"
-	}
-	var unavailable domain.OperationUnavailableError
-	if errors.As(err, &unavailable) {
-		return prefix + "operation_unavailable"
+	for _, rule := range typed {
+		if rule.is(err) {
+			return rule.reason
+		}
 	}
 	for _, e := range errorReasons {
 		if errors.Is(err, e.err) {
-			return prefix + e.reason
+			return e.reason
 		}
 	}
-	var catalog domain.CatalogError
-	if errors.As(err, &catalog) {
-		return prefix + "catalog_invalid"
+	if isA[domain.CatalogError](err) {
+		return "catalog_invalid"
 	}
-	return prefix + "failed"
+	return "failed"
+}
+
+// isA reports whether err, or an error it wraps, is of type E.
+func isA[E error](err error) bool {
+	_, ok := errors.AsType[E](err)
+	return ok
 }
 
 // areaFor returns the namespace of an error's code: the kind of a kind-named error, or the command's area.
 func areaFor(err error, area string) string {
-	var named domain.KindError
-	if errors.As(err, &named) {
+	if named, ok := errors.AsType[domain.KindError](err); ok {
 		return named.Kind.String()
 	}
 	return area
@@ -280,8 +295,7 @@ func withKind(kind domain.SourceKind, err error) error {
 	if err == nil || kind == domain.KindOutline {
 		return err
 	}
-	var named domain.KindError
-	if errors.As(err, &named) {
+	if _, ok := errors.AsType[domain.KindError](err); ok {
 		return err
 	}
 	return domain.KindError{Kind: kind, Err: err}

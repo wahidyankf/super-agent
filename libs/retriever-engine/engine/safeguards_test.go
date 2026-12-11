@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
 )
@@ -21,8 +22,10 @@ const oneMiB = 1 << 20
 
 // TestS3_AReplyOneByteOverTheCapFailsWithReplyTooLarge sends a reply of the default cap plus one byte.
 func TestS3_AReplyOneByteOverTheCapFailsWithReplyTooLarge(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
-	stub.Script("GET", listTarget, replay.Reply{Status: 200, Body: bytes.Repeat([]byte(" "), 10*oneMiB+1)})
+	stub.Script("GET", listTarget, replay.Reply{Status: 200, Body: bytes.Repeat([]byte(" "), 10*oneMiB+1), Header: nil})
 	_, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
 	if !errors.Is(err, domain.ErrReplyTooLarge) {
 		t.Fatalf("err = %v, want ErrReplyTooLarge", err)
@@ -35,15 +38,17 @@ func TestS3_AReplyOneByteOverTheCapFailsWithReplyTooLarge(t *testing.T) {
 // TestS3_TheSpecMayLowerTheReplyCap checks the byte cap that a spec sets. A reply of exactly the cap is read, and one
 // byte more fails.
 func TestS3_TheSpecMayLowerTheReplyCap(t *testing.T) {
+	t.Parallel()
+
 	doc := replaceIn(t, wikiYAML, "  max_pages: 5\noperations:", "  max_pages: 5\n  max_reply_bytes: 64\noperations:")
 	eng, stub, _ := newStubEngineFrom(t, loadSpecFrom(t, doc))
 	atCap := padded(`{"items":[{"id":"doc-1"}],"next_cursor":null}`, 64)
-	stub.Script("GET", listTarget, replay.Reply{Status: 200, Body: atCap})
+	stub.Script("GET", listTarget, replay.Reply{Status: 200, Body: atCap, Header: nil})
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil)); err != nil {
 		t.Fatalf("a reply of exactly the cap was refused: %v", err)
 	}
 	overCap := padded(`{"items":[{"id":"doc-1"}],"next_cursor":null}`, 65)
-	stub.Script("GET", listTarget, replay.Reply{Status: 200, Body: overCap})
+	stub.Script("GET", listTarget, replay.Reply{Status: 200, Body: overCap, Header: nil})
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil)); !errors.Is(err, domain.ErrReplyTooLarge) {
 		t.Fatalf("a reply one byte over the spec cap = %v, want ErrReplyTooLarge", err)
 	}
@@ -52,6 +57,8 @@ func TestS3_TheSpecMayLowerTheReplyCap(t *testing.T) {
 // TestS3_AStalledReadFailsWithTimedOutAndSendsNoSecondRequest models a stall as the transport's deadline error. The exit
 // status of a timeout is 124, and the request is not sent again.
 func TestS3_AStalledReadFailsWithTimedOutAndSendsNoSecondRequest(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	stub.Fail("GET", listTarget, context.DeadlineExceeded)
 	_, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
@@ -68,10 +75,12 @@ func TestS3_AStalledReadFailsWithTimedOutAndSendsNoSecondRequest(t *testing.T) {
 
 // TestS3_ARetryAfterWaitIsTakenUpToTheLimit retries a rate-limited read after each wait and then succeeds.
 func TestS3_ARetryAfterWaitIsTakenUpToTheLimit(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, clock := newStubEngine(t, loadSpec(t))
 	stub.Script("GET", listTarget,
-		replay.Reply{Status: 429, Header: http.Header{"Retry-After": {"1"}}},
-		replay.Reply{Status: 429, Header: http.Header{"Retry-After": {"1"}}},
+		replay.Reply{Status: 429, Header: http.Header{"Retry-After": {"1"}}, Body: nil},
+		replay.Reply{Status: 429, Header: http.Header{"Retry-After": {"1"}}, Body: nil},
 		page(`{"items":[{"id":"doc-1"}],"next_cursor":null}`),
 	)
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil)); err != nil {
@@ -87,8 +96,10 @@ func TestS3_ARetryAfterWaitIsTakenUpToTheLimit(t *testing.T) {
 
 // TestS3_ARetryAfterOverTheLimitIsNotWaitedOut refuses a wait longer than 60 seconds, and sends no second request.
 func TestS3_ARetryAfterOverTheLimitIsNotWaitedOut(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, clock := newStubEngine(t, loadSpec(t))
-	stub.Script("GET", listTarget, replay.Reply{Status: 429, Header: http.Header{"Retry-After": {"61"}}})
+	stub.Script("GET", listTarget, replay.Reply{Status: 429, Header: http.Header{"Retry-After": {"61"}}, Body: nil})
 	_, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
 	if !errors.Is(err, domain.ErrRetryAfterTooLong) {
 		t.Fatalf("err = %v, want ErrRetryAfterTooLong", err)
@@ -103,8 +114,10 @@ func TestS3_ARetryAfterOverTheLimitIsNotWaitedOut(t *testing.T) {
 
 // TestS3_ARateLimitWithoutAUsableRetryAfterFailsAtOnce checks that a 429 with no wait value is not retried.
 func TestS3_ARateLimitWithoutAUsableRetryAfterFailsAtOnce(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
-	stub.Script("GET", listTarget, replay.Reply{Status: 429})
+	stub.Script("GET", listTarget, replay.Reply{Status: 429, Header: nil, Body: nil})
 	_, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
 	if !errors.Is(err, domain.ErrSourceRateLimited) {
 		t.Fatalf("err = %v, want ErrSourceRateLimited", err)
@@ -119,8 +132,10 @@ func TestS3_ARateLimitWithoutAUsableRetryAfterFailsAtOnce(t *testing.T) {
 
 // TestS3_RetriesAreBoundedAtThreeWaits keeps the source rate limited and checks that the read stops after three waits.
 func TestS3_RetriesAreBoundedAtThreeWaits(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, clock := newStubEngine(t, loadSpec(t))
-	stub.Script("GET", listTarget, replay.Reply{Status: 429, Header: http.Header{"Retry-After": {"1"}}})
+	stub.Script("GET", listTarget, replay.Reply{Status: 429, Header: http.Header{"Retry-After": {"1"}}, Body: nil})
 	_, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
 	if !errors.Is(err, domain.ErrSourceRateLimited) {
 		t.Fatalf("err = %v, want ErrSourceRateLimited", err)
@@ -135,9 +150,11 @@ func TestS3_RetriesAreBoundedAtThreeWaits(t *testing.T) {
 
 // TestS3_AFailedWaitStopsTheRead checks that a cancelled wait ends the read with its own error.
 func TestS3_AFailedWaitStopsTheRead(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, clock := newStubEngine(t, loadSpec(t))
 	clock.sleepErr = context.Canceled
-	stub.Script("GET", listTarget, replay.Reply{Status: 429, Header: http.Header{"Retry-After": {"1"}}})
+	stub.Script("GET", listTarget, replay.Reply{Status: 429, Header: http.Header{"Retry-After": {"1"}}, Body: nil})
 	_, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want the wait's error", err)
@@ -150,12 +167,17 @@ func TestS3_AFailedWaitStopsTheRead(t *testing.T) {
 // TestS4_ARedirectIsNotFollowedAndSendsOneRequest checks that every 3xx reply is refused, and that the stub receives no
 // second request to the host the redirect names.
 func TestS4_ARedirectIsNotFollowedAndSendsOneRequest(t *testing.T) {
+	t.Parallel()
+
 	for _, status := range []int{301, 302, 303, 307, 308} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
+
 			eng, stub, _ := newStubEngine(t, loadSpec(t))
 			stub.Script("GET", listTarget, replay.Reply{
 				Status: status,
 				Header: http.Header{"Location": {"https://elsewhere.example.test/v1/docs"}},
+				Body:   nil,
 			})
 			_, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
 			if !errors.Is(err, domain.ErrRedirected) {
@@ -170,6 +192,8 @@ func TestS4_ARedirectIsNotFollowedAndSendsOneRequest(t *testing.T) {
 
 // TestS6_AControlCharacterInAHeaderSlotIsRefusedBeforeAnyRequest refuses a line break in a value that fills a header.
 func TestS6_AControlCharacterInAHeaderSlotIsRefusedBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	_, err := eng.Read(context.Background(), "example-wiki.docs.search", domain.NewArgs(map[string]any{
 		"note": "first\r\nSet-Cookie: session=1",
@@ -184,6 +208,8 @@ func TestS6_AControlCharacterInAHeaderSlotIsRefusedBeforeAnyRequest(t *testing.T
 
 // TestS7_ADotDotValueIsRefusedBeforeAnyRequest checks that a value such as ../admin never reaches a path.
 func TestS7_ADotDotValueIsRefusedBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	_, err := eng.Read(context.Background(), "example-wiki.docs.get", domain.NewArgs(map[string]any{"id": "../admin"}))
 	if !errors.Is(err, domain.ErrInvalidID) {
@@ -196,6 +222,8 @@ func TestS7_ADotDotValueIsRefusedBeforeAnyRequest(t *testing.T) {
 
 // TestS7_ALineBreakInAPathValueIsRefusedBeforeAnyRequest checks a value with a line break in a path slot.
 func TestS7_ALineBreakInAPathValueIsRefusedBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	_, err := eng.Read(context.Background(), "example-wiki.docs.get", domain.NewArgs(map[string]any{"id": "doc\r\n1"}))
 	if !errors.Is(err, domain.ErrInvalidID) {
@@ -208,6 +236,8 @@ func TestS7_ALineBreakInAPathValueIsRefusedBeforeAnyRequest(t *testing.T) {
 
 // TestS7_ASlashOrPercentInAPathValueIsRefused refuses the separator and the escape character in a path slot.
 func TestS7_ASlashOrPercentInAPathValueIsRefused(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	for _, value := range []string{"a/b", "a%2Fb", "%2e%2e", ".", ""} {
 		_, err := eng.Read(context.Background(), "example-wiki.docs.get", domain.NewArgs(map[string]any{"id": value}))
@@ -223,6 +253,8 @@ func TestS7_ASlashOrPercentInAPathValueIsRefused(t *testing.T) {
 // TestS7_AQueryValueIsEncodedNeverSpliced checks that a value with reserved characters travels as encoded query text. The
 // value holds a tab, which the header rule allows, because the same parameter also fills a header of this operation.
 func TestS7_AQueryValueIsEncodedNeverSpliced(t *testing.T) {
+	t.Parallel()
+
 	const want = "note=a%26b%3Dc%09d"
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	stub.Script("GET", "/v1/docs/search?"+want, page(`{"id":"doc-1"}`))
@@ -239,6 +271,8 @@ func TestS7_AQueryValueIsEncodedNeverSpliced(t *testing.T) {
 // TestS9_AReplyNestedPastTheDepthCapFailsAsUnexpected sends a body nested beyond the depth cap, which must fail without
 // a panic.
 func TestS9_AReplyNestedPastTheDepthCapFailsAsUnexpected(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	deep := `{"items":` + strings.Repeat("[", 70) + strings.Repeat("]", 70) + `}`
 	stub.Script("GET", listTarget, page(deep))
@@ -251,6 +285,8 @@ func TestS9_AReplyNestedPastTheDepthCapFailsAsUnexpected(t *testing.T) {
 // TestS9_ControlCharactersLeaveTheOutput checks that a bell and a null byte are removed from a mapped text, and that a
 // line feed stays.
 func TestS9_ControlCharactersLeaveTheOutput(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	stub.Script("GET", listTarget, page(`{"items":[{"id":"doc-1\u0007","title":"First\u0000 document\n"}],"next_cursor":null}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
@@ -268,6 +304,8 @@ func TestS9_ControlCharactersLeaveTheOutput(t *testing.T) {
 
 // TestS9_AHostileReplyFailsAsUnexpectedAndNeverPanics checks shapes that a list read must refuse.
 func TestS9_AHostileReplyFailsAsUnexpectedAndNeverPanics(t *testing.T) {
+	t.Parallel()
+
 	bodies := map[string]string{
 		"an items value that is not a list": `{"items":"doc-1"}`,
 		"an item that is not an object":     `{"items":[1]}`,
@@ -278,6 +316,8 @@ func TestS9_AHostileReplyFailsAsUnexpectedAndNeverPanics(t *testing.T) {
 	}
 	for name, body := range bodies {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			eng, stub, _ := newStubEngine(t, loadSpec(t))
 			stub.Script("GET", listTarget, page(body))
 			_, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
@@ -291,9 +331,13 @@ func TestS9_AHostileReplyFailsAsUnexpectedAndNeverPanics(t *testing.T) {
 // TestR1_TheKeyNeverAppearsInAnErrorOrAReply checks that a reply which echoes the key produces an error with no key in
 // its text, and that a transport error which carries the key shows it redacted.
 func TestR1_TheKeyNeverAppearsInAnErrorOrAReply(t *testing.T) {
+	t.Parallel()
+
 	t.Run("a server error that echoes the key", func(t *testing.T) {
+		t.Parallel()
+
 		eng, stub, _ := newStubEngine(t, loadSpec(t))
-		stub.Script("GET", listTarget, replay.Reply{Status: 500, Body: []byte(`{"error":"` + fixtureKey + `"}`)})
+		stub.Script("GET", listTarget, replay.Reply{Status: 500, Body: []byte(`{"error":"` + fixtureKey + `"}`), Header: nil})
 		_, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
 		if !errors.Is(err, domain.ErrUpstreamFailure) {
 			t.Fatalf("err = %v, want ErrUpstreamFailure", err)
@@ -301,8 +345,10 @@ func TestR1_TheKeyNeverAppearsInAnErrorOrAReply(t *testing.T) {
 		assertNoKey(t, err)
 	})
 	t.Run("a redirect whose location echoes the key", func(t *testing.T) {
+		t.Parallel()
+
 		eng, stub, _ := newStubEngine(t, loadSpec(t))
-		stub.Script("GET", listTarget, replay.Reply{Status: 302, Header: http.Header{"Location": {"https://elsewhere.example.test/?k=" + fixtureKey}}})
+		stub.Script("GET", listTarget, replay.Reply{Status: 302, Header: http.Header{"Location": {"https://elsewhere.example.test/?k=" + fixtureKey}}, Body: nil})
 		_, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
 		if !errors.Is(err, domain.ErrRedirected) {
 			t.Fatalf("err = %v, want ErrRedirected", err)
@@ -310,6 +356,8 @@ func TestR1_TheKeyNeverAppearsInAnErrorOrAReply(t *testing.T) {
 		assertNoKey(t, err)
 	})
 	t.Run("a transport error that carries the key", func(t *testing.T) {
+		t.Parallel()
+
 		eng, stub, _ := newStubEngine(t, loadSpec(t))
 		stub.Fail("GET", listTarget, errors.New("the connection failed with "+fixtureKey))
 		_, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
@@ -322,6 +370,8 @@ func TestR1_TheKeyNeverAppearsInAnErrorOrAReply(t *testing.T) {
 		}
 	})
 	t.Run("a request URL never holds the key", func(t *testing.T) {
+		t.Parallel()
+
 		eng, stub, _ := newStubEngine(t, loadSpec(t))
 		if _, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil)); err != nil {
 			t.Fatalf("Read: %v", err)

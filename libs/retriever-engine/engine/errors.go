@@ -32,45 +32,50 @@ const (
 	ExitTimedOut = 124
 )
 
-// reasons maps each sentinel the engine can return to the reason of its stable code. The reason names match the
-// command line, so one error has one code on every surface.
-var reasons = []struct {
+// errorReason pairs a sentinel error with the reason of its stable code.
+type errorReason struct {
 	err    error
 	reason string
-}{
-	{domain.ErrTimedOut, "timed_out"},
-	{context.DeadlineExceeded, "timed_out"},
-	{domain.ErrRedirected, "redirected"},
-	{domain.ErrReplyTooLarge, "reply_too_large"},
-	{domain.ErrUnexpectedResponse, "unexpected_response"},
-	{ErrInvalidHeader, "invalid_header"},
-	{ErrBodyLimit, "body_limit"},
-	{ErrNotConfigured, "not_configured"},
-	{domain.ErrKeyRejected, "key_rejected"},
-	{domain.ErrAccessDenied, "access_denied"},
-	{domain.ErrSourceRateLimited, "rate_limited"},
-	{domain.ErrRetryAfterTooLong, "retry_after_too_long"},
-	{domain.ErrNotFound, "not_found"},
-	{domain.ErrBadRequest, "bad_request"},
-	{domain.ErrUpstreamFailure, "upstream_failure"},
-	{domain.ErrUnreachable, "unreachable"},
-	{domain.ErrDocumentConflict, "document_conflict"},
-	{domain.ErrUnresolvedName, "unresolved_name"},
-	{domain.ErrWriteOutcomeUnknown, "write_outcome_unknown"},
-	{domain.ErrOperationUnavailable, "operation_unavailable"},
-	{domain.ErrUnsupportedOperation, "unsupported_operation"},
-	{domain.ErrWrongOperationClass, "wrong_operation_class"},
-	{domain.ErrWrongSourceKind, "wrong_source_kind"},
-	{domain.ErrInvalidEndpoint, "invalid_endpoint"},
-	{domain.ErrInvalidID, "invalid_id"},
-	{domain.ErrInvalidDocumentID, "invalid_document_id"},
-	{domain.ErrInvalidLimit, "invalid_limit"},
-	{domain.ErrInvalidOffset, "invalid_offset"},
-	{domain.ErrInvalidInt, "invalid_number"},
-	{domain.ErrInvalidText, "invalid_text"},
-	{domain.ErrInvalidName, "invalid_name"},
-	{domain.ErrMissingArgument, "missing_argument"},
-	{domain.ErrUnknownArgument, "unknown_argument"},
+}
+
+// reasons maps each sentinel the engine can return to the reason of its stable code. The reason names match the
+// command line, so one error has one code on every surface.
+func reasons() []errorReason {
+	return []errorReason{
+		{domain.ErrTimedOut, "timed_out"},
+		{context.DeadlineExceeded, "timed_out"},
+		{domain.ErrRedirected, "redirected"},
+		{domain.ErrReplyTooLarge, "reply_too_large"},
+		{domain.ErrUnexpectedResponse, "unexpected_response"},
+		{ErrInvalidHeader, "invalid_header"},
+		{ErrBodyLimit, "body_limit"},
+		{ErrNotConfigured, "not_configured"},
+		{domain.ErrKeyRejected, "key_rejected"},
+		{domain.ErrAccessDenied, "access_denied"},
+		{domain.ErrSourceRateLimited, "rate_limited"},
+		{domain.ErrRetryAfterTooLong, "retry_after_too_long"},
+		{domain.ErrNotFound, "not_found"},
+		{domain.ErrBadRequest, "bad_request"},
+		{domain.ErrUpstreamFailure, "upstream_failure"},
+		{domain.ErrUnreachable, "unreachable"},
+		{domain.ErrDocumentConflict, "document_conflict"},
+		{domain.ErrUnresolvedName, "unresolved_name"},
+		{domain.ErrWriteOutcomeUnknown, "write_outcome_unknown"},
+		{domain.ErrOperationUnavailable, "operation_unavailable"},
+		{domain.ErrUnsupportedOperation, "unsupported_operation"},
+		{domain.ErrWrongOperationClass, "wrong_operation_class"},
+		{domain.ErrWrongSourceKind, "wrong_source_kind"},
+		{domain.ErrInvalidEndpoint, "invalid_endpoint"},
+		{domain.ErrInvalidID, "invalid_id"},
+		{domain.ErrInvalidDocumentID, "invalid_document_id"},
+		{domain.ErrInvalidLimit, "invalid_limit"},
+		{domain.ErrInvalidOffset, "invalid_offset"},
+		{domain.ErrInvalidInt, "invalid_number"},
+		{domain.ErrInvalidText, "invalid_text"},
+		{domain.ErrInvalidName, "invalid_name"},
+		{domain.ErrMissingArgument, "missing_argument"},
+		{domain.ErrUnknownArgument, "unknown_argument"},
+	}
 }
 
 // Code returns the stable code of a failed read: retriever.<area>.<reason>. The area is the source kind, except for a
@@ -79,7 +84,7 @@ func Code(kind string, err error) string {
 	if errors.Is(err, ErrNetworkRefused) {
 		return "retriever.connector.network_refused"
 	}
-	for _, r := range reasons {
+	for _, r := range reasons() {
 		if errors.Is(err, r.err) {
 			return "retriever." + kind + "." + r.reason
 		}

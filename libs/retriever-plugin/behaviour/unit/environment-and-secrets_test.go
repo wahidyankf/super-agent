@@ -9,12 +9,15 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	plugin "github.com/wahidyankf/super-agent/libs/retriever-plugin"
 )
 
 // @scenario specs/libs/retriever-plugin/behaviours/environment-and-secrets.feature: The plugin process receives exactly its own credential variable and nothing of the caller
 func TestThePluginReceivesOnlyItsOwnCredentialVariable(t *testing.T) {
-	files := newMemFiles(pluginBody)
+	t.Parallel()
+
+	files := newMemFiles(pluginBody())
 	cmd := newFakeCommand(okFrame(`{"ok":true}`))
 	if _, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, cmd, never)); err != nil {
 		t.Fatalf("Call error = %v, want nil", err)
@@ -27,7 +30,9 @@ func TestThePluginReceivesOnlyItsOwnCredentialVariable(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/environment-and-secrets.feature: A source with an identity passes its identity variable as well as its credential variable
 func TestASourceWithAnIdentityPassesBothVariables(t *testing.T) {
-	files := newMemFiles(pluginBody)
+	t.Parallel()
+
+	files := newMemFiles(pluginBody())
 	cmd := newFakeCommand(okFrame(`{"ok":true}`))
 	cfg := callConfig(t, time.Second)
 	cfg.IdentityEnv = "EXAMPLE_WIKI_EMAIL"
@@ -43,7 +48,9 @@ func TestASourceWithAnIdentityPassesBothVariables(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/environment-and-secrets.feature: A source with no identity passes only its credential variable
 func TestASourceWithNoIdentityPassesOnlyItsCredentialVariable(t *testing.T) {
-	files := newMemFiles(pluginBody)
+	t.Parallel()
+
+	files := newMemFiles(pluginBody())
 	cmd := newFakeCommand(okFrame(`{"ok":true}`))
 	cfg := callConfig(t, time.Second)
 	cfg.IdentityEnv = ""
@@ -58,24 +65,26 @@ func TestASourceWithNoIdentityPassesOnlyItsCredentialVariable(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/environment-and-secrets.feature: The host reads the source credential for each call
 func TestTheHostReadsTheCredentialForEachCall(t *testing.T) {
+	t.Parallel()
+
 	creds := &fakeCredentials{apiKey: "credential-sentinel-9f2a"}
 	// Each call starts its own process, so the seam builds a fresh command for every call.
 	seams := plugin.Seams{
-		Files: newMemFiles(pluginBody),
+		Files: newMemFiles(pluginBody()),
 		NewCommand: func(string, string, []string) plugin.Command {
 			return newFakeCommand(okFrame(`{"collections":[]}`))
 		},
 		After: never,
 	}
-	gw := &plugin.Gateway{
+	gateway := &plugin.Gateway{
 		Source:      wikiSource(t, true, false),
 		Credentials: creds,
 		Identities:  creds,
 		Seams:       seams,
 		Timeout:     time.Second,
 	}
-	for i := 0; i < 2; i++ {
-		if _, err := gw.ListCollections(context.Background()); err != nil {
+	for i := range 2 {
+		if _, err := gateway.ListCollections(context.Background()); err != nil {
 			t.Fatalf("call %d: ListCollections error = %v", i+1, err)
 		}
 	}
@@ -86,6 +95,8 @@ func TestTheHostReadsTheCredentialForEachCall(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/environment-and-secrets.feature: A missing credential or a bad identity fails the call before any process starts
 func TestAMissingCredentialOrABadIdentityFailsBeforeAnyProcessStarts(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		creds *fakeCredentials
@@ -100,22 +111,24 @@ func TestAMissingCredentialOrABadIdentityFailsBeforeAnyProcessStarts(t *testing.
 			return errors.As(err, &bad)
 		}},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			cmd := newFakeCommand(okFrame(`{"collections":[]}`))
-			gw := &plugin.Gateway{
-				Source:      wikiSource(t, true, tc.name == "bad identity"),
-				Credentials: tc.creds,
-				Identities:  tc.creds,
-				Seams:       seamsWith(newMemFiles(pluginBody), cmd, never),
+			gateway := &plugin.Gateway{
+				Source:      wikiSource(t, true, testCase.name == "bad identity"),
+				Credentials: testCase.creds,
+				Identities:  testCase.creds,
+				Seams:       seamsWith(newMemFiles(pluginBody()), cmd, never),
 				Timeout:     time.Second,
 			}
-			_, err := gw.ListCollections(context.Background())
-			if !tc.check(err) {
-				t.Fatalf("error = %#v, want its own error for the %s", err, tc.name)
+			_, err := gateway.ListCollections(context.Background())
+			if !testCase.check(err) {
+				t.Fatalf("error = %#v, want its own error for the %s", err, testCase.name)
 			}
 			if cmd.builds != 0 {
-				t.Fatalf("a process was built %d time(s) after the %s", cmd.builds, tc.name)
+				t.Fatalf("a process was built %d time(s) after the %s", cmd.builds, testCase.name)
 			}
 		})
 	}
@@ -123,18 +136,19 @@ func TestAMissingCredentialOrABadIdentityFailsBeforeAnyProcessStarts(t *testing.
 
 // @scenario specs/libs/retriever-plugin/behaviours/environment-and-secrets.feature: A gateway for a source with no plugin is refused before any secret is read
 func TestAGatewayForASourceWithNoPluginIsRefusedBeforeASecretIsRead(t *testing.T) {
+	t.Parallel()
+
 	creds := &fakeCredentials{apiKey: "credential-sentinel-9f2a"}
 	cmd := newFakeCommand(okFrame(`{"collections":[]}`))
-	gw := &plugin.Gateway{
+	gateway := &plugin.Gateway{
 		Source:      wikiSource(t, false, false),
 		Credentials: creds,
 		Identities:  creds,
-		Seams:       seamsWith(newMemFiles(pluginBody), cmd, never),
+		Seams:       seamsWith(newMemFiles(pluginBody()), cmd, never),
 		Timeout:     time.Second,
 	}
-	_, err := gw.ListCollections(context.Background())
-	var start plugin.StartError
-	if !errors.As(err, &start) {
+	_, err := gateway.ListCollections(context.Background())
+	if _, ok := errors.AsType[plugin.StartError](err); !ok {
 		t.Fatalf("error = %#v, want the refusal of a source with no plugin", err)
 	}
 	if creds.apiReads != 0 || cmd.builds != 0 {
@@ -144,11 +158,13 @@ func TestAGatewayForASourceWithNoPluginIsRefusedBeforeASecretIsRead(t *testing.T
 
 // @scenario specs/libs/retriever-plugin/behaviours/environment-and-secrets.feature: Every occurrence of a secret in a plugin reply or error reads as the redaction marker
 func TestEveryOccurrenceOfASecretReadsAsTheRedactionMarker(t *testing.T) {
+	t.Parallel()
+
 	const secret = "credential-sentinel-9f2a"
 	reply := okFrame(`{"note":"` + secret + " and " + secret + `","other":"keep me"}`)
 	cmd := newFakeCommand(reply)
 	cmd.stderr = strings.NewReader("error: " + secret + " failed twice with " + secret + "\n")
-	got, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(newMemFiles(pluginBody), cmd, never))
+	got, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(newMemFiles(pluginBody()), cmd, never))
 	if err != nil {
 		t.Fatalf("Call error = %v, want the reply", err)
 	}
@@ -163,14 +179,18 @@ func TestEveryOccurrenceOfASecretReadsAsTheRedactionMarker(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/environment-and-secrets.feature: An empty secret changes no text when redacted
 func TestAnEmptySecretChangesNoText(t *testing.T) {
+	t.Parallel()
+
 	const body = `{"note":"unchanged text"}`
 	cfg := plugin.Config{
 		Plugin:          checkedRef(t),
 		CredentialEnv:   "EXAMPLE_WIKI_API_KEY",
 		CredentialValue: "",
 		Timeout:         time.Second,
+		IdentityEnv:     "",
+		IdentityValue:   "",
 	}
-	got, err := plugin.Call(context.Background(), cfg, "env", nil, seamsWith(newMemFiles(pluginBody), newFakeCommand(okFrame(body)), never))
+	got, err := plugin.Call(context.Background(), cfg, "env", nil, seamsWith(newMemFiles(pluginBody()), newFakeCommand(okFrame(body)), never))
 	if err != nil {
 		t.Fatalf("Call error = %v, want the reply", err)
 	}

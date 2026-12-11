@@ -144,6 +144,8 @@ operations:
 // TestLastPointerFullPageIsLast checks that a full page with isLast true claims no further page: the flag beats the
 // short-page rule, so one request answers both items with no continuation.
 func TestLastPointerFullPageIsLast(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, pageEndYAML))
 	stub.Script("GET", "/v1/projects?limit=2&offset=0",
 		page(`{"values":[{"key":"EXAMPLE-1","name":"First"},{"key":"EXAMPLE-2","name":"Second"}],"isLast":true}`))
@@ -166,6 +168,8 @@ func TestLastPointerFullPageIsLast(t *testing.T) {
 // TestLastPointerMissingIsUnexpected checks that a page with no isLast flag fails with unexpected_response naming the
 // pointer path: the flag is required, so a missing one is a shape the rule does not read.
 func TestLastPointerMissingIsUnexpected(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, pageEndYAML))
 	stub.Script("GET", "/v1/projects?limit=2&offset=0",
 		page(`{"values":[{"key":"EXAMPLE-1","name":"First"}]}`))
@@ -184,6 +188,8 @@ func TestLastPointerMissingIsUnexpected(t *testing.T) {
 // TestCutToLimitKeepsFirstN checks that a page holding more items than the limit keeps the first ones and claims more:
 // three items at a limit of two keep the first two and fetch the next page, so no item is lost from the next page.
 func TestCutToLimitKeepsFirstN(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, pageEndYAML))
 	stub.Script("GET", "/v1/projects?limit=2&offset=0",
 		page(`{"values":[{"key":"EXAMPLE-1","name":"First"},{"key":"EXAMPLE-2","name":"Second"},{"key":"EXAMPLE-3","name":"Third"}],"isLast":true}`))
@@ -206,6 +212,8 @@ func TestCutToLimitKeepsFirstN(t *testing.T) {
 // TestTruncatedNeedsTokenAndNotLast checks that an item of a page with a token and no last flag is marked truncated:
 // the token is present and non-empty and last is false, so every item carries truncated true.
 func TestTruncatedNeedsTokenAndNotLast(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, truncatedYAML))
 	stub.Script("POST", "/v1/search?limit=2",
 		page(`{"issues":[{"key":"EXAMPLE-1"},{"key":"EXAMPLE-2"}],"nextPageToken":"token-1","isLast":false}`))
@@ -231,6 +239,8 @@ func TestTruncatedNeedsTokenAndNotLast(t *testing.T) {
 // TestTruncatedMissingTokenIsFalse checks that an item of a page with no token is not marked truncated: a missing
 // token counts as empty, and a missing last flag counts as false, as the Go code reads them.
 func TestTruncatedMissingTokenIsFalse(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, truncatedYAML))
 	stub.Script("POST", "/v1/search?limit=2",
 		page(`{"issues":[{"key":"EXAMPLE-1"}],"isLast":false}`))
@@ -251,6 +261,8 @@ func TestTruncatedMissingTokenIsFalse(t *testing.T) {
 // TestTruncatedRefusesAWrongShape checks that a token that is not a string and a last flag that is not a bool fail
 // with unexpected_response naming the pointer path: the engine never guesses the shape of the page end.
 func TestTruncatedRefusesAWrongShape(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, truncatedYAML))
 	args := domain.NewArgs(map[string]any{"limit": 2, "jql": "project = EXAMPLE"})
 	stub.Script("POST", "/v1/search?limit=2",
@@ -270,6 +282,8 @@ func TestTruncatedRefusesAWrongShape(t *testing.T) {
 // TestLastPointerRefusesAWrongShape checks that a last flag that is not a bool fails an offset read with
 // unexpected_response naming the pointer path: null counts as missing here, because the flag decides the walk.
 func TestLastPointerRefusesAWrongShape(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, pageEndYAML))
 	args := domain.NewArgs(map[string]any{"limit": 2})
 	stub.Script("GET", "/v1/projects?limit=2&offset=0",
@@ -289,6 +303,8 @@ func TestLastPointerRefusesAWrongShape(t *testing.T) {
 // TestCutToLimitOnCursorKeepsFirstN checks that the cut also applies to a cursor read: a page holding more items
 // than the limit keeps the first ones and marks each item truncated, even with no token and a last flag.
 func TestCutToLimitOnCursorKeepsFirstN(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, truncatedCursorCutYAML(t)))
 	stub.Script("POST", "/v1/search?limit=2",
 		page(`{"issues":[{"key":"EXAMPLE-1"},{"key":"EXAMPLE-2"},{"key":"EXAMPLE-3"}],"isLast":true}`))

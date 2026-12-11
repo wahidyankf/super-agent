@@ -9,6 +9,7 @@ import (
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-testkit/sourcecontract"
 )
 
@@ -24,7 +25,7 @@ func (r *recorder) Fatalf(format string, args ...any) {
 }
 
 // referenceGateway builds the reference fake for a Wiring.
-func referenceGateway(w sourcecontract.Wiring) ports.SourceGateway {
+func referenceGateway(w sourcecontract.Wiring) ports.SourceGateway { //nolint:ireturn // the suite opens each gateway through its port
 	return sourcecontract.NewFake(w)
 }
 
@@ -41,12 +42,14 @@ func (g defectiveGateway) ListCollections(ctx context.Context) ([]domain.Collect
 	return cs[:len(cs)-1], nil
 }
 
-func defectiveReferenceGateway(w sourcecontract.Wiring) ports.SourceGateway {
+func defectiveReferenceGateway(w sourcecontract.Wiring) ports.SourceGateway { //nolint:ireturn // the suite opens each gateway through its port
 	return defectiveGateway{Gateway: sourcecontract.NewFake(w)}
 }
 
 // @scenario specs/libs/retriever-testkit/behaviours/source-contract-suite.feature: The reference fake gateway passes the whole source contract suite
 func TestReferenceFakePassesWholeSourceContractSuite(t *testing.T) {
+	t.Parallel()
+
 	sourcecontract.Run(t, func(_ *testing.T, w sourcecontract.Wiring) ports.SourceGateway {
 		return referenceGateway(w)
 	})
@@ -54,7 +57,9 @@ func TestReferenceFakePassesWholeSourceContractSuite(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/source-contract-suite.feature: A read of an operation that the fake does not serve is refused
 func TestReadOfUnservedOperationIsRefused(t *testing.T) {
-	gw := sourcecontract.NewFake(sourcecontract.Wiring{Dataset: sourcecontract.StandardDataset()})
+	t.Parallel()
+
+	gw := sourcecontract.NewFake(sourcecontract.Wiring{Dataset: sourcecontract.StandardDataset(), Fault: sourcecontract.FaultNone})
 	rec, err := gw.Read(context.Background(), domain.OperationID("users.list"), domain.NewArgs(nil))
 	if !errors.Is(err, domain.ErrUnsupportedOperation) {
 		t.Fatalf("error = %v, want unsupported operation", err)
@@ -66,7 +71,9 @@ func TestReadOfUnservedOperationIsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/source-contract-suite.feature: The documents of an unknown collection report collection not found
 func TestDocumentsOfUnknownCollectionReportCollectionNotFound(t *testing.T) {
-	gw := sourcecontract.NewFake(sourcecontract.Wiring{Dataset: sourcecontract.StandardDataset()})
+	t.Parallel()
+
+	gw := sourcecontract.NewFake(sourcecontract.Wiring{Dataset: sourcecontract.StandardDataset(), Fault: sourcecontract.FaultNone})
 	args := domain.NewArgs(map[string]any{"collectionId": "col-missing"})
 	_, err := gw.Read(context.Background(), domain.OpCollectionsDocuments, args)
 	if !errors.Is(err, domain.ErrCollectionNotFound) {
@@ -79,7 +86,9 @@ func TestDocumentsOfUnknownCollectionReportCollectionNotFound(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/source-contract-suite.feature: The documents read filters by collection
 func TestDocumentsReadFiltersByCollection(t *testing.T) {
-	gw := sourcecontract.NewFake(sourcecontract.Wiring{Dataset: sourcecontract.StandardDataset()})
+	t.Parallel()
+
+	gw := sourcecontract.NewFake(sourcecontract.Wiring{Dataset: sourcecontract.StandardDataset(), Fault: sourcecontract.FaultNone})
 	args := domain.NewArgs(map[string]any{"collectionId": "col-tree", "offset": 0, "limit": 50})
 	rec, err := gw.Read(context.Background(), domain.OpDocumentsList, args)
 	if err != nil {
@@ -98,6 +107,8 @@ func TestDocumentsReadFiltersByCollection(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/source-contract-suite.feature: A check that a gateway fails reports its defect once
 func TestCheckThatGatewayFailsReportsItsDefectOnce(t *testing.T) {
+	t.Parallel()
+
 	profile := sourcecontract.OutlineProfile()
 	rec := &recorder{}
 	for _, name := range sourcecontract.CheckNames(profile) {
@@ -112,6 +123,8 @@ func TestCheckThatGatewayFailsReportsItsDefectOnce(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/source-contract-suite.feature: Every check of the suite passes the fake gateway when run on its own
 func TestEveryCheckPassesFakeGatewayWhenRunOnItsOwn(t *testing.T) {
+	t.Parallel()
+
 	profile := sourcecontract.OutlineProfile()
 	names := sourcecontract.CheckNames(profile)
 	if len(names) == 0 {
@@ -130,6 +143,8 @@ func TestEveryCheckPassesFakeGatewayWhenRunOnItsOwn(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/source-contract-suite.feature: A nested record is shown as plain values
 func TestNestedRecordIsShownAsPlainValues(t *testing.T) {
+	t.Parallel()
+
 	rec := domain.NewRecord(
 		domain.Field{Name: "outer", Value: domain.NewRecord(domain.Field{Name: "inner", Value: "x"})},
 		domain.Field{Name: "list", Value: domain.NewList([]domain.Record{

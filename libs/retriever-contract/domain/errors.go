@@ -151,29 +151,29 @@ var (
 	// ErrNotFound reports that the server holds no item for the ID of a read whose kind has no own sentinel.
 	ErrNotFound = errors.New("not found")
 	// ErrKeyRejected reports that the source refused the API key (HTTP 401).
-	ErrKeyRejected = errors.New("Outline rejected the API key")
+	ErrKeyRejected = errors.New("Outline rejected the API key") //nolint:staticcheck // ST1005: the text starts with the product name, and the CLI prints it as it is.
 	// ErrAccessDenied reports that the source refused access for this key (HTTP 403).
-	ErrAccessDenied = errors.New("Outline denied access")
+	ErrAccessDenied = errors.New("Outline denied access") //nolint:staticcheck // ST1005: the text starts with the product name, and the CLI prints it as it is.
 	// ErrSourceRateLimited reports that the source kept answering HTTP 429 after the retries.
-	ErrSourceRateLimited = errors.New("Outline rate limited the request")
+	ErrSourceRateLimited = errors.New("Outline rate limited the request") //nolint:staticcheck // ST1005: the text starts with the product name, and the CLI prints it as it is.
 	// ErrRetryAfterTooLong reports a Retry-After wait over 60 seconds, which is not waited out.
-	ErrRetryAfterTooLong = errors.New("Outline asked to wait longer than 60 seconds")
+	ErrRetryAfterTooLong = errors.New("Outline asked to wait longer than 60 seconds") //nolint:staticcheck // ST1005: the text starts with the product name, and the CLI prints it as it is.
 	// ErrRedirected reports a redirect, which the client never follows.
-	ErrRedirected = errors.New("Outline sent a redirect, which is not followed")
+	ErrRedirected = errors.New("Outline sent a redirect, which is not followed") //nolint:staticcheck // ST1005: the text starts with the product name, and the CLI prints it as it is.
 	// ErrTimedOut reports a request that got no reply in time.
 	ErrTimedOut = errors.New("request to Outline timed out")
 	// ErrHTTPSRequired reports a source URL that is not HTTPS.
 	ErrHTTPSRequired = errors.New("HTTPS is required for Outline")
 	// ErrUnreachable reports a network failure before any reply.
-	ErrUnreachable = errors.New("Outline could not be reached")
+	ErrUnreachable = errors.New("Outline could not be reached") //nolint:staticcheck // ST1005: the text starts with the product name, and the CLI prints it as it is.
 	// ErrBadRequest reports an HTTP 400 reply: the server refused the request as malformed or out of range.
 	ErrBadRequest = errors.New("the server refused the request")
 	// ErrUpstreamFailure reports an HTTP 5xx reply from the source.
-	ErrUpstreamFailure = errors.New("Outline returned an error")
+	ErrUpstreamFailure = errors.New("Outline returned an error") //nolint:staticcheck // ST1005: the text starts with the product name, and the CLI prints it as it is.
 	// ErrUnexpectedResponse reports a reply whose shape the client does not expect. Its text never repeats the body.
 	ErrUnexpectedResponse = errors.New("unexpected response from Outline")
 	// ErrPageCapReached reports that a listing hit the hard page cap of 20 pages.
-	ErrPageCapReached = errors.New("Outline listing reached the page cap of 20 pages")
+	ErrPageCapReached = errors.New("Outline listing reached the page cap of 20 pages") //nolint:staticcheck // ST1005: the text starts with the product name, and the CLI prints it as it is.
 	// ErrReplyTooLarge reports a reply over the 10 MiB body cap. The caller can act on it: a smaller limit.
 	ErrReplyTooLarge = errors.New("the reply was larger than 10 MiB; use a smaller limit")
 	// ErrDocumentConflict reports a document write that the server refused because the document changed since the

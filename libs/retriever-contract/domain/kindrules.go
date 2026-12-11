@@ -49,7 +49,7 @@ func kindPhrase(kind SourceKind) string {
 // already passed zeroFault, so the kind is known.
 func kindFault(position int, src Source) error {
 	if !src.kind.UsesIdentity() && src.identity != (IdentityRef{}) {
-		return SourceFault{Position: position, Field: "identity_env", Err: IdentityNotUsedError{Kind: src.kind}}
+		return SourceFault{Position: position, Field: fieldIdentityEnv, Err: IdentityNotUsedError{Kind: src.kind}}
 	}
 	return nil
 }

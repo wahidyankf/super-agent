@@ -81,11 +81,15 @@ const indexOp = `  - id: example-wiki.docs.index
 
 // @scenario specs/libs/retriever-spec/behaviours/record-fields.feature: A nested record of scalar sub-fields is accepted
 func TestNestedRecordOfScalarSubFieldsIsAccepted(t *testing.T) {
+	t.Parallel()
+
 	requireAccepted(t, withOps(userRecordOp))
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/record-fields.feature: A nested record that holds another record is refused at the inner record
 func TestNestedRecordThatHoldsAnotherRecordIsRefusedAtTheInnerRecord(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, withOps(userRecordOp), "            id:\n              pointer: /user/id\n",
 		"            id:\n              object:\n                key:\n                  pointer: /user/id/key\n")
 	requireRefusedAt(t, doc, "/operations/4/response/fields/user/object/id/object")
@@ -93,8 +97,10 @@ func TestNestedRecordThatHoldsAnotherRecordIsRefusedAtTheInnerRecord(t *testing.
 
 // @scenario specs/libs/retriever-spec/behaviours/record-fields.feature: A nested record with 33 sub-fields is refused at the record
 func TestNestedRecordWith33SubFieldsIsRefusedAtTheRecord(t *testing.T) {
+	t.Parallel()
+
 	var subs strings.Builder
-	for i := 0; i < 33; i++ {
+	for i := range 33 {
 		fmt.Fprintf(&subs, "            f%02d:\n              pointer: /user/f%02d\n", i, i)
 	}
 	doc := mutate(t, withOps(userRecordOp), "          object:\n            id:\n              pointer: /user/id\n            name:\n              pointer: /user/name\n",
@@ -104,6 +110,8 @@ func TestNestedRecordWith33SubFieldsIsRefusedAtTheRecord(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/record-fields.feature: A field that is both a record and a pointer is refused at the field
 func TestFieldThatIsBothRecordAndPointerIsRefusedAtTheField(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, withOps(userRecordOp), "        user:\n          object:",
 		"        user:\n          pointer: /user\n          object:")
 	requireRefusedAt(t, doc, "/operations/4/response/fields/user/pointer")
@@ -111,16 +119,22 @@ func TestFieldThatIsBothRecordAndPointerIsRefusedAtTheField(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/record-fields.feature: An open-key map with flag values is accepted
 func TestOpenKeyMapWithFlagValuesIsAccepted(t *testing.T) {
+	t.Parallel()
+
 	requireAccepted(t, withOps(settingsOp))
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/record-fields.feature: An open-key map whose flag keyword is false is refused
 func TestOpenKeyMapWhoseFlagKeywordIsFalseIsRefused(t *testing.T) {
+	t.Parallel()
+
 	requireRefused(t, mutate(t, withOps(settingsOp), "bool_map: true", "bool_map: false"))
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/record-fields.feature: An open key set spelled any other way is refused
 func TestOpenKeySetSpelledAnyOtherWayIsRefused(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		repl string
@@ -131,6 +145,8 @@ func TestOpenKeySetSpelledAnyOtherWayIsRefused(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			doc := mutate(t, withOps(settingsOp), "          pointer: /settings\n          bool_map: true\n", c.repl)
 			requireRefused(t, doc)
 		})
@@ -139,14 +155,20 @@ func TestOpenKeySetSpelledAnyOtherWayIsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/record-fields.feature: An open-key map that also sets a scalar keyword is refused
 func TestOpenKeyMapThatAlsoSetsAScalarKeywordIsRefused(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, withOps(settingsOp), "          bool_map: true\n", "          bool_map: true\n          format: id\n")
 	requireRefused(t, doc)
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/record-fields.feature: A format name from the closed list is accepted on a reply field
 func TestFormatNameFromClosedListIsAcceptedOnReplyField(t *testing.T) {
+	t.Parallel()
+
 	for _, format := range []string{"id", "uuid", "share-id", "strings"} {
 		t.Run(format, func(t *testing.T) {
+			t.Parallel()
+
 			doc := mutate(t, withOps(indexOp), "        id:\n          pointer: /id\n        slug:",
 				"        id:\n          pointer: /id\n          format: "+format+"\n        slug:")
 			requireAccepted(t, doc)
@@ -156,6 +178,8 @@ func TestFormatNameFromClosedListIsAcceptedOnReplyField(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/record-fields.feature: A format name outside the closed list is refused at the format of the field
 func TestFormatNameOutsideClosedListIsRefusedAtTheFormatOfTheField(t *testing.T) {
+	t.Parallel()
+
 	// The id field of the first operation of the bundled example has the same text, so the id row anchors on the slug
 	// field that follows it, which only the appended index operation holds.
 	cases := []struct {
@@ -182,6 +206,8 @@ func TestFormatNameOutsideClosedListIsRefusedAtTheFormatOfTheField(t *testing.T)
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			requireRefusedAt(t, mutate(t, withOps(indexOp), c.old, c.repl), c.path)
 		})
 	}

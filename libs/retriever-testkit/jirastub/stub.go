@@ -23,6 +23,14 @@ import (
 	"time"
 )
 
+// defaultPageSize and maxPageSize are the page sizes of the faked server: the size of a page that names none, and the
+// largest size it serves. depthBombLevels is how deep the depth-bomb fault nests its description.
+const (
+	defaultPageSize = 50
+	maxPageSize     = 100
+	depthBombLevels = 40
+)
+
 // Paths the stub answers. Each one is a constant of the Jira client's allow-list.
 const (
 	myselfPath        = "/rest/api/3/myself"
@@ -48,21 +56,21 @@ const defaultPageToken = "p0"
 // connection with no reply. EchoToken and EchoEmail put the synthetic secret in an error or non-JSON body, so a test can
 // prove Retriever never shows it.
 type Fault struct {
-	Path               string
-	Status             int
-	RetryAfter         string
-	Location           string
-	Oversize           bool
-	NonJSON            bool
-	MissingMember      bool
-	RepeatToken        bool
-	EmptyPageWithToken bool
-	DepthBomb          bool
-	Hang               bool
-	Drop               bool
-	EchoToken          bool
-	EchoEmail          bool
-	PageToken          string
+	Path               string `json:"Path"`
+	Status             int    `json:"Status"`
+	RetryAfter         string `json:"RetryAfter"`
+	Location           string `json:"Location"`
+	Oversize           bool   `json:"Oversize"`
+	NonJSON            bool   `json:"NonJSON"`
+	MissingMember      bool   `json:"MissingMember"`
+	RepeatToken        bool   `json:"RepeatToken"`
+	EmptyPageWithToken bool   `json:"EmptyPageWithToken"`
+	DepthBomb          bool   `json:"DepthBomb"`
+	Hang               bool   `json:"Hang"`
+	Drop               bool   `json:"Drop"`
+	EchoToken          bool   `json:"EchoToken"`
+	EchoEmail          bool   `json:"EchoEmail"`
+	PageToken          string `json:"PageToken"`
 }
 
 // Request is one request the stub received, in arrival order. Body is the JSON body of a POST, as sent. AuthOK is true when
@@ -71,19 +79,19 @@ type Fault struct {
 // for a request that arrived over TLS, or that an in-process caller sent to an https URL. Bearer and Cookie say only
 // whether those headers were present. InFlight counts the requests in flight when this one arrived, this one included.
 type Request struct {
-	Method     string
-	Path       string
-	Query      string
-	Body       map[string]any
-	AuthOK     bool
-	Status     int
-	At         time.Time
-	Host       string
-	Secure     bool
-	ServerName string
-	Bearer     bool
-	Cookie     bool
-	InFlight   int
+	Method     string         `json:"Method"`
+	Path       string         `json:"Path"`
+	Query      string         `json:"Query"`
+	Body       map[string]any `json:"Body"`
+	AuthOK     bool           `json:"AuthOK"`
+	Status     int            `json:"Status"`
+	At         time.Time      `json:"At"`
+	Host       string         `json:"Host"`
+	Secure     bool           `json:"Secure"`
+	ServerName string         `json:"ServerName"`
+	Bearer     bool           `json:"Bearer"`
+	Cookie     bool           `json:"Cookie"`
+	InFlight   int            `json:"InFlight"`
 }
 
 // Stub is a scripted Jira Cloud. Its methods are safe for concurrent use.
@@ -111,7 +119,7 @@ type Stub struct {
 
 // New returns a stub that accepts the synthetic email and token and nothing else.
 func New(email, token string) *Stub {
-	s := &Stub{
+	stub := &Stub{
 		projects:  append([]Project(nil), defaultProjects...),
 		issues:    append([]Issue(nil), defaultIssues...),
 		comments:  copyComments(defaultComments),
@@ -120,8 +128,8 @@ func New(email, token string) *Stub {
 		now:       time.Now,
 		done:      make(chan struct{}),
 	}
-	s.SetCredentials(email, token)
-	return s
+	stub.SetCredentials(email, token)
+	return stub
 }
 
 // SetCredentials replaces the e-mail address and the token the stub accepts.
@@ -134,8 +142,9 @@ func (s *Stub) SetCredentials(email, token string) {
 	s.basic = "Basic " + base64.StdEncoding.EncodeToString(pair)
 }
 
-// Credentials returns the e-mail address and the token the stub accepts. A test uses them to name the pair it expects.
-func (s *Stub) Credentials() (email, token string) {
+// Credentials returns the e-mail address and then the token the stub accepts. A test uses them to name the pair it
+// expects.
+func (s *Stub) Credentials() (string, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.email, s.token
@@ -290,77 +299,91 @@ func withControl(ctx context.Context) (context.Context, *replyControl) {
 
 // controlFrom returns the replyControl of an in-process request, or nil for a request that came over a socket.
 func controlFrom(ctx context.Context) *replyControl {
-	ctl, _ := ctx.Value(controlKey{}).(*replyControl)
+	ctl, isControl := ctx.Value(controlKey{}).(*replyControl)
+	if !isControl {
+		return nil
+	}
 	return ctl
 }
 
 // ServeHTTP answers one request: the fault, then the credential check, then the route. Each request is recorded once.
-func (s *Stub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	req, body := s.arrive(r)
+func (s *Stub) ServeHTTP(writer http.ResponseWriter, incoming *http.Request) {
+	req, body := s.arrive(incoming)
 
 	s.mu.Lock()
-	fault, faulted := s.faultFor(r.URL.Path)
+	fault, faulted := s.faultFor(incoming.URL.Path)
 	email, token := s.email, s.token
 	cookie := s.cookie
 	s.mu.Unlock()
 
 	if cookie != "" {
-		w.Header().Set("Set-Cookie", cookie)
+		writer.Header().Set("Set-Cookie", cookie)
 	}
 	switch {
 	case faulted && fault.Hang:
 		// The stub received the request, so it is recorded before the wait. The wait ends when the caller gives up or the stub closes.
 		s.record(req)
-		if ctl := controlFrom(r.Context()); ctl != nil {
-			ctl.hung = true
-		} else {
-			s.runHoldHook()
-			select {
-			case <-r.Context().Done():
-			case <-s.done:
-			}
-		}
+		s.hang(incoming)
 		s.depart()
 		return
 	case faulted && fault.Drop:
-		if ctl := controlFrom(r.Context()); ctl != nil {
-			ctl.dropped = true
-		} else {
-			hijackAndClose(w)
-		}
+		drop(writer, incoming)
 	case faulted:
-		req.Status = writeFault(w, fault, r.URL.Path, email, token)
+		req.Status = writeFault(writer, fault, incoming.URL.Path, email, token)
 	case !req.AuthOK:
-		req.Status = writeError(w, http.StatusUnauthorized, "Client must be authenticated to access this resource.")
+		req.Status = writeError(writer, http.StatusUnauthorized, "Client must be authenticated to access this resource.")
 	default:
-		req.Status = s.route(w, r, body)
+		req.Status = s.route(writer, incoming, body)
 	}
 	s.depart()
 	s.record(req)
 }
 
+// hang holds a hung request until the caller gives up or the stub closes. An in-process call is marked hung instead.
+func (s *Stub) hang(incoming *http.Request) {
+	if ctl := controlFrom(incoming.Context()); ctl != nil {
+		ctl.hung = true
+		return
+	}
+	s.runHoldHook()
+	select {
+	case <-incoming.Context().Done():
+	case <-s.done:
+	}
+}
+
+// drop closes the connection of a dropped request without a reply. An in-process call is marked dropped instead.
+func drop(writer http.ResponseWriter, incoming *http.Request) {
+	if ctl := controlFrom(incoming.Context()); ctl != nil {
+		ctl.dropped = true
+		return
+	}
+	hijackAndClose(writer)
+}
+
 // arrive builds the record of one request as it arrives, and counts it as in flight. It returns the JSON body too.
-func (s *Stub) arrive(r *http.Request) (Request, map[string]any) {
-	body := readJSONBody(r)
-	auth := r.Header.Get("Authorization")
+func (s *Stub) arrive(req *http.Request) (Request, map[string]any) {
+	body := readJSONBody(req)
+	auth := req.Header.Get("Authorization")
 	authOK := s.authOK(auth)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.inFlight++
 	return Request{
-		Method:     r.Method,
-		Path:       r.URL.Path,
-		Query:      r.URL.RawQuery,
+		Method:     req.Method,
+		Path:       req.URL.Path,
+		Query:      req.URL.RawQuery,
 		Body:       body,
 		AuthOK:     authOK,
 		At:         s.now(),
-		Host:       r.Host,
-		Secure:     r.TLS != nil || r.URL.Scheme == "https",
-		ServerName: serverName(r),
+		Host:       req.Host,
+		Secure:     req.TLS != nil || req.URL.Scheme == "https",
+		ServerName: serverName(req),
 		Bearer:     strings.HasPrefix(auth, "Bearer "),
-		Cookie:     r.Header.Get("Cookie") != "",
+		Cookie:     req.Header.Get("Cookie") != "",
 		InFlight:   s.inFlight,
+		Status:     0,
 	}, body
 }
 
@@ -389,7 +412,7 @@ func hijackAndClose(w http.ResponseWriter) {
 	if err != nil {
 		return
 	}
-	_ = conn.Close()
+	_ = conn.Close() //nolint:errcheck // the connection is dropped on purpose, and a failed close drops it too
 }
 
 // authOK reports whether the Authorization header is the expected Basic credential. The comparison is constant-time.
@@ -426,24 +449,29 @@ func (s *Stub) record(req Request) {
 }
 
 // route answers one authenticated request by method and path. It returns the status it wrote.
-func (s *Stub) route(w http.ResponseWriter, r *http.Request, body map[string]any) int {
+func (s *Stub) route(writer http.ResponseWriter, req *http.Request, body map[string]any) int {
 	switch {
-	case r.URL.Path == removedSearchPath:
-		return writeError(w, http.StatusGone, "This Jira server does not offer the endpoint.")
-	case r.URL.Path == myselfPath && r.Method == http.MethodGet:
-		return s.answerMyself(w)
-	case r.URL.Path == projectSearchPath && r.Method == http.MethodGet:
-		return s.answerProjects(w, r)
-	case r.URL.Path == jqlSearchPath && r.Method == http.MethodPost:
-		return s.answerSearch(w, body)
-	case strings.HasPrefix(r.URL.Path, issuePrefix) && r.Method == http.MethodGet:
-		rest := strings.TrimPrefix(r.URL.Path, issuePrefix)
-		if key, ok := strings.CutSuffix(rest, "/comment"); ok {
-			return s.answerComments(w, r, key)
-		}
-		return s.answerIssue(w, rest)
+	case req.URL.Path == removedSearchPath:
+		return writeError(writer, http.StatusGone, "This Jira server does not offer the endpoint.")
+	case req.URL.Path == myselfPath && req.Method == http.MethodGet:
+		return s.answerMyself(writer)
+	case req.URL.Path == projectSearchPath && req.Method == http.MethodGet:
+		return s.answerProjects(writer, req)
+	case req.URL.Path == jqlSearchPath && req.Method == http.MethodPost:
+		return s.answerSearch(writer, body)
+	case strings.HasPrefix(req.URL.Path, issuePrefix) && req.Method == http.MethodGet:
+		return s.answerIssuePath(writer, req)
 	}
-	return writeError(w, http.StatusNotFound, "Not found.")
+	return writeError(writer, http.StatusNotFound, "Not found.")
+}
+
+// answerIssuePath answers a GET under the issue path: the comments of an issue, or the issue itself.
+func (s *Stub) answerIssuePath(writer http.ResponseWriter, req *http.Request) int {
+	rest := strings.TrimPrefix(req.URL.Path, issuePrefix)
+	if key, ok := strings.CutSuffix(rest, "/comment"); ok {
+		return s.answerComments(writer, req, key)
+	}
+	return s.answerIssue(writer, rest)
 }
 
 // answerMyself writes the signed-in account. It carries the e-mail address, so a test can prove Retriever never echoes it.
@@ -462,15 +490,15 @@ func (s *Stub) answerMyself(w http.ResponseWriter) int {
 }
 
 // answerProjects writes one page of projects, filtered by the query text when one is given.
-func (s *Stub) answerProjects(w http.ResponseWriter, r *http.Request) int {
-	query := strings.ToLower(r.URL.Query().Get("query"))
-	var matched []Project
+func (s *Stub) answerProjects(writer http.ResponseWriter, req *http.Request) int {
+	query := strings.ToLower(req.URL.Query().Get("query"))
+	matched := []Project{}
 	for _, p := range s.Projects() {
 		if query == "" || strings.Contains(strings.ToLower(p.Key), query) || strings.Contains(strings.ToLower(p.Name), query) {
 			matched = append(matched, p)
 		}
 	}
-	start, size := page(r, 50)
+	start, size := page(req, defaultPageSize)
 	end := min(start+size, len(matched))
 	var values []map[string]any
 	for i := min(start, len(matched)); i < end; i++ {
@@ -482,27 +510,27 @@ func (s *Stub) answerProjects(w http.ResponseWriter, r *http.Request) int {
 	if values == nil {
 		values = []map[string]any{}
 	}
-	return writeJSON(w, http.StatusOK, map[string]any{
+	return writeJSON(writer, http.StatusOK, map[string]any{
 		"startAt": start, "maxResults": size, "total": len(matched), "isLast": end >= len(matched), "values": values,
 	})
 }
 
 // answerSearch writes one page of issues for a JQL body. The stub refuses an empty JQL, a JQL with no "=" clause (it is
 // unbounded), and a JQL that names the word "invalid", with 400. Otherwise it filters the issues by a project clause.
-func (s *Stub) answerSearch(w http.ResponseWriter, body map[string]any) int {
-	jql, _ := body["jql"].(string)
+func (s *Stub) answerSearch(writer http.ResponseWriter, body map[string]any) int {
+	jql := stringField(body, "jql")
 	if strings.TrimSpace(jql) == "" || !strings.Contains(jql, "=") || strings.Contains(jql, "invalid") {
-		return writeError(w, http.StatusBadRequest, "Invalid JQL.")
+		return writeError(writer, http.StatusBadRequest, "Invalid JQL.")
 	}
 	project := projectClause(jql)
-	var matched []Issue
+	matched := []Issue{}
 	for _, is := range s.Issues() {
 		if project == "" || strings.HasPrefix(is.Key, project+"-") {
 			matched = append(matched, is)
 		}
 	}
-	size := intField(body, "maxResults", 50)
-	size = min(max(size, 1), 100)
+	size := intField(body, "maxResults", defaultPageSize)
+	size = min(max(size, 1), maxPageSize)
 	start := offsetToken(stringField(body, "nextPageToken"))
 	end := min(start+size, len(matched))
 	issues := []map[string]any{}
@@ -513,42 +541,45 @@ func (s *Stub) answerSearch(w http.ResponseWriter, body map[string]any) int {
 	if end < len(matched) {
 		reply["nextPageToken"] = "p" + strconv.Itoa(end) // a token that names the next offset
 	}
-	return writeJSON(w, http.StatusOK, reply)
+	return writeJSON(writer, http.StatusOK, reply)
 }
 
 // answerIssue writes one issue with the fields Retriever reads. An unknown key is 404. A description that is not JSON is
 // written as it is, so the reply itself is not JSON.
-func (s *Stub) answerIssue(w http.ResponseWriter, key string) int {
-	is, ok := s.issue(key)
+func (s *Stub) answerIssue(writer http.ResponseWriter, key string) int {
+	issue, ok := s.issue(key)
 	if !ok {
-		return writeError(w, http.StatusNotFound, "Issue does not exist or you do not have permission to see it.")
+		return writeError(writer, http.StatusNotFound, "Issue does not exist or you do not have permission to see it.")
 	}
-	if len(is.Description) > 0 && !json.Valid(is.Description) {
-		return writeRaw(w, http.StatusOK, []byte(`{"id":"`+is.ID+`","key":"`+is.Key+`","fields":{"description":`+string(is.Description)+`}}`))
+	if len(issue.Description) > 0 && !json.Valid(issue.Description) {
+		return writeRaw(writer, http.StatusOK, []byte(`{"id":"`+issue.ID+`","key":"`+issue.Key+`","fields":{"description":`+string(issue.Description)+`}}`))
 	}
-	return writeJSON(w, http.StatusOK, map[string]any{"id": is.ID, "key": is.Key, "fields": issueFieldsJSON(is)})
+	return writeJSON(writer, http.StatusOK, map[string]any{"id": issue.ID, "key": issue.Key, "fields": issueFieldsJSON(issue)})
 }
 
 // answerComments writes one page of the comments of an issue. An unknown issue is 404; an issue with none is an empty page.
-func (s *Stub) answerComments(w http.ResponseWriter, r *http.Request, key string) int {
+func (s *Stub) answerComments(writer http.ResponseWriter, req *http.Request, key string) int {
 	if _, ok := s.issue(key); !ok {
-		return writeError(w, http.StatusNotFound, "Issue does not exist or you do not have permission to see it.")
+		return writeError(writer, http.StatusNotFound, "Issue does not exist or you do not have permission to see it.")
 	}
-	all := s.Comments()[key]
-	start, size := page(r, 50)
+	all, found := s.Comments()[key]
+	if !found {
+		all = []Comment{}
+	}
+	start, size := page(req, defaultPageSize)
 	end := min(start+size, len(all))
 	values := []map[string]any{}
 	for i := min(start, len(all)); i < end; i++ {
-		c := all[i]
+		comment := all[i]
 		values = append(values, map[string]any{
-			"id":      c.ID,
-			"author":  map[string]any{"displayName": c.Author, "accountId": "acc-" + c.ID},
-			"created": c.Created,
-			"updated": c.Updated,
-			"body":    c.Body,
+			"id":      comment.ID,
+			"author":  map[string]any{"displayName": comment.Author, "accountId": "acc-" + comment.ID},
+			"created": comment.Created,
+			"updated": comment.Updated,
+			"body":    comment.Body,
 		})
 	}
-	return writeJSON(w, http.StatusOK, map[string]any{
+	return writeJSON(writer, http.StatusOK, map[string]any{
 		"startAt": start, "maxResults": size, "total": len(all), "comments": values,
 	})
 }
@@ -564,43 +595,43 @@ func (s *Stub) issue(key string) (Issue, bool) {
 }
 
 // issueSummaryJSON returns one issue as a search row, with the fixed fields of the client's search list.
-func issueSummaryJSON(is Issue) map[string]any {
+func issueSummaryJSON(issue Issue) map[string]any {
 	return map[string]any{
-		"id": is.ID, "key": is.Key,
+		"id": issue.ID, "key": issue.Key,
 		"fields": map[string]any{
-			"summary":   is.Summary,
-			"status":    map[string]any{"name": is.Status},
-			"issuetype": map[string]any{"name": is.Type},
-			"priority":  map[string]any{"name": is.Priority},
-			"assignee":  nameOrNull(is.Assignee),
-			"updated":   is.Updated,
-			"project":   map[string]any{"key": projectOf(is.Key)},
-			"parent":    keyOrNull(is.Parent),
+			"summary":   issue.Summary,
+			"status":    map[string]any{"name": issue.Status},
+			"issuetype": map[string]any{"name": issue.Type},
+			"priority":  map[string]any{"name": issue.Priority},
+			"assignee":  nameOrNull(issue.Assignee),
+			"updated":   issue.Updated,
+			"project":   map[string]any{"key": projectOf(issue.Key)},
+			"parent":    keyOrNull(issue.Parent),
 		},
 	}
 }
 
 // issueFieldsJSON returns the fields of one issue, as the issue endpoint sends them.
-func issueFieldsJSON(is Issue) map[string]any {
+func issueFieldsJSON(issue Issue) map[string]any {
 	description := any(nil)
-	if len(is.Description) > 0 && string(is.Description) != "null" {
-		description = json.RawMessage(is.Description)
+	if len(issue.Description) > 0 && string(issue.Description) != "null" {
+		description = issue.Description
 	}
 	return map[string]any{
-		"summary":     is.Summary,
+		"summary":     issue.Summary,
 		"description": description,
-		"issuetype":   map[string]any{"name": is.Type},
-		"status":      map[string]any{"name": is.Status},
-		"priority":    map[string]any{"name": is.Priority},
-		"resolution":  nameOrNull(is.Resolution),
-		"assignee":    nameOrNull(is.Assignee),
-		"reporter":    nameOrNull(is.Reporter),
-		"labels":      is.Labels,
-		"created":     is.Created,
-		"updated":     is.Updated,
-		"duedate":     nullable(is.Due),
-		"project":     map[string]any{"key": projectOf(is.Key), "name": "Example Org"},
-		"parent":      keyOrNull(is.Parent),
+		"issuetype":   map[string]any{"name": issue.Type},
+		"status":      map[string]any{"name": issue.Status},
+		"priority":    map[string]any{"name": issue.Priority},
+		"resolution":  nameOrNull(issue.Resolution),
+		"assignee":    nameOrNull(issue.Assignee),
+		"reporter":    nameOrNull(issue.Reporter),
+		"labels":      issue.Labels,
+		"created":     issue.Created,
+		"updated":     issue.Updated,
+		"duedate":     nullable(issue.Due),
+		"project":     map[string]any{"key": projectOf(issue.Key), "name": "Example Org"},
+		"parent":      keyOrNull(issue.Parent),
 	}
 }
 
@@ -655,14 +686,14 @@ func projectClause(jql string) string {
 }
 
 // page reads startAt and maxResults from the query string, with a default size, and bounds the size to 1 to 100.
-func page(r *http.Request, defaultSize int) (start, size int) {
+func page(r *http.Request, defaultSize int) (int, int) {
 	q := r.URL.Query()
-	start = max(atoi(q.Get("startAt")), 0)
-	size = atoi(q.Get("maxResults"))
+	start := max(atoi(q.Get("startAt")), 0)
+	size := atoi(q.Get("maxResults"))
 	if size <= 0 {
 		size = defaultSize
 	}
-	return start, min(size, 100)
+	return start, min(size, maxPageSize)
 }
 
 // offsetToken encodes an offset as a page token, and reads one back. A token that does not parse is offset 0.
@@ -694,8 +725,11 @@ func intField(body map[string]any, key string, def int) int {
 
 // stringField reads a string member of a JSON body, or "".
 func stringField(body map[string]any, key string) string {
-	s, _ := body[key].(string)
-	return s
+	text, isText := body[key].(string)
+	if !isText {
+		return ""
+	}
+	return text
 }
 
 // readJSONBody reads a JSON object from a request body, up to maxRequestBody. A body that is not a JSON object is nil.
@@ -727,7 +761,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) int {
 func writeRaw(w http.ResponseWriter, status int, data []byte) int {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_, _ = w.Write(data)
+	_, _ = w.Write(data) //nolint:errcheck // the client sees a failed write as its own error
 	return status
 }
 
@@ -738,56 +772,66 @@ func writeError(w http.ResponseWriter, status int, message string) int {
 
 // writeFault writes the scripted reply and returns its status. The echo switches add the synthetic e-mail address or token
 // to the body, so a test can check that Retriever shows neither.
-func writeFault(w http.ResponseWriter, f Fault, path, email, token string) int {
-	switch {
-	case f.Oversize:
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.Copy(w, io.MultiReader(strings.NewReader(`{"x":"`), repeatReader('a', oversizeReply), strings.NewReader(`"}`)))
-		return http.StatusOK
-	case f.NonJSON:
-		w.Header().Set("Content-Type", "text/html")
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, "<html><body>Log in to continue"+echoText(f, email, token)+"</body></html>")
-		return http.StatusOK
-	case f.MissingMember:
-		return writeJSON(w, http.StatusOK, map[string]any{"unexpected": true})
-	case f.RepeatToken:
-		token := f.PageToken
-		if token == "" {
-			token = defaultPageToken
-		}
-		// One issue keeps the page non-empty, so a client reads the repeated token on its second request, not on the first.
-		return writeJSON(w, http.StatusOK, map[string]any{
-			"issues": []any{issueSummaryJSON(defaultIssues[0])}, "isLast": false, "nextPageToken": token,
-		})
-	case f.EmptyPageWithToken:
-		return writeJSON(w, http.StatusOK, map[string]any{"issues": []any{}, "isLast": false, "nextPageToken": "p500"})
-	case f.DepthBomb:
-		return writeJSON(w, http.StatusOK, map[string]any{"id": "10012", "key": IssueKey, "fields": map[string]any{
-			"summary": "Depth bomb", "description": json.RawMessage(nestedADF(40)), "issuetype": map[string]any{"name": "Bug"},
-			"status": map[string]any{"name": "To Do"}, "priority": map[string]any{"name": "Medium"}, "labels": []string{},
-			"created": "2026-11-02T09:15:00.000+0700", "updated": "2026-11-02T09:15:00.000+0700", "project": map[string]any{"key": ProjectKey},
-		}})
+func writeFault(writer http.ResponseWriter, fault Fault, path, email, token string) int {
+	if status, ok := writeShapedFault(writer, fault, email, token); ok {
+		return status
 	}
-	if f.Location != "" {
-		w.Header().Set("Location", f.Location)
+	if fault.Location != "" {
+		writer.Header().Set("Location", fault.Location)
 	}
-	if f.RetryAfter != "" {
-		w.Header().Set("Retry-After", f.RetryAfter)
+	if fault.RetryAfter != "" {
+		writer.Header().Set("Retry-After", fault.RetryAfter)
 	}
-	status := f.Status
+	status := fault.Status
 	if status == 0 {
 		status = http.StatusFound
-		if f.Location == "" {
+		if fault.Location == "" {
 			status = http.StatusInternalServerError
 		}
 	}
 	if status >= 300 && status < 400 {
-		w.WriteHeader(status)
+		writer.WriteHeader(status)
 		return status
 	}
-	return writeError(w, status, fmt.Sprintf("Scripted fault for %s.%s", path, echoText(f, email, token)))
+	return writeError(writer, status, fmt.Sprintf("Scripted fault for %s.%s", path, echoText(fault, email, token)))
+}
+
+// writeShapedFault writes the fault replies that have a shape of their own, and reports whether the fault was one.
+func writeShapedFault(writer http.ResponseWriter, fault Fault, email, token string) (int, bool) {
+	switch {
+	case fault.Oversize:
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		//nolint:errcheck // the client sees a failed write as its own error
+		_, _ = io.Copy(writer, io.MultiReader(strings.NewReader(`{"x":"`), repeatReader('a', oversizeReply), strings.NewReader(`"}`)))
+		return http.StatusOK, true
+	case fault.NonJSON:
+		writer.Header().Set("Content-Type", "text/html")
+		writer.WriteHeader(http.StatusOK)
+		//nolint:errcheck // the client sees a failed write as its own error
+		_, _ = io.WriteString(writer, "<html><body>Log in to continue"+echoText(fault, email, token)+"</body></html>")
+		return http.StatusOK, true
+	case fault.MissingMember:
+		return writeJSON(writer, http.StatusOK, map[string]any{"unexpected": true}), true
+	case fault.RepeatToken:
+		pageToken := fault.PageToken
+		if pageToken == "" {
+			pageToken = defaultPageToken
+		}
+		// One issue keeps the page non-empty, so a client reads the repeated token on its second request, not on the first.
+		return writeJSON(writer, http.StatusOK, map[string]any{
+			"issues": []any{issueSummaryJSON(defaultIssues[0])}, "isLast": false, "nextPageToken": pageToken,
+		}), true
+	case fault.EmptyPageWithToken:
+		return writeJSON(writer, http.StatusOK, map[string]any{"issues": []any{}, "isLast": false, "nextPageToken": "p500"}), true
+	case fault.DepthBomb:
+		return writeJSON(writer, http.StatusOK, map[string]any{"id": "10012", "key": IssueKey, "fields": map[string]any{
+			"summary": "Depth bomb", "description": json.RawMessage(nestedADF(depthBombLevels)), "issuetype": map[string]any{"name": "Bug"},
+			"status": map[string]any{"name": "To Do"}, "priority": map[string]any{"name": "Medium"}, "labels": []string{},
+			"created": "2026-11-02T09:15:00.000+0700", "updated": "2026-11-02T09:15:00.000+0700", "project": map[string]any{"key": ProjectKey},
+		}}), true
+	}
+	return 0, false
 }
 
 // echoText returns the synthetic secrets that a fault's echo switches ask to repeat, each with a leading space.
@@ -805,7 +849,7 @@ func echoText(f Fault, email, token string) string {
 // nestedADF returns a document whose paragraph sits depth panels deep.
 func nestedADF(depth int) string {
 	inner := `{"type":"paragraph","content":[{"type":"text","text":"too deep"}]}`
-	for i := 0; i < depth; i++ {
+	for range depth {
 		inner = `{"type":"panel","content":[` + inner + `]}`
 	}
 	return `{"type":"doc","version":1,"content":[` + inner + `]}`

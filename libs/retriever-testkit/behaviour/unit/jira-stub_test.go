@@ -25,6 +25,8 @@ const (
 )
 
 // fixedNow is the clock of every unit test of the Jira stub, so no test reads the process clock.
+//
+//nolint:gochecknoglobals // a fixed instant the tests share; a time.Time cannot be a constant
 var fixedNow = time.Date(2026, time.November, 22, 9, 0, 0, 0, time.UTC)
 
 func fixedClock() time.Time {
@@ -58,8 +60,15 @@ func newJiraStub(t *testing.T) *jirastub.Stub {
 	return stub
 }
 
+// callReply is what a scenario reads of a reply after the call has read and closed its body.
+type callReply struct {
+	StatusCode int
+	Header     http.Header
+}
+
 // sendJira makes one call through the in-process transport of stub, with auth as the Authorization header when it is set.
-func sendJira(stub *jirastub.Stub, method, path, auth, body string) (*http.Response, []byte, error) {
+// The reply is nil when no reply came back.
+func sendJira(stub *jirastub.Stub, method, path, auth, body string) (*callReply, []byte, error) {
 	client := &http.Client{Transport: stub.RoundTripper()}
 	var reader io.Reader
 	if body != "" {
@@ -67,22 +76,28 @@ func sendJira(stub *jirastub.Stub, method, path, auth, body string) (*http.Respo
 	}
 	req, err := http.NewRequestWithContext(context.Background(), method, jiraBase+path, reader)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("build the request: %w", err)
 	}
 	if auth != "" {
 		req.Header.Set("Authorization", auth)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("send the request: %w", err)
 	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(resp.Body)
-	return resp, data, err
+	data, readErr := io.ReadAll(resp.Body)
+	closeErr := resp.Body.Close()
+	reply := &callReply{StatusCode: resp.StatusCode, Header: resp.Header}
+	if err := errors.Join(readErr, closeErr); err != nil {
+		return reply, data, fmt.Errorf("read the reply: %w", err)
+	}
+	return reply, data, nil
 }
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: The stub certificate covers the catalog hosts and loopback for a year
 func TestStubCertificateCoversCatalogHostsAndLoopbackForYear(t *testing.T) {
+	t.Parallel()
+
 	cert, err := jirastub.NewCertificate(fixedNow, &fixedRandom{})
 	if err != nil {
 		t.Fatalf("make the certificate: %v", err)
@@ -91,7 +106,7 @@ func TestStubCertificateCoversCatalogHostsAndLoopbackForYear(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse the certificate: %v", err)
 	}
-	for _, host := range append([]string{"127.0.0.1", "::1"}, jirastub.CatalogHosts...) {
+	for _, host := range append([]string{"127.0.0.1", "::1"}, jirastub.CatalogHosts()...) {
 		if err := leaf.VerifyHostname(host); err != nil {
 			t.Fatalf("the certificate does not cover %s: %v", host, err)
 		}
@@ -106,6 +121,8 @@ func TestStubCertificateCoversCatalogHostsAndLoopbackForYear(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: A call with a wrong account or token, or no Basic header, is refused
 func TestCallWithWrongAccountOrTokenOrNoBasicHeaderIsRefused(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		header string
 		auth   string
@@ -117,6 +134,8 @@ func TestCallWithWrongAccountOrTokenOrNoBasicHeaderIsRefused(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.header, func(t *testing.T) {
+			t.Parallel()
+
 			resp, _, err := sendJira(newJiraStub(t), http.MethodGet, jiraMyself, c.auth, "")
 			if err != nil {
 				t.Fatalf("call: %v", err)
@@ -130,6 +149,8 @@ func TestCallWithWrongAccountOrTokenOrNoBasicHeaderIsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: A path the stub does not offer is answered with HTTP 404
 func TestPathStubDoesNotOfferIsAnsweredWith404(t *testing.T) {
+	t.Parallel()
+
 	resp, _, err := sendJira(newJiraStub(t), http.MethodGet, "/rest/api/3/unknown", basicHeader(jiraEmail, jiraToken), "")
 	if err != nil {
 		t.Fatalf("call: %v", err)
@@ -141,6 +162,8 @@ func TestPathStubDoesNotOfferIsAnsweredWith404(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: A JQL search returns the page size asked for and the project of the clause
 func TestJQLSearchReturnsPageSizeAndProjectOfClause(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		jql     string
 		size    int
@@ -149,11 +172,13 @@ func TestJQLSearchReturnsPageSizeAndProjectOfClause(t *testing.T) {
 		{"project = EXAMPLE", 2, "EXAMPLE"},
 		{`project = "EXAMPLE"`, 50, "EXAMPLE"},
 	}
-	for _, c := range cases {
-		t.Run(c.jql, func(t *testing.T) {
+	for _, item := range cases {
+		t.Run(item.jql, func(t *testing.T) {
+			t.Parallel()
+
 			stub := newJiraStub(t)
 			stub.SetIssues(jirastub.NumberedIssues("EXAMPLE", 5))
-			body := fmt.Sprintf(`{"jql":%q,"maxResults":%d}`, c.jql, c.size)
+			body := fmt.Sprintf(`{"jql":%q,"maxResults":%d}`, item.jql, item.size)
 			_, data, err := sendJira(stub, http.MethodPost, jiraSearch, basicHeader(jiraEmail, jiraToken), body)
 			if err != nil {
 				t.Fatalf("search: %v", err)
@@ -166,12 +191,12 @@ func TestJQLSearchReturnsPageSizeAndProjectOfClause(t *testing.T) {
 			if err := json.Unmarshal(data, &reply); err != nil {
 				t.Fatalf("decode the page: %v", err)
 			}
-			if len(reply.Issues) == 0 || len(reply.Issues) > c.size {
-				t.Fatalf("the page holds %d issues, want between 1 and %d", len(reply.Issues), c.size)
+			if len(reply.Issues) == 0 || len(reply.Issues) > item.size {
+				t.Fatalf("the page holds %d issues, want between 1 and %d", len(reply.Issues), item.size)
 			}
 			for _, issue := range reply.Issues {
-				if !strings.HasPrefix(issue.Key, c.project+"-") {
-					t.Fatalf("issue %s is not of project %s", issue.Key, c.project)
+				if !strings.HasPrefix(issue.Key, item.project+"-") {
+					t.Fatalf("issue %s is not of project %s", issue.Key, item.project)
 				}
 			}
 		})
@@ -180,6 +205,8 @@ func TestJQLSearchReturnsPageSizeAndProjectOfClause(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: A JQL search answers the page that its next page token names
 func TestJQLSearchAnswersPageNamedByNextPageToken(t *testing.T) {
+	t.Parallel()
+
 	stub := newJiraStub(t)
 	stub.SetIssues(jirastub.NumberedIssues("EXAMPLE", 5))
 	body := `{"jql":"project = EXAMPLE","maxResults":2,"nextPageToken":"p2"}`
@@ -202,6 +229,8 @@ func TestJQLSearchAnswersPageNamedByNextPageToken(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: A JQL search with an unknown next page token answers the first page
 func TestJQLSearchWithUnknownNextPageTokenAnswersFirstPage(t *testing.T) {
+	t.Parallel()
+
 	stub := newJiraStub(t)
 	stub.SetIssues(jirastub.NumberedIssues("EXAMPLE", 5))
 	body := `{"jql":"project = EXAMPLE","maxResults":2,"nextPageToken":"bad"}`
@@ -224,6 +253,8 @@ func TestJQLSearchWithUnknownNextPageTokenAnswersFirstPage(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: A JQL search reads only a JSON object body within its size cap
 func TestJQLSearchReadsOnlyJSONObjectBody(t *testing.T) {
+	t.Parallel()
+
 	stub := newJiraStub(t)
 	stub.SetIssues(jirastub.NumberedIssues("EXAMPLE", 5))
 	resp, data, err := sendJira(stub, http.MethodPost, jiraSearch, basicHeader(jiraEmail, jiraToken), `[{"jql":"project = EXAMPLE"}]`)
@@ -237,6 +268,8 @@ func TestJQLSearchReadsOnlyJSONObjectBody(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: The comments list pages from startAt and falls back on a bad value
 func TestCommentsListPagesFromStartAtAndFallsBack(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		query  string
 		offset int
@@ -244,16 +277,20 @@ func TestCommentsListPagesFromStartAtAndFallsBack(t *testing.T) {
 		{"startAt=1", 1},
 		{"startAt=not-a-number", 0},
 	}
-	for _, c := range cases {
-		t.Run(c.query, func(t *testing.T) {
+	for _, item := range cases {
+		t.Run(item.query, func(t *testing.T) {
+			t.Parallel()
+
 			stub := newJiraStub(t)
 			stub.SetIssues([]jirastub.Issue{jirastub.NewIssue("EXAMPLE-1", "Login", nil)})
 			comment := func(id string) jirastub.Comment {
-				return jirastub.Comment{ID: id, Author: "Fixture Author", Created: "2026-11-05T11:00:00.000+0700",
-					Updated: "2026-11-05T11:00:00.000+0700", Body: json.RawMessage(`{"type":"doc"}`)}
+				return jirastub.Comment{
+					ID: id, Author: "Fixture Author", Created: "2026-11-05T11:00:00.000+0700",
+					Updated: "2026-11-05T11:00:00.000+0700", Body: json.RawMessage(`{"type":"doc"}`),
+				}
 			}
 			stub.SetComments(map[string][]jirastub.Comment{"EXAMPLE-1": {comment("c1"), comment("c2"), comment("c3")}})
-			_, data, err := sendJira(stub, http.MethodGet, "/rest/api/3/issue/EXAMPLE-1/comment?"+c.query, basicHeader(jiraEmail, jiraToken), "")
+			_, data, err := sendJira(stub, http.MethodGet, "/rest/api/3/issue/EXAMPLE-1/comment?"+item.query, basicHeader(jiraEmail, jiraToken), "")
 			if err != nil {
 				t.Fatalf("list comments: %v", err)
 			}
@@ -265,7 +302,7 @@ func TestCommentsListPagesFromStartAtAndFallsBack(t *testing.T) {
 			if err := json.Unmarshal(data, &reply); err != nil {
 				t.Fatalf("decode the comments: %v", err)
 			}
-			want := fmt.Sprintf("c%d", c.offset+1)
+			want := fmt.Sprintf("c%d", item.offset+1)
 			if len(reply.Comments) == 0 || reply.Comments[0].ID != want {
 				t.Fatalf("the first comment is not %s: %+v", want, reply.Comments)
 			}
@@ -275,6 +312,8 @@ func TestCommentsListPagesFromStartAtAndFallsBack(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: An issue answers each field it holds
 func TestIssueAnswersEachFieldItHolds(t *testing.T) {
+	t.Parallel()
+
 	stub := newJiraStub(t)
 	stub.SetIssues([]jirastub.Issue{jirastub.NewIssue("EXAMPLE-1", "Login", json.RawMessage(`"Steps"`))})
 	_, data, err := sendJira(stub, http.MethodGet, "/rest/api/3/issue/EXAMPLE-1", basicHeader(jiraEmail, jiraToken), "")
@@ -297,6 +336,8 @@ func TestIssueAnswersEachFieldItHolds(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: An issue whose description is not JSON is sent as it is
 func TestIssueWhoseDescriptionIsNotJSONIsSentAsItIs(t *testing.T) {
+	t.Parallel()
+
 	stub := newJiraStub(t)
 	stub.SetIssues([]jirastub.Issue{jirastub.NewIssue("EXAMPLE-2", "Notes", json.RawMessage("not json"))})
 	resp, data, err := sendJira(stub, http.MethodGet, "/rest/api/3/issue/EXAMPLE-2", basicHeader(jiraEmail, jiraToken), "")
@@ -310,9 +351,11 @@ func TestIssueWhoseDescriptionIsNotJSONIsSentAsItIs(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: A comment whose body is not JSON fails the reply with HTTP 500
 func TestCommentWhoseBodyIsNotJSONFailsReplyWith500(t *testing.T) {
+	t.Parallel()
+
 	stub := newJiraStub(t)
 	stub.SetIssues([]jirastub.Issue{jirastub.NewIssue("EXAMPLE-1", "Login", nil)})
-	stub.SetComments(map[string][]jirastub.Comment{"EXAMPLE-1": {{ID: "c1", Body: json.RawMessage("not json")}}})
+	stub.SetComments(map[string][]jirastub.Comment{"EXAMPLE-1": {{ID: "c1", Body: json.RawMessage("not json"), Author: "", Created: "", Updated: ""}}})
 	resp, _, err := sendJira(stub, http.MethodGet, "/rest/api/3/issue/EXAMPLE-1/comment", basicHeader(jiraEmail, jiraToken), "")
 	if err != nil {
 		t.Fatalf("list comments: %v", err)
@@ -324,6 +367,8 @@ func TestCommentWhoseBodyIsNotJSONFailsReplyWith500(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: A hang fault times the client out at once, a drop fault closes it
 func TestHangFaultTimesClientOutAtOnce(t *testing.T) {
+	t.Parallel()
+
 	stub := newJiraStub(t)
 	stub.SetFault(jirastub.Fault{Path: jiraMyself, Hang: true})
 	resp, _, err := sendJira(stub, http.MethodGet, jiraMyself, basicHeader(jiraEmail, jiraToken), "")
@@ -337,6 +382,8 @@ func TestHangFaultTimesClientOutAtOnce(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: A drop fault closes the connection with no reply
 func TestDropFaultClosesConnectionWithNoReply(t *testing.T) {
+	t.Parallel()
+
 	stub := newJiraStub(t)
 	stub.SetFault(jirastub.Fault{Path: jiraMyself, Drop: true})
 	resp, _, err := sendJira(stub, http.MethodGet, jiraMyself, basicHeader(jiraEmail, jiraToken), "")
@@ -350,6 +397,8 @@ func TestDropFaultClosesConnectionWithNoReply(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: A fault set for the next matching call answers that call only
 func TestFaultSetForNextMatchingCallAnswersThatCallOnly(t *testing.T) {
+	t.Parallel()
+
 	stub := newJiraStub(t)
 	stub.SetFaultFirst(1, jirastub.Fault{Path: jiraMyself, Status: http.StatusInternalServerError})
 	auth := basicHeader(jiraEmail, jiraToken)
@@ -368,10 +417,12 @@ func TestFaultSetForNextMatchingCallAnswersThatCallOnly(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: A cookie set on the stub is sent on every reply until it is cleared
 func TestCookieIsSentOnEveryReplyUntilCleared(t *testing.T) {
+	t.Parallel()
+
 	stub := newJiraStub(t)
 	stub.SetCookie("EXAMPLE_SESSION")
 	auth := basicHeader(jiraEmail, jiraToken)
-	var cookies []string
+	cookies := make([]string, 0, 2)
 	for range 2 {
 		resp, _, err := sendJira(stub, http.MethodGet, jiraMyself, auth, "")
 		if err != nil {
@@ -394,6 +445,8 @@ func TestCookieIsSentOnEveryReplyUntilCleared(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: The request record keeps transport facts, never the header value
 func TestRequestRecordKeepsTransportFactsNeverHeaderValue(t *testing.T) {
+	t.Parallel()
+
 	stub := newJiraStub(t)
 	auth := basicHeader(jiraEmail, jiraToken)
 	if _, _, err := sendJira(stub, http.MethodGet, jiraMyself, auth, ""); err != nil {
@@ -418,6 +471,8 @@ func TestRequestRecordKeepsTransportFactsNeverHeaderValue(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub.feature: The stub configuration reads back from JSON unchanged
 func TestStubConfigurationReadsBackFromJSONUnchanged(t *testing.T) {
+	t.Parallel()
+
 	stub := newJiraStub(t)
 	stub.SetIssues([]jirastub.Issue{jirastub.NewIssue("EXAMPLE-1", "Login", json.RawMessage(`"Steps"`))})
 	stub.SetFault(jirastub.Fault{Path: jiraMyself, Status: http.StatusTooManyRequests, RetryAfter: "1"})
@@ -426,8 +481,8 @@ func TestStubConfigurationReadsBackFromJSONUnchanged(t *testing.T) {
 		t.Fatalf("write the configuration: %v", err)
 	}
 	var c jirastub.Config
-	if err := json.Unmarshal(first, &c); err != nil {
-		t.Fatalf("read the configuration: %v", err)
+	if decodeErr := json.Unmarshal(first, &c); decodeErr != nil {
+		t.Fatalf("read the configuration: %v", decodeErr)
 	}
 	reloaded := jirastub.New("", "")
 	reloaded.ApplyConfig(c)

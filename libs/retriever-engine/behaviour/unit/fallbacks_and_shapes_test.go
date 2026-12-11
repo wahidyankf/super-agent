@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // wireFallbackDoc is a metadata read with a fallback to an export read. The export takes the same path parameter, and
@@ -145,16 +145,18 @@ func wireDualArgs() domain.Args {
 //
 // @scenario specs/libs/retriever-engine/behaviours/fallbacks-and-shapes.feature: A fallback runs once when the markdown field is empty and fills it with the export value
 func TestFallbackRunsOnceWhenTheMarkdownFieldIsEmpty(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, wireFallbackDoc)
-	rt := rebindReplies(
+	rebindTransport := rebindReplies(
 		rebindJSON(200, `{"title":"First document","markdown":""}`),
 		rebindJSON(200, `{"markdown":"# Body"}`),
 	)
-	rec, err := wireRun(t, model, rt, "example-wiki.docs.meta", wireFallbackArgs())
+	rec, err := wireRun(t, model, rebindTransport, "example-wiki.docs.meta", wireFallbackArgs())
 	if err != nil {
 		t.Fatalf("the fallback read fails: %v", err)
 	}
-	if n := len(rt.seen()); n != 2 {
+	if n := len(rebindTransport.seen()); n != 2 {
 		t.Fatalf("got %d requests, want exactly two", n)
 	}
 	if got := rec.Str("markdown"); got != "# Body" {
@@ -169,6 +171,8 @@ func TestFallbackRunsOnceWhenTheMarkdownFieldIsEmpty(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/fallbacks-and-shapes.feature: A fallback is not run when the filled field is present, even when it holds a number
 func TestFallbackIsNotRunWhenTheFilledFieldIsPresent(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, wireFallbackDoc)
 	for _, body := range []string{`{"title":"First document","markdown":"Full text"}`, `{"title":"First document","markdown":5}`} {
 		rt := rebindReplies(rebindJSON(200, body))
@@ -185,17 +189,19 @@ func TestFallbackIsNotRunWhenTheFilledFieldIsPresent(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/fallbacks-and-shapes.feature: Both requests of a fallback read share one time limit
 func TestFallbackReadsShareOneTimeLimit(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, wireFallbackDoc)
-	rt := rebindReplies(
+	rebindTransport := rebindReplies(
 		rebindJSON(200, `{"title":"First document","markdown":""}`),
 		rebindJSON(200, `{"markdown":"# Body"}`),
 	)
 	clock := &rebindClock{}
-	eng := rebindEngine(t, model, rt, clock)
+	eng := rebindEngine(t, model, rebindTransport, clock)
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.meta", wireFallbackArgs()); err != nil {
 		t.Fatalf("the fallback read fails: %v", err)
 	}
-	if n := len(rt.seen()); n != 2 {
+	if n := len(rebindTransport.seen()); n != 2 {
 		t.Fatalf("got %d requests, want both sent", n)
 	}
 	limits := clock.recordedLimits()
@@ -213,16 +219,18 @@ func TestFallbackReadsShareOneTimeLimit(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/fallbacks-and-shapes.feature: A fallback that is answered with a redirect fails the read and follows nothing
 func TestFallbackRedirectIsRefusedAndNothingFollowsIt(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, wireFallbackDoc)
-	rt := rebindReplies(
+	rebindTransport := rebindReplies(
 		rebindJSON(200, `{"title":"First document","markdown":""}`),
 		rebindReply{status: http.StatusMovedPermanently, header: http.Header{"Location": {"https://elsewhere.example.test/v1/docs/doc-1/export"}}},
 	)
-	_, err := wireRun(t, model, rt, "example-wiki.docs.meta", wireFallbackArgs())
+	_, err := wireRun(t, model, rebindTransport, "example-wiki.docs.meta", wireFallbackArgs())
 	if !errors.Is(err, domain.ErrRedirected) {
 		t.Fatalf("err = %v, want ErrRedirected", err)
 	}
-	seen := rt.seen()
+	seen := rebindTransport.seen()
 	if len(seen) != 2 {
 		t.Fatalf("got %d requests, want exactly two", len(seen))
 	}
@@ -237,6 +245,8 @@ func TestFallbackRedirectIsRefusedAndNothingFollowsIt(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/fallbacks-and-shapes.feature: A fallback runs when the first reply carries a listed status, even though that read failed
 func TestFallbackRunsOnAListedStatusAndKeepsTheFirstShape(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, wireReplace(t, wireFallbackDoc, "      when:\n        empty: markdown\n", "      when:\n        status: [503]\n"))
 	rt := rebindReplies(
 		rebindJSON(http.StatusServiceUnavailable, `{"title":"First document"}`),
@@ -258,6 +268,8 @@ func TestFallbackRunsOnAListedStatusAndKeepsTheFirstShape(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/fallbacks-and-shapes.feature: A failed fallback fails the read with its own error and not with the empty field of the first reply
 func TestFailedFallbackFailsWithItsOwnError(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, wireFallbackDoc)
 	rt := rebindReplies(
 		rebindJSON(200, `{"title":"First document","markdown":""}`),
@@ -273,6 +285,8 @@ func TestFailedFallbackFailsWithItsOwnError(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/fallbacks-and-shapes.feature: A required field that is missing in the first reply ends the read before any fallback runs
 func TestRequiredMissingFieldEndsTheReadBeforeAnyFallback(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, wireReplace(t, wireFallbackDoc, "        markdown:\n          pointer: /markdown\n    fallback:",
 		"        markdown:\n          pointer: /markdown\n          required: true\n    fallback:"))
 	rt := rebindReplies(rebindJSON(200, `{"title":"First document"}`))
@@ -289,18 +303,20 @@ func TestRequiredMissingFieldEndsTheReadBeforeAnyFallback(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/fallbacks-and-shapes.feature: Both replies of a fallback read draw from one reply budget
 func TestBothRepliesOfAFallbackDrawFromOneBudget(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, wireReplace(t, wireFallbackDoc, "timeout_seconds: 10", "timeout_seconds: 10\n  max_reply_bytes: 100"))
 	title := strings.Repeat("t", 50)
 	export := strings.Repeat("e", 60)
-	rt := rebindReplies(
+	rebindTransport := rebindReplies(
 		rebindJSON(200, `{"title":"`+title+`","markdown":""}`),
 		rebindJSON(200, `{"markdown":"`+export+`"}`),
 	)
-	_, err := wireRun(t, model, rt, "example-wiki.docs.meta", wireFallbackArgs())
+	_, err := wireRun(t, model, rebindTransport, "example-wiki.docs.meta", wireFallbackArgs())
 	if !errors.Is(err, domain.ErrReplyTooLarge) {
 		t.Fatalf("err = %v, want the reply-size error", err)
 	}
-	if n := len(rt.seen()); n != 2 {
+	if n := len(rebindTransport.seen()); n != 2 {
 		t.Fatalf("got %d requests, want exactly two", n)
 	}
 }
@@ -309,6 +325,8 @@ func TestBothRepliesOfAFallbackDrawFromOneBudget(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/fallbacks-and-shapes.feature: A failed first read is never retried through the fallback
 func TestFailedFirstReadIsNeverRetriedThroughTheFallback(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, wireFallbackDoc)
 	rt := rebindReplies(rebindReply{err: errors.New("the connection was refused by the fixture")})
 	_, err := wireRun(t, model, rt, "example-wiki.docs.meta", wireFallbackArgs())
@@ -324,6 +342,8 @@ func TestFailedFirstReadIsNeverRetriedThroughTheFallback(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/fallbacks-and-shapes.feature: A first reply the mapper refuses ends the read with the mapping error and no fallback runs
 func TestUnmappableFirstReplyEndsTheReadWithoutAFallback(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, wireFallbackDoc)
 	rt := rebindReplies(rebindJSON(200, `not json`))
 	_, err := wireRun(t, model, rt, "example-wiki.docs.meta", wireFallbackArgs())
@@ -339,6 +359,8 @@ func TestUnmappableFirstReplyEndsTheReadWithoutAFallback(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/fallbacks-and-shapes.feature: A fallback target that needs a converter the engine does not serve fails before any second mapping
 func TestFallbackTargetWithAnUnservedConverterIsUnsupported(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, wireReplace(t, wireFallbackDoc, "          pointer: /markdown\n    examples:",
 		"          pointer: /markdown\n          convert: markdown-from-html\n    examples:"))
 	rt := rebindReplies(
@@ -360,6 +382,8 @@ func TestFallbackTargetWithAnUnservedConverterIsUnsupported(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/fallbacks-and-shapes.feature: A fallback target that needs a value the caller does not give fails with the missing argument
 func TestFallbackTargetNeedingAMissingArgumentFails(t *testing.T) {
+	t.Parallel()
+
 	doc := wireReplace(t, wireFallbackDoc, "    path: /docs/{id}/meta\n    params:\n      - name: id\n        type: ID\n        in: path\n        required: true\n",
 		"    path: /docs/{id}/meta\n    params:\n      - name: id\n        type: ID\n        in: path\n        required: true\n"+
 			"      - name: revision\n        type: ID\n        in: query\n        required: false\n")
@@ -378,6 +402,8 @@ func TestFallbackTargetNeedingAMissingArgumentFails(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/fallbacks-and-shapes.feature: A reply that lacks the primary pointer but holds the fallback shape maps the fallback shape
 func TestFallbackPointerMapsTheFallbackShapeOfAReply(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, rebindHeader+wireDualShapeOps)
 	rt := rebindReplies(rebindJSON(200, `{"data":{"id":"doc-1","title":"Setup"}}`))
 	rec, err := wireRun(t, model, rt, "example-wiki.docs.get", wireDualArgs())
@@ -396,6 +422,8 @@ func TestFallbackPointerMapsTheFallbackShapeOfAReply(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/fallbacks-and-shapes.feature: A reply that holds the primary shape maps the primary pointers and leaves the fallbacks unused
 func TestPrimaryShapeLeavesTheFallbacksUnused(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, rebindHeader+wireDualShapeOps)
 	rt := rebindReplies(rebindJSON(200, `{"data":{"document":{"id":"doc-1","title":"Primary"},"id":"other","title":"Fallback"}}`))
 	rec, err := wireRun(t, model, rt, "example-wiki.docs.get", wireDualArgs())
@@ -414,6 +442,8 @@ func TestPrimaryShapeLeavesTheFallbacksUnused(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/fallbacks-and-shapes.feature: A primary pointer that finds an explicit null wins over the fallback
 func TestPrimaryNullWinsOverTheFallback(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, rebindHeader+wireDualShapeOps)
 	rt := rebindReplies(rebindJSON(200, `{"data":{"document":{"id":"doc-1","title":null},"title":"Fallback"}}`))
 	rec, err := wireRun(t, model, rt, "example-wiki.docs.get", wireDualArgs())
@@ -429,11 +459,12 @@ func TestPrimaryNullWinsOverTheFallback(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/fallbacks-and-shapes.feature: A 404 with the declared unavailable message fails as operation unavailable
 func TestUnavailableMessageOn404FailsAsOperationUnavailable(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, rebindHeader+wireDualShapeOps)
 	rt := rebindReplies(rebindJSON(http.StatusNotFound, `{"message":"Endpoint not found"}`))
 	_, err := wireRun(t, model, rt, "example-wiki.docs.get", wireDualArgs())
-	var unavailable domain.OperationUnavailableError
-	if !errors.As(err, &unavailable) {
+	if _, ok := errors.AsType[domain.OperationUnavailableError](err); !ok {
 		t.Fatalf("err = %v, want OperationUnavailableError", err)
 	}
 }
@@ -442,6 +473,8 @@ func TestUnavailableMessageOn404FailsAsOperationUnavailable(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/fallbacks-and-shapes.feature: A 404 without the declared message keeps its mapped not-found reason
 func TestNotFoundWithoutTheMessageKeepsItsReason(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, rebindHeader+wireDualShapeOps)
 	rt := rebindReplies(rebindJSON(http.StatusNotFound, `{"message":"No document with this ID"}`))
 	_, err := wireRun(t, model, rt, "example-wiki.docs.get", wireDualArgs())
@@ -454,14 +487,15 @@ func TestNotFoundWithoutTheMessageKeepsItsReason(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/fallbacks-and-shapes.feature: A 401 that carries the declared message keeps the error of its own status
 func TestUnavailableMessageOn401KeepsTheStatusError(t *testing.T) {
+	t.Parallel()
+
 	model := rebindDoc(t, rebindHeader+wireDualShapeOps)
 	rt := rebindReplies(rebindJSON(http.StatusUnauthorized, `{"message":"Endpoint not found"}`))
 	_, err := wireRun(t, model, rt, "example-wiki.docs.get", wireDualArgs())
 	if !errors.Is(err, domain.ErrKeyRejected) {
 		t.Fatalf("err = %v, want ErrKeyRejected", err)
 	}
-	var unavailable domain.OperationUnavailableError
-	if errors.As(err, &unavailable) {
+	if _, ok := errors.AsType[domain.OperationUnavailableError](err); ok {
 		t.Fatal("a 401 was reported as operation unavailable")
 	}
 }

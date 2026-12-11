@@ -1,6 +1,7 @@
 package operations
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -8,14 +9,24 @@ import (
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 )
 
+// resourceWordIndex is the position of the resource word in a command path: the word after the kind.
+const resourceWordIndex = 1
+
+// The refusals of ParseResources. Each error adds the valid words.
+var (
+	errEmptyResources  = errors.New("the value is empty")
+	errEmptyResource   = errors.New("an entry is empty")
+	errUnknownResource = errors.New("unknown resource")
+)
+
 // Resource returns the resource word of the row: the word after outline in its command path, such as documents for
 // "outline documents get". It is the word a user names in the --tools flag of retriever mcp", tool count and context cost).
 func (r Row) Resource() string {
 	path := r.Path()
-	if len(path) < 2 {
+	if len(path) <= resourceWordIndex {
 		return ""
 	}
-	return path[1]
+	return path[resourceWordIndex]
 }
 
 // Resources returns the distinct resource words of the Outline rows, sorted. Each word is read from a row, never written by
@@ -43,15 +54,15 @@ func ParseResources(raw string) ([]string, error) {
 	valid := Resources()
 	want := "want a comma-separated list of: " + strings.Join(valid, ", ")
 	if raw == "" {
-		return nil, fmt.Errorf("the value is empty (%s)", want)
+		return nil, fmt.Errorf("%w (%s)", errEmptyResources, want)
 	}
 	var out []string
-	for _, word := range strings.Split(raw, ",") {
+	for word := range strings.SplitSeq(raw, ",") {
 		if word == "" {
-			return nil, fmt.Errorf("an entry is empty (%s)", want)
+			return nil, fmt.Errorf("%w (%s)", errEmptyResource, want)
 		}
 		if !slices.Contains(valid, word) {
-			return nil, fmt.Errorf("unknown resource %q (%s)", word, want)
+			return nil, fmt.Errorf("%w %q (%s)", errUnknownResource, word, want)
 		}
 		if !slices.Contains(out, word) {
 			out = append(out, word)

@@ -10,9 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi/kiwi"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/retriever-testkit/kiwistub"
+
+	"github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi/kiwi"
 )
 
 // addCase sends the one write the transport bindings use: a case added to a plan.
@@ -23,9 +24,11 @@ func addCase(gw *kiwi.Gateway) error {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/transport-and-retries.feature: Every call is one POST to the endpoint with the Bearer key on the request
 func TestEveryCallIsOnePOSTToTheEndpointWithTheKey(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	gw := gatewayAt(t, srv, staticCreds{})
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		_, err := gw.ListCollections(context.Background())
 		must(t, err)
 	}
@@ -42,6 +45,8 @@ func TestEveryCallIsOnePOSTToTheEndpointWithTheKey(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/transport-and-retries.feature: A redirect in a reply is read as a refusal and the client makes one request
 func TestRedirectIsReadAsRefusalAndOneRequestIsMade(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	srv.Stub.SetFault(kiwistub.Fault{Redirect: true})
 	gw := gatewayAt(t, srv, staticCreds{})
@@ -56,6 +61,8 @@ func TestRedirectIsReadAsRefusalAndOneRequestIsMade(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/transport-and-retries.feature: A cookie in a reply is never sent back on the next request
 func TestCookieIsNeverSentBackOnTheNextRequest(t *testing.T) {
+	t.Parallel()
+
 	setCookie := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Set-Cookie", "session=abc123; Path=/")
@@ -64,7 +71,7 @@ func TestCookieIsNeverSentBackOnTheNextRequest(t *testing.T) {
 	}
 	srv := serveKiwi(t, newStub(sampleDataset()), setCookie)
 	gw := gatewayAt(t, srv, staticCreds{})
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		_, err := gw.ListCollections(context.Background())
 		must(t, err)
 	}
@@ -79,16 +86,18 @@ func TestCookieIsNeverSentBackOnTheNextRequest(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/transport-and-retries.feature: A read that times out is a timed-out read and a write that times out is an unknown outcome
 func TestReadTimeoutIsTimedOutAndWriteTimeoutIsUnknownOutcome(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	gw := gatewayAt(t, srv, staticCreds{}, kiwi.WithTimeout(100*time.Millisecond))
+	gateway := gatewayAt(t, srv, staticCreds{}, kiwi.WithTimeout(100*time.Millisecond))
 	srv.Stub.SetFault(kiwistub.Fault{Never: true})
-	_, err := gw.ListCollections(context.Background())
+	_, err := gateway.ListCollections(context.Background())
 	if !errors.Is(err, domain.ErrTimedOut) {
 		t.Errorf("the read failed with %v, want the timed-out error", err)
 	}
 	srv.Stub.ClearFault()
 	srv.Stub.SetMethodFault("TestPlan.add_case", kiwistub.Fault{Never: true})
-	err = addCase(gw)
+	err = addCase(gateway)
 	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
 		t.Errorf("the write failed with %v, want the unknown-outcome error", err)
 	}
@@ -96,6 +105,8 @@ func TestReadTimeoutIsTimedOutAndWriteTimeoutIsUnknownOutcome(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/transport-and-retries.feature: A read whose reply is over 10 MiB is refused as too large
 func TestReadReplyOverTenMiBIsRefusedAsTooLarge(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	srv.Stub.SetFault(kiwistub.Fault{Oversize: true})
 	gw := gatewayAt(t, srv, staticCreds{})
@@ -107,6 +118,8 @@ func TestReadReplyOverTenMiBIsRefusedAsTooLarge(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/transport-and-retries.feature: A write whose reply is over 10 MiB has an unknown outcome and is not retried
 func TestWriteReplyOverTenMiBHasUnknownOutcomeAndIsNotRetried(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	srv.Stub.SetMethodFault("TestPlan.add_case", kiwistub.Fault{Oversize: true})
 	gw := gatewayAt(t, srv, staticCreds{})
@@ -121,19 +134,19 @@ func TestWriteReplyOverTenMiBHasUnknownOutcomeAndIsNotRetried(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/transport-and-retries.feature: Two calls are never in flight at the same time
 func TestTwoCallsAreNeverInFlightAtTheSameTime(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	gw := gatewayAt(t, srv, staticCreds{})
-	var wg sync.WaitGroup
+	var waitGroup sync.WaitGroup
 	errs := make(chan error, 2)
-	for i := 0; i < 2; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 2 {
+		waitGroup.Go(func() {
 			_, err := gw.ListCollections(context.Background())
 			errs <- err
-		}()
+		})
 	}
-	wg.Wait()
+	waitGroup.Wait()
 	close(errs)
 	for err := range errs {
 		must(t, err)
@@ -145,10 +158,12 @@ func TestTwoCallsAreNeverInFlightAtTheSameTime(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/transport-and-retries.feature: The second request waits the full 100 ms pacing delay after the first
 func TestSecondRequestWaitsTheFullPacingDelay(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	gw, err := kiwi.NewWithBase(kiwiSource(t), srv.Base, srv.Client, staticCreds{})
 	must(t, err)
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		_, err := gw.ListCollections(context.Background())
 		must(t, err)
 	}
@@ -163,6 +178,8 @@ func TestSecondRequestWaitsTheFullPacingDelay(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/transport-and-retries.feature: A rate-limited call with a short Retry-After is sent again after the wait
 func TestRateLimitedCallWithShortRetryAfterIsSentAgain(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	srv.Stub.SetFaultFirst(kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "1"})
 	rec := &recorder{}
@@ -179,6 +196,8 @@ func TestRateLimitedCallWithShortRetryAfterIsSentAgain(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/transport-and-retries.feature: A source that keeps answering 429 stops after one request and three retries with the rate-limit error
 func TestPersistentRateLimitStopsAfterThreeRetries(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	srv.Stub.SetFault(kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "1"})
 	rec := &recorder{}
@@ -197,6 +216,8 @@ func TestPersistentRateLimitStopsAfterThreeRetries(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/transport-and-retries.feature: A Retry-After longer than 60 seconds is refused without a retry
 func TestRetryAfterOverSixtySecondsIsRefusedWithoutRetry(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	srv.Stub.SetFault(kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "61"})
 	gw := gatewayAt(t, srv, staticCreds{})
@@ -211,12 +232,16 @@ func TestRetryAfterOverSixtySecondsIsRefusedWithoutRetry(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/transport-and-retries.feature: A 429 with a missing or unusable Retry-After is not retried
 func TestRateLimitWithMissingOrUnusableRetryAfterIsNotRetried(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct{ name, value string }{
 		{"no Retry-After", ""},
 		{"an unusable value", "soon"},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			srv := serveKiwi(t, newStub(sampleDataset()), nil)
 			srv.Stub.SetFault(kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: row.value})
 			gw := gatewayAt(t, srv, staticCreds{})
@@ -233,6 +258,8 @@ func TestRateLimitWithMissingOrUnusableRetryAfterIsNotRetried(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/transport-and-retries.feature: A write is retried for a 429 reply and for no other status
 func TestWriteIsRetriedForRateLimitAndNotForOtherStatus(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	srv.Stub.SetMethodFaultFirst("TestPlan.add_case", kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "1"})
 	rec := &recorder{}
@@ -259,10 +286,12 @@ func TestWriteIsRetriedForRateLimitAndNotForOtherStatus(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/transport-and-retries.feature: A wait that is cancelled before the retry stops the call with that fault
 func TestCancelledWaitStopsCallWithThatFault(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	srv.Stub.SetFault(kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "1"})
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(cancel)
 	cancelWait := func(c context.Context, _ time.Duration) error {
 		cancel()
 		return c.Err()
@@ -279,6 +308,8 @@ func TestCancelledWaitStopsCallWithThatFault(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/transport-and-retries.feature: A body that fails after a status is unreachable for a read
 func TestBodyFailingAfterStatusIsUnreachableForRead(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), breakBody)
 	gw := gatewayAt(t, srv, staticCreds{})
 	_, err := gw.ListCollections(context.Background())
@@ -289,6 +320,8 @@ func TestBodyFailingAfterStatusIsUnreachableForRead(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/transport-and-retries.feature: A TLS handshake that fails sends no request, so a write over it has a known outcome
 func TestFailedHandshakeSendsNoRequestSoWriteOutcomeIsKnown(t *testing.T) {
+	t.Parallel()
+
 	srv := serveKiwi(t, newStub(sampleDataset()), nil)
 	gw := untrustingGateway(t, srv.Base)
 	err := addCase(gw)

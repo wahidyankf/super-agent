@@ -28,31 +28,23 @@ const SourceParam = "source"
 // A parameter the caller does not set takes its default. An argument the row does not declare is refused, and so is a
 // missing required argument. Bind makes no call.
 func Bind(row Row, raw map[string]any) (domain.Args, error) {
-	for name := range raw {
-		if name == SourceParam {
-			continue
-		}
-		if _, ok := row.Param(name); !ok {
-			return domain.Args{}, domain.ErrUnknownArgument
-		}
+	if err := checkDeclared(row, raw); err != nil {
+		return domain.Args{}, err
 	}
 	values := map[string]any{}
-	for _, p := range row.Params {
-		v, ok := raw[p.Name]
-		if !ok || v == nil {
-			if p.Required {
-				return domain.Args{}, domain.ErrMissingArgument
-			}
-			if p.Default == nil {
-				continue
-			}
-			v = p.Default
-		}
-		out, err := convert(p, v)
+	for _, param := range row.Params {
+		value, set, err := paramValue(param, raw)
 		if err != nil {
 			return domain.Args{}, err
 		}
-		values[p.Name] = out
+		if !set {
+			continue
+		}
+		out, err := convert(param, value)
+		if err != nil {
+			return domain.Args{}, err
+		}
+		values[param.Name] = out
 	}
 	if err := checkOneOf(row, values); err != nil {
 		return domain.Args{}, err
@@ -61,6 +53,36 @@ func Bind(row Row, raw map[string]any) (domain.Args, error) {
 		return domain.Args{}, err
 	}
 	return domain.NewArgs(values), nil
+}
+
+// checkDeclared refuses an argument that the row does not declare. The source argument is on every operation, so it
+// always passes.
+func checkDeclared(row Row, raw map[string]any) error {
+	for name := range raw {
+		if name == SourceParam {
+			continue
+		}
+		if _, ok := row.Param(name); !ok {
+			return domain.ErrUnknownArgument
+		}
+	}
+	return nil
+}
+
+// paramValue returns the raw value of param, or its default when the caller did not set it. The second result is
+// false when the parameter is unset and has no default. A required parameter that is unset is ErrMissingArgument.
+func paramValue(param Param, raw map[string]any) (any, bool, error) {
+	value, ok := raw[param.Name]
+	if ok && value != nil {
+		return value, true, nil
+	}
+	if param.Required {
+		return nil, false, domain.ErrMissingArgument
+	}
+	if param.Default == nil {
+		return nil, false, nil
+	}
+	return param.Default, true, nil
 }
 
 // checkOneOf checks a row's exactly-one rule against the set values: one of the named parameters must be set, and no
@@ -103,225 +125,249 @@ func Validate(row Row, args domain.Args) error {
 }
 
 // convert checks one value against its parameter and returns it in its Go type: string, int, bool, or []string.
-func convert(p Param, v any) (any, error) {
-	switch p.Kind {
-	case KindID:
-		s, err := asText(v, domain.ErrInvalidID)
-		if err != nil {
-			return nil, err
-		}
-		return s, domain.ValidateID(s)
-	case KindCollectionID:
-		s, err := asText(v, domain.ErrInvalidCollectionID)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := domain.NewCollectionID(s); err != nil {
-			return nil, err
-		}
-		return s, nil
-	case KindDocumentID:
-		s, err := asText(v, domain.ErrInvalidDocumentID)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := domain.NewDocumentID(s); err != nil {
-			return nil, err
-		}
-		return s, nil
-	case KindIssueKey:
-		s, err := asText(v, domain.ErrInvalidDocumentID)
-		if err != nil {
-			return nil, err
-		}
-		if !issueKeyPattern.MatchString(s) {
-			return nil, domain.ErrInvalidDocumentID
-		}
-		return s, nil
-	case KindCollectionUUID:
-		s, err := asText(v, domain.ErrInvalidCollectionID)
-		if err != nil {
-			return nil, err
-		}
-		if domain.ValidateUUID(s) != nil {
-			return nil, domain.ErrInvalidCollectionID
-		}
-		return s, nil
-	case KindQuery:
-		s, err := asText(v, domain.ErrInvalidQuery)
-		if err != nil {
-			return nil, err
-		}
-		return domain.NewSearchQuery(s)
-	case KindLimit:
-		n, err := asInt(v, domain.ErrInvalidLimit)
-		if err != nil {
-			return nil, err
-		}
-		if n < 1 || n > domain.MaxPageLimit {
-			return nil, domain.ErrInvalidLimit
-		}
-		return n, nil
-	case KindOffset:
-		n, err := asInt(v, domain.ErrInvalidOffset)
-		if err != nil {
-			return nil, err
-		}
-		if n < 0 {
-			return nil, domain.ErrInvalidOffset
-		}
-		return n, nil
-	case KindInt:
-		n, err := asInt(v, domain.ErrInvalidInt)
-		if err != nil {
-			return nil, err
-		}
-		if n < p.Min || n > p.Max {
-			// The message names the parameter, so a refused --limit says "limit", as every other refusal of a number does.
-			return nil, fmt.Errorf("%s: %w", p.Name, domain.ErrInvalidInt)
-		}
-		return n, nil
-	case KindBool:
-		return asBool(v)
-	case KindName:
-		s, err := asText(v, domain.ErrInvalidName)
-		if err != nil {
-			return nil, err
-		}
-		return s, domain.ValidateName(s)
-	case KindText:
-		s, err := asText(v, domain.ErrInvalidText)
-		if err != nil {
-			return nil, err
-		}
-		// Retriever reads no standard input, so a dash is refused rather than sent as the literal text (finding B1).
-		if s == standardInputMarker {
-			return nil, domain.ErrStandardInputUnsupported
-		}
-		return s, domain.ValidateText(s)
-	case KindReason:
-		s, err := asText(v, domain.ErrInvalidReason)
-		if err != nil {
-			return nil, err
-		}
-		return s, domain.ValidateReason(s)
-	case KindEnum:
-		s, err := asText(v, domain.ErrInvalidEnum)
-		if err != nil {
-			return nil, err
-		}
-		if !slices.Contains(p.Values, s) {
-			return nil, domain.ErrInvalidEnum
-		}
-		return s, nil
-	case KindIDList:
-		ids, err := asIDs(v)
-		if err != nil {
-			return nil, err
-		}
-		return ids, domain.ValidateIDList(ids)
-	case KindEventList:
-		names, err := asStrings(v, domain.ErrInvalidName)
-		if err != nil {
-			return nil, err
-		}
-		return names, domain.ValidateEventList(names)
-	case KindURLList:
-		urls, err := asStrings(v, domain.ErrInvalidURL)
-		if err != nil {
-			return nil, err
-		}
-		return urls, domain.ValidateURLList(urls)
-	case KindUUID:
-		s, err := asText(v, domain.ErrInvalidUUID)
-		if err != nil {
-			return nil, err
-		}
-		return s, domain.ValidateUUID(s)
-	case KindShareID:
-		s, err := asText(v, domain.ErrInvalidShareID)
-		if err != nil {
-			return nil, err
-		}
-		return s, domain.ValidateShareID(s)
-	case KindUUIDList:
-		ids, err := asStrings(v, domain.ErrInvalidUUID)
-		if err != nil {
-			return nil, err
-		}
-		if len(ids) > domain.MaxIDList {
-			return nil, domain.ErrInvalidUUID
-		}
-		for _, id := range ids {
-			if err := domain.ValidateUUID(id); err != nil {
-				return nil, err
-			}
-		}
-		return ids, nil
-	case KindEnumList:
-		items, err := asStrings(v, domain.ErrInvalidEnum)
-		if err != nil {
-			return nil, err
-		}
-		// A list holds each value at most once, so it is never longer than the values it may pick from. A repeated value
-		// is sent once, in its first position.
-		if len(items) > len(p.Values) {
-			return nil, domain.ErrInvalidEnum
-		}
-		out := make([]string, 0, len(items))
-		for _, item := range items {
-			if !slices.Contains(p.Values, item) {
-				return nil, domain.ErrInvalidEnum
-			}
-			if !slices.Contains(out, item) {
-				out = append(out, item)
-			}
-		}
-		return out, nil
-	case KindTime:
-		s, err := asText(v, domain.ErrInvalidTime)
-		if err != nil {
-			return nil, err
-		}
-		return s, domain.ValidateTime(s)
-	case KindURL:
-		s, err := asText(v, domain.ErrInvalidURL)
-		if err != nil {
-			return nil, err
-		}
-		return s, domain.ValidateURL(s)
-	case KindIndex:
-		s, err := asText(v, domain.ErrInvalidIndex)
-		if err != nil {
-			return nil, err
-		}
-		return s, domain.ValidateIndex(s)
-	case KindColor:
-		s, err := asText(v, domain.ErrInvalidColor)
-		if err != nil {
-			return nil, err
-		}
-		return s, domain.ValidateColor(s)
-	case KindEmail:
-		s, err := asText(v, domain.ErrInvalidEmail)
-		if err != nil {
-			return nil, err
-		}
-		return s, domain.ValidateEmail(s)
-	case KindIcon:
-		s, err := asText(v, domain.ErrInvalidIcon)
-		if err != nil {
-			return nil, err
-		}
-		return s, domain.ValidateIcon(s)
-	case KindScore:
-		n, err := asNumber(v, domain.ErrInvalidScore)
-		if err != nil {
-			return nil, err
-		}
-		return n, domain.ValidateScore(n)
+func convert(param Param, value any) (any, error) {
+	check, ok := converters()[param.Kind]
+	if !ok {
+		return nil, domain.ErrUnsupportedOperation
 	}
-	return nil, domain.ErrUnsupportedOperation
+	return check(param, value)
+}
+
+// converter checks one value of a parameter kind and returns it in its Go type.
+type converter func(param Param, value any) (any, error)
+
+// converters returns the converter of every parameter kind.
+func converters() map[Kind]converter {
+	return map[Kind]converter{
+		KindID:             textValidated(domain.ErrInvalidID, domain.ValidateID),
+		KindCollectionID:   textChecked(domain.ErrInvalidCollectionID, checkCollectionID),
+		KindDocumentID:     textChecked(domain.ErrInvalidDocumentID, checkDocumentID),
+		KindIssueKey:       textChecked(domain.ErrInvalidDocumentID, checkIssueKey),
+		KindCollectionUUID: textChecked(domain.ErrInvalidCollectionID, checkCollectionUUID),
+		KindQuery:          convertQuery,
+		KindLimit:          convertLimit,
+		KindOffset:         convertOffset,
+		KindInt:            convertInt,
+		KindBool:           convertBool,
+		KindName:           textValidated(domain.ErrInvalidName, domain.ValidateName),
+		KindText:           convertText,
+		KindReason:         textValidated(domain.ErrInvalidReason, domain.ValidateReason),
+		KindEnum:           convertEnum,
+		KindIDList:         convertIDList,
+		KindEventList:      listValidated(domain.ErrInvalidName, domain.ValidateEventList),
+		KindURLList:        listValidated(domain.ErrInvalidURL, domain.ValidateURLList),
+		KindUUID:           textValidated(domain.ErrInvalidUUID, domain.ValidateUUID),
+		KindShareID:        textValidated(domain.ErrInvalidShareID, domain.ValidateShareID),
+		KindUUIDList:       convertUUIDList,
+		KindEnumList:       convertEnumList,
+		KindTime:           textValidated(domain.ErrInvalidTime, domain.ValidateTime),
+		KindURL:            textValidated(domain.ErrInvalidURL, domain.ValidateURL),
+		KindIndex:          textValidated(domain.ErrInvalidIndex, domain.ValidateIndex),
+		KindColor:          textValidated(domain.ErrInvalidColor, domain.ValidateColor),
+		KindEmail:          textValidated(domain.ErrInvalidEmail, domain.ValidateEmail),
+		KindIcon:           textValidated(domain.ErrInvalidIcon, domain.ValidateIcon),
+		KindScore:          convertScore,
+	}
+}
+
+// textValidated returns the converter of a text kind that one validator checks: a value that is not text is the bad
+// error, and the text returns with the validator's verdict.
+func textValidated(bad error, validate func(string) error) converter {
+	return func(_ Param, value any) (any, error) {
+		text, err := asText(value, bad)
+		if err != nil {
+			return nil, err
+		}
+		return text, validate(text)
+	}
+}
+
+// textChecked returns the converter of a text kind that check refuses with its own error: a refused text returns
+// nothing.
+func textChecked(bad error, check func(string) error) converter {
+	return func(_ Param, value any) (any, error) {
+		text, err := asText(value, bad)
+		if err != nil {
+			return nil, err
+		}
+		if err := check(text); err != nil {
+			return nil, err
+		}
+		return text, nil
+	}
+}
+
+// listValidated returns the converter of a list kind that one validator checks: a value that is not a list of text
+// is the bad error, and the list returns with the validator's verdict.
+func listValidated(bad error, validate func([]string) error) converter {
+	return func(_ Param, value any) (any, error) {
+		items, err := asStrings(value, bad)
+		if err != nil {
+			return nil, err
+		}
+		return items, validate(items)
+	}
+}
+
+// checkCollectionID refuses text that is not a collection ID.
+func checkCollectionID(text string) error {
+	_, err := domain.NewCollectionID(text)
+	return err
+}
+
+// checkDocumentID refuses text that is not a document ID.
+func checkDocumentID(text string) error {
+	_, err := domain.NewDocumentID(text)
+	return err
+}
+
+// checkIssueKey refuses text that is not a Jira issue key, as an invalid document ID.
+func checkIssueKey(text string) error {
+	if !issueKeyPattern.MatchString(text) {
+		return domain.ErrInvalidDocumentID
+	}
+	return nil
+}
+
+// checkCollectionUUID refuses text that is not a canonical UUID, as an invalid collection ID.
+func checkCollectionUUID(text string) error {
+	if domain.ValidateUUID(text) != nil {
+		return domain.ErrInvalidCollectionID
+	}
+	return nil
+}
+
+// convertQuery returns a search query.
+func convertQuery(_ Param, value any) (any, error) {
+	text, err := asText(value, domain.ErrInvalidQuery)
+	if err != nil {
+		return nil, err
+	}
+	return domain.NewSearchQuery(text)
+}
+
+// convertLimit returns a page size from 1 to the page limit.
+func convertLimit(_ Param, value any) (any, error) {
+	count, err := asInt(value, domain.ErrInvalidLimit)
+	if err != nil {
+		return nil, err
+	}
+	if count < 1 || count > domain.MaxPageLimit {
+		return nil, domain.ErrInvalidLimit
+	}
+	return count, nil
+}
+
+// convertOffset returns a page offset of 0 or more.
+func convertOffset(_ Param, value any) (any, error) {
+	count, err := asInt(value, domain.ErrInvalidOffset)
+	if err != nil {
+		return nil, err
+	}
+	if count < 0 {
+		return nil, domain.ErrInvalidOffset
+	}
+	return count, nil
+}
+
+// convertInt returns an integer in the range of the parameter.
+func convertInt(param Param, value any) (any, error) {
+	count, err := asInt(value, domain.ErrInvalidInt)
+	if err != nil {
+		return nil, err
+	}
+	if count < param.Min || count > param.Max {
+		// The message names the parameter, so a refused --limit says "limit", as every other refusal of a number does.
+		return nil, fmt.Errorf("%s: %w", param.Name, domain.ErrInvalidInt)
+	}
+	return count, nil
+}
+
+// convertBool returns a boolean.
+func convertBool(_ Param, value any) (any, error) {
+	return asBool(value)
+}
+
+// convertText returns a text of at most 1 MiB. Retriever reads no standard input, so a dash is refused rather than
+// sent as the literal text (finding B1).
+func convertText(_ Param, value any) (any, error) {
+	text, err := asText(value, domain.ErrInvalidText)
+	if err != nil {
+		return nil, err
+	}
+	if text == standardInputMarker {
+		return nil, domain.ErrStandardInputUnsupported
+	}
+	return text, domain.ValidateText(text)
+}
+
+// convertEnum returns one of the values of the parameter.
+func convertEnum(param Param, value any) (any, error) {
+	text, err := asText(value, domain.ErrInvalidEnum)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(param.Values, text) {
+		return nil, domain.ErrInvalidEnum
+	}
+	return text, nil
+}
+
+// convertIDList returns a list of IDs.
+func convertIDList(_ Param, value any) (any, error) {
+	ids, err := asIDs(value)
+	if err != nil {
+		return nil, err
+	}
+	return ids, domain.ValidateIDList(ids)
+}
+
+// convertUUIDList returns a list of at most MaxIDList canonical UUIDs.
+func convertUUIDList(_ Param, value any) (any, error) {
+	ids, err := asStrings(value, domain.ErrInvalidUUID)
+	if err != nil {
+		return nil, err
+	}
+	if len(ids) > domain.MaxIDList {
+		return nil, domain.ErrInvalidUUID
+	}
+	for _, id := range ids {
+		if err := domain.ValidateUUID(id); err != nil {
+			return nil, err
+		}
+	}
+	return ids, nil
+}
+
+// convertEnumList returns a list of values of the parameter. A list holds each value at most once, so it is never
+// longer than the values it may pick from. A repeated value is sent once, in its first position.
+func convertEnumList(param Param, value any) (any, error) {
+	items, err := asStrings(value, domain.ErrInvalidEnum)
+	if err != nil {
+		return nil, err
+	}
+	if len(items) > len(param.Values) {
+		return nil, domain.ErrInvalidEnum
+	}
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		if !slices.Contains(param.Values, item) {
+			return nil, domain.ErrInvalidEnum
+		}
+		if !slices.Contains(out, item) {
+			out = append(out, item)
+		}
+	}
+	return out, nil
+}
+
+// convertScore returns a number from -1 to 1.
+func convertScore(_ Param, value any) (any, error) {
+	number, err := asNumber(value, domain.ErrInvalidScore)
+	if err != nil {
+		return nil, err
+	}
+	return number, domain.ValidateScore(number)
 }
 
 // asText returns v as text. Any other type is the bad error.
@@ -336,16 +382,16 @@ func asText(v any, bad error) (string, error) {
 // asInt returns v as an integer. It accepts an int, a whole JSON number, or a decimal text, and any other value is the
 // bad error.
 func asInt(v any, bad error) (int, error) {
-	switch n := v.(type) {
+	switch typed := v.(type) {
 	case int:
-		return n, nil
+		return typed, nil
 	case float64:
-		if n != math.Trunc(n) || n > math.MaxInt32 || n < math.MinInt32 {
+		if typed != math.Trunc(typed) || typed > math.MaxInt32 || typed < math.MinInt32 {
 			return 0, bad
 		}
-		return int(n), nil
+		return int(typed), nil
 	case string:
-		parsed, err := strconv.Atoi(strings.TrimSpace(n))
+		parsed, err := strconv.Atoi(strings.TrimSpace(typed))
 		if err != nil {
 			return 0, bad
 		}
@@ -357,13 +403,13 @@ func asInt(v any, bad error) (int, error) {
 // asNumber returns v as a number. It accepts a float or an int, or the decimal text of one, as the command line gives it.
 // Any other value is the bad error. A NaN or an infinity is returned as it parses, and the validator refuses it.
 func asNumber(v any, bad error) (float64, error) {
-	switch n := v.(type) {
+	switch typed := v.(type) {
 	case float64:
-		return n, nil
+		return typed, nil
 	case int:
-		return float64(n), nil
+		return float64(typed), nil
 	case string:
-		parsed, err := strconv.ParseFloat(strings.TrimSpace(n), 64)
+		parsed, err := strconv.ParseFloat(strings.TrimSpace(typed), 64)
 		if err != nil {
 			return 0, bad
 		}

@@ -6,4 +6,4 @@ spec over a real loopback listener, and each reply comes from the replay stub of
 
 The package sits in the app's test tree, not in `libs/retriever-testkit`. The layering rules let the testkit import only
 the contract, and this stub needs the engine and the spec module. The composition-root integration tests in
-`cmd/retriever` and the integration level of the behaviour suite use it.
+`internal/wiring` and the integration level of the behaviour suite use it.

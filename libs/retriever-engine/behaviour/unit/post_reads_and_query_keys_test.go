@@ -8,8 +8,9 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // The POST read of the bindings sends its declared slot as its JSON body. Its query parameters may travel under wire keys
@@ -251,7 +252,7 @@ const postPathOp = `  - id: example-wiki.docs.get
 
 // postBuildErr returns the error that the engine gives when it is built from a model, so a hand-built model that breaks a
 // rule is shown to be refused. The test fails when the engine is built.
-func postBuildErr(t *testing.T, s *spec.Spec) error {
+func postBuildErr(t *testing.T, model *spec.Spec) error {
 	t.Helper()
 	ports := engine.Ports{
 		Credentials: &rebindCredentials{},
@@ -259,7 +260,7 @@ func postBuildErr(t *testing.T, s *spec.Spec) error {
 		Clock:       &rebindClock{},
 		Transport:   rebindReplies(rebindJSON(http.StatusOK, `{}`)),
 	}
-	_, err := engine.New(s, rebindSource(t), ports)
+	_, err := engine.New(model, rebindSource(t), ports)
 	return err
 }
 
@@ -267,6 +268,8 @@ func postBuildErr(t *testing.T, s *spec.Spec) error {
 // JSON content type.
 // @scenario specs/libs/retriever-engine/behaviours/post-reads-and-query-keys.feature: A POST read sends its declared slot once as a JSON value with the fixed JSON content type
 func TestPostReads_SendsDeclaredSlotOnce(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, postQueryOp)
 	tr := rebindReplies(pagingPage(pagingDocs(1, 1), nil))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -293,14 +296,16 @@ func TestPostReads_SendsDeclaredSlotOnce(t *testing.T) {
 // any request.
 // @scenario specs/libs/retriever-engine/behaviours/post-reads-and-query-keys.feature: A POST read with an argument the spec does not declare is refused before any request
 func TestPostReads_UndeclaredArgumentRefused(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, postQueryOp)
-	tr := rebindReplies(pagingPage(pagingDocs(1, 1), nil))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
+	rebindTransport := rebindReplies(pagingPage(pagingDocs(1, 1), nil))
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
 	_, err := pagingRead(eng, "example-wiki.docs.query", map[string]any{"query": "first", "extra": "x"})
 	if !errors.Is(err, domain.ErrUnknownArgument) {
 		t.Fatalf("the error is %v, want the refused argument", err)
 	}
-	if n := len(tr.seen()); n != 0 {
+	if n := len(rebindTransport.seen()); n != 0 {
 		t.Fatalf("%d requests were sent, want none", n)
 	}
 }
@@ -308,21 +313,29 @@ func TestPostReads_UndeclaredArgumentRefused(t *testing.T) {
 // TestPostReads_BodyOneByteOverLimitRefused binds a rendered POST body one byte over 64 KiB to a refusal before any request.
 // @scenario specs/libs/retriever-engine/behaviours/post-reads-and-query-keys.feature: A POST read body one byte over 64 KiB is refused before any request
 func TestPostReads_BodyOneByteOverLimitRefused(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, postQueryOp)
-	tr := rebindReplies(pagingPage(pagingDocs(1, 1), nil))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
+	rebindTransport := rebindReplies(pagingPage(pagingDocs(1, 1), nil))
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
 	// The rendered body is {"query":"<text>"}, which is 12 bytes around the text, so the text takes the rest of the 64 KiB.
-	empty, _ := json.Marshal(map[string]any{"query": ""})
+	empty, err := json.Marshal(map[string]string{"query": ""})
+	if err != nil {
+		t.Fatal(err)
+	}
 	text := strings.Repeat("a", 64*1024+1-len(empty))
-	raw, _ := json.Marshal(map[string]any{"query": text})
+	raw, err := json.Marshal(map[string]string{"query": text})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(raw) != 64*1024+1 {
 		t.Fatalf("the rendered body is %d bytes, want 64 KiB plus one", len(raw))
 	}
-	_, err := pagingRead(eng, "example-wiki.docs.query", map[string]any{"query": text})
+	_, err = pagingRead(eng, "example-wiki.docs.query", map[string]any{"query": text})
 	if !errors.Is(err, engine.ErrBodyLimit) {
 		t.Fatalf("the error is %v, want the body limit", err)
 	}
-	if n := len(tr.seen()); n != 0 {
+	if n := len(rebindTransport.seen()); n != 0 {
 		t.Fatalf("%d requests were sent, want none", n)
 	}
 }
@@ -331,14 +344,16 @@ func TestPostReads_BodyOneByteOverLimitRefused(t *testing.T) {
 // before any request.
 // @scenario specs/libs/retriever-engine/behaviours/post-reads-and-query-keys.feature: A POST read whose body nests past eight levels is refused before any request
 func TestPostReads_BodyNestingPastEightRefused(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, postIDsOp)
-	tr := rebindReplies(pagingPage(pagingDocs(1, 1), nil))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
+	rebindTransport := rebindReplies(pagingPage(pagingDocs(1, 1), nil))
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
 	_, err := pagingRead(eng, "example-wiki.docs.nested", map[string]any{"ids": []string{"doc-1"}})
 	if !errors.Is(err, engine.ErrBodyLimit) {
 		t.Fatalf("the error is %v, want the body limit", err)
 	}
-	if n := len(tr.seen()); n != 0 {
+	if n := len(rebindTransport.seen()); n != 0 {
 		t.Fatalf("%d requests were sent, want none", n)
 	}
 }
@@ -347,6 +362,8 @@ func TestPostReads_BodyNestingPastEightRefused(t *testing.T) {
 // to a refusal when the engine is built.
 // @scenario specs/libs/retriever-engine/behaviours/post-reads-and-query-keys.feature: A hand-built model that breaks the access matrix or the POST read rules is refused when the engine is built
 func TestPostReads_HandBuiltModelRefusedAtBuild(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		name   string
 		mutate func(s *spec.Spec)
@@ -360,6 +377,8 @@ func TestPostReads_HandBuiltModelRefusedAtBuild(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			s := rebindSpec(t, postQueryOp)
 			row.mutate(s)
 			if err := postBuildErr(t, s); err == nil {
@@ -373,6 +392,8 @@ func TestPostReads_HandBuiltModelRefusedAtBuild(t *testing.T) {
 // request, and to an example that still binds through the replay stub.
 // @scenario specs/libs/retriever-engine/behaviours/post-reads-and-query-keys.feature: A query parameter with a wire key of its own travels under that key and the example still binds
 func TestPostReads_AliasedQueryParameterTravelsUnderItsKey(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, postAliasOp)
 	stub := rebindStub(t, s)
 	eng := rebindEngine(t, s, stub, &rebindClock{})
@@ -393,6 +414,8 @@ func TestPostReads_AliasedQueryParameterTravelsUnderItsKey(t *testing.T) {
 // and to a stop at the short page.
 // @scenario specs/libs/retriever-engine/behaviours/post-reads-and-query-keys.feature: An aliased offset read advances the aliased offset and stops at the short page
 func TestPostReads_AliasedOffsetStopsAtShortPage(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, postPagedAliasOp)
 	tr := rebindReplies(pagingPage(pagingDocs(1, 2), nil), pagingPage(pagingDocs(3, 3), nil))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -414,16 +437,18 @@ func TestPostReads_AliasedOffsetStopsAtShortPage(t *testing.T) {
 // TestPostReads_AliasedCursorNeverSentUnderCatalogName binds an aliased cursor to the second request under its alias only.
 // @scenario specs/libs/retriever-engine/behaviours/post-reads-and-query-keys.feature: An aliased cursor read sends the cursor under its alias and never under the catalog name
 func TestPostReads_AliasedCursorNeverSentUnderCatalogName(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, postCursorAliasOp)
-	tr := rebindReplies(
+	rebindTransport := rebindReplies(
 		pagingPage(pagingDocs(1, 1), map[string]any{"next_cursor": "c2"}),
 		pagingPage(pagingDocs(2, 2), map[string]any{"next_cursor": nil}),
 	)
-	eng := rebindEngine(t, s, tr, &rebindClock{})
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
 	if _, err := pagingRead(eng, "example-wiki.docs.list", nil); err != nil {
 		t.Fatalf("the read fails: %v", err)
 	}
-	reqs := tr.seen()
+	reqs := rebindTransport.seen()
 	if len(reqs) != 2 {
 		t.Fatalf("%d requests, want 2", len(reqs))
 	}
@@ -437,6 +462,8 @@ func TestPostReads_AliasedCursorNeverSentUnderCatalogName(t *testing.T) {
 // paging keys keep the names limit and offset.
 // @scenario specs/libs/retriever-engine/behaviours/post-reads-and-query-keys.feature: An aliased filter in a page-all read travels under its alias while the fixed paging keys keep their names
 func TestPostReads_AliasedFilterTravelsUnderAlias(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, postFilterAliasOp)
 	tr := rebindReplies(pagingPage(pagingDocs(1, 2), nil), pagingPage(pagingDocs(3, 3), nil))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -460,6 +487,8 @@ func TestPostReads_AliasedFilterTravelsUnderAlias(t *testing.T) {
 // when the engine is built.
 // @scenario specs/libs/retriever-engine/behaviours/post-reads-and-query-keys.feature: A hand-built model with an alias on a path parameter is refused when the engine is built
 func TestPostReads_HandBuiltPathAliasRefusedAtBuild(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, postPathOp)
 	s.Operations[0].Params[0].QueryKey = "docId"
 	if err := postBuildErr(t, s); err == nil {

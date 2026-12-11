@@ -67,12 +67,13 @@ func Serve(ctx context.Context, svc sources.Service, opts Options, in io.Reader,
 }
 
 // serveWith is Serve over the given hand-written table.
-func serveWith(ctx context.Context, svc sources.Service, opts Options, in io.Reader, out io.Writer, table []tool) error {
+func serveWith(ctx context.Context, svc sources.Service, opts Options, input io.Reader, out io.Writer, table []tool) error {
 	server, err := newServer(svc, opts, table)
 	if err != nil {
 		return err
 	}
-	return server.Run(ctx, &sdk.IOTransport{Reader: io.NopCloser(in), Writer: nopWriteCloser{out}})
+	//nolint:wrapcheck // the CLI reads how the session ended with errors.Is, so the SDK error passes as it is.
+	return server.Run(ctx, &sdk.IOTransport{Reader: io.NopCloser(input), Writer: nopWriteCloser{out}})
 }
 
 // Runner returns the function that runs one retriever mcp session over the resources it names (nil for every resource).

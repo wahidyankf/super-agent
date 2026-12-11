@@ -16,48 +16,48 @@ const (
 
 // Project is one Jira project the stub holds.
 type Project struct {
-	ID    string
-	Key   string
-	Name  string
-	Type  string
-	Style string
+	ID    string `json:"ID"`
+	Key   string `json:"Key"`
+	Name  string `json:"Name"`
+	Type  string `json:"Type"`
+	Style string `json:"Style"`
 }
 
 // Issue is one Jira issue the stub holds. An empty Assignee, Resolution, Parent, or Due is sent as null. Description is the
 // raw ADF JSON value, and the JSON null when it is empty.
 type Issue struct {
-	ID          string
-	Key         string
-	Summary     string
-	Type        string
-	Status      string
-	Priority    string
-	Resolution  string
-	Assignee    string
-	Reporter    string
-	Parent      string
-	Due         string
-	Created     string
-	Updated     string
-	Labels      []string
-	Description json.RawMessage
+	ID          string          `json:"ID"`
+	Key         string          `json:"Key"`
+	Summary     string          `json:"Summary"`
+	Type        string          `json:"Type"`
+	Status      string          `json:"Status"`
+	Priority    string          `json:"Priority"`
+	Resolution  string          `json:"Resolution"`
+	Assignee    string          `json:"Assignee"`
+	Reporter    string          `json:"Reporter"`
+	Parent      string          `json:"Parent"`
+	Due         string          `json:"Due"`
+	Created     string          `json:"Created"`
+	Updated     string          `json:"Updated"`
+	Labels      []string        `json:"Labels"`
+	Description json.RawMessage `json:"Description"`
 }
 
 // Comment is one comment of an issue. Body is the raw ADF JSON value.
 type Comment struct {
-	ID      string
-	Author  string
-	Created string
-	Updated string
-	Body    json.RawMessage
+	ID      string          `json:"ID"`
+	Author  string          `json:"Author"`
+	Created string          `json:"Created"`
+	Updated string          `json:"Updated"`
+	Body    json.RawMessage `json:"Body"`
 }
 
 // Account is the account that GET /rest/api/3/myself answers with. The e-mail address is the one the stub was built with.
 type Account struct {
-	AccountID   string
-	DisplayName string
-	AccountType string
-	Active      bool
+	AccountID   string `json:"AccountID"`
+	DisplayName string `json:"DisplayName"`
+	AccountType string `json:"AccountType"`
+	Active      bool   `json:"Active"`
 }
 
 // defaultProjects are the two projects of the synthetic site.
@@ -76,6 +76,9 @@ var defaultIssues = []Issue{
 		Assignee: "Fixture Reviewer", Reporter: "Fixture Reviewer", Created: "2026-10-01T08:00:00.000+0700",
 		Updated: "2026-11-03T10:00:00.000+0700", Labels: []string{"auth"},
 		Description: json.RawMessage(`{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"Rework the login flow."}]}]}`),
+		Resolution:  "",
+		Parent:      "",
+		Due:         "",
 	},
 	{
 		ID: "10012", Key: IssueKey, Summary: "Login fails on second try", Type: "Bug", Status: "To Do", Priority: "Medium",
@@ -83,24 +86,34 @@ var defaultIssues = []Issue{
 		Created: "2026-11-02T09:15:00.000+0700", Updated: "2026-11-04T16:30:00.000+0700", Due: "2026-12-01",
 		Labels:      []string{"login", "beta"},
 		Description: json.RawMessage(issueTwelveADF),
+		Resolution:  "",
 	},
 	{
 		ID: "10013", Key: UnassignedKey, Summary: "Unassigned task", Type: "Task", Status: "Done", Priority: "Low",
 		Resolution: "Done", Reporter: "Fixture Author", Created: "2026-11-05T11:00:00.000+0700",
 		Updated: "2026-11-05T12:00:00.000+0700", Labels: []string{},
 		Description: json.RawMessage(`null`),
+		Assignee:    "",
+		Parent:      "",
+		Due:         "",
 	},
 	{
 		ID: "10014", Key: HostileKey, Summary: "Hostile <b>summary</b> with [link](javascript:alert(1))", Type: "Bug",
 		Status: "To Do", Priority: "Highest", Reporter: "Fixture Author", Created: "2026-11-06T09:00:00.000+0700",
 		Updated: "2026-11-06T09:00:00.000+0700", Labels: []string{},
 		Description: json.RawMessage(hostileADF),
+		Resolution:  "",
+		Assignee:    "",
+		Parent:      "",
+		Due:         "",
 	},
 	{
 		ID: "10020", Key: OtherKey, Summary: "Weekly rota", Type: "Task", Status: "Done", Priority: "Medium",
 		Resolution: "Done", Assignee: "Fixture Author", Reporter: "Fixture Author",
 		Created: "2026-11-07T07:00:00.000+0700", Updated: "2026-11-07T07:30:00.000+0700", Labels: []string{},
 		Description: json.RawMessage(`null`),
+		Parent:      "",
+		Due:         "",
 	},
 }
 
@@ -128,7 +141,7 @@ const hostileADF = `{"type":"doc","version":1,"content":[` +
 	`{"type":"paragraph","content":[{"type":"text","text":"<script>alert(1)</script> # heading | cell"}]},` +
 	`{"type":"paragraph","content":[` +
 	`{"type":"text","text":"click here","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]},` +
-	`{"type":"text","text":" and‮ reversed​"}]},` +
+	"{\"type\":\"text\",\"text\":\" and\u202e reversed\u200b\"}]}," +
 	`{"type":"paragraph","content":[{"type":"text","text":"\u001b[31mred\u001b[0m"}]}` +
 	`]}`
 

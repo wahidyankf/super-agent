@@ -2,6 +2,7 @@
 // function of one reply value, with the fixed algorithms moved from the Jira connector and reviewed once. A value
 // that does not parse maps to the empty text, so the row is kept with a visible gap. The Jira module keeps its copy
 // until it retires.
+
 package engine
 
 import (
@@ -19,13 +20,15 @@ const jiraTimeLayout = "2006-01-02T15:04:05.000-0700"
 // maxTitleRunes is the longest title a document or a search row carries.
 const maxTitleRunes = 255
 
-// lineBreaks turns every line break and tab into one space, so a field stays on one line.
-var lineBreaks = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ")
+// lineBreaks returns the replacer that turns every line break and tab into one space, so a field stays on one line.
+func lineBreaks() *strings.Replacer {
+	return strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ")
+}
 
 // plainText returns a one-line text: no control or direction character, and no line break. It is not Markdown; a
 // Markdown writer escapes the result before it puts it in a document.
 func plainText(s string) string {
-	return lineBreaks.Replace(stripControls(s))
+	return lineBreaks().Replace(stripControls(s))
 }
 
 // titleText returns a title: a plain one-line text of at most maxTitleRunes characters.

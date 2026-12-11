@@ -6,15 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
+	"net" //nolint:depguard // the Network port dials a net.Conn; net.Pipe joins two ends in memory, so no socket opens
 	"net/http"
 	"net/netip"
 	"strings"
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // The writes of these bindings are sent once, and their outcome is known only when the source said so. A write that failed
@@ -278,23 +279,23 @@ func writesBody(t *testing.T, tr *rebindTransport) map[string]any {
 	return body
 }
 
-// writesCreate runs one create of the example wiki with the given title, and returns the record and the error.
-func writesCreate(t *testing.T, eng *engine.Engine, title string) (domain.Record, error) {
+// writesCreate runs one create of the example wiki with the title First, and returns the record and the error.
+func writesCreate(t *testing.T, eng *engine.Engine) (domain.Record, error) {
 	t.Helper()
-	return eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(map[string]any{"title": title}))
+	return eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(map[string]any{"title": "First"}))
 }
 
 // writesGuardedEngine builds an engine that reaches the source through the guarded transport over a fake network, so no
 // request reaches a socket.
-func writesGuardedEngine(t *testing.T, s *spec.Spec, n engine.Network) *engine.Engine {
+func writesGuardedEngine(t *testing.T, model *spec.Spec, netPort engine.Network) *engine.Engine {
 	t.Helper()
 	ports := engine.Ports{
 		Credentials: &rebindCredentials{},
 		Identities:  rebindIdentities{},
 		Clock:       &rebindClock{},
-		Network:     n,
+		Network:     netPort,
 	}
-	eng, err := engine.New(s, rebindSource(t), ports)
+	eng, err := engine.New(model, rebindSource(t), ports)
 	if err != nil {
 		t.Fatalf("build the engine: %v", err)
 	}
@@ -305,14 +306,16 @@ func writesGuardedEngine(t *testing.T, s *spec.Spec, n engine.Network) *engine.E
 // declared fields of the result.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: A write the source accepts is sent once with no confirmation and maps its declared fields
 func TestWrites_AcceptedWriteSentOnceAndMapsFields(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, writesDocOp)
-	tr := rebindReplies(rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := writesCreate(t, eng, "First")
+	rebindTransport := rebindReplies(rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
+	rec, err := writesCreate(t, eng)
 	if err != nil {
 		t.Fatalf("the write fails: %v", err)
 	}
-	if n := len(tr.seen()); n != 1 {
+	if n := len(rebindTransport.seen()); n != 1 {
 		t.Fatalf("%d requests, want exactly one with no confirmation", n)
 	}
 	if rec.Str("id") != "doc-9" {
@@ -324,14 +327,16 @@ func TestWrites_AcceptedWriteSentOnceAndMapsFields(t *testing.T) {
 // exactly one request.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: A write that times out after its request left reports an unknown outcome and is not sent again
 func TestWrites_TimedOutWriteUnknownNotSentAgain(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, writesDocOp)
-	tr := rebindReplies(rebindReply{stall: true})
-	eng := rebindEngine(t, s, tr, &rebindClock{expired: true})
-	_, err := writesCreate(t, eng, "First")
+	rebindTransport := rebindReplies(rebindReply{stall: true})
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{expired: true})
+	_, err := writesCreate(t, eng)
 	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
 		t.Fatalf("the error is %v, want an unknown outcome", err)
 	}
-	if n := len(tr.seen()); n != 1 {
+	if n := len(rebindTransport.seen()); n != 1 {
 		t.Fatalf("%d requests, want exactly one", n)
 	}
 }
@@ -340,6 +345,8 @@ func TestWrites_TimedOutWriteUnknownNotSentAgain(t *testing.T) {
 // outcome, with exactly one request.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: A failure after the request left is an unknown outcome and the write is sent once
 func TestWrites_FailureAfterRequestLeftUnknownSentOnce(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		failure string
 		reply   func() rebindReply
@@ -367,14 +374,16 @@ func TestWrites_FailureAfterRequestLeftUnknownSentOnce(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.failure, func(t *testing.T) {
+			t.Parallel()
+
 			s := rebindSpec(t, writesDocOp)
-			tr := rebindReplies(row.reply())
-			eng := rebindEngine(t, s, tr, &rebindClock{})
-			_, err := writesCreate(t, eng, "First")
+			rebindTransport := rebindReplies(row.reply())
+			eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
+			_, err := writesCreate(t, eng)
 			if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
 				t.Fatalf("the error is %v, want an unknown outcome", err)
 			}
-			if n := len(tr.seen()); n != 1 {
+			if n := len(rebindTransport.seen()); n != 1 {
 				t.Fatalf("%d requests, want exactly one", n)
 			}
 		})
@@ -386,36 +395,48 @@ func TestWrites_FailureAfterRequestLeftUnknownSentOnce(t *testing.T) {
 // the request is sent.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: A failure before the request leaves is a known failure and sends nothing
 func TestWrites_FailureBeforeRequestLeftIsKnown(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		failure string
 		addr    netip.Addr
 		dial    func() (net.Conn, error)
 		dialed  bool
 	}{
-		{failure: "a connection that never opens", addr: netip.MustParseAddr("203.0.113.10"),
-			dial: func() (net.Conn, error) { return nil, errors.New("connection refused") }, dialed: true},
-		{failure: "a TLS handshake that fails", addr: netip.MustParseAddr("203.0.113.10"),
+		{
+			failure: "a connection that never opens", addr: netip.MustParseAddr("203.0.113.10"),
+			dial: func() (net.Conn, error) { return nil, errors.New("connection refused") }, dialed: true,
+		},
+		{
+			failure: "a TLS handshake that fails", addr: netip.MustParseAddr("203.0.113.10"),
 			dial: func() (net.Conn, error) {
 				client, server := net.Pipe()
-				_ = server.Close()
+				if err := server.Close(); err != nil {
+					return nil, err
+				}
 				return client, nil
-			}, dialed: true},
-		{failure: "a source name on a private address", addr: netip.AddrFrom4([4]byte{10, 0, 0, 5}),
-			dial: func() (net.Conn, error) { return nil, errors.New("dial must not be reached") }, dialed: false},
+			}, dialed: true,
+		},
+		{
+			failure: "a source name on a private address", addr: netip.AddrFrom4([4]byte{10, 0, 0, 5}),
+			dial: func() (net.Conn, error) { return nil, errors.New("dial must not be reached") }, dialed: false,
+		},
 	}
 	for _, row := range rows {
 		t.Run(row.failure, func(t *testing.T) {
-			s := rebindSpec(t, writesDocOp)
+			t.Parallel()
+
+			model := rebindSpec(t, writesDocOp)
 			dials := 0
-			n := engine.Network{
+			netPort := engine.Network{
 				Lookup: func(context.Context, string) ([]netip.Addr, error) { return []netip.Addr{row.addr}, nil },
 				Dial: func(context.Context, string, string) (net.Conn, error) {
 					dials++
 					return row.dial()
 				},
 			}
-			eng := writesGuardedEngine(t, s, n)
-			_, err := writesCreate(t, eng, "First")
+			eng := writesGuardedEngine(t, model, netPort)
+			_, err := writesCreate(t, eng)
 			if err == nil || errors.Is(err, domain.ErrWriteOutcomeUnknown) {
 				t.Fatalf("the error is %v, want a known failure that is not an unknown outcome", err)
 			}
@@ -430,10 +451,12 @@ func TestWrites_FailureBeforeRequestLeftIsKnown(t *testing.T) {
 // unknown outcome.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: A 4xx reply to a write keeps the error that the spec maps to its status and is never an unknown outcome
 func TestWrites_FourXXMappedErrorKeptNotUnknown(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, writesErrorsDoc)
 	tr := rebindReplies(rebindJSON(http.StatusConflict, `{"message":"taken"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
-	_, err := writesCreate(t, eng, "First")
+	_, err := writesCreate(t, eng)
 	if !errors.Is(err, domain.ErrDocumentConflict) || errors.Is(err, domain.ErrWriteOutcomeUnknown) {
 		t.Fatalf("the error is %v, want the document conflict and not an unknown outcome", err)
 	}
@@ -442,10 +465,12 @@ func TestWrites_FourXXMappedErrorKeptNotUnknown(t *testing.T) {
 // TestWrites_FourXXReplyBodyNotInError binds a 4xx reply that holds a body to an error that does not show the body.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: A 4xx reply to a write does not echo its body in the error
 func TestWrites_FourXXReplyBodyNotInError(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, writesDocOp)
 	tr := rebindReplies(rebindJSON(http.StatusBadRequest, `{"message":"the secret body text"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
-	_, err := writesCreate(t, eng, "First")
+	_, err := writesCreate(t, eng)
 	if err == nil || strings.Contains(err.Error(), "the secret body text") {
 		t.Fatalf("the error is %v, want a failure that does not show the body", err)
 	}
@@ -454,11 +479,13 @@ func TestWrites_FourXXReplyBodyNotInError(t *testing.T) {
 // TestWrites_RedirectRefusedAfterOneRequest binds a write answered with a redirect to a refusal after one request.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: A write whose source answers with a redirect is refused after one request
 func TestWrites_RedirectRefusedAfterOneRequest(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, writesDocOp)
 	redirect := rebindReply{status: http.StatusFound, header: http.Header{"Location": {"https://elsewhere.example.test/docs"}}}
 	tr := rebindReplies(redirect)
 	eng := rebindEngine(t, s, tr, &rebindClock{})
-	_, err := writesCreate(t, eng, "First")
+	_, err := writesCreate(t, eng)
 	if !errors.Is(err, domain.ErrRedirected) || len(tr.seen()) != 1 {
 		t.Fatalf("the error is %v with %d requests, want the redirect refusal after one request", err, len(tr.seen()))
 	}
@@ -468,16 +495,18 @@ func TestWrites_RedirectRefusedAfterOneRequest(t *testing.T) {
 // request that succeeds.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: A write is retried after a 429 reply as a read is
 func TestWrites_RetriedAfterUsable429ThenAccepted(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, writesDocOp)
-	tr := rebindReplies(timingRetryAfter("1"), rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
+	rebindTransport := rebindReplies(timingRetryAfter("1"), rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
 	clock := &rebindClock{}
-	eng := rebindEngine(t, s, tr, clock)
-	rec, err := writesCreate(t, eng, "First")
+	eng := rebindEngine(t, s, rebindTransport, clock)
+	rec, err := writesCreate(t, eng)
 	if err != nil {
 		t.Fatalf("the write fails: %v", err)
 	}
-	if got := fmt.Sprint(clock.recordedWaits()); got != "[1s]" || len(tr.seen()) != 2 || rec.Str("id") != "doc-9" {
-		t.Fatalf("the waits are %s with %d requests, want one wait, a second send, and the success", got, len(tr.seen()))
+	if got := fmt.Sprint(clock.recordedWaits()); got != "[1s]" || len(rebindTransport.seen()) != 2 || rec.Str("id") != "doc-9" {
+		t.Fatalf("the waits are %s with %d requests, want one wait, a second send, and the success", got, len(rebindTransport.seen()))
 	}
 }
 
@@ -485,16 +514,18 @@ func TestWrites_RetriedAfterUsable429ThenAccepted(t *testing.T) {
 // status 124.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: A write that keeps meeting 429 stops after three retries with the rate-limit exit status
 func TestWrites_KeepsRateLimitedAfterThreeRetries(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, writesDocOp)
-	tr := rebindReplies(timingRetryAfter("1"))
+	rebindTransport := rebindReplies(timingRetryAfter("1"))
 	clock := &rebindClock{}
-	eng := rebindEngine(t, s, tr, clock)
-	_, err := writesCreate(t, eng, "First")
+	eng := rebindEngine(t, s, rebindTransport, clock)
+	_, err := writesCreate(t, eng)
 	if !errors.Is(err, domain.ErrSourceRateLimited) || engine.ExitStatus(err) != engine.ExitTimedOut {
 		t.Fatalf("the error is %v with exit status %d, want the rate limit and exit status 124", err, engine.ExitStatus(err))
 	}
-	if got := fmt.Sprint(clock.recordedWaits()); got != "[1s 1s 1s]" || len(tr.seen()) != 4 {
-		t.Fatalf("the waits are %s with %d requests, want three waits and four requests", got, len(tr.seen()))
+	if got := fmt.Sprint(clock.recordedWaits()); got != "[1s 1s 1s]" || len(rebindTransport.seen()) != 4 {
+		t.Fatalf("the waits are %s with %d requests, want three waits and four requests", got, len(rebindTransport.seen()))
 	}
 }
 
@@ -502,6 +533,8 @@ func TestWrites_KeepsRateLimitedAfterThreeRetries(t *testing.T) {
 // before any request.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: A write header value with a line break is refused before any request
 func TestWrites_HeaderValueWithLineBreakRefused(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, writesHeaderDoc)
 	tr := rebindReplies(rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -516,10 +549,12 @@ func TestWrites_HeaderValueWithLineBreakRefused(t *testing.T) {
 // and the authorization header.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: A write carries only its declared headers, the accept header, the content type, and the authorization header
 func TestWrites_OnlyDeclaredHeadersSent(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, writesHeaderDoc)
 	tr := rebindReplies(rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
-	if _, err := writesCreate(t, eng, "First"); err != nil {
+	if _, err := writesCreate(t, eng); err != nil {
 		t.Fatalf("the write fails: %v", err)
 	}
 	reqs := tr.seen()
@@ -536,10 +571,12 @@ func TestWrites_OnlyDeclaredHeadersSent(t *testing.T) {
 // part of the request.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: The key of a write appears only in the authorization header
 func TestWrites_KeyOnlyInAuthorizationOfWrite(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, writesDocOp)
 	tr := rebindReplies(rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
-	if _, err := writesCreate(t, eng, "First"); err != nil {
+	if _, err := writesCreate(t, eng); err != nil {
 		t.Fatalf("the write fails: %v", err)
 	}
 	reqs := tr.seen()
@@ -562,6 +599,8 @@ func TestWrites_KeyOnlyInAuthorizationOfWrite(t *testing.T) {
 // TestWrites_PathValueLeavingSegmentRefused binds a write path value such as ../admin to a refusal before any request.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: A write path value that would leave its segment is refused before any request
 func TestWrites_PathValueLeavingSegmentRefused(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, writesPathDoc)
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"id":"doc-1"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -575,10 +614,12 @@ func TestWrites_PathValueLeavingSegmentRefused(t *testing.T) {
 // no key for it.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: A body parameter the caller leaves unset leaves its key out of the body
 func TestWrites_UnsetOptionalBodyParamLeavesKeyOut(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, writesOptionalDoc)
 	tr := rebindReplies(rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
-	if _, err := writesCreate(t, eng, "First"); err != nil {
+	if _, err := writesCreate(t, eng); err != nil {
 		t.Fatalf("the write fails: %v", err)
 	}
 	body := writesBody(t, tr)
@@ -590,30 +631,34 @@ func TestWrites_UnsetOptionalBodyParamLeavesKeyOut(t *testing.T) {
 // TestWrites_HandBuiltPagedWriteRefused binds a hand-built write with a paging rule to a refusal before any request.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: A paged write is refused before any request
 func TestWrites_HandBuiltPagedWriteRefused(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, writesDocOp)
 	s.Operations[0].Pagination = &spec.Pagination{Style: "page-all", PageSize: 2, MaxPages: 2}
-	tr := rebindReplies(rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
-	ports := engine.Ports{Credentials: &rebindCredentials{}, Identities: rebindIdentities{}, Clock: &rebindClock{}, Transport: tr}
+	rebindTransport := rebindReplies(rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
+	ports := engine.Ports{Credentials: &rebindCredentials{}, Identities: rebindIdentities{}, Clock: &rebindClock{}, Transport: rebindTransport}
 	eng, err := engine.New(s, rebindSource(t), ports)
 	if err == nil {
-		_, err = writesCreate(t, eng, "First")
+		_, err = writesCreate(t, eng)
 	}
-	if err == nil || len(tr.seen()) != 0 {
-		t.Fatalf("the paged write is served with %d requests, want a refusal and no request", len(tr.seen()))
+	if err == nil || len(rebindTransport.seen()) != 0 {
+		t.Fatalf("the paged write is served with %d requests, want a refusal and no request", len(rebindTransport.seen()))
 	}
 }
 
 // TestWrites_UnpagedStyleNoneServedAsUnpagedWrite binds a write whose paging style is none to one unpaged write that succeeds.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: A write whose paging style is none is served as an unpaged write
 func TestWrites_UnpagedStyleNoneServedAsUnpagedWrite(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, writesNoneDoc)
-	tr := rebindReplies(rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := writesCreate(t, eng, "First")
+	rebindTransport := rebindReplies(rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
+	rec, err := writesCreate(t, eng)
 	if err != nil {
 		t.Fatalf("the write is refused: %v", err)
 	}
-	if n := len(tr.seen()); n != 1 || rec.Str("id") != "doc-9" {
+	if n := len(rebindTransport.seen()); n != 1 || rec.Str("id") != "doc-9" {
 		t.Fatalf("%d requests with id %q, want one unpaged write", n, rec.Str("id"))
 	}
 }
@@ -621,6 +666,8 @@ func TestWrites_UnpagedStyleNoneServedAsUnpagedWrite(t *testing.T) {
 // TestWrites_AdminServedAsWriteAndRefusedAsRead binds an admin operation to a served write and a refused read.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: An admin operation runs as a write and a read of it is still refused
 func TestWrites_AdminServedAsWriteAndRefusedAsRead(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, writesAdminDoc)
 	tr := rebindReplies(rebindJSON(http.StatusOK, `{"id":"reset-1"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -635,6 +682,8 @@ func TestWrites_AdminServedAsWriteAndRefusedAsRead(t *testing.T) {
 // TestWrites_CatalogRefusalsBeforeRequest binds each call that the catalog refuses to a refusal before any request.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: A write that the catalog refuses is refused before any request
 func TestWrites_CatalogRefusalsBeforeRequest(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		problem string
 		op      string
@@ -648,6 +697,8 @@ func TestWrites_CatalogRefusalsBeforeRequest(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.problem, func(t *testing.T) {
+			t.Parallel()
+
 			s := rebindSpec(t, writesDocOp+readsObjectDoc(""))
 			tr := rebindReplies(rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
 			eng := rebindEngine(t, s, tr, &rebindClock{})
@@ -663,10 +714,12 @@ func TestWrites_CatalogRefusalsBeforeRequest(t *testing.T) {
 // to a refusal before any request.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: A write whose reply needs a converter the engine does not serve is refused before any request
 func TestWrites_UnservedConverterRefusedBeforeRequest(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, writesConvertDoc("markdown-from-html"))
 	tr := rebindReplies(rebindJSON(http.StatusCreated, `{"summary":"<p>Hi</p>"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
-	_, err := writesCreate(t, eng, "First")
+	_, err := writesCreate(t, eng)
 	if err == nil || len(tr.seen()) != 0 {
 		t.Fatalf("the call is served with %d requests, want a refusal and no request", len(tr.seen()))
 	}
@@ -675,11 +728,13 @@ func TestWrites_UnservedConverterRefusedBeforeRequest(t *testing.T) {
 // TestWrites_EditorDataConverterServed binds a write whose reply field names the editor-data converter to a served write.
 // @scenario specs/libs/retriever-engine/behaviours/writes-and-outcomes.feature: A write whose reply uses the editor-data converter is served
 func TestWrites_EditorDataConverterServed(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, writesConvertDoc("text-from-editor-data"))
 	editor := `{"summary":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hi"}]}]}}`
 	tr := rebindReplies(rebindJSON(http.StatusCreated, editor))
 	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := writesCreate(t, eng, "First")
+	rec, err := writesCreate(t, eng)
 	if err != nil {
 		t.Fatalf("the write is refused: %v", err)
 	}

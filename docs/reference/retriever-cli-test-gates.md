@@ -91,8 +91,8 @@ The exclusions are data in each module's `scripts/coverage-exclusions.tsv`. Each
 reason, separated by tabs. The only kind allowed is `generated`: a Go file whose `Code generated ... DO NOT EDIT.` line
 comes before its package clause.
 
-- The app excludes two files, `internal/adapters/graphql/generated.go` and
-  `internal/adapters/graphql/models_gen.go`, which gqlgen writes.
+- The app excludes two files, `internal/adapters/in/graphql/generated.go` and
+  `internal/adapters/in/graphql/models_gen.go`, which gqlgen writes.
 - No library excludes anything, because none has a generated Go file.
 
 The gate fails on any other kind, on an entry with no reason, on a path pattern, on a path that does not exist, and on a
@@ -135,18 +135,20 @@ does not match `DialContext`, which names a field of `http.Transport` as well as
 
 It flags a reference as well as a call, so a function value stored in a field is caught. Pure uses, such as
 `filepath.Join`, `os.SameFile`, `os.ErrNotExist`, and the `embed` package, are allowed. The rule has no exemption. It
-does not follow a call into production code. The rule lives in `apps/retriever-cli/tests/architecture/hermetic_test.go`,
-and the walk over the repository lives in `hermetic_integration_test.go`, which carries the `integration` build tag.
+does not follow a call into production code. The rule lives in
+`apps/retriever-cli/tests/architecture/hermetic_internal_test.go`, and the walk over the repository lives in
+`hermetic_integration_internal_test.go`, which carries the `integration` build tag.
 
 ### Where the real wrappers sit
 
-The composition root, `apps/retriever-cli/cmd/retriever`, holds the real calls to the process: the standard streams, the
-environment, the disk, and the clock. Its integration tests, `wiring_closures_integration_test.go` and
-`wiring_files_integration_test.go`, exercise those wrappers under the `integration` tag.
+The host adapter, `apps/retriever-cli/internal/adapters/out/host`, holds the real calls to the disk, the clock, and the
+network. The composition root, `apps/retriever-cli/internal/wiring`, passes them, the standard streams, and the
+environment to the libraries. The integration tests of both packages exercise those wrappers under the `integration`
+tag.
 
-The two gaps that earlier versions named are closed. `disk_open_test.go` keeps only the hermetic checks, and
-the real opener is tested in `disk_open_integration_test.go`. Each connector's `seam.go` takes a `getenv` function and a
-file reader, and the composition root passes `os.ReadFile`.
+The two gaps that earlier versions named are closed. `disk_open_internal_test.go` keeps only the hermetic checks, and
+the real opener is tested in `disk_open_integration_internal_test.go`. Each connector's `seam.go` takes a `getenv`
+function and a file reader, and the composition root passes `os.ReadFile`.
 
 Known gaps, not yet fixed:
 
@@ -212,10 +214,10 @@ byte for byte. A change to a read tool must update the golden in the same change
 
 ### Connector spec scenarios
 
-`specs/behaviours/connectors/spec-connectors.feature` covers the connectors folder, the CLI and MCP switches, the catalog
-pin, the start-up refusals, and the Markdown converter that the engine refuses. Each scenario runs at the unit level and
-the integration level. Most also run at the end-to-end level. The one exemption is the first scenario, a spec command
-that prints its mapped document, which needs a source that answers over HTTPS:
+`specs/behaviours/connectors/spec-connectors.feature` covers the connectors folder, the CLI and MCP switches, the
+catalog pin, the start-up refusals, and the Markdown converter that the engine refuses. Each scenario runs at the unit
+level and the integration level. Most also run at the end-to-end level. The one exemption is the first scenario, a spec
+command that prints its mapped document, which needs a source that answers over HTTPS:
 
 ```gherkin
 # Exemption(e2e): the built binary cannot trust the loopback stub; alternative-proof: the integration binding.
@@ -225,7 +227,7 @@ that prints its mapped document, which needs a source that answers over HTTPS:
 The unit level answers from the replay stubs in memory. The integration level answers from the loopback stub. The
 end-to-end level runs the built binary and cannot count requests to a source, so its check for "no request" holds when
 the error names no network failure. A developer detail is a plain test, not a scenario. Examples are the folder
-listing in `libs/retriever-runtime/specfolder` and the composition-root wiring in `cmd/retriever`.
+listing in `libs/retriever-runtime/specfolder` and the composition-root wiring in `internal/wiring`.
 
 ## CI runs
 
@@ -260,7 +262,7 @@ conformance suites run the built binary, which includes the libraries, so they c
 libraries' integration tests use the real file system and processes, and they run on Ubuntu only, as the application's
 integration tests do.
 
-The Go toolchain is pinned by the `toolchain` line of each `go.mod`, which is `go1.27.4` in all eight modules. The `go`
+The Go toolchain is pinned by the `toolchain` line of each `go.mod`, which is `go1.27.5` in all eight modules. The `go`
 line sets the minimum language version, `1.27.0`. The Go setup fails when the installed toolchain differs from any
 module's `toolchain` line, or when two modules declare different `go` lines. The module cache is keyed on every
 `go.sum`.

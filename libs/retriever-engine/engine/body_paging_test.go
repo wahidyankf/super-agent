@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
 )
 
@@ -148,9 +150,11 @@ func fullOffsetPage(n int) string {
 // stop at the cap with the 20 pages it has, a continuation naming offset 40, and one body per page that advances the
 // offset by the page size.
 func TestBodyOffsetPagingStopsAtMaxPages(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, bodyOffsetYAML))
 	replies := make([]replay.Reply, 0, 25)
-	for i := 0; i < 25; i++ {
+	for i := range 25 {
 		replies = append(replies, page(fullOffsetPage(i)))
 	}
 	stub.Script("POST", "/v1/docs/page", replies...)
@@ -168,16 +172,23 @@ func TestBodyOffsetPagingStopsAtMaxPages(t *testing.T) {
 	if !paged || !p.HasMore || p.NextOffset != 40 {
 		t.Fatalf("the capped read must continue at offset 40: %+v paged=%v", p, paged)
 	}
-	for i, req := range stub.Requests() {
-		if req.Method != "POST" {
-			t.Fatalf("request %d method = %q; want POST", i, req.Method)
+	checkBodyPagedRequests(t, stub.Requests())
+}
+
+// checkBodyPagedRequests checks that each request of a body-paged read is a POST with no paging query, and that its
+// body holds the limit of 2 and the offset of its page.
+func checkBodyPagedRequests(t *testing.T, requests []replay.Request) {
+	t.Helper()
+	for index, req := range requests {
+		if req.Method != http.MethodPost {
+			t.Fatalf("request %d method = %q; want POST", index, req.Method)
 		}
 		if req.Query != "" {
-			t.Fatalf("request %d carries query %q; a body-paged read sends no paging query", i, req.Query)
+			t.Fatalf("request %d carries query %q; a body-paged read sends no paging query", index, req.Query)
 		}
 		got := bodyOf(t, req.Body)
-		if got["limit"] != float64(2) || got["offset"] != float64(2*i) {
-			t.Fatalf("request %d body = %v; want limit 2 and offset %d", i, got, 2*i)
+		if got["limit"] != float64(2) || got["offset"] != float64(2*index) {
+			t.Fatalf("request %d body = %v; want limit 2 and offset %d", index, got, 2*index)
 		}
 	}
 }
@@ -185,6 +196,8 @@ func TestBodyOffsetPagingStopsAtMaxPages(t *testing.T) {
 // TestBodyPagingStopsWithoutProgress replays a body cursor that echoes the cursor it was sent, so the read never
 // advances. The engine must stop after the second page instead of running to the cap.
 func TestBodyPagingStopsWithoutProgress(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, bodyCursorYAML))
 	stub.Script("POST", "/v1/docs/changes",
 		page(`{"items":[{"id":"doc-1"}],"next_cursor":"c2"}`),
@@ -204,6 +217,8 @@ func TestBodyPagingStopsWithoutProgress(t *testing.T) {
 // TestBodyCursorPaging replays two body cursor pages, the last one ending the read. The engine must collect both
 // pages, send the cursor of the second page in its body, and carry no continuation.
 func TestBodyCursorPaging(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, bodyCursorYAML))
 	stub.Script("POST", "/v1/docs/changes",
 		page(`{"items":[{"id":"doc-1"}],"next_cursor":"c2"}`),
@@ -234,6 +249,8 @@ func TestBodyCursorPaging(t *testing.T) {
 // TestBodyOffsetAboveTheIntegerCapIsRefused checks that an offset at 2^31 is refused before any request, so the page
 // offset stays a non-negative integer below 2^31.
 func TestBodyOffsetAboveTheIntegerCapIsRefused(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, bodyOffsetYAML))
 	_, err := eng.Read(context.Background(), "example-wiki.docs.page",
 		domain.NewArgs(map[string]any{"limit": 2, "offset": 1 << 31}))

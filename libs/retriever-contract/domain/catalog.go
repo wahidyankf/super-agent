@@ -9,8 +9,13 @@ import (
 // maxCatalogSources is the most sources one catalog holds.
 const maxCatalogSources = 64
 
+// fieldIdentityEnv is the catalog field that names the identity variable of a source.
+const fieldIdentityEnv = "identity_env"
+
 // SourceFault reports one invalid source of a catalog, by its 1-based position in the file and the field that broke
 // a rule. Its text carries no value, only the position, the field, and the rule.
+//
+//nolint:errname // SourceFault is a name of the released contract that the runtime and connectors match on.
 type SourceFault struct {
 	Position int
 	Field    string
@@ -83,36 +88,51 @@ func NewCatalog(sources []Source) (Catalog, error) {
 	if len(sources) > maxCatalogSources {
 		return Catalog{}, ErrTooManySources
 	}
-	ids := map[string]bool{}
-	hosts := map[string]string{}
-	identities := map[string]string{}
+	seen := catalogSeen{ids: map[string]bool{}, hosts: map[string]string{}, identities: map[string]string{}}
 	for i, src := range sources {
-		position := i + 1
-		if fault := zeroFault(position, src); fault != nil {
+		if fault := seen.fault(i+1, src); fault != nil {
 			return Catalog{}, fault
-		}
-		if fault := kindFault(position, src); fault != nil {
-			return Catalog{}, fault
-		}
-		if ids[src.id.value] {
-			return Catalog{}, SourceFault{Position: position, Field: "id", Err: ErrDuplicateSource}
-		}
-		ids[src.id.value] = true
-		name, host := src.credential.name, src.endpoint.host
-		if seen, ok := hosts[name]; ok && seen != host {
-			return Catalog{}, SourceFault{Position: position, Field: "credential_env", Err: ErrCredentialHostMismatch}
-		}
-		hosts[name] = host
-		if identity := src.identity.name; identity != "" {
-			if seen, ok := identities[identity]; ok && seen != host {
-				return Catalog{}, SourceFault{Position: position, Field: "identity_env", Err: ErrIdentityHostMismatch}
-			}
-			identities[identity] = host
 		}
 	}
 	sorted := slices.Clone(sources)
 	slices.SortFunc(sorted, func(a, b Source) int { return strings.Compare(a.id.value, b.id.value) })
 	return Catalog{sources: sorted}, nil
+}
+
+// catalogSeen is what NewCatalog has seen of the sources before the current one: the IDs, the endpoint host of each
+// credential name, and the endpoint host of each identity name.
+type catalogSeen struct {
+	ids        map[string]bool
+	hosts      map[string]string
+	identities map[string]string
+}
+
+// fault returns a SourceFault for the first rule that src, at its 1-based position, breaks: a zero field, a rule of
+// its kind, a repeated ID, or a credential or identity name that another source uses for another host. It records
+// src when it breaks none, and returns nil.
+func (s catalogSeen) fault(position int, src Source) error {
+	if fault := zeroFault(position, src); fault != nil {
+		return fault
+	}
+	if fault := kindFault(position, src); fault != nil {
+		return fault
+	}
+	if s.ids[src.id.value] {
+		return SourceFault{Position: position, Field: "id", Err: ErrDuplicateSource}
+	}
+	s.ids[src.id.value] = true
+	name, host := src.credential.name, src.endpoint.host
+	if known, ok := s.hosts[name]; ok && known != host {
+		return SourceFault{Position: position, Field: "credential_env", Err: ErrCredentialHostMismatch}
+	}
+	s.hosts[name] = host
+	if identity := src.identity.name; identity != "" {
+		if known, ok := s.identities[identity]; ok && known != host {
+			return SourceFault{Position: position, Field: fieldIdentityEnv, Err: ErrIdentityHostMismatch}
+		}
+		s.identities[identity] = host
+	}
+	return nil
 }
 
 // zeroFault returns a SourceFault for the first required field of src that is a zero value, or nil when none is. A kind
@@ -128,7 +148,7 @@ func zeroFault(position int, src Source) error {
 	case src.credential == CredentialRef{}:
 		return SourceFault{Position: position, Field: "credential_env", Err: ErrInvalidCredentialRef}
 	case src.kind.UsesIdentity() && src.identity == IdentityRef{}:
-		return SourceFault{Position: position, Field: "identity_env", Err: IdentityRequiredError{Kind: src.kind}}
+		return SourceFault{Position: position, Field: fieldIdentityEnv, Err: IdentityRequiredError{Kind: src.kind}}
 	}
 	return nil
 }

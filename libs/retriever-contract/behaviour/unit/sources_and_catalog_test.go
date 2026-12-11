@@ -22,6 +22,8 @@ func numberedOutlineSources(t *testing.T, n int) []domain.Source {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: A catalog built from no sources is refused
 func TestCatalogRefusesNoSources(t *testing.T) {
+	t.Parallel()
+
 	catalog, err := domain.NewCatalog([]domain.Source{})
 	wantText(t, err, "the catalog needs at least one source")
 	if n := len(catalog.All()); n != 0 {
@@ -31,6 +33,8 @@ func TestCatalogRefusesNoSources(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: A catalog of 64 sources is accepted
 func TestCatalogAcceptsSixtyFourSources(t *testing.T) {
+	t.Parallel()
+
 	catalog := catalogOf(t, numberedOutlineSources(t, 64)...)
 	if n := len(catalog.All()); n != 64 {
 		t.Errorf("catalog holds %d sources, want 64", n)
@@ -39,6 +43,8 @@ func TestCatalogAcceptsSixtyFourSources(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: A catalog of 65 sources is refused
 func TestCatalogRefusesSixtyFiveSources(t *testing.T) {
+	t.Parallel()
+
 	catalog, err := domain.NewCatalog(numberedOutlineSources(t, 65))
 	wantText(t, err, "the catalog holds at most 64 sources")
 	if n := len(catalog.All()); n != 0 {
@@ -48,6 +54,8 @@ func TestCatalogRefusesSixtyFiveSources(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: A source built with no ID is refused with its position and field
 func TestCatalogRefusesSourceWithNoIDWithPositionAndField(t *testing.T) {
+	t.Parallel()
+
 	src := domain.NewSource(domain.SourceID{}, domain.KindOutline, domain.TagSet{}, endpointOf(t, outlineHost),
 		credentialOf(t, outlineKey))
 	_, err := domain.NewCatalog([]domain.Source{src})
@@ -56,6 +64,8 @@ func TestCatalogRefusesSourceWithNoIDWithPositionAndField(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: Two sources with one ID are refused with the position of the second
 func TestCatalogRefusesTwoSourcesWithOneIDWithPositionOfSecond(t *testing.T) {
+	t.Parallel()
+
 	_, err := domain.NewCatalog([]domain.Source{
 		outlineSource(t, "wiki", outlineHost, outlineKey),
 		outlineSource(t, "wiki", outlineHost, outlineKey),
@@ -65,6 +75,8 @@ func TestCatalogRefusesTwoSourcesWithOneIDWithPositionOfSecond(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: A jira source with no identity name is refused
 func TestCatalogRefusesJiraSourceWithNoIdentityName(t *testing.T) {
+	t.Parallel()
+
 	src := domain.NewSource(sourceIDOf(t, "jira"), domain.KindJira, tagsOf(t), endpointOf(t, "a.example.test"),
 		credentialOf(t, "JIRA_API_KEY"))
 	_, err := domain.NewCatalog([]domain.Source{src})
@@ -73,6 +85,8 @@ func TestCatalogRefusesJiraSourceWithNoIdentityName(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: An outline source that names an identity is refused
 func TestCatalogRefusesOutlineSourceThatNamesIdentity(t *testing.T) {
+	t.Parallel()
+
 	src := outlineSource(t, "docs", outlineHost, outlineKey).WithIdentity(identityOf(t, "OUTLINE_EMAIL"))
 	_, err := domain.NewCatalog([]domain.Source{src})
 	wantText(t, err, "source 1 identity_env: not used by an outline source")
@@ -80,6 +94,8 @@ func TestCatalogRefusesOutlineSourceThatNamesIdentity(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: Two sources of one host may share a credential name
 func TestCatalogAcceptsTwoSourcesOfOneHostSharingCredentialName(t *testing.T) {
+	t.Parallel()
+
 	catalog := catalogOf(t,
 		outlineSource(t, "a", outlineHost, outlineKey),
 		outlineSource(t, "b", outlineHost, outlineKey),
@@ -91,6 +107,8 @@ func TestCatalogAcceptsTwoSourcesOfOneHostSharingCredentialName(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: A credential name that serves two hosts is refused at the second source
 func TestCatalogRefusesCredentialNameThatServesTwoHostsAtSecondSource(t *testing.T) {
+	t.Parallel()
+
 	_, err := domain.NewCatalog([]domain.Source{
 		outlineSource(t, "a", outlineHost, outlineKey),
 		outlineSource(t, "b", "wiki.example.test", outlineKey),
@@ -100,6 +118,8 @@ func TestCatalogRefusesCredentialNameThatServesTwoHostsAtSecondSource(t *testing
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: An identity name that serves two hosts is refused at the second source
 func TestCatalogRefusesIdentityNameThatServesTwoHostsAtSecondSource(t *testing.T) {
+	t.Parallel()
+
 	_, err := domain.NewCatalog([]domain.Source{
 		jiraSource(t, "jira-a", "a.example.test", "JIRA_A_API_KEY", "JIRA_EMAIL"),
 		jiraSource(t, "jira-b", "b.example.test", "JIRA_B_API_KEY", "JIRA_EMAIL"),
@@ -109,6 +129,8 @@ func TestCatalogRefusesIdentityNameThatServesTwoHostsAtSecondSource(t *testing.T
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: The catalog lists its sources sorted by ID
 func TestCatalogListsSourcesSortedByID(t *testing.T) {
+	t.Parallel()
+
 	catalog := catalogOf(t,
 		outlineSource(t, "wiki", outlineHost, outlineKey),
 		outlineSource(t, "docs", outlineHost, outlineKey),
@@ -121,6 +143,8 @@ func TestCatalogListsSourcesSortedByID(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: A source is found by its ID only when the catalog holds it
 func TestCatalogFindsSourceByIDOnlyWhenHeld(t *testing.T) {
+	t.Parallel()
+
 	catalog := catalogOf(t,
 		outlineSource(t, "docs", outlineHost, outlineKey),
 		outlineSource(t, "wiki", outlineHost, outlineKey),
@@ -132,11 +156,13 @@ func TestCatalogFindsSourceByIDOnlyWhenHeld(t *testing.T) {
 		{"docs", true},
 		{"team", false},
 	}
-	for _, tc := range cases {
-		t.Run(tc.id, func(t *testing.T) {
-			_, ok := catalog.ByID(sourceIDOf(t, tc.id))
-			if ok != tc.found {
-				t.Errorf("found %q = %v, want %v", tc.id, ok, tc.found)
+	for _, testCase := range cases {
+		t.Run(testCase.id, func(t *testing.T) {
+			t.Parallel()
+
+			_, ok := catalog.ByID(sourceIDOf(t, testCase.id))
+			if ok != testCase.found {
+				t.Errorf("found %q = %v, want %v", testCase.id, ok, testCase.found)
 			}
 		})
 	}
@@ -144,10 +170,12 @@ func TestCatalogFindsSourceByIDOnlyWhenHeld(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: A filter selects the sources of its kind that carry all of its tags
 func TestCatalogFilterSelectsSourcesOfKindCarryingAllTags(t *testing.T) {
+	t.Parallel()
+
 	catalog := catalogOf(t,
 		outlineSource(t, "a", outlineHost, outlineKey, "wiki", "tests"),
 		outlineSource(t, "b", outlineHost, outlineKey, "wiki"),
-		kiwiSource(t, "c", kiwiHost, kiwiKey, "wiki", "tests"),
+		kiwiSource(t, "c", "wiki", "tests"),
 	)
 	outline, kiwi, jira := "outline", "kiwi", "jira"
 	cases := []struct {
@@ -163,12 +191,14 @@ func TestCatalogFilterSelectsSourcesOfKindCarryingAllTags(t *testing.T) {
 		{"kind kiwi and tags wiki and tests", &kiwi, []string{"wiki", "tests"}, []string{"c"}},
 		{"kind jira", &jira, nil, nil},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			filter, err := domain.NewSourceFilter(tc.kind, tc.tags...)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			filter, err := domain.NewSourceFilter(testCase.kind, testCase.tags...)
 			noError(t, err)
-			if got := idsOf(catalog.Find(filter)); !sameStrings(got, tc.want) {
-				t.Errorf("found %v, want %v", got, tc.want)
+			if got := idsOf(catalog.Find(filter)); !sameStrings(got, testCase.want) {
+				t.Errorf("found %v, want %v", got, testCase.want)
 			}
 		})
 	}
@@ -176,6 +206,8 @@ func TestCatalogFilterSelectsSourcesOfKindCarryingAllTags(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: A filter with a kind that is not known is refused
 func TestCatalogFilterRefusesKindThatIsNotKnown(t *testing.T) {
+	t.Parallel()
+
 	github := "github"
 	_, err := domain.NewSourceFilter(&github)
 	wantText(t, err, "unknown source kind (known: outline, kiwi, jira)")
@@ -183,6 +215,8 @@ func TestCatalogFilterRefusesKindThatIsNotKnown(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: A filter with an invalid tag is refused
 func TestCatalogFilterRefusesInvalidTag(t *testing.T) {
+	t.Parallel()
+
 	// No kind is given: an empty kind text would be refused as an unknown kind before the tag is read.
 	_, err := domain.NewSourceFilter(nil, "Wiki")
 	wantText(t, err, "invalid tag")
@@ -190,9 +224,11 @@ func TestCatalogFilterRefusesInvalidTag(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: A source named by ID is selected when it exists and has the kind asked for
 func TestCatalogSelectsNamedSourceWhenItExistsWithKind(t *testing.T) {
+	t.Parallel()
+
 	catalog := catalogOf(t,
 		outlineSource(t, "docs", outlineHost, outlineKey),
-		kiwiSource(t, "tests", kiwiHost, kiwiKey),
+		kiwiSource(t, "tests"),
 	)
 	id := sourceIDOf(t, "docs")
 	src, err := catalog.Select(domain.KindOutline, &id)
@@ -204,6 +240,8 @@ func TestCatalogSelectsNamedSourceWhenItExistsWithKind(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: A named source that the catalog does not hold is refused
 func TestCatalogRefusesNamedSourceThatCatalogDoesNotHold(t *testing.T) {
+	t.Parallel()
+
 	catalog := catalogOf(t, outlineSource(t, "docs", outlineHost, outlineKey))
 	id := sourceIDOf(t, "team")
 	src, err := catalog.Select(domain.KindOutline, &id)
@@ -218,9 +256,11 @@ func TestCatalogRefusesNamedSourceThatCatalogDoesNotHold(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: A named source of another kind is refused
 func TestCatalogRefusesNamedSourceOfAnotherKind(t *testing.T) {
+	t.Parallel()
+
 	catalog := catalogOf(t,
 		outlineSource(t, "docs", outlineHost, outlineKey),
-		kiwiSource(t, "tests", kiwiHost, kiwiKey),
+		kiwiSource(t, "tests"),
 	)
 	id := sourceIDOf(t, "tests")
 	_, err := catalog.Select(domain.KindOutline, &id)
@@ -229,9 +269,11 @@ func TestCatalogRefusesNamedSourceOfAnotherKind(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: With no ID, the only source of the kind is selected
 func TestCatalogSelectsOnlySourceOfKindWithoutID(t *testing.T) {
+	t.Parallel()
+
 	catalog := catalogOf(t,
 		outlineSource(t, "docs", outlineHost, outlineKey),
-		kiwiSource(t, "tests", kiwiHost, kiwiKey),
+		kiwiSource(t, "tests"),
 	)
 	src, err := catalog.Select(domain.KindKiwi, nil)
 	noError(t, err)
@@ -242,6 +284,8 @@ func TestCatalogSelectsOnlySourceOfKindWithoutID(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: With no ID, a kind with no source is refused
 func TestCatalogRefusesKindWithNoSourceWithoutID(t *testing.T) {
+	t.Parallel()
+
 	catalog := catalogOf(t, outlineSource(t, "docs", outlineHost, outlineKey))
 	_, err := catalog.Select(domain.KindKiwi, nil)
 	wantText(t, err, "no kiwi source is configured")
@@ -249,6 +293,8 @@ func TestCatalogRefusesKindWithNoSourceWithoutID(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: With no ID, a kind with two sources is refused and both IDs are listed
 func TestCatalogRefusesKindWithTwoSourcesWithoutIDAndListsBoth(t *testing.T) {
+	t.Parallel()
+
 	catalog := catalogOf(t,
 		outlineSource(t, "wiki", outlineHost, outlineKey),
 		outlineSource(t, "docs", outlineHost, outlineKey),
@@ -259,6 +305,8 @@ func TestCatalogRefusesKindWithTwoSourcesWithoutIDAndListsBoth(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: A source summary shows the ID, kind, and tags, and no endpoint
 func TestSourceSummaryShowsIDKindAndTagsOnly(t *testing.T) {
+	t.Parallel()
+
 	src := outlineSource(t, "docs", outlineHost, outlineKey, "wiki", "tests")
 	summary := src.Summary()
 	if summary.ID != "docs" {
@@ -274,6 +322,8 @@ func TestSourceSummaryShowsIDKindAndTagsOnly(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: A source given a plugin reports the pinned plugin and no other source does
 func TestSourceGivenPluginReportsPinnedPlugin(t *testing.T) {
+	t.Parallel()
+
 	ref, err := domain.NewPluginRef("/opt/retriever/plugins/example", validPluginPin)
 	noError(t, err)
 	src := outlineSource(t, "docs", outlineHost, outlineKey).WithPlugin(ref)
@@ -287,6 +337,8 @@ func TestSourceGivenPluginReportsPinnedPlugin(t *testing.T) {
 
 // @scenario specs/libs/retriever-contract/behaviours/sources-and-catalog.feature: A source with no plugin reports none
 func TestSourceWithNoPluginReportsNone(t *testing.T) {
+	t.Parallel()
+
 	src := outlineSource(t, "docs", outlineHost, outlineKey)
 	if src.HasPlugin() {
 		t.Errorf("HasPlugin = true, want false")

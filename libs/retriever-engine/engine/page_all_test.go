@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
 )
@@ -57,9 +58,11 @@ operations:
           id: doc-1
 `
 
-// pageAllQueryYAML pages the same way in the query: the paging keys travel as query parameters.
-var pageAllQueryYAML = strings.Replace(strings.Replace(pageAllYAML, "example-wiki.docs.all", "example-wiki.docs.query", 1),
-	"/docs/all", "/docs/query", 1)
+// pageAllQueryYAML returns a spec that pages the same way in the query: the paging keys travel as query parameters.
+func pageAllQueryYAML() string {
+	return strings.Replace(strings.Replace(pageAllYAML, "example-wiki.docs.all", "example-wiki.docs.query", 1),
+		"/docs/all", "/docs/query", 1)
+}
 
 // fullPageAllPage returns a full page-all page of two items, numbered from n.
 func fullPageAllPage(n int) string {
@@ -69,6 +72,8 @@ func fullPageAllPage(n int) string {
 // TestPageAllReadsEveryPageUntilAShortPage replays two full body pages and a short one against a page-all read. The
 // engine must collect all five items, send the fixed paging keys in each JSON body, and carry no continuation.
 func TestPageAllReadsEveryPageUntilAShortPage(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, pageAllYAML))
 	stub.Script("POST", "/v1/docs/all",
 		page(fullPageAllPage(0)),
@@ -84,13 +89,13 @@ func TestPageAllReadsEveryPageUntilAShortPage(t *testing.T) {
 	if len(rec.Items()) != 5 {
 		t.Fatalf("got %d items; want the 5 of the 3 pages", len(rec.Items()))
 	}
-	for i, req := range stub.Requests() {
+	for index, req := range stub.Requests() {
 		if req.Query != "" {
-			t.Fatalf("request %d carries query %q; a body page-all read sends no paging query", i, req.Query)
+			t.Fatalf("request %d carries query %q; a body page-all read sends no paging query", index, req.Query)
 		}
 		got := bodyOf(t, req.Body)
-		if got["limit"] != float64(2) || got["offset"] != float64(2*i) {
-			t.Fatalf("request %d body = %v; want limit 2 and offset %d", i, got, 2*i)
+		if got["limit"] != float64(2) || got["offset"] != float64(2*index) {
+			t.Fatalf("request %d body = %v; want limit 2 and offset %d", index, got, 2*index)
 		}
 	}
 }
@@ -99,6 +104,8 @@ func TestPageAllReadsEveryPageUntilAShortPage(t *testing.T) {
 // engine must fail with the page-cap error after the third page, mirroring the Go reader, instead of returning the
 // pages it has.
 func TestPageAllFailsAtTheCapWithAPageCapError(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, pageAllYAML))
 	stub.Script("POST", "/v1/docs/all",
 		page(fullPageAllPage(0)),
@@ -117,7 +124,9 @@ func TestPageAllFailsAtTheCapWithAPageCapError(t *testing.T) {
 // TestPageAllSendsItsPagingKeysInTheQuery replays two query pages against a page-all read with no body location. The
 // engine must carry the fixed offset and limit as query parameters and collect both pages.
 func TestPageAllSendsItsPagingKeysInTheQuery(t *testing.T) {
-	doc := strings.Replace(pageAllQueryYAML, "      in: body\n", "", 1)
+	t.Parallel()
+
+	doc := strings.Replace(pageAllQueryYAML(), "      in: body\n", "", 1)
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, doc))
 	stub.Script("POST", "/v1/docs/query?limit=2&offset=0", page(fullPageAllPage(0)))
 	stub.Script("POST", "/v1/docs/query?limit=2&offset=2", page(`{"items":[{"id":"doc-3"}]}`))
@@ -192,6 +201,8 @@ operations:
 // TestPageAllKeepsDeclaredBodyKeysAndBeatsPagingNames checks that a page-all body keeps the declared keys and sets
 // the paging keys itself: the declared filter travels, and the declared limit gives way to the fixed page size.
 func TestPageAllKeepsDeclaredBodyKeysAndBeatsPagingNames(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, pageAllDeclaredYAML))
 	stub.Script("POST", "/v1/docs/filtered",
 		page(fullPageAllPage(0)),
@@ -204,13 +215,13 @@ func TestPageAllKeepsDeclaredBodyKeysAndBeatsPagingNames(t *testing.T) {
 	if len(rec.Items()) != 3 {
 		t.Fatalf("got %d items; want the 3 of the 2 pages", len(rec.Items()))
 	}
-	for i, req := range stub.Requests() {
+	for index, req := range stub.Requests() {
 		got := bodyOf(t, req.Body)
 		if got["filter"] != "handbook" {
-			t.Fatalf("request %d body = %v; want the declared filter", i, got)
+			t.Fatalf("request %d body = %v; want the declared filter", index, got)
 		}
-		if got["limit"] != float64(2) || got["offset"] != float64(2*i) {
-			t.Fatalf("request %d body = %v; want limit 2 and offset %d", i, got, 2*i)
+		if got["limit"] != float64(2) || got["offset"] != float64(2*index) {
+			t.Fatalf("request %d body = %v; want limit 2 and offset %d", index, got, 2*index)
 		}
 	}
 }
@@ -218,10 +229,12 @@ func TestPageAllKeepsDeclaredBodyKeysAndBeatsPagingNames(t *testing.T) {
 // TestPageAllStopsAFailedPage checks that a page-all read fails with the error of a failed page, after the pages it
 // already read, instead of paging past it.
 func TestPageAllStopsAFailedPage(t *testing.T) {
-	doc := strings.Replace(pageAllQueryYAML, "      in: body\n", "", 1)
+	t.Parallel()
+
+	doc := strings.Replace(pageAllQueryYAML(), "      in: body\n", "", 1)
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, doc))
 	stub.Script("POST", "/v1/docs/query?limit=2&offset=0", page(fullPageAllPage(0)))
-	stub.Script("POST", "/v1/docs/query?limit=2&offset=2", replay.Reply{Status: http.StatusInternalServerError})
+	stub.Script("POST", "/v1/docs/query?limit=2&offset=2", replay.Reply{Status: http.StatusInternalServerError, Header: nil, Body: nil})
 	_, err := eng.Read(context.Background(), "example-wiki.docs.query", domain.NewArgs(map[string]any{}))
 	if !errors.Is(err, domain.ErrUpstreamFailure) {
 		t.Fatalf("err = %v, want ErrUpstreamFailure", err)
@@ -234,6 +247,8 @@ func TestPageAllStopsAFailedPage(t *testing.T) {
 // TestPageAllSpacesItsPagesByTheMinDelay checks the request pacing of a page-all read: the engine waits the pacing
 // delay before every page after the first, mirroring the Go gateway. The fake clock records the waits.
 func TestPageAllSpacesItsPagesByTheMinDelay(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, clock := newStubEngine(t, loadSpecFrom(t, pageAllYAML))
 	stub.Script("POST", "/v1/docs/all",
 		page(fullPageAllPage(0)),
@@ -251,9 +266,11 @@ func TestPageAllSpacesItsPagesByTheMinDelay(t *testing.T) {
 // TestPageAllTopsAShortRetryWaitUpToTheMinDelay checks the pacing of a rate-limited page-all read: a 429 wait shorter
 // than the pacing delay is topped up to it, so the retried request keeps the spacing of the Go gateway.
 func TestPageAllTopsAShortRetryWaitUpToTheMinDelay(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, clock := newStubEngine(t, loadSpecFrom(t, pageAllYAML))
 	stub.Script("POST", "/v1/docs/all",
-		replay.Reply{Status: http.StatusTooManyRequests, Header: map[string][]string{"Retry-After": {"0"}}},
+		replay.Reply{Status: http.StatusTooManyRequests, Header: map[string][]string{"Retry-After": {"0"}}, Body: nil},
 		page(`{"items":[{"id":"doc-1"}]}`))
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.all", domain.NewArgs(map[string]any{})); err != nil {
 		t.Fatalf("Read: %v", err)
@@ -267,9 +284,11 @@ func TestPageAllTopsAShortRetryWaitUpToTheMinDelay(t *testing.T) {
 // TestPageAllKeepsALongerRetryWait checks that a 429 wait longer than the pacing delay is kept as the reply asks: a
 // longer Retry-After already covers the delay, so nothing is added.
 func TestPageAllKeepsALongerRetryWait(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, clock := newStubEngine(t, loadSpecFrom(t, pageAllYAML))
 	stub.Script("POST", "/v1/docs/all",
-		replay.Reply{Status: http.StatusTooManyRequests, Header: map[string][]string{"Retry-After": {"1"}}},
+		replay.Reply{Status: http.StatusTooManyRequests, Header: map[string][]string{"Retry-After": {"1"}}, Body: nil},
 		page(`{"items":[{"id":"doc-1"}]}`))
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.all", domain.NewArgs(map[string]any{})); err != nil {
 		t.Fatalf("Read: %v", err)
@@ -283,7 +302,9 @@ func TestPageAllKeepsALongerRetryWait(t *testing.T) {
 // TestPageAllRefusesAnUnmappablePage checks that a page-all read fails when a page does not hold a list, instead of
 // mapping a part of it.
 func TestPageAllRefusesAnUnmappablePage(t *testing.T) {
-	doc := strings.Replace(pageAllQueryYAML, "      in: body\n", "", 1)
+	t.Parallel()
+
+	doc := strings.Replace(pageAllQueryYAML(), "      in: body\n", "", 1)
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, doc))
 	stub.Script("POST", "/v1/docs/query?limit=2&offset=0", page(fullPageAllPage(0)))
 	stub.Script("POST", "/v1/docs/query?limit=2&offset=2", page(`{"items":{}}`))
@@ -300,6 +321,8 @@ func TestPageAllRefusesAnUnmappablePage(t *testing.T) {
 // model: a page-all rule with no page size fails before any request, so a model that skipped validation cannot page
 // without bound.
 func TestPageAllRefusesAnOutOfRangePageSizeBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+
 	model := loadSpecFrom(t, pageAllYAML)
 	for i := range model.Operations {
 		model.Operations[i].Pagination.PageSize = 0

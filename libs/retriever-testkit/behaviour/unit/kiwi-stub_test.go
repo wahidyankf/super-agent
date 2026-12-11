@@ -8,8 +8,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
+	"fmt"
 	"io"
-	"net"
+	"net" //nolint:depguard // only the net.Listener and net.Conn types and net.Pipe: no socket opens
 	"net/http"
 	"runtime"
 	"strings"
@@ -78,13 +80,14 @@ func kiwiRequest(ctx context.Context, stub *kiwistub.Stub, auth, method string, 
 	if err != nil {
 		return 0, nil, err
 	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return 0, nil, err
+	data, readErr := io.ReadAll(resp.Body)
+	if err := errors.Join(readErr, resp.Body.Close()); err != nil {
+		return 0, nil, fmt.Errorf("read the reply: %w", err)
 	}
 	var envelope map[string]any
-	_ = json.Unmarshal(data, &envelope)
+	if err := json.Unmarshal(data, &envelope); err != nil {
+		envelope = nil // a reply that is not a JSON object has no envelope
+	}
 	return resp.StatusCode, envelope, nil
 }
 
@@ -110,6 +113,8 @@ func resultRows(t *testing.T, envelope map[string]any) []any {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: The stub listens on the loopback and certifies the catalog hosts
 func TestStubListensOnLoopbackAndCertifiesCatalogHosts(t *testing.T) {
+	t.Parallel()
+
 	stub := newKiwiStub(
 		kiwistub.WithListener(newFakeListener().listen),
 		kiwistub.WithRandom(&fixedRandom{}),
@@ -117,7 +122,7 @@ func TestStubListensOnLoopbackAndCertifiesCatalogHosts(t *testing.T) {
 	if err := stub.Start(); err != nil {
 		t.Fatalf("start the stub: %v", err)
 	}
-	defer stub.Close()
+	t.Cleanup(func() { stub.Close() })
 	if !strings.HasPrefix(stub.URL(), "https://127.0.0.1:") {
 		t.Fatalf("the stub URL %q is not a loopback TLS address", stub.URL())
 	}
@@ -129,7 +134,7 @@ func TestStubListensOnLoopbackAndCertifiesCatalogHosts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse the certificate: %v", err)
 	}
-	for _, host := range append([]string{"127.0.0.1"}, kiwistub.CatalogHosts...) {
+	for _, host := range append([]string{"127.0.0.1"}, kiwistub.CatalogHosts()...) {
 		if err := leaf.VerifyHostname(host); err != nil {
 			t.Fatalf("the certificate does not cover %s: %v", host, err)
 		}
@@ -138,6 +143,8 @@ func TestStubListensOnLoopbackAndCertifiesCatalogHosts(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: A stub that was never started has no URL and no certificate
 func TestStubNeverStartedHasNoURLAndNoCertificate(t *testing.T) {
+	t.Parallel()
+
 	stub := newKiwiStub()
 	if stub.URL() != "" {
 		t.Fatalf("the URL of an unstarted stub is %q", stub.URL())
@@ -149,6 +156,8 @@ func TestStubNeverStartedHasNoURLAndNoCertificate(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: A filter method answers the lookup table of its kind from the dataset
 func TestFilterMethodAnswersLookupTableOfItsKind(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		method string
 		table  string
@@ -157,18 +166,20 @@ func TestFilterMethodAnswersLookupTableOfItsKind(t *testing.T) {
 		{"Product.filter", "products", 2},
 		{"TestCase.filter", "cases", 1},
 	}
-	for _, c := range cases {
-		t.Run(c.table, func(t *testing.T) {
+	for _, item := range cases {
+		t.Run(item.table, func(t *testing.T) {
+			t.Parallel()
+
 			stub := newKiwiStub(kiwistub.WithDataset(kiwistub.Dataset{
 				Products: []kiwistub.Product{{ID: 1, Name: "Example"}, {ID: 2, Name: "Second"}},
-				Cases:    []kiwistub.Case{{ID: 1, Summary: "Login"}},
+				Cases:    []kiwistub.Case{{ID: 1, Summary: "Login", Text: "", Plans: nil, Sortkey: 0, Status: 0, Priority: 0, Category: 0, Legacy: kiwistub.Legacy{}}},
 			}))
-			status, envelope := kiwiCall(t, stub, c.method, map[string]any{"query": map[string]any{}})
+			status, envelope := kiwiCall(t, stub, item.method, map[string]any{"query": map[string]any{}})
 			if status != http.StatusOK {
 				t.Fatalf("status = %d, want 200", status)
 			}
-			if rows := resultRows(t, envelope); len(rows) != c.want {
-				t.Fatalf("the %s answer holds %d rows, want %d", c.table, len(rows), c.want)
+			if rows := resultRows(t, envelope); len(rows) != item.want {
+				t.Fatalf("the %s answer holds %d rows, want %d", item.table, len(rows), item.want)
 			}
 		})
 	}
@@ -176,6 +187,8 @@ func TestFilterMethodAnswersLookupTableOfItsKind(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: A wrong Bearer key is refused with HTTP 401 and its digest is recorded
 func TestWrongBearerKeyRefusedWith401AndDigestRecorded(t *testing.T) {
+	t.Parallel()
+
 	stub := newKiwiStub()
 	const header = "Bearer EXAMPLE_OTHER"
 	status, _, err := kiwiRequest(context.Background(), stub, header, "Product.filter", map[string]any{"query": map[string]any{}})
@@ -200,6 +213,8 @@ func TestWrongBearerKeyRefusedWith401AndDigestRecorded(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: A missing or non-Bearer header is refused when any key is accepted
 func TestMissingOrNonBearerHeaderRefusedWhenAnyKeyAccepted(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		header string
 		auth   string
@@ -209,6 +224,8 @@ func TestMissingOrNonBearerHeaderRefusedWhenAnyKeyAccepted(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.header, func(t *testing.T) {
+			t.Parallel()
+
 			stub := newKiwiStub(kiwistub.WithAnyBearer())
 			status, _, err := kiwiRequest(context.Background(), stub, c.auth, "Product.filter", map[string]any{"query": map[string]any{}})
 			if err != nil {
@@ -223,6 +240,8 @@ func TestMissingOrNonBearerHeaderRefusedWhenAnyKeyAccepted(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: A non-empty Bearer key of any value is accepted in any-key mode
 func TestNonEmptyBearerKeyOfAnyValueAcceptedInAnyKeyMode(t *testing.T) {
+	t.Parallel()
+
 	stub := newKiwiStub(kiwistub.WithAnyBearer())
 	status, envelope, err := kiwiRequest(context.Background(), stub, "Bearer EXAMPLE_ANY", "Product.filter", map[string]any{"query": map[string]any{}})
 	if err != nil {
@@ -236,6 +255,8 @@ func TestNonEmptyBearerKeyOfAnyValueAcceptedInAnyKeyMode(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: A call that names an argument the stub never accepts is refused
 func TestCallNamingUnacceptedArgumentIsRefused(t *testing.T) {
+	t.Parallel()
+
 	stub := newKiwiStub()
 	_, envelope := kiwiCall(t, stub, "Product.filter", map[string]any{"query": map[string]any{"password": "EXAMPLE"}})
 	if _, ok := envelope["error"]; !ok {
@@ -245,9 +266,11 @@ func TestCallNamingUnacceptedArgumentIsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: A create, an update, and an add-case call write to the dataset
 func TestCreateUpdateAndAddCaseWriteToDataset(t *testing.T) {
+	t.Parallel()
+
 	stub := newKiwiStub(kiwistub.WithDataset(kiwistub.Dataset{
 		Products:   []kiwistub.Product{{ID: 1, Name: "Example"}},
-		Plans:      []kiwistub.Plan{{ID: 5, Name: "Plan", Product: 1}},
+		Plans:      []kiwistub.Plan{{ID: 5, Name: "Plan", Product: 1, Parent: 0, Text: ""}},
 		Categories: []kiwistub.Category{{ID: 1, Name: "Functional", Product: 1}},
 		Priorities: []kiwistub.Priority{{ID: 1, Value: "P1"}},
 		Statuses:   []kiwistub.Status{{ID: 1, Name: "CONFIRMED"}},
@@ -267,7 +290,7 @@ func TestCreateUpdateAndAddCaseWriteToDataset(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("the plan holds %d cases, want the one added", len(rows))
 	}
-	row, _ := rows[0].(map[string]any)
+	row := as[map[string]any](t, rows[0])
 	if row["summary"] != "Renamed" || row["id"] != caseID {
 		t.Fatalf("the plan's case is %v, want the renamed case %v", row, caseID)
 	}
@@ -275,6 +298,8 @@ func TestCreateUpdateAndAddCaseWriteToDataset(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: An update of a case with no case ID is refused
 func TestUpdateOfCaseWithNoCaseIDIsRefused(t *testing.T) {
+	t.Parallel()
+
 	stub := newKiwiStub()
 	_, envelope := kiwiCall(t, stub, "TestCase.update", map[string]any{"values": map[string]any{"summary": "x"}})
 	if _, ok := envelope["error"]; !ok {
@@ -284,6 +309,8 @@ func TestUpdateOfCaseWithNoCaseIDIsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: A sort-key call with no plan is refused
 func TestSortKeyCallWithNoPlanIsRefused(t *testing.T) {
+	t.Parallel()
+
 	stub := newKiwiStub()
 	_, envelope := kiwiCall(t, stub, "TestCase.sortkeys", map[string]any{"query": map[string]any{}})
 	if _, ok := envelope["error"]; !ok {
@@ -293,6 +320,8 @@ func TestSortKeyCallWithNoPlanIsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: A fault set for every call answers with its failure until it is cleared
 func TestFaultForEveryCallAnswersUntilCleared(t *testing.T) {
+	t.Parallel()
+
 	stub := newKiwiStub()
 	stub.SetFault(kiwistub.Fault{Status: http.StatusServiceUnavailable})
 	params := map[string]any{"query": map[string]any{}}
@@ -307,6 +336,8 @@ func TestFaultForEveryCallAnswersUntilCleared(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: A fault set for the next call answers that call only
 func TestFaultForNextCallAnswersThatCallOnly(t *testing.T) {
+	t.Parallel()
+
 	stub := newKiwiStub()
 	stub.SetFaultFirst(kiwistub.Fault{Status: http.StatusInternalServerError})
 	params := map[string]any{"query": map[string]any{}}
@@ -319,6 +350,8 @@ func TestFaultForNextCallAnswersThatCallOnly(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: A method fault takes precedence over a persistent fault
 func TestMethodFaultTakesPrecedenceOverPersistentFault(t *testing.T) {
+	t.Parallel()
+
 	stub := newKiwiStub()
 	stub.SetFault(kiwistub.Fault{Status: http.StatusInternalServerError})
 	stub.SetMethodFault("Product.filter", kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "1"})
@@ -330,10 +363,12 @@ func TestMethodFaultTakesPrecedenceOverPersistentFault(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: A method error answers inside HTTP 200 with a JSON-RPC error object
 func TestMethodErrorAnswersInsideHTTP200(t *testing.T) {
+	t.Parallel()
+
 	stub := newKiwiStub()
 	stub.SetMethodError("Product.filter", 1234, "EXAMPLE error")
 	status, envelope := kiwiCall(t, stub, "Product.filter", map[string]any{"query": map[string]any{}})
-	errObj, _ := envelope["error"].(map[string]any)
+	errObj := as[map[string]any](t, envelope["error"])
 	if status != http.StatusOK || errObj["code"] != float64(1234) {
 		t.Fatalf("status %d and error %v; want 200 with code 1234", status, envelope["error"])
 	}
@@ -341,15 +376,17 @@ func TestMethodErrorAnswersInsideHTTP200(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: A text with HTML characters is escaped unless the stub is set to raw text
 func TestTextWithHTMLCharactersIsEscaped(t *testing.T) {
+	t.Parallel()
+
 	stub := newKiwiStub(kiwistub.WithDataset(kiwistub.Dataset{
-		Cases: []kiwistub.Case{{ID: 1, Summary: "Login", Text: "<b>"}},
+		Cases: []kiwistub.Case{{ID: 1, Summary: "Login", Text: "<b>", Plans: nil, Sortkey: 0, Status: 0, Priority: 0, Category: 0, Legacy: kiwistub.Legacy{}}},
 	}))
 	_, envelope := kiwiCall(t, stub, "TestCase.filter", map[string]any{"query": map[string]any{"id": 1}})
 	rows := resultRows(t, envelope)
 	if len(rows) != 1 {
 		t.Fatalf("the read returned %d cases", len(rows))
 	}
-	row, _ := rows[0].(map[string]any)
+	row := as[map[string]any](t, rows[0])
 	if row["text"] != "&lt;b&gt;" {
 		t.Fatalf("the text is %v, want &lt;b&gt;", row["text"])
 	}
@@ -357,17 +394,18 @@ func TestTextWithHTMLCharactersIsEscaped(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: The request record holds each request and the peak in flight
 func TestRequestRecordHoldsEachRequestAndPeakInFlight(t *testing.T) {
+	t.Parallel()
+
 	stub := newKiwiStub()
 	stub.SetFault(kiwistub.Fault{Never: true})
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	var wg sync.WaitGroup
+	t.Cleanup(cancel)
+	var waitGroup sync.WaitGroup
 	for range 2 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		waitGroup.Go(func() {
+			//nolint:errcheck // both requests end when the context is cancelled, so their outcome is not the subject
 			_, _, _ = kiwiRequest(ctx, stub, "Bearer "+kiwiKey, "Product.filter", map[string]any{"query": map[string]any{}})
-		}()
+		})
 	}
 	// Both requests are held in the stub until the context ends, so their overlap is seen without any wait on the clock.
 	for i := 0; stub.PeakInFlight() < 2; i++ {
@@ -377,7 +415,7 @@ func TestRequestRecordHoldsEachRequestAndPeakInFlight(t *testing.T) {
 		runtime.Gosched()
 	}
 	cancel()
-	wg.Wait()
+	waitGroup.Wait()
 	if n := len(stub.Requests()); n != 2 {
 		t.Fatalf("the record holds %d requests, want 2", n)
 	}
@@ -388,6 +426,8 @@ func TestRequestRecordHoldsEachRequestAndPeakInFlight(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: A request to a host with its own dataset is served from that dataset
 func TestRequestToHostWithOwnDatasetIsServedFromThatDataset(t *testing.T) {
+	t.Parallel()
+
 	stub := newKiwiStub()
 	stub.SetHostDataset("kiwi.example.test", kiwistub.Dataset{
 		Products: []kiwistub.Product{{ID: 9, Name: "Own product"}},
@@ -397,7 +437,7 @@ func TestRequestToHostWithOwnDatasetIsServedFromThatDataset(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("the host dataset holds %d products, want 1", len(rows))
 	}
-	row, _ := rows[0].(map[string]any)
+	row := as[map[string]any](t, rows[0])
 	if row["name"] != "Own product" {
 		t.Fatalf("the product is %v, want the host's own", row["name"])
 	}
@@ -405,6 +445,8 @@ func TestRequestToHostWithOwnDatasetIsServedFromThatDataset(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: A client made from the stub trusts the stub only
 func TestClientMadeFromStubTrustsStubCertificateOnly(t *testing.T) {
+	t.Parallel()
+
 	stub := newKiwiStub(
 		kiwistub.WithListener(newFakeListener().listen),
 		kiwistub.WithRandom(&fixedRandom{}),
@@ -412,7 +454,7 @@ func TestClientMadeFromStubTrustsStubCertificateOnly(t *testing.T) {
 	if err := stub.Start(); err != nil {
 		t.Fatalf("start the stub: %v", err)
 	}
-	defer stub.Close()
+	t.Cleanup(func() { stub.Close() })
 	client, err := stub.Client()
 	if err != nil {
 		t.Fatalf("make the client: %v", err)
@@ -432,6 +474,8 @@ func TestClientMadeFromStubTrustsStubCertificateOnly(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/kiwi-stub.feature: The in-process round trip answers a request without a socket
 func TestInProcessRoundTripAnswersRequestWithoutSocket(t *testing.T) {
+	t.Parallel()
+
 	stub := newKiwiStub()
 	status, envelope := kiwiCall(t, stub, "Product.filter", map[string]any{"query": map[string]any{}})
 	if status != http.StatusOK {

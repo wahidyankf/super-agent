@@ -1,8 +1,9 @@
 package spec
 
 import (
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -31,74 +32,89 @@ func semanticFindings(s *Spec) []Finding {
 
 // sharedSemanticFindings checks every rule that both entries share: everything semanticFindings checks except the
 // built-in kind, which only the user-folder entry refuses.
-func sharedSemanticFindings(s *Spec) []Finding {
-	var fs []Finding
-	fs = append(fs, CheckAccessMatrix(s)...)
-	fs = append(fs, CheckObjectFields(s)...)
-	fs = append(fs, CheckResponseShape(s)...)
-	fs = append(fs, CheckMerge(s)...)
-	fs = append(fs, CheckTree(s)...)
-	fs = append(fs, CheckFallback(s)...)
-	fs = append(fs, CheckPageEnd(s)...)
-	fs = append(fs, CheckEcho(s)...)
-	fs = append(fs, CheckBuiltFields(s)...)
-	fs = append(fs, CheckDocument(s)...)
-	fs = append(fs, CheckQueryKeys(s)...)
-	index := make(map[string]int, len(s.Operations))
-	for i, op := range s.Operations {
-		at := "/operations/" + strconv.Itoa(i) + "/id"
-		if !strings.HasPrefix(op.ID, s.Kind+".") {
-			fs = append(fs, finding(at, "does not start with the kind of the spec"))
+func sharedSemanticFindings(spec *Spec) []Finding {
+	var findings []Finding
+	findings = append(findings, CheckAccessMatrix(spec)...)
+	findings = append(findings, CheckObjectFields(spec)...)
+	findings = append(findings, CheckResponseShape(spec)...)
+	findings = append(findings, CheckMerge(spec)...)
+	findings = append(findings, CheckTree(spec)...)
+	findings = append(findings, CheckFallback(spec)...)
+	findings = append(findings, CheckPageEnd(spec)...)
+	findings = append(findings, CheckEcho(spec)...)
+	findings = append(findings, CheckBuiltFields(spec)...)
+	findings = append(findings, CheckDocument(spec)...)
+	findings = append(findings, CheckQueryKeys(spec)...)
+	index := make(map[string]int, len(spec.Operations))
+	for position, operation := range spec.Operations {
+		at := "/operations/" + strconv.Itoa(position) + "/id"
+		if !strings.HasPrefix(operation.ID, spec.Kind+".") {
+			findings = append(findings, finding(at, "does not start with the kind of the spec"))
 		}
-		if _, repeated := index[op.ID]; repeated {
-			fs = append(fs, finding(at, "repeats an operation id"))
+		if _, repeated := index[operation.ID]; repeated {
+			findings = append(findings, finding(at, "repeats an operation id"))
 			continue
 		}
-		index[op.ID] = i
+		index[operation.ID] = position
 	}
-	for i := range s.Operations {
-		fs = append(fs, checkOperation(s, i, index)...)
+	for i := range spec.Operations {
+		findings = append(findings, checkOperation(spec, i, index)...)
 	}
-	return fs
+	return findings
 }
 
 // checkOperation checks one operation against its own parameters and the other operations of the spec.
-func checkOperation(s *Spec, i int, index map[string]int) []Finding {
-	op := s.Operations[i]
+func checkOperation(spec *Spec, i int, index map[string]int) []Finding {
+	operation := spec.Operations[i]
 	base := "/operations/" + strconv.Itoa(i)
-	var fs []Finding
-	params := make(map[string]Param, len(op.Params))
-	for j, p := range op.Params {
+	params, findings := uniqueParams(operation, base)
+	findings = append(findings, checkPath(operation, base, params)...)
+	findings = append(findings, checkBody(operation.Body, base+"/body", params)...)
+	findings = append(findings, checkHeaders(operation, base, params)...)
+	findings = append(findings, checkPagination(operation, base, params)...)
+	for j, p := range operation.Params {
+		if p.Resolve != nil {
+			findings = append(findings, checkResolve(spec, index, paramAt(base, j)+"/resolve", p.Resolve)...)
+		}
+	}
+	if md := operation.Response.Markdown; md != "" {
+		if _, ok := operation.Response.Fields[md]; !ok {
+			findings = append(findings, finding(base+"/response/markdown", "names no field of the operation"))
+		}
+	}
+	return append(findings, checkExamples(operation, base, params)...)
+}
+
+// uniqueParams returns the parameters of an operation by name, with a finding for each name that repeats. The first
+// parameter of a repeated name is the one kept.
+func uniqueParams(operation Operation, base string) (map[string]Param, []Finding) {
+	var findings []Finding
+	params := make(map[string]Param, len(operation.Params))
+	for j, p := range operation.Params {
 		if _, repeated := params[p.Name]; repeated {
-			fs = append(fs, finding(paramAt(base, j)+"/name", "repeats a parameter name"))
+			findings = append(findings, finding(paramAt(base, j)+"/name", "repeats a parameter name"))
 			continue
 		}
 		params[p.Name] = p
 	}
-	fs = append(fs, checkPath(op, base, params)...)
-	fs = append(fs, checkBody(op.Body, base+"/body", params)...)
-	for name, value := range op.Headers {
+	return params, findings
+}
+
+// checkHeaders checks that no header of an operation is one the engine sets itself, and that a header slot names a
+// parameter of the operation.
+func checkHeaders(operation Operation, base string, params map[string]Param) []Finding {
+	var findings []Finding
+	for name, value := range operation.Headers {
 		if reservedHeader(name) {
-			fs = append(fs, finding(base+"/headers/"+safeName(name), reservedRule))
+			findings = append(findings, finding(base+"/headers/"+safeName(name), reservedRule))
 		}
 		if m := headerSlotPattern.FindStringSubmatch(value); m != nil {
 			if _, ok := params[m[1]]; !ok {
-				fs = append(fs, finding(base+"/headers/"+safeName(name), "names no parameter of the operation"))
+				findings = append(findings, finding(base+"/headers/"+safeName(name), "names no parameter of the operation"))
 			}
 		}
 	}
-	fs = append(fs, checkPagination(op, base, params)...)
-	for j, p := range op.Params {
-		if p.Resolve != nil {
-			fs = append(fs, checkResolve(s, index, paramAt(base, j)+"/resolve", p.Resolve)...)
-		}
-	}
-	if md := op.Response.Markdown; md != "" {
-		if _, ok := op.Response.Fields[md]; !ok {
-			fs = append(fs, finding(base+"/response/markdown", "names no field of the operation"))
-		}
-	}
-	return append(fs, checkExamples(op, base, params)...)
+	return findings
 }
 
 // paramAt returns the path of parameter j of the operation at base.
@@ -108,45 +124,45 @@ func paramAt(base string, j int) string {
 
 // checkPath checks that each {name} slot of the path has a path parameter of that name, and that each path parameter
 // is used by the path.
-func checkPath(op Operation, base string, params map[string]Param) []Finding {
-	var fs []Finding
+func checkPath(operation Operation, base string, params map[string]Param) []Finding {
+	var findings []Finding
 	used := make(map[string]bool)
-	for _, m := range pathSlotPattern.FindAllStringSubmatch(op.Path, -1) {
+	for _, m := range pathSlotPattern.FindAllStringSubmatch(operation.Path, -1) {
 		used[m[1]] = true
-		if p, ok := params[m[1]]; !ok || p.In != "path" {
-			fs = append(fs, finding(base+"/path", "has a slot with no path parameter of that name"))
+		if p, ok := params[m[1]]; !ok || p.In != inPath {
+			findings = append(findings, finding(base+"/path", "has a slot with no path parameter of that name"))
 		}
 	}
-	for j, p := range op.Params {
-		if p.In == "path" && !used[p.Name] {
-			fs = append(fs, finding(paramAt(base, j)+"/name", "is a path parameter that the path does not use"))
+	for j, p := range operation.Params {
+		if p.In == inPath && !used[p.Name] {
+			findings = append(findings, finding(paramAt(base, j)+"/name", "is a path parameter that the path does not use"))
 		}
 	}
-	return fs
+	return findings
 }
 
 // checkBody checks each {{name}} slot of a body value against the body parameters, at every depth of the body.
-func checkBody(value any, at string, params map[string]Param) []Finding {
-	switch v := value.(type) {
+func checkBody(value any, pointer string, params map[string]Param) []Finding {
+	switch typed := value.(type) {
 	case string:
-		m := bodySlotPattern.FindStringSubmatch(v)
+		m := bodySlotPattern.FindStringSubmatch(typed)
 		if m == nil {
 			return nil
 		}
-		if p, ok := params[m[1]]; ok && p.In == "body" {
+		if p, ok := params[m[1]]; ok && p.In == inBody {
 			return nil
 		}
-		return []Finding{finding(at, "names no body parameter of the operation")}
+		return []Finding{finding(pointer, "names no body parameter of the operation")}
 	case map[string]any:
 		var fs []Finding
-		for key, child := range v {
-			fs = append(fs, checkBody(child, at+"/"+safeName(key), params)...)
+		for key, child := range typed {
+			fs = append(fs, checkBody(child, pointer+"/"+safeName(key), params)...)
 		}
 		return fs
 	case []any:
 		var fs []Finding
-		for j, child := range v {
-			fs = append(fs, checkBody(child, at+"/"+strconv.Itoa(j), params)...)
+		for j, child := range typed {
+			fs = append(fs, checkBody(child, pointer+"/"+strconv.Itoa(j), params)...)
 		}
 		return fs
 	}
@@ -156,60 +172,66 @@ func checkBody(value any, at string, params map[string]Param) []Finding {
 // checkPagination checks that each named paging parameter of a paged read is a parameter of the operation in the
 // location the rule names: query, or body with in: body. A rule cannot mix locations. A page-all rule names no
 // paging parameter at all, because the operation declares none, and its fixed page size is between 1 and 100.
-func checkPagination(op Operation, base string, params map[string]Param) []Finding {
-	if op.Pagination == nil {
+func checkPagination(operation Operation, base string, params map[string]Param) []Finding {
+	if operation.Pagination == nil {
 		return nil
 	}
-	loc := op.Pagination.In
+	loc := operation.Pagination.In
 	if loc == "" {
-		loc = "query"
+		loc = inQuery
 	}
-	if loc != "query" && loc != "body" {
+	if loc != inQuery && loc != inBody {
 		return []Finding{finding(base+"/pagination/in", "is neither query nor body")}
 	}
-	if op.Pagination.Style == "page-all" {
-		var fs []Finding
-		named := []struct{ field, value string }{
-			{"cursor_param", op.Pagination.CursorParam},
-			{"limit_param", op.Pagination.LimitParam},
-			{"next_pointer", op.Pagination.NextPointer},
-			{"offset_param", op.Pagination.OffsetParam},
-		}
-		for _, p := range named {
-			if p.value != "" {
-				fs = append(fs, finding(base+"/pagination/"+p.field, "names a paging parameter of a page-all rule"))
-			}
-		}
-		if op.Pagination.PageSize < 1 || op.Pagination.PageSize > 100 {
-			fs = append(fs, finding(base+"/pagination/page_size", "is not a page size from 1 to 100"))
-		}
-		return fs
+	if operation.Pagination.Style == "page-all" {
+		return checkPageAll(operation.Pagination, base)
 	}
-	var fs []Finding
+	var out []Finding
 	names := map[string]string{
-		"limit_param":  op.Pagination.LimitParam,
-		"offset_param": op.Pagination.OffsetParam,
-		"cursor_param": op.Pagination.CursorParam,
+		"limit_param":  operation.Pagination.LimitParam,
+		"offset_param": operation.Pagination.OffsetParam,
+		"cursor_param": operation.Pagination.CursorParam,
 	}
 	for field, name := range names {
 		if name == "" {
 			continue
 		}
 		if p, ok := params[name]; !ok || p.In != loc {
-			fs = append(fs, finding(base+"/pagination/"+field, "names no "+loc+" parameter of the operation"))
+			out = append(out, finding(base+"/pagination/"+field, "names no "+loc+" parameter of the operation"))
 		}
 	}
-	return fs
+	return out
+}
+
+// checkPageAll checks a page-all rule: it names no paging parameter, because the operation declares none, and its
+// fixed page size is between 1 and 100.
+func checkPageAll(pagination *Pagination, base string) []Finding {
+	var findings []Finding
+	named := []struct{ field, value string }{
+		{"cursor_param", pagination.CursorParam},
+		{"limit_param", pagination.LimitParam},
+		{"next_pointer", pagination.NextPointer},
+		{"offset_param", pagination.OffsetParam},
+	}
+	for _, p := range named {
+		if p.value != "" {
+			findings = append(findings, finding(base+"/pagination/"+p.field, "names a paging parameter of a page-all rule"))
+		}
+	}
+	if pagination.PageSize < 1 || pagination.PageSize > 100 {
+		findings = append(findings, finding(base+"/pagination/page_size", "is not a page size from 1 to 100"))
+	}
+	return findings
 }
 
 // checkResolve checks that a resolve names a read operation of the spec and a field that the read returns.
-func checkResolve(s *Spec, index map[string]int, at string, r *Resolve) []Finding {
+func checkResolve(s *Spec, index map[string]int, pointer string, r *Resolve) []Finding {
 	k, ok := index[r.Operation]
-	if !ok || s.Operations[k].Access != "read" {
-		return []Finding{finding(at+"/operation", "names no read operation of the spec")}
+	if !ok || s.Operations[k].Access != accessRead {
+		return []Finding{finding(pointer+"/operation", "names no read operation of the spec")}
 	}
 	if _, ok := s.Operations[k].Response.Fields[r.Field]; !ok {
-		return []Finding{finding(at+"/field", "names no field of the read operation")}
+		return []Finding{finding(pointer+"/field", "names no field of the read operation")}
 	}
 	return nil
 }
@@ -217,53 +239,60 @@ func checkResolve(s *Spec, index map[string]int, at string, r *Resolve) []Findin
 // checkExamples checks that each example request names a parameter of the operation, and that each expectation names a
 // field of its response. For a merge response the expectation may name the label field or a field of any list. For
 // a tree response the expectation may name the computed parent and depth fields too.
-func checkExamples(op Operation, base string, params map[string]Param) []Finding {
-	var fs []Finding
-	var mergeFields map[string]bool
-	if op.Response.Merge != nil {
-		mergeFields = mergeOutputFields(op)
-	}
-	var treeFields map[string]bool
-	if op.Response.Tree != nil {
-		treeFields = treeOutputFields(op)
-	}
-	for j, ex := range op.Examples {
-		at := base + "/examples/" + strconv.Itoa(j)
-		for key := range ex.Request {
+func checkExamples(operation Operation, base string, params map[string]Param) []Finding {
+	var findings []Finding
+	mergeFields, treeFields := exampleOutputs(operation)
+	for j, example := range operation.Examples {
+		pointer := base + "/examples/" + strconv.Itoa(j)
+		for key := range example.Request {
 			if _, ok := params[key]; !ok {
-				fs = append(fs, finding(at+"/request/"+safeName(key), "names no parameter of the operation"))
+				findings = append(findings, finding(pointer+"/request/"+safeName(key), "names no parameter of the operation"))
 			}
 		}
-		for key := range ex.Expect {
-			if key == truncatedField && op.Response.Truncated != nil {
-				continue
-			}
-			if key == DocumentMarkdownField && op.Response.Document != nil {
-				continue
-			}
-			if mergeFields != nil {
-				if !mergeFields[key] {
-					fs = append(fs, finding(at+"/expect/"+safeName(key), "names no field of the operation"))
-				}
-				continue
-			}
-			if treeFields != nil {
-				if !treeFields[key] {
-					fs = append(fs, finding(at+"/expect/"+safeName(key), "names no field of the operation"))
-				}
-				continue
-			}
-			if _, ok := op.Response.Fields[key]; !ok {
-				fs = append(fs, finding(at+"/expect/"+safeName(key), "names no field of the operation"))
+		for key := range example.Expect {
+			if !expectNames(operation, key, mergeFields, treeFields) {
+				findings = append(findings, finding(pointer+"/expect/"+safeName(key), "names no field of the operation"))
 			}
 		}
-		for key := range ex.Response.Headers {
+		for key := range example.Response.Headers {
 			if reservedHeader(key) {
-				fs = append(fs, finding(at+"/response/headers/"+safeName(key), reservedRule))
+				findings = append(findings, finding(pointer+"/response/headers/"+safeName(key), reservedRule))
 			}
 		}
 	}
-	return fs
+	return findings
+}
+
+// exampleOutputs returns the output fields of a merge response and of a tree response. Each is nil when the
+// response has no such shape.
+func exampleOutputs(operation Operation) (map[string]bool, map[string]bool) {
+	var mergeFields, treeFields map[string]bool
+	if operation.Response.Merge != nil {
+		mergeFields = mergeOutputFields(operation)
+	}
+	if operation.Response.Tree != nil {
+		treeFields = treeOutputFields(operation)
+	}
+	return mergeFields, treeFields
+}
+
+// expectNames reports whether an example expectation may name the key: the truncated flag and the document text when
+// the response declares them, else an output field of a merge or a tree response, else a field of the response.
+func expectNames(operation Operation, key string, mergeFields, treeFields map[string]bool) bool {
+	if key == truncatedField && operation.Response.Truncated != nil {
+		return true
+	}
+	if key == DocumentMarkdownField && operation.Response.Document != nil {
+		return true
+	}
+	if mergeFields != nil {
+		return mergeFields[key]
+	}
+	if treeFields != nil {
+		return treeFields[key]
+	}
+	_, ok := operation.Response.Fields[key]
+	return ok
 }
 
 // maxObjectFields is the most sub-fields one nested record field holds.
@@ -295,67 +324,95 @@ const (
 // so a model built by hand meets the same refusals as a document. Each finding names the field path and a fixed rule.
 // The fields of each list of a merge meet the same rules at their own path.
 func CheckObjectFields(s *Spec) []Finding {
-	var fs []Finding
-	for i, op := range s.Operations {
-		base := "/operations/" + strconv.Itoa(i) + "/response/fields"
-		var names []string
-		for name := range op.Response.Fields {
-			names = append(names, name)
+	return checkEachField(s, checkObjectField)
+}
+
+// checkEachField runs check on every response field of every operation, in field-name order, and then on the fields
+// of each list of a merge, each at its own path. It returns the findings in that order.
+func checkEachField(s *Spec, check func(pointer string, field Field) []Finding) []Finding {
+	var findings []Finding
+	for i, operation := range s.Operations {
+		base := "/operations/" + strconv.Itoa(i) + "/response"
+		findings = append(findings, checkFieldSet(base+"/fields", operation.Response.Fields, check)...)
+		if operation.Response.Merge == nil {
+			continue
 		}
-		sort.Strings(names)
-		for _, name := range names {
-			fs = append(fs, checkObjectField(base+"/"+safeName(name), op.Response.Fields[name])...)
-		}
-		if op.Response.Merge != nil {
-			for li, l := range op.Response.Merge.Lists {
-				lbase := "/operations/" + strconv.Itoa(i) + "/response/merge/lists/" + strconv.Itoa(li) + "/fields"
-				var lnames []string
-				for name := range l.Fields {
-					lnames = append(lnames, name)
-				}
-				sort.Strings(lnames)
-				for _, name := range lnames {
-					fs = append(fs, checkObjectField(lbase+"/"+safeName(name), l.Fields[name])...)
-				}
-			}
+		for li, mergeList := range operation.Response.Merge.Lists {
+			lbase := base + "/merge/lists/" + strconv.Itoa(li) + "/fields"
+			findings = append(findings, checkFieldSet(lbase, mergeList.Fields, check)...)
 		}
 	}
-	return fs
+	return findings
+}
+
+// checkFieldSet runs check on each field of a set, in field-name order, at the path of the set and the field name.
+func checkFieldSet(base string, fields map[string]Field, check func(pointer string, field Field) []Finding) []Finding {
+	findings := make([]Finding, 0, len(fields))
+	for _, name := range sortedNames(fields) {
+		findings = append(findings, check(base+"/"+safeName(name), fields[name])...)
+	}
+	return findings
+}
+
+// sortedNames returns the names of a field set in sorted order.
+func sortedNames(fields map[string]Field) []string {
+	return slices.Sorted(maps.Keys(fields))
+}
+
+// fieldSets returns the field sets of an operation: its response fields, then the fields of each list of a merge, in
+// list order.
+func fieldSets(operation Operation) []map[string]Field {
+	sets := []map[string]Field{operation.Response.Fields}
+	if operation.Response.Merge != nil {
+		for _, mergeList := range operation.Response.Merge.Lists {
+			sets = append(sets, mergeList.Fields)
+		}
+	}
+	return sets
 }
 
 // checkObjectField checks one response field. A scalar field passes with no finding, unless its fallback pointer
 // has no pointer to fall back from. A bool-map field passes under its own rule.
-func checkObjectField(at string, f Field) []Finding {
-	if f.Object == nil && !f.BoolMap {
-		if f.FallbackPointer != "" && f.Pointer == "" {
-			return []Finding{finding(at+"/fallback_pointer", ruleFallbackPointer)}
+func checkObjectField(pointer string, field Field) []Finding {
+	if field.BoolMap {
+		return checkBoolMapField(pointer, field)
+	}
+	if field.Object == nil {
+		if field.FallbackPointer != "" && field.Pointer == "" {
+			return []Finding{finding(pointer+"/fallback_pointer", ruleFallbackPointer)}
 		}
 		return nil
 	}
-	if f.BoolMap {
-		return checkBoolMapField(at, f)
+	if hasScalarKeyword(field) {
+		return []Finding{finding(pointer, ruleObjectScalar)}
 	}
-	if f.Pointer != "" || f.FallbackPointer != "" || f.Required || f.Format != "" || f.Convert != "" {
-		return []Finding{finding(at, ruleObjectScalar)}
+	if len(field.Object) < 1 || len(field.Object) > maxObjectFields {
+		return []Finding{finding(pointer+"/object", ruleObjectCount)}
 	}
-	if len(f.Object) < 1 || len(f.Object) > maxObjectFields {
-		return []Finding{finding(at+"/object", ruleObjectCount)}
-	}
-	var fs []Finding
-	var names []string
-	for name := range f.Object {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		if f.Object[name].Object != nil {
-			fs = append(fs, finding(at+"/object/"+safeName(name)+"/object", ruleObjectDepth))
+	return checkSubFields(pointer, field.Object)
+}
+
+// checkSubFields checks the sub-fields of an object field, in name order: none holds an object or a bool map of its
+// own, so a record nests one level only.
+func checkSubFields(pointer string, object map[string]Field) []Finding {
+	var findings []Finding
+	for _, name := range sortedNames(object) {
+		sub := pointer + "/object/" + safeName(name)
+		if object[name].Object != nil {
+			findings = append(findings, finding(sub+"/object", ruleObjectDepth))
 		}
-		if f.Object[name].BoolMap {
-			fs = append(fs, finding(at+"/object/"+safeName(name)+"/bool_map", ruleBoolMapDepth))
+		if object[name].BoolMap {
+			findings = append(findings, finding(sub+"/bool_map", ruleBoolMapDepth))
 		}
 	}
-	return fs
+	return findings
+}
+
+// hasScalarKeyword reports whether a field sets a keyword that only a scalar field takes: a pointer, a fallback
+// pointer, the required flag, a format, or a converter.
+func hasScalarKeyword(field Field) bool {
+	return field.Pointer != "" || field.FallbackPointer != "" || field.Required || field.Format != "" ||
+		field.Convert != ""
 }
 
 // checkBoolMapField checks one open-key map with closed bool values: it reads the reply object at its pointer, so
@@ -392,36 +449,36 @@ var (
 // states the same rules for documents. The validation and the engine constructor both call it, so a model built by
 // hand meets the same refusals as a document. Each finding names the field path and a fixed rule.
 func CheckMerge(s *Spec) []Finding {
-	var fs []Finding
+	var findings []Finding
 	for i, op := range s.Operations {
-		m := op.Response.Merge
-		if m == nil {
+		merge := op.Response.Merge
+		if merge == nil {
 			continue
 		}
 		base := "/operations/" + strconv.Itoa(i) + "/response/merge"
-		if len(m.Lists) < minMergeLists || len(m.Lists) > maxMergeLists {
-			fs = append(fs, finding(base+"/lists", ruleMergeCount))
+		if len(merge.Lists) < minMergeLists || len(merge.Lists) > maxMergeLists {
+			findings = append(findings, finding(base+"/lists", ruleMergeCount))
 		}
-		if !mergeFieldPattern.MatchString(m.LabelField) {
-			fs = append(fs, finding(base+"/label_field", ruleMergeLabelField))
+		if !mergeFieldPattern.MatchString(merge.LabelField) {
+			findings = append(findings, finding(base+"/label_field", ruleMergeLabelField))
 		}
-		for li, l := range m.Lists {
+		for li, l := range merge.Lists {
 			if len(l.Label) > maxMergeLabel || !mergeLabelPattern.MatchString(l.Label) {
-				fs = append(fs, finding(base+"/lists/"+strconv.Itoa(li)+"/label", ruleMergeLabel))
+				findings = append(findings, finding(base+"/lists/"+strconv.Itoa(li)+"/label", ruleMergeLabel))
 			}
 		}
 	}
-	return fs
+	return findings
 }
 
 // mergeOutputFields returns the output fields of a merge operation: the label field and every field of every list.
-func mergeOutputFields(op Operation) map[string]bool {
+func mergeOutputFields(operation Operation) map[string]bool {
 	out := map[string]bool{}
-	if op.Response.Merge == nil {
+	if operation.Response.Merge == nil {
 		return out
 	}
-	out[op.Response.Merge.LabelField] = true
-	for _, l := range op.Response.Merge.Lists {
+	out[operation.Response.Merge.LabelField] = true
+	for _, l := range operation.Response.Merge.Lists {
 		for name := range l.Fields {
 			out[name] = true
 		}
@@ -433,23 +490,23 @@ func mergeOutputFields(op Operation) map[string]bool {
 // schema states the same rule for documents. The validation and the engine constructor both call it, so a model built
 // by hand meets the same refusal as a document. Each finding names the response path and a fixed rule.
 func CheckResponseShape(s *Spec) []Finding {
-	var fs []Finding
-	for i, op := range s.Operations {
+	var findings []Finding
+	for index, operation := range s.Operations {
 		shapes := 0
-		if op.Response.Items != "" {
+		if operation.Response.Items != "" {
 			shapes++
 		}
-		if op.Response.First != "" {
+		if operation.Response.First != "" {
 			shapes++
 		}
-		if op.Response.Merge != nil {
+		if operation.Response.Merge != nil {
 			shapes++
 		}
 		if shapes > 1 {
-			fs = append(fs, finding("/operations/"+strconv.Itoa(i)+"/response", ruleResponseShape))
+			findings = append(findings, finding("/operations/"+strconv.Itoa(index)+"/response", ruleResponseShape))
 		}
 	}
-	return fs
+	return findings
 }
 
 // The fixed rules of a tree block. Each names the broken rule, never a value.
@@ -464,36 +521,36 @@ const (
 // The schema states the shape rules for documents. The validation and the engine constructor both call it, so a
 // model built by hand meets the same refusals as a document. Each finding names the field path and a fixed rule.
 func CheckTree(s *Spec) []Finding {
-	var fs []Finding
-	for i, op := range s.Operations {
-		t := op.Response.Tree
-		if t == nil {
+	var findings []Finding
+	for i, operation := range s.Operations {
+		tree := operation.Response.Tree
+		if tree == nil {
 			continue
 		}
 		base := "/operations/" + strconv.Itoa(i) + "/response/tree"
-		if op.Response.Items == "" {
-			fs = append(fs, finding(base, ruleTreeNeedsItems))
+		if operation.Response.Items == "" {
+			findings = append(findings, finding(base, ruleTreeNeedsItems))
 		}
-		if t.MaxDepth > treeDepthCap {
-			fs = append(fs, finding(base+"/max_depth", ruleTreeMaxDepth))
+		if tree.MaxDepth > treeDepthCap {
+			findings = append(findings, finding(base+"/max_depth", ruleTreeMaxDepth))
 		}
-		if id, ok := op.Response.Fields["id"]; !ok || !id.Required {
-			fs = append(fs, finding(base, ruleTreeNeedsID))
+		if id, ok := operation.Response.Fields["id"]; !ok || !id.Required {
+			findings = append(findings, finding(base, ruleTreeNeedsID))
 		}
 	}
-	return fs
+	return findings
 }
 
 // treeOutputFields returns the output fields of a tree operation: every mapped field with the computed parent and
 // depth fields, which no pointer reads.
-func treeOutputFields(op Operation) map[string]bool {
+func treeOutputFields(operation Operation) map[string]bool {
 	out := map[string]bool{}
-	for name := range op.Response.Fields {
+	for name := range operation.Response.Fields {
 		out[name] = true
 	}
-	if op.Response.Tree != nil {
-		out[op.Response.Tree.ParentField] = true
-		out[op.Response.Tree.DepthField] = true
+	if operation.Response.Tree != nil {
+		out[operation.Response.Tree.ParentField] = true
+		out[operation.Response.Tree.DepthField] = true
 	}
 	return out
 }
@@ -521,77 +578,92 @@ const (
 // the engine constructor both call it, so a model built by hand meets the same refusals as a document. Each finding
 // names the field path and a fixed rule. The triggers empty and status are owner proposals that the owner can still
 // veto at review.
-func CheckFallback(s *Spec) []Finding {
-	index := make(map[string]int, len(s.Operations))
-	for i, op := range s.Operations {
+func CheckFallback(spec *Spec) []Finding {
+	index := make(map[string]int, len(spec.Operations))
+	for i, op := range spec.Operations {
 		if _, repeated := index[op.ID]; !repeated {
 			index[op.ID] = i
 		}
 	}
-	var fs []Finding
-	for i, op := range s.Operations {
+	var findings []Finding
+	for i, op := range spec.Operations {
 		if op.Fallback == nil {
 			continue
 		}
-		fs = append(fs, checkFallbackOp(s, index, i, op)...)
+		findings = append(findings, checkFallbackOp(spec, index, i, op)...)
 	}
-	return fs
+	return findings
 }
 
 // checkFallbackOp checks the fallback block of one operation against its own fields and the target operation.
-func checkFallbackOp(s *Spec, index map[string]int, i int, op Operation) []Finding {
-	var fs []Finding
-	fb := op.Fallback
+func checkFallbackOp(spec *Spec, index map[string]int, i int, operation Operation) []Finding {
+	var findings []Finding
+	fallback := operation.Fallback
 	base := "/operations/" + strconv.Itoa(i)
-	if op.Access != "read" {
-		fs = append(fs, finding(base+"/fallback", ruleFallbackRead))
+	if operation.Access != accessRead {
+		findings = append(findings, finding(base+"/fallback", ruleFallbackRead))
 	}
-	if !isObjectRead(op) {
-		fs = append(fs, finding(base+"/fallback", ruleFallbackShape))
+	if !isObjectRead(operation) {
+		findings = append(findings, finding(base+"/fallback", ruleFallbackShape))
 	}
-	k, ok := index[fb.Operation]
-	if !ok || s.Operations[k].Access != "read" {
-		return append(fs, finding(base+"/fallback/operation", ruleFallbackTarget))
+	k, ok := index[fallback.Operation]
+	if !ok || spec.Operations[k].Access != accessRead {
+		return append(findings, finding(base+"/fallback/operation", ruleFallbackTarget))
 	}
-	target := s.Operations[k]
+	target := spec.Operations[k]
+	findings = append(findings, checkFallbackTarget(operation, target, base)...)
+	findings = append(findings, checkFallbackWhen(operation, base, fallback)...)
+	return append(findings, checkFallbackFill(operation, target, base, fallback.Fill)...)
+}
+
+// checkFallbackTarget checks the target read of a fallback: it has no fallback of its own, it reads one object, and
+// it takes no parameter that the operation lacks.
+func checkFallbackTarget(operation, target Operation, base string) []Finding {
+	var findings []Finding
 	if target.Fallback != nil {
-		fs = append(fs, finding(base+"/fallback/operation", ruleFallbackChain))
+		findings = append(findings, finding(base+"/fallback/operation", ruleFallbackChain))
 	}
 	if !isObjectRead(target) {
-		fs = append(fs, finding(base+"/fallback/operation", ruleFallbackShape))
+		findings = append(findings, finding(base+"/fallback/operation", ruleFallbackShape))
 	}
-	names := make(map[string]bool, len(op.Params))
-	for _, p := range op.Params {
+	names := make(map[string]bool, len(operation.Params))
+	for _, p := range operation.Params {
 		names[p.Name] = true
 	}
 	for _, p := range target.Params {
 		if !names[p.Name] {
-			fs = append(fs, finding(base+"/fallback/operation", ruleFallbackParams))
+			findings = append(findings, finding(base+"/fallback/operation", ruleFallbackParams))
 			break
 		}
 	}
-	fs = append(fs, checkFallbackWhen(op, base, fb)...)
-	if len(fb.Fill) == 0 {
-		fs = append(fs, finding(base+"/fallback/fill", ruleFallbackFillEmpty))
+	return findings
+}
+
+// checkFallbackFill checks the fill list of a fallback: it is not empty, and each name is a field of both the
+// operation and the target read.
+func checkFallbackFill(operation, target Operation, base string, fill []string) []Finding {
+	var findings []Finding
+	if len(fill) == 0 {
+		findings = append(findings, finding(base+"/fallback/fill", ruleFallbackFillEmpty))
 	}
-	for _, name := range fb.Fill {
-		if _, ok := op.Response.Fields[name]; !ok {
-			fs = append(fs, finding(base+"/fallback/fill", ruleFallbackFill))
+	for _, name := range fill {
+		if _, ok := operation.Response.Fields[name]; !ok {
+			findings = append(findings, finding(base+"/fallback/fill", ruleFallbackFill))
 		} else if _, ok := target.Response.Fields[name]; !ok {
-			fs = append(fs, finding(base+"/fallback/fill", ruleFallbackFillTarget))
+			findings = append(findings, finding(base+"/fallback/fill", ruleFallbackFillTarget))
 		}
 	}
-	return fs
+	return findings
 }
 
 // checkFallbackWhen checks the trigger of a fallback: exactly one of the closed triggers empty and status is set,
 // the empty field is a scalar field of the read, and every status is an HTTP status.
-func checkFallbackWhen(op Operation, base string, fb *Fallback) []Finding {
-	if (fb.When.Empty == "") == (len(fb.When.Status) == 0) {
+func checkFallbackWhen(op Operation, base string, fallback *Fallback) []Finding {
+	if (fallback.When.Empty == "") == (len(fallback.When.Status) == 0) {
 		return []Finding{finding(base+"/fallback/when", ruleFallbackWhen)}
 	}
-	if fb.When.Empty != "" {
-		f, ok := op.Response.Fields[fb.When.Empty]
+	if fallback.When.Empty != "" {
+		f, ok := op.Response.Fields[fallback.When.Empty]
 		if !ok {
 			return []Finding{finding(base+"/fallback/when/empty", ruleFallbackField)}
 		}
@@ -600,13 +672,13 @@ func checkFallbackWhen(op Operation, base string, fb *Fallback) []Finding {
 		}
 		return nil
 	}
-	var fs []Finding
-	for j, status := range fb.When.Status {
+	var findings []Finding
+	for j, status := range fallback.When.Status {
 		if status < 100 || status > 599 {
-			fs = append(fs, finding(base+"/fallback/when/status/"+strconv.Itoa(j), ruleFallbackStatus))
+			findings = append(findings, finding(base+"/fallback/when/status/"+strconv.Itoa(j), ruleFallbackStatus))
 		}
 	}
-	return fs
+	return findings
 }
 
 // isObjectRead reports whether the operation is an unpaged read of one object: no items list, no first item, no
@@ -620,16 +692,12 @@ func isObjectRead(op Operation) bool {
 // reservedRule is the rule of a header that the engine sets itself, so no spec may name it.
 const reservedRule = "names a header that the engine sets itself"
 
-// reservedHeaders are the header names that no spec may set. The engine alone sets the key, the host, the length of the
-// body, and the cookies, so a spec that names one is refused. The names compare without case.
-var reservedHeaders = map[string]bool{
-	"authorization":  true,
-	"cookie":         true,
-	"host":           true,
-	"content-length": true,
-}
-
-// reservedHeader reports whether a header name is one that no spec may set.
+// reservedHeader reports whether a header name is one that no spec may set. The engine alone sets the key, the host,
+// the length of the body, and the cookies, so a spec that names one is refused. The names compare without case.
 func reservedHeader(name string) bool {
-	return reservedHeaders[strings.ToLower(name)]
+	switch strings.ToLower(name) {
+	case "authorization", "cookie", "host", "content-length":
+		return true
+	}
+	return false
 }

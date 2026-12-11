@@ -6,9 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"strings"
 )
+
+// searchRanking is the ranking every search hit reports.
+const searchRanking = 0.5
 
 // fixtureFS holds the sanitized response fixtures. Each file is one response
 // shape; the replay copies its fields and fills in the scripted data.
@@ -18,7 +22,9 @@ var fixtureFS embed.FS
 
 // fixtures are decoded once at start-up. A missing or broken fixture is a build
 // defect in this package, so the program stops rather than replaying nothing.
-var fixtures = loadFixtures(fixtureFS, "testdata")
+//
+//nolint:gochecknoglobals // the embedded fixtures, decoded once when the package starts and only read after
+var fixtures = loadFixtures(fixtureFS)
 
 // reply is one answer the stub sends. hang and drop are transport actions, not responses.
 type reply struct {
@@ -55,80 +61,100 @@ type call struct {
 
 // respond answers one request from the snapshot. It returns a fault first, then the
 // method, body, and HTTP checks, then the replay.
-func (sn snapshot) respond(c call) reply {
-	if sn.fault != (Fault{}) && (sn.fault.Method == "" || sn.fault.Method == c.method) {
-		if rep, ok := faultReply(sn.fault, c.auth); ok {
-			return rep
-		}
-	}
-	if c.httpMethod != http.MethodPost {
-		return errorReply(http.StatusMethodNotAllowed)
-	}
-	if c.bodyErr != nil {
-		return errorReply(http.StatusBadRequest)
-	}
-	if sn.unoffered[c.method] {
-		return endpointNotFound()
-	}
-	if rep, ok := sn.replies[c.method]; ok {
+func (sn snapshot) respond(item call) reply {
+	if rep, ok := sn.preempt(item); ok {
 		return rep
 	}
-	switch c.method {
+	return sn.answer(item)
+}
+
+// preempt returns the reply that comes before the method's own answer: a fault, a refused HTTP method or body, a method
+// the server does not offer, or a fixed reply. It reports whether there is one.
+func (sn snapshot) preempt(item call) (reply, bool) {
+	if sn.fault != (Fault{}) && (sn.fault.Method == "" || sn.fault.Method == item.method) {
+		if rep, ok := faultReply(sn.fault, item.auth); ok {
+			return rep, true
+		}
+	}
+	if item.httpMethod != http.MethodPost {
+		return errorReply(http.StatusMethodNotAllowed), true
+	}
+	if item.bodyErr != nil {
+		return errorReply(http.StatusBadRequest), true
+	}
+	if sn.unoffered[item.method] {
+		return endpointNotFound(), true
+	}
+	if rep, ok := sn.replies[item.method]; ok {
+		return rep, true
+	}
+	return reply{}, false
+}
+
+// answer returns the method's own answer from the dataset. A method the stub does not know is not found.
+func (sn snapshot) answer(item call) reply {
+	switch item.method {
 	case "auth.info":
 		return sn.authInfo()
 	case "collections.list":
-		return sn.listCollections(c.in)
+		return sn.listCollections(item.in)
 	case "collections.info":
-		return sn.collectionInfo(c.in.ID)
+		return sn.collectionInfo(item.in.ID)
 	case "collections.documents":
-		return sn.collectionTree(c.in.ID)
+		return sn.collectionTree(item.in.ID)
 	case "documents.info":
-		return sn.documentInfo(c.in.ID, c.version)
+		return sn.documentInfo(item.in.ID, item.version)
 	case "documents.export":
-		return sn.documentExport(c.in.ID)
+		return sn.documentExport(item.in.ID)
 	case "documents.list":
-		return sn.listDocuments(c.in)
+		return sn.listDocuments(item.in)
 	case "documents.search":
-		return sn.searchDocuments(c.in)
+		return sn.searchDocuments(item.in)
 	case "documents.search_titles":
-		return sn.searchTitles(c.in)
+		return sn.searchTitles(item.in)
 	}
 	return endpointNotFound()
 }
 
 // faultReply returns the scripted answer, and false when the fault leaves the normal replay in place.
-func faultReply(f Fault, auth string) (reply, bool) {
-	if f.Hang {
+func faultReply(fault Fault, auth string) (reply, bool) {
+	if fault.Hang {
 		return reply{hang: true}, true
 	}
-	if f.Drop {
+	if fault.Drop {
 		return reply{drop: true}, true
 	}
-	if f.Status == 0 && f.Body == "" && !f.EchoAuthorization {
+	if fault.Status == 0 && fault.Body == "" && !fault.EchoAuthorization {
 		return reply{}, false
 	}
-	status := f.Status
+	status := fault.Status
 	if status == 0 {
 		status = http.StatusOK
 	}
-	header := http.Header{}
-	if f.RetryAfter != "" {
-		header.Set("Retry-After", f.RetryAfter)
-	}
-	if f.Location != "" {
-		header.Set("Location", f.Location)
-	}
+	header := faultHeader(fault)
 	switch {
-	case f.EchoAuthorization:
+	case fault.EchoAuthorization:
 		header.Set("Content-Type", "text/plain")
 		return reply{status: status, header: header, body: []byte("upstream said: " + auth)}, true
-	case f.Body != "":
+	case fault.Body != "":
 		header.Set("Content-Type", "text/plain")
-		return reply{status: status, header: header, body: []byte(f.Body)}, true
+		return reply{status: status, header: header, body: []byte(fault.Body)}, true
 	case status >= http.StatusBadRequest:
 		return jsonReply(status, errorBody(status), header), true
 	}
 	return reply{status: status, header: header}, true
+}
+
+// faultHeader holds the Retry-After and Location headers that the fault names.
+func faultHeader(fault Fault) http.Header {
+	header := http.Header{}
+	if fault.RetryAfter != "" {
+		header.Set("Retry-After", fault.RetryAfter)
+	}
+	if fault.Location != "" {
+		header.Set("Location", fault.Location)
+	}
+	return header
 }
 
 // authInfo answers auth.info with the signed-in user and team. The user carries an e-mail address, which a client
@@ -147,19 +173,19 @@ func (sn snapshot) authInfo() reply {
 }
 
 // listCollections answers collections.list from the dataset, or from full pages when the stub is set so.
-func (sn snapshot) listCollections(in requestBody) reply {
-	if in.Limit <= 0 || in.Offset < 0 {
+func (sn snapshot) listCollections(input requestBody) reply {
+	if input.Limit <= 0 || input.Offset < 0 {
 		return errorReply(http.StatusBadRequest)
 	}
 	template := fixtureObject("collections.list", "data", 0)
 	items := []any{}
 	if sn.fullPages {
-		for i := 0; i < in.Limit; i++ {
-			id := fmt.Sprintf("full-%d", in.Offset+i)
+		for i := range input.Limit {
+			id := fmt.Sprintf("full-%d", input.Offset+i)
 			items = append(items, renderCollection(template, Collection{ID: id, Name: "Full " + id}))
 		}
 	} else {
-		start, end := window(len(sn.collections), in.Offset, in.Limit)
+		start, end := window(len(sn.collections), input.Offset, input.Limit)
 		for _, c := range sn.collections[start:end] {
 			items = append(items, renderCollection(template, c))
 		}
@@ -167,8 +193,8 @@ func (sn snapshot) listCollections(in requestBody) reply {
 	body := map[string]any{
 		"data": items,
 		"pagination": map[string]any{
-			"offset": in.Offset,
-			"limit":  in.Limit,
+			"offset": input.Offset,
+			"limit":  input.Limit,
 		},
 	}
 	return jsonReply(http.StatusOK, body, nil)
@@ -176,14 +202,14 @@ func (sn snapshot) listCollections(in requestBody) reply {
 
 // collectionInfo answers collections.info with one collection object, or 404 for an unknown collection.
 func (sn snapshot) collectionInfo(id string) reply {
-	c, ok := sn.findCollection(id)
+	collection, ok := sn.findCollection(id)
 	if !ok {
 		return errorReply(http.StatusNotFound)
 	}
 	obj := map[string]any{
-		"id":          c.ID,
-		"name":        c.Name,
-		"url":         "/collection/" + c.ID,
+		"id":          collection.ID,
+		"name":        collection.Name,
+		"url":         "/collection/" + collection.ID,
 		"description": "Fake description.",
 	}
 	return jsonReply(http.StatusOK, map[string]any{"data": obj}, nil)
@@ -197,15 +223,15 @@ func (sn snapshot) collectionTree(collectionID string) reply {
 	template := fixtureObject("collections.documents", "data", 0)
 	children := map[string][]Document{}
 	var roots []Document
-	for _, d := range sn.documents {
-		if d.CollectionID != collectionID {
+	for _, document := range sn.documents {
+		if document.CollectionID != collectionID {
 			continue
 		}
-		if d.ParentID == "" {
-			roots = append(roots, d)
+		if document.ParentID == "" {
+			roots = append(roots, document)
 			continue
 		}
-		children[d.ParentID] = append(children[d.ParentID], d)
+		children[document.ParentID] = append(children[document.ParentID], document)
 	}
 	var build func(docs []Document) []any
 	build = func(docs []Document) []any {
@@ -245,21 +271,21 @@ func (sn snapshot) documentInfo(id string, version int) reply {
 }
 
 // documentObject returns one document in the shape of the document presenter, with its Markdown text.
-func documentObject(d Document) map[string]any {
+func documentObject(document Document) map[string]any {
 	obj := map[string]any{
-		"id":           d.ID,
-		"urlId":        d.ID,
-		"url":          d.URL,
-		"title":        d.Title,
-		"text":         d.Markdown,
-		"collectionId": d.CollectionID,
+		"id":           document.ID,
+		"urlId":        document.ID,
+		"url":          document.URL,
+		"title":        document.Title,
+		"text":         document.Markdown,
+		"collectionId": document.CollectionID,
 		// The stub keeps no revision history, so every document is at revision 1. A write names it as last_revision.
 		"revision": 1,
 	}
-	if d.ParentID == "" {
+	if document.ParentID == "" {
 		obj["parentDocumentId"] = nil
 	} else {
-		obj["parentDocumentId"] = d.ParentID
+		obj["parentDocumentId"] = document.ParentID
 	}
 	return obj
 }
@@ -275,63 +301,63 @@ func (sn snapshot) documentExport(id string) reply {
 
 // listDocuments answers documents.list with one page of the documents, optionally of one collection. The reply names
 // the next page path, as the router does, and the client must not follow it.
-func (sn snapshot) listDocuments(in requestBody) reply {
-	if in.Limit < 1 || in.Limit > 100 || in.Offset < 0 {
+func (sn snapshot) listDocuments(input requestBody) reply {
+	if input.Limit < 1 || input.Limit > 100 || input.Offset < 0 {
 		return errorReply(http.StatusBadRequest)
 	}
-	docs := sn.documentsOf(in.CollectionID)
-	start, end := window(len(docs), in.Offset, in.Limit)
+	docs := sn.documentsOf(input.CollectionID)
+	start, end := window(len(docs), input.Offset, input.Limit)
 	items := make([]any, 0, end-start)
 	for _, d := range docs[start:end] {
 		items = append(items, documentObject(d))
 	}
-	return jsonReply(http.StatusOK, pagedBody(items, in), nil)
+	return jsonReply(http.StatusOK, pagedBody(items, input), nil)
 }
 
 // searchDocuments answers documents.search with one page of the documents whose title or text holds the query, in
 // the router's shape: each result is a document with a context and a ranking.
-func (sn snapshot) searchDocuments(in requestBody) reply {
-	if in.Limit < 1 || in.Limit > 100 || in.Offset < 0 || in.Query == "" {
+func (sn snapshot) searchDocuments(input requestBody) reply {
+	if input.Limit < 1 || input.Limit > 100 || input.Offset < 0 || input.Query == "" {
 		return errorReply(http.StatusBadRequest)
 	}
-	query := strings.ToLower(in.Query)
-	var hits []Document
-	for _, d := range sn.documentsOf(in.CollectionID) {
+	query := strings.ToLower(input.Query)
+	hits := []Document{}
+	for _, d := range sn.documentsOf(input.CollectionID) {
 		if strings.Contains(strings.ToLower(d.Title), query) || strings.Contains(strings.ToLower(d.Markdown), query) {
 			hits = append(hits, d)
 		}
 	}
-	start, end := window(len(hits), in.Offset, in.Limit)
+	start, end := window(len(hits), input.Offset, input.Limit)
 	items := make([]any, 0, end-start)
 	for _, d := range hits[start:end] {
 		items = append(items, map[string]any{
 			"context":  "…" + d.Title + "…",
-			"ranking":  0.5,
+			"ranking":  searchRanking,
 			"document": documentObject(d),
 		})
 	}
-	return jsonReply(http.StatusOK, pagedBody(items, in), nil)
+	return jsonReply(http.StatusOK, pagedBody(items, input), nil)
 }
 
 // searchTitles answers documents.search_titles with one page of the documents whose title holds the query. Unlike
 // documents.search, it reads no body text, so a word that appears only in a body finds nothing.
-func (sn snapshot) searchTitles(in requestBody) reply {
-	if in.Limit < 1 || in.Limit > 100 || in.Offset < 0 || in.Query == "" {
+func (sn snapshot) searchTitles(input requestBody) reply {
+	if input.Limit < 1 || input.Limit > 100 || input.Offset < 0 || input.Query == "" {
 		return errorReply(http.StatusBadRequest)
 	}
-	query := strings.ToLower(in.Query)
-	var hits []Document
-	for _, d := range sn.documentsOf(in.CollectionID) {
+	query := strings.ToLower(input.Query)
+	hits := []Document{}
+	for _, d := range sn.documentsOf(input.CollectionID) {
 		if strings.Contains(strings.ToLower(d.Title), query) {
 			hits = append(hits, d)
 		}
 	}
-	start, end := window(len(hits), in.Offset, in.Limit)
+	start, end := window(len(hits), input.Offset, input.Limit)
 	items := make([]any, 0, end-start)
 	for _, d := range hits[start:end] {
 		items = append(items, documentObject(d))
 	}
-	return jsonReply(http.StatusOK, pagedBody(items, in), nil)
+	return jsonReply(http.StatusOK, pagedBody(items, input), nil)
 }
 
 // documentsOf returns the documents of one collection, or every document when collectionID is empty.
@@ -339,7 +365,7 @@ func (sn snapshot) documentsOf(collectionID string) []Document {
 	if collectionID == "" {
 		return sn.documents
 	}
-	var out []Document
+	out := []Document{}
 	for _, d := range sn.documents {
 		if d.CollectionID == collectionID {
 			out = append(out, d)
@@ -350,13 +376,13 @@ func (sn snapshot) documentsOf(collectionID string) []Document {
 
 // pagedBody wraps one page of items with the pagination block of the router. The next path is always set here, so a
 // client that follows it would be caught by the request count.
-func pagedBody(items []any, in requestBody) map[string]any {
+func pagedBody(items []any, input requestBody) map[string]any {
 	return map[string]any{
 		"data": items,
 		"pagination": map[string]any{
-			"offset":   in.Offset,
-			"limit":    in.Limit,
-			"nextPath": fmt.Sprintf("/api/documents.list?offset=%d&limit=%d", in.Offset+in.Limit, in.Limit),
+			"offset":   input.Offset,
+			"limit":    input.Limit,
+			"nextPath": fmt.Sprintf("/api/documents.list?offset=%d&limit=%d", input.Offset+input.Limit, input.Limit),
 		},
 	}
 }
@@ -449,8 +475,8 @@ func fixtureTop(name string) map[string]any {
 // of a key holding an array.
 func fixtureObject(name, key string, index int) map[string]any {
 	top := fixtureTop(name)
-	value, ok := top[key]
-	if !ok {
+	value, found := top[key]
+	if !found {
 		panic(fmt.Sprintf("outlinestub: fixture %q lacks %q", name, key))
 	}
 	if index < 0 {
@@ -460,12 +486,12 @@ func fixtureObject(name, key string, index int) map[string]any {
 		}
 		return obj
 	}
-	list, ok := value.([]any)
-	if !ok || index >= len(list) {
+	list, found := value.([]any)
+	if !found || index >= len(list) {
 		panic(fmt.Sprintf("outlinestub: fixture %q key %q lacks element %d", name, key, index))
 	}
-	obj, ok := list[index].(map[string]any)
-	if !ok {
+	obj, found := list[index].(map[string]any)
+	if !found {
 		panic(fmt.Sprintf("outlinestub: fixture %q element is not an object", name))
 	}
 	return obj
@@ -474,15 +500,14 @@ func fixtureObject(name, key string, index int) map[string]any {
 // cloneObject copies the top level of an object, so one replay never changes the fixture.
 func cloneObject(template map[string]any) map[string]any {
 	out := make(map[string]any, len(template))
-	for k, v := range template {
-		out[k] = v
-	}
+	maps.Copy(out, template)
 	return out
 }
 
-// loadFixtures decodes every fixture of dir in fsys, keyed by file name without ".json". The package reads its embedded
-// fixtures; a unit test passes a broken file system to prove that a broken fixture stops the program.
-func loadFixtures(fsys fs.FS, dir string) map[string]map[string]any {
+// loadFixtures decodes every fixture of the testdata folder of fsys, keyed by file name without ".json". The package
+// reads its embedded fixtures; a unit test passes a broken file system to prove that a broken fixture stops the program.
+func loadFixtures(fsys fs.FS) map[string]map[string]any {
+	const dir = "testdata"
 	entries, err := fs.ReadDir(fsys, dir)
 	if err != nil {
 		panic(fmt.Sprintf("outlinestub: read fixtures: %v", err))

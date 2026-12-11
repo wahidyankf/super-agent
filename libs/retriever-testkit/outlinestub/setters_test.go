@@ -1,6 +1,7 @@
 package outlinestub_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,10 +11,11 @@ import (
 	"github.com/wahidyankf/super-agent/libs/retriever-testkit/outlinestub"
 )
 
-// versionedCall sends one request with an X-API-Version header to the stub's ServeHTTP and returns the recorder.
-func versionedCall(s *outlinestub.Stub, method, body, version string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, outlineURL(method), strings.NewReader(body))
-	req.Header.Set("X-API-Version", version)
+// versionedCall sends documents.info for doc-1 with an X-API-Version header to the stub's ServeHTTP and returns the
+// recorder.
+func versionedCall(s *outlinestub.Stub, version string) *httptest.ResponseRecorder {
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, outlineURL("documents.info"), strings.NewReader(`{"id":"doc-1"}`))
+	req.Header.Set("X-Api-Version", version)
 	rec := httptest.NewRecorder()
 	s.ServeHTTP(rec, req)
 	return rec
@@ -30,28 +32,32 @@ func replyObject(t *testing.T, body []byte) map[string]any {
 }
 
 func TestSetUnofferedRefusesTheNamedMethodsAndReplacesTheList(t *testing.T) {
-	s := newStub(outlinestub.WithCollections(outlinestub.NumberedCollections(1)...))
+	t.Parallel()
 
-	s.SetUnoffered("collections.list")
-	rec := serveRecorded(t, s, http.MethodPost, outlineURL("collections.list"), `{"offset":0,"limit":25}`)
+	stub := newStub(outlinestub.WithCollections(outlinestub.NumberedCollections(1)...))
+
+	stub.SetUnoffered("collections.list")
+	rec := serveRecorded(t, stub, http.MethodPost, outlineURL("collections.list"), `{"offset":0,"limit":25}`)
 	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "Endpoint not found") {
 		t.Fatalf("an unoffered method = %d %q, want 404 Endpoint not found", rec.Code, rec.Body.String())
 	}
 
-	s.SetUnoffered("auth.info")
-	if rec := serveRecorded(t, s, http.MethodPost, outlineURL("collections.list"), `{"offset":0,"limit":25}`); rec.Code != http.StatusOK {
+	stub.SetUnoffered("auth.info")
+	if rec := serveRecorded(t, stub, http.MethodPost, outlineURL("collections.list"), `{"offset":0,"limit":25}`); rec.Code != http.StatusOK {
 		t.Fatalf("collections.list after the list changed = %d, want 200 again", rec.Code)
 	}
-	if rec := serveRecorded(t, s, http.MethodPost, outlineURL("auth.info"), `{}`); rec.Code != http.StatusNotFound {
+	if rec := serveRecorded(t, stub, http.MethodPost, outlineURL("auth.info"), `{}`); rec.Code != http.StatusNotFound {
 		t.Fatalf("auth.info = %d, want 404 once it is unoffered", rec.Code)
 	}
 }
 
 func TestSetReplyAnswersOneMethodWithTheGivenReplyUntilItIsReplaced(t *testing.T) {
-	s := newStub()
+	t.Parallel()
 
-	s.SetReply("collections.info", http.StatusAccepted, `{"data":{"id":"fixed"}}`)
-	rec := serveRecorded(t, s, http.MethodPost, outlineURL("collections.info"), `{"id":"anything"}`)
+	stub := newStub()
+
+	stub.SetReply("collections.info", http.StatusAccepted, `{"data":{"id":"fixed"}}`)
+	rec := serveRecorded(t, stub, http.MethodPost, outlineURL("collections.info"), `{"id":"anything"}`)
 	if rec.Code != http.StatusAccepted || rec.Body.String() != `{"data":{"id":"fixed"}}` {
 		t.Fatalf("the reply = %d %q, want the fixed 202 reply", rec.Code, rec.Body.String())
 	}
@@ -59,29 +65,31 @@ func TestSetReplyAnswersOneMethodWithTheGivenReplyUntilItIsReplaced(t *testing.T
 		t.Fatalf("Content-Type = %q, want application/json", got)
 	}
 
-	s.SetReply("collections.info", http.StatusInternalServerError, `{"ok":false}`)
-	if rec := serveRecorded(t, s, http.MethodPost, outlineURL("collections.info"), `{"id":"anything"}`); rec.Code != http.StatusInternalServerError {
+	stub.SetReply("collections.info", http.StatusInternalServerError, `{"ok":false}`)
+	if rec := serveRecorded(t, stub, http.MethodPost, outlineURL("collections.info"), `{"id":"anything"}`); rec.Code != http.StatusInternalServerError {
 		t.Fatalf("the replaced reply = %d, want 500", rec.Code)
 	}
 
-	if rec := serveRecorded(t, s, http.MethodPost, outlineURL("auth.info"), `{}`); rec.Code != http.StatusOK {
+	if rec := serveRecorded(t, stub, http.MethodPost, outlineURL("auth.info"), `{}`); rec.Code != http.StatusOK {
 		t.Fatalf("auth.info = %d, want the normal replay, which SetReply left alone", rec.Code)
 	}
 }
 
 func TestSetIgnoreAPIVersionAnswersTheUnwrappedDocumentWhateverTheHeaderAsks(t *testing.T) {
-	docs := []outlinestub.Document{{ID: "doc-1", CollectionID: "c1", Title: "Setup", URL: "/doc/setup", Markdown: "Run it."}}
-	s := newStub(outlinestub.WithDocuments(docs...))
+	t.Parallel()
 
-	wrapped := replyObject(t, versionedCall(s, "documents.info", `{"id":"doc-1"}`, "2").Body.Bytes())
-	if _, ok := wrapped["data"].(map[string]any)["document"]; !ok {
+	docs := []outlinestub.Document{{ID: "doc-1", CollectionID: "c1", Title: "Setup", URL: "/doc/setup", Markdown: "Run it.", ParentID: ""}}
+	stub := newStub(outlinestub.WithDocuments(docs...))
+
+	wrapped := replyObject(t, versionedCall(stub, "2").Body.Bytes())
+	if _, ok := as[map[string]any](t, wrapped["data"])["document"]; !ok {
 		t.Fatalf("version 2 without ignoring it = %v, want data.document", wrapped)
 	}
 
-	s.SetIgnoreAPIVersion(true)
+	stub.SetIgnoreAPIVersion(true)
 	for _, version := range []string{"2", "3", ""} {
-		obj := replyObject(t, versionedCall(s, "documents.info", `{"id":"doc-1"}`, version).Body.Bytes())
-		data, _ := obj["data"].(map[string]any)
+		obj := replyObject(t, versionedCall(stub, version).Body.Bytes())
+		data := as[map[string]any](t, obj["data"])
 		if data["title"] != "Setup" || data["text"] != "Run it." {
 			t.Fatalf("version %q with the version ignored = %v, want the unwrapped document", version, obj)
 		}
@@ -89,53 +97,59 @@ func TestSetIgnoreAPIVersionAnswersTheUnwrappedDocumentWhateverTheHeaderAsks(t *
 }
 
 func TestSetEditorOnlyDocumentsAnswersEditorDataWithNoText(t *testing.T) {
-	docs := []outlinestub.Document{{ID: "doc-1", CollectionID: "c1", Title: "Setup", URL: "/doc/setup", Markdown: "Run it."}}
-	s := newStub(outlinestub.WithDocuments(docs...))
+	t.Parallel()
 
-	s.SetEditorOnlyDocuments(true)
-	obj := replyObject(t, versionedCall(s, "documents.info", `{"id":"doc-1"}`, "").Body.Bytes())
-	document, ok := obj["data"].(map[string]any)["document"].(map[string]any)
+	docs := []outlinestub.Document{{ID: "doc-1", CollectionID: "c1", Title: "Setup", URL: "/doc/setup", Markdown: "Run it.", ParentID: ""}}
+	stub := newStub(outlinestub.WithDocuments(docs...))
+
+	stub.SetEditorOnlyDocuments(true)
+	obj := replyObject(t, versionedCall(stub, "").Body.Bytes())
+	document, ok := as[map[string]any](t, obj["data"])["document"].(map[string]any)
 	if !ok {
 		t.Fatalf("editor-only reply = %v, want data.document", obj)
 	}
 	if _, has := document["text"]; has {
 		t.Fatal("an editor-only document carries Markdown text")
 	}
-	if editor, _ := document["data"].(map[string]any); editor["type"] != "doc" {
+	if editor := as[map[string]any](t, document["data"]); editor["type"] != "doc" {
 		t.Fatalf("editor-only document data = %v, want an editor doc", document["data"])
 	}
 
-	s.SetEditorOnlyDocuments(false)
-	obj = replyObject(t, versionedCall(s, "documents.info", `{"id":"doc-1"}`, "").Body.Bytes())
-	if obj["data"].(map[string]any)["text"] != "Run it." {
+	stub.SetEditorOnlyDocuments(false)
+	obj = replyObject(t, versionedCall(stub, "").Body.Bytes())
+	if as[map[string]any](t, obj["data"])["text"] != "Run it." {
 		t.Fatalf("with editor-only off = %v, want the Markdown text back", obj)
 	}
 }
 
 func TestSetAccountChangesTheUserAndTheTeamAndKeepsAnEmptyField(t *testing.T) {
-	s := newStub()
+	t.Parallel()
+
+	stub := newStub()
 	authInfo := func() (string, string) {
-		obj := replyObject(t, serveRecorded(t, s, http.MethodPost, outlineURL("auth.info"), `{}`).Body.Bytes())
-		data := obj["data"].(map[string]any)
-		return data["user"].(map[string]any)["name"].(string), data["team"].(map[string]any)["name"].(string)
+		obj := replyObject(t, serveRecorded(t, stub, http.MethodPost, outlineURL("auth.info"), `{}`).Body.Bytes())
+		data := as[map[string]any](t, obj["data"])
+		return as[string](t, as[map[string]any](t, data["user"])["name"]), as[string](t, as[map[string]any](t, data["team"])["name"])
 	}
 
 	if user, team := authInfo(); user != "Fixture Author" || team != "Fixture Team" {
 		t.Fatalf("the default account = %q %q, want the fixture account", user, team)
 	}
 
-	s.SetAccount("Example Author", "Example Team")
+	stub.SetAccount("Example Author", "Example Team")
 	if user, team := authInfo(); user != "Example Author" || team != "Example Team" {
 		t.Fatalf("the account after SetAccount = %q %q", user, team)
 	}
 
-	s.SetAccount("", "Second Team")
+	stub.SetAccount("", "Second Team")
 	if user, team := authInfo(); user != "Fixture Author" || team != "Second Team" {
 		t.Fatalf("an empty user kept %q and team %q, want the default user and the new team", user, team)
 	}
 }
 
 func TestSetFaultFirstZeroLeavesEveryRequestAnswered(t *testing.T) {
+	t.Parallel()
+
 	s := newStub()
 	s.SetFaultFirst(0, outlinestub.Fault{Status: http.StatusInternalServerError})
 
@@ -145,6 +159,8 @@ func TestSetFaultFirstZeroLeavesEveryRequestAnswered(t *testing.T) {
 }
 
 func TestSetFaultFirstCountsOnlyTheRequestsItCovers(t *testing.T) {
+	t.Parallel()
+
 	s := newStub()
 	s.SetFaultFirst(1, outlinestub.Fault{Status: http.StatusServiceUnavailable, Body: "maintenance"})
 
@@ -159,16 +175,11 @@ func TestSetFaultFirstCountsOnlyTheRequestsItCovers(t *testing.T) {
 	}
 }
 
+//nolint:funlen // a table of cases, one per kind of fault reply
 func TestFaultReplyTable(t *testing.T) {
-	cases := []struct {
-		name       string
-		fault      outlinestub.Fault
-		method     string
-		wantStatus int
-		wantBody   string
-		wantHeader map[string]string
-		wantType   string
-	}{
+	t.Parallel()
+
+	cases := []faultReplyCase{
 		{
 			name:       "a fault for another method leaves this one alone",
 			fault:      outlinestub.Fault{Method: "documents.info", Status: http.StatusInternalServerError},
@@ -221,57 +232,86 @@ func TestFaultReplyTable(t *testing.T) {
 			wantType:   "application/json",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			s := newStub()
-			s.SetFault(tc.fault)
+			s.SetFault(testCase.fault)
 
-			rec := serveRecorded(t, s, http.MethodPost, outlineURL(tc.method), `{}`)
+			rec := serveRecorded(t, s, http.MethodPost, outlineURL(testCase.method), `{}`)
 
-			if rec.Code != tc.wantStatus {
-				t.Fatalf("status = %d, want %d", rec.Code, tc.wantStatus)
-			}
-			if tc.wantBody != "" && rec.Body.String() != tc.wantBody {
-				t.Fatalf("body = %q, want %q", rec.Body.String(), tc.wantBody)
-			}
-			if tc.wantBody == "" && tc.wantStatus == http.StatusFound && rec.Body.Len() != 0 {
-				t.Fatalf("a redirect wrote %q, want no body", rec.Body.String())
-			}
-			for name, want := range tc.wantHeader {
-				if got := rec.Header().Get(name); got != want {
-					t.Fatalf("%s = %q, want %q", name, got, want)
-				}
-			}
-			if tc.wantType != "" && rec.Header().Get("Content-Type") != tc.wantType {
-				t.Fatalf("Content-Type = %q, want %q", rec.Header().Get("Content-Type"), tc.wantType)
-			}
+			checkFaultReplyOf(t, rec, testCase)
 		})
 	}
 }
 
 func TestAnInProcessStubHasNoListenerNoURLAndNoCertificate(t *testing.T) {
-	s := newStub()
+	t.Parallel()
 
-	if u := s.URL(); u != "" {
+	stub := newStub()
+
+	if u := stub.URL(); u != "" {
 		t.Fatalf("URL = %q, want none for an in-process stub", u)
 	}
-	if c := s.Client(); c != nil {
+	if c := stub.Client(); c != nil {
 		t.Fatal("an in-process stub has a client")
 	}
-	if _, err := s.CAPEM(); err == nil {
+	if _, err := stub.CAPEM(); err == nil {
 		t.Fatal("CAPEM succeeded for a stub that was never started")
 	}
-	if _, err := s.WriteCAFile("no-such-dir"); err == nil {
+	if _, err := stub.WriteCAFile("no-such-dir"); err == nil {
 		t.Fatal("WriteCAFile succeeded for a stub that was never started")
 	}
 }
 
 func TestCloseIsSafeToRepeatOnAnInProcessStub(t *testing.T) {
+	t.Parallel()
+
 	s := newStub()
 	s.Close()
 	s.Close()
 
 	if rec := serveRecorded(t, s, http.MethodPost, outlineURL("auth.info"), `{}`); rec.Code != http.StatusOK {
 		t.Fatalf("a closed in-process stub answered %d, want its replies to keep working", rec.Code)
+	}
+}
+
+// faultReplyCase is one fault, the method it meets, and the reply it must give.
+type faultReplyCase struct {
+	name       string
+	fault      outlinestub.Fault
+	method     string
+	wantStatus int
+	wantBody   string
+	wantHeader map[string]string
+	wantType   string
+}
+
+// checkFaultReplyOf checks the status, the body, the headers, and the content type of the recorded fault reply.
+func checkFaultReplyOf(t *testing.T, rec *httptest.ResponseRecorder, want faultReplyCase) {
+	t.Helper()
+	if rec.Code != want.wantStatus {
+		t.Fatalf("status = %d, want %d", rec.Code, want.wantStatus)
+	}
+	if want.wantBody != "" && rec.Body.String() != want.wantBody {
+		t.Fatalf("body = %q, want %q", rec.Body.String(), want.wantBody)
+	}
+	if want.wantBody == "" && want.wantStatus == http.StatusFound && rec.Body.Len() != 0 {
+		t.Fatalf("a redirect wrote %q, want no body", rec.Body.String())
+	}
+	checkFaultReplyHeaders(t, rec, want)
+}
+
+// checkFaultReplyHeaders checks the named headers and the content type of the recorded fault reply.
+func checkFaultReplyHeaders(t *testing.T, rec *httptest.ResponseRecorder, want faultReplyCase) {
+	t.Helper()
+	for name, value := range want.wantHeader {
+		if got := rec.Header().Get(name); got != value {
+			t.Fatalf("%s = %q, want %q", name, got, value)
+		}
+	}
+	if want.wantType != "" && rec.Header().Get("Content-Type") != want.wantType {
+		t.Fatalf("Content-Type = %q, want %q", rec.Header().Get("Content-Type"), want.wantType)
 	}
 }

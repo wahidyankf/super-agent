@@ -21,6 +21,7 @@ import (
 // jcmdRecord is an in-memory record file. Its Close is recorded, so a test sees that the run closed it.
 type jcmdRecord struct {
 	bytes.Buffer
+
 	closed bool
 }
 
@@ -124,9 +125,9 @@ func jcmdRun(args []string, h jiracmd.Host) (int, string, string) {
 // jcmdStart runs the Jira command in a goroutine. It returns once the command waits for its stop signal, which it does
 // after the stub is serving, so the test can call the handler. The returned function sends the stop signal and returns the
 // status of the run.
-func jcmdStart(args []string, f *jcmdHost) (func() int, *bytes.Buffer) {
+func jcmdStart(args []string, host *jcmdHost) func() int {
 	waiting := make(chan context.CancelFunc, 1)
-	f.notify = func(parent context.Context, _ ...os.Signal) (context.Context, context.CancelFunc) {
+	host.notify = func(parent context.Context, _ ...os.Signal) (context.Context, context.CancelFunc) {
 		ctx, cancel := context.WithCancel(parent)
 		waiting <- cancel
 		return ctx, cancel
@@ -134,23 +135,23 @@ func jcmdStart(args []string, f *jcmdHost) (func() int, *bytes.Buffer) {
 	out, errOut := &bytes.Buffer{}, &bytes.Buffer{}
 	done := make(chan int, 1)
 	go func() {
-		done <- jiracmd.Run(args, out, errOut, f.host())
+		done <- jiracmd.Run(args, out, errOut, host.host())
 	}()
 	cancel := <-waiting
 	return func() int {
 		cancel()
 		return <-done
-	}, out
+	}
 }
 
 // jcmdCall sends one request to the handler in process, with the Authorization header auth when it is set.
-func jcmdCall(h http.Handler, method, path, auth string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, "https://jira.example.test"+path, nil)
+func jcmdCall(handler http.Handler, method, path, auth string) *httptest.ResponseRecorder {
+	req := httptest.NewRequestWithContext(context.Background(), method, "https://jira.example.test"+path, nil)
 	if auth != "" {
 		req.Header.Set("Authorization", auth)
 	}
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
+	handler.ServeHTTP(rec, req)
 	return rec
 }
 
@@ -161,31 +162,37 @@ func jcmdCAArgs() []string {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub-command.feature: The command refuses to start without a certificate file path
 func TestJiraCommandRefusesToStartWithoutCertificatePath(t *testing.T) {
-	f := newJcmdHost()
-	status, out, errOut := jcmdRun([]string{"-email", jiraEmail, "-token", jiraToken}, f.host())
+	t.Parallel()
+
+	jcmdHost := newJcmdHost()
+	status, out, errOut := jcmdRun([]string{"-email", jiraEmail, "-token", jiraToken}, jcmdHost.host())
 	if status != 1 || !strings.Contains(errOut, "the -ca-file flag is required") {
 		t.Fatalf("status %d and stderr %q, want 1 with the -ca-file message", status, errOut)
 	}
-	if out != "" || f.serves != 0 {
-		t.Fatalf("the command printed %q and served %d times, want no port", out, f.serves)
+	if out != "" || jcmdHost.serves != 0 {
+		t.Fatalf("the command printed %q and served %d times, want no port", out, jcmdHost.serves)
 	}
 }
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub-command.feature: The command refuses to start with no account, no token, and no config file
 func TestJiraCommandRefusesToStartWithNoAccountTokenOrConfigFile(t *testing.T) {
-	f := newJcmdHost()
-	status, out, errOut := jcmdRun([]string{"-ca-file", "ca.pem"}, f.host())
+	t.Parallel()
+
+	jcmdHost := newJcmdHost()
+	status, out, errOut := jcmdRun([]string{"-ca-file", "ca.pem"}, jcmdHost.host())
 	want := "the -email and -token flags are required, or a -config file"
 	if status != 1 || !strings.Contains(errOut, want) {
 		t.Fatalf("status %d and stderr %q, want 1 with %q", status, errOut, want)
 	}
-	if out != "" || f.serves != 0 {
-		t.Fatalf("the command printed %q and served %d times, want no port", out, f.serves)
+	if out != "" || jcmdHost.serves != 0 {
+		t.Fatalf("the command printed %q and served %d times, want no port", out, jcmdHost.serves)
 	}
 }
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub-command.feature: The command reports a flag it does not know on its diagnostic output
 func TestJiraCommandReportsAFlagItDoesNotKnowOnItsErrorOutput(t *testing.T) {
+	t.Parallel()
+
 	f := newJcmdHost()
 	status, out, errOut := jcmdRun([]string{"-no-such-flag"}, f.host())
 	if status != 1 || !strings.Contains(errOut, "flag provided but not defined: -no-such-flag") {
@@ -198,15 +205,17 @@ func TestJiraCommandReportsAFlagItDoesNotKnowOnItsErrorOutput(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub-command.feature: A config file supplies the account and the token in place of the flags
 func TestJiraCommandTakesTheAccountAndTokenFromAConfigFile(t *testing.T) {
-	f := newJcmdHost()
+	t.Parallel()
+
+	jcmdHost := newJcmdHost()
 	data, err := json.Marshal(jirastub.Config{Email: "config@example.test", Token: "config-token"})
 	if err != nil {
 		t.Fatalf("marshal the config: %v", err)
 	}
-	f.inputs["stub.json"] = data
-	stop, _ := jcmdStart([]string{"-ca-file", "ca.pem", "-config", "stub.json"}, f)
+	jcmdHost.inputs["stub.json"] = data
+	stop := jcmdStart([]string{"-ca-file", "ca.pem", "-config", "stub.json"}, jcmdHost)
 
-	rec := jcmdCall(f.handler, http.MethodGet, "/rest/api/3/myself", basicHeader("config@example.test", "config-token"))
+	rec := jcmdCall(jcmdHost.handler, http.MethodGet, "/rest/api/3/myself", basicHeader("config@example.test", "config-token"))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("the stub answered %d to the config account, want 200", rec.Code)
@@ -218,6 +227,8 @@ func TestJiraCommandTakesTheAccountAndTokenFromAConfigFile(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub-command.feature: A config file that cannot be read or parsed is refused with its error
 func TestJiraCommandRefusesAConfigFileThatCannotBeReadOrParsed(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		input   []byte
@@ -227,17 +238,19 @@ func TestJiraCommandRefusesAConfigFileThatCannotBeReadOrParsed(t *testing.T) {
 		{name: "cannot be read", noFile: true, message: "read the config file"},
 		{name: "is not valid JSON", input: []byte("{not json"), message: "parse the config file"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newJcmdHost()
-			if !tc.noFile {
-				f.inputs["stub.json"] = tc.input
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			jcmdHost := newJcmdHost()
+			if !testCase.noFile {
+				jcmdHost.inputs["stub.json"] = testCase.input
 			}
-			status, _, errOut := jcmdRun([]string{"-ca-file", "ca.pem", "-config", "stub.json"}, f.host())
-			if status != 1 || !strings.HasPrefix(errOut, tc.message) {
-				t.Fatalf("status %d and stderr %q, want 1 with an error that starts with %q", status, errOut, tc.message)
+			status, _, errOut := jcmdRun([]string{"-ca-file", "ca.pem", "-config", "stub.json"}, jcmdHost.host())
+			if status != 1 || !strings.HasPrefix(errOut, testCase.message) {
+				t.Fatalf("status %d and stderr %q, want 1 with an error that starts with %q", status, errOut, testCase.message)
 			}
-			if f.serves != 0 {
+			if jcmdHost.serves != 0 {
 				t.Fatal("a config that did not load still started the stub")
 			}
 		})
@@ -246,18 +259,20 @@ func TestJiraCommandRefusesAConfigFileThatCannotBeReadOrParsed(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub-command.feature: The record file holds one JSON line for each request and never the token
 func TestJiraCommandRecordHoldsOneJSONLineAndNeverTheToken(t *testing.T) {
-	f := newJcmdHost()
-	stop, _ := jcmdStart(append(jcmdCAArgs(), "-record", "requests.jsonl"), f)
+	t.Parallel()
 
-	jcmdCall(f.handler, http.MethodGet, "/rest/api/3/myself", basicHeader(jiraEmail, jiraToken))
+	jcmdHost := newJcmdHost()
+	stop := jcmdStart(append(jcmdCAArgs(), "-record", "requests.jsonl"), jcmdHost)
+
+	jcmdCall(jcmdHost.handler, http.MethodGet, "/rest/api/3/myself", basicHeader(jiraEmail, jiraToken))
 	if status := stop(); status != 0 {
 		t.Fatalf("status %d after the stop signal, want 0", status)
 	}
 
-	if f.record == nil || !f.record.closed {
+	if jcmdHost.record == nil || !jcmdHost.record.closed {
 		t.Fatal("the record file is missing or was left open")
 	}
-	line := f.record.String()
+	line := jcmdHost.record.String()
 	if strings.Count(line, "\n") != 1 {
 		t.Fatalf("the record holds %d lines, want one: %q", strings.Count(line, "\n"), line)
 	}
@@ -275,10 +290,12 @@ func TestJiraCommandRecordHoldsOneJSONLineAndNeverTheToken(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub-command.feature: The command writes the certificate, then announces its address
 func TestJiraCommandWritesTheCertificateThenAnnouncesItsAddress(t *testing.T) {
-	f := newJcmdHost()
-	printed := &jcmdOrdered{host: f}
+	t.Parallel()
+
+	jcmdHost := newJcmdHost()
+	printed := &jcmdOrdered{host: jcmdHost}
 	var errOut bytes.Buffer
-	status := jiracmd.Run(jcmdCAArgs(), printed, &errOut, f.host())
+	status := jiracmd.Run(jcmdCAArgs(), printed, &errOut, jcmdHost.host())
 	if status != 0 {
 		t.Fatalf("status %d, stderr %q; want a clean run", status, errOut.String())
 	}
@@ -288,7 +305,7 @@ func TestJiraCommandWritesTheCertificateThenAnnouncesItsAddress(t *testing.T) {
 	if !printed.first {
 		t.Fatal("the address was announced before the certificate file was written")
 	}
-	block, _ := pem.Decode(f.written["ca.pem"])
+	block, _ := pem.Decode(jcmdHost.written["ca.pem"])
 	if block == nil || block.Type != "CERTIFICATE" {
 		t.Fatal("the certificate file holds no PEM certificate")
 	}
@@ -296,6 +313,8 @@ func TestJiraCommandWritesTheCertificateThenAnnouncesItsAddress(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/jira-stub-command.feature: A clean run exits 0, and a failed run prints its error and exits 1
 func TestJiraCommandCleanRunExitsZeroAndFailedRunPrintsItsErrorAndExitsOne(t *testing.T) {
+	t.Parallel()
+
 	clean := newJcmdHost()
 	if status, _, errOut := jcmdRun(jcmdCAArgs(), clean.host()); status != 0 {
 		t.Fatalf("clean run status %d, stderr %q; want 0", status, errOut)

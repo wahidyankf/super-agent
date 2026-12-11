@@ -20,7 +20,7 @@ type Spec struct {
 	// Auth says how the key travels to the source.
 	Auth Auth `json:"auth"`
 	// Limits lower the caps of the engine. Each may only lower a cap.
-	Limits Limits `json:"limits,omitempty"`
+	Limits Limits `json:"limits"`
 	// Operations are the operations of the source, in declaration order.
 	Operations []Operation `json:"operations"`
 }
@@ -99,13 +99,13 @@ type Operation struct {
 // UnmarshalJSON decodes an operation. The cli and mcp surfaces are on unless the document turns them off.
 func (o *Operation) UnmarshalJSON(data []byte) error {
 	type plain Operation
-	p := plain{CLI: Surface{Enabled: true}, MCP: Surface{Enabled: true}}
+	decoded := plain{CLI: Surface{Enabled: true, Name: ""}, MCP: Surface{Enabled: true, Name: ""}}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
-	if err := dec.Decode(&p); err != nil {
-		return err
+	if err := dec.Decode(&decoded); err != nil {
+		return err //nolint:wrapcheck // UnmarshalJSON hands the decoder's own error back to the decoder that called it
 	}
-	*o = Operation(p)
+	*o = Operation(decoded)
 	return nil
 }
 
@@ -416,12 +416,12 @@ type Surface struct {
 func (s *Surface) UnmarshalJSON(data []byte) error {
 	var on bool
 	if err := json.Unmarshal(data, &on); err == nil {
-		*s = Surface{Enabled: on}
+		*s = Surface{Enabled: on, Name: ""}
 		return nil
 	}
 	var name string
 	if err := json.Unmarshal(data, &name); err != nil {
-		return err
+		return err //nolint:wrapcheck // UnmarshalJSON hands the decoder's own error back to the decoder that called it
 	}
 	*s = Surface{Enabled: true, Name: name}
 	return nil
@@ -447,3 +447,14 @@ type ExampleResponse struct {
 	// Body is the JSON body of the reply.
 	Body any `json:"body,omitempty"`
 }
+
+// The closed words of the spec language that the rules compare against: the read access label, the parameter
+// locations, and the paging styles that walk pages.
+const (
+	accessRead  = "read"
+	inQuery     = "query"
+	inPath      = "path"
+	inBody      = "body"
+	styleOffset = "offset"
+	styleCursor = "cursor"
+)

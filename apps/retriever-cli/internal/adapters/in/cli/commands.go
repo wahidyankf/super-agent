@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/retriever-runtime/sources"
@@ -10,9 +9,11 @@ import (
 
 // baseCommandTree returns the retriever command tree as the command table lists it. commandTree adds the generated read
 // commands of each source kind to it.
+//
+//nolint:funlen // the command tree is one declarative literal; a split would scatter the tree it shows.
 func baseCommandTree() *command {
 	return &command{
-		name: "retriever",
+		name: toolName,
 		children: []*command{
 			{
 				name:    "sources",
@@ -98,23 +99,23 @@ func baseCommandTree() *command {
 
 // sourceFlag is the --source option of a command that reads one source. It names one configured source by its ID.
 func sourceFlag() flag {
-	return flag{name: "--source", meta: "<id>", help: "configured source ID; required when more than one source of the kind exists"}
+	return flag{name: sourceName, meta: idMeta, help: "configured source ID; required when more than one source of the kind exists"}
 }
 
 // sourceFlagFor is the --source option of the commands of one kind.
 func sourceFlagFor(kind domain.SourceKind) flag {
-	return flag{name: "--source", meta: "<id>", help: "configured source ID; required when more than one " + kind.String() + " source exists"}
+	return flag{name: sourceName, meta: idMeta, help: "configured source ID; required when more than one " + kind.String() + " source exists"}
 }
 
 // documentGet prints one document. Text mode prints its Markdown body. JSON mode prints one document with the fields the
 // GraphQL document query returns: schemaVersion, id, title, url, markdown, and collectionId.
 func documentGet(inv *invocation) error {
-	rt := inv.rt
+	rtm := inv.rt
 	kind, err := kindOf(inv.values["--kind"])
 	if err != nil {
 		return err
 	}
-	service, err := rt.outlineWiring()
+	service, err := rtm.outlineWiring()
 	if err != nil {
 		return withKind(kind, err)
 	}
@@ -122,8 +123,8 @@ func documentGet(inv *invocation) error {
 	if err != nil {
 		return withKind(kind, err)
 	}
-	if rt.format == domain.FormatJSON {
-		return writeJSON(rt.out, documentJSON{
+	if rtm.format == domain.FormatJSON {
+		return writeJSON(rtm.out, documentJSON{
 			SchemaVersion: schemaVersion,
 			ID:            doc.ID,
 			Title:         doc.Title,
@@ -132,8 +133,7 @@ func documentGet(inv *invocation) error {
 			CollectionID:  doc.CollectionID,
 		})
 	}
-	_, err = fmt.Fprint(rt.out, doc.Markdown)
-	return err
+	return writef(rtm.out, "%v", doc.Markdown)
 }
 
 // documentJSON is the document of the document get command in JSON mode. Its field order is fixed.

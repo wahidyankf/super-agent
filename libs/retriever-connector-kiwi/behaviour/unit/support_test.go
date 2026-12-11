@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
+	"net" //nolint:depguard // the listener and connection types only, for a listener that opens no socket
 	"net/http"
 	"net/http/httptrace"
 	"strings"
@@ -16,10 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi/kiwi"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/retriever-testkit/kiwistub"
+
+	"github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi/kiwi"
 )
 
 // The support of the unit bindings. Every double is in memory: no clock, file, environment variable, socket, or process
@@ -36,8 +37,10 @@ const (
 	keyVariable = "EXAMPLE_KIWI_API_KEY"
 )
 
-// epoch is the fixed start of the fake clock.
-var epoch = time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
+// epoch returns the fixed start of the fake clock.
+func epoch() time.Time {
+	return time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
+}
 
 // errHandshake is the failure of a TLS handshake that the server's certificate does not pass.
 var errHandshake = errors.New("x509: certificate signed by unknown authority")
@@ -53,7 +56,7 @@ func must(t *testing.T, err error) {
 // kiwiSource returns the Kiwi source of the bindings, whose endpoint is the test host.
 func kiwiSource(t *testing.T) domain.Source {
 	t.Helper()
-	id, err := domain.NewSourceID("kiwi")
+	sourceID, err := domain.NewSourceID("kiwi")
 	must(t, err)
 	endpoint, err := domain.NewEndpoint("https://" + testHost)
 	must(t, err)
@@ -61,7 +64,7 @@ func kiwiSource(t *testing.T) domain.Source {
 	must(t, err)
 	tags, err := domain.NewTagSet()
 	must(t, err)
-	return domain.NewSource(id, domain.KindKiwi, tags, endpoint, ref)
+	return domain.NewSource(sourceID, domain.KindKiwi, tags, endpoint, ref)
 }
 
 // staticCreds returns the fake key for every request.
@@ -87,7 +90,7 @@ type fakeClock struct {
 }
 
 func newFakeClock() *fakeClock {
-	return &fakeClock{now: epoch}
+	return &fakeClock{now: epoch()}
 }
 
 // Now returns the clock's time.
@@ -124,16 +127,17 @@ func (c *fakeClock) Sleeps() []time.Duration {
 func gateway(t *testing.T, rt http.RoundTripper, creds ports.Credentials, opts ...kiwi.Option) *kiwi.Gateway {
 	t.Helper()
 	gw, err := kiwi.NewWithBase(kiwiSource(t), testBase, &http.Client{Transport: rt}, creds, opts...)
-	must(t, err)
+	if err != nil {
+		t.Fatalf("NewWithBase: %v", err)
+	}
 	return gw
 }
 
-// hermeticGateway returns a gateway whose pacing delay is zero unless opts set one, and whose stamps and waits go to the
-// fake clock. No real time passes through it.
-func hermeticGateway(t *testing.T, rt http.RoundTripper, creds ports.Credentials, clock *fakeClock, opts ...kiwi.Option) *kiwi.Gateway {
+// hermeticGateway returns a gateway whose pacing delay is zero, and whose stamps and waits go to the fake clock. No real
+// time passes through it.
+func hermeticGateway(t *testing.T, rt http.RoundTripper, creds ports.Credentials, clock *fakeClock) *kiwi.Gateway {
 	t.Helper()
-	all := append([]kiwi.Option{kiwi.WithMinDelay(0), kiwi.WithClock(clock.Now), kiwi.WithSleep(clock.Sleep)}, opts...)
-	return gateway(t, rt, creds, all...)
+	return gateway(t, rt, creds, kiwi.WithMinDelay(0), kiwi.WithClock(clock.Now), kiwi.WithSleep(clock.Sleep))
 }
 
 // rig is a gateway over an in-process Kiwi stub, with a fake clock.
@@ -156,12 +160,12 @@ func sampleDataset() kiwistub.Dataset {
 	return kiwistub.Dataset{
 		Products: []kiwistub.Product{{ID: 1, Name: "Example Portal"}, {ID: 2, Name: "Empty"}},
 		Plans: []kiwistub.Plan{
-			{ID: 1, Name: "Smoke", Product: 1, Text: "Run before each release."},
+			{ID: 1, Name: "Smoke", Product: 1, Text: "Run before each release.", Parent: 0},
 			{ID: 2, Name: "Login", Product: 1, Parent: 1, Text: "Check the login flow."},
 		},
 		Cases: []kiwistub.Case{
-			{ID: 12, Summary: "Login works", Text: "Open the login page.", Plans: []int{2}, Sortkey: 1, Status: 1, Priority: 2, Category: 1},
-			{ID: 13, Summary: "Logout works", Text: "Log out.", Plans: []int{2}, Sortkey: 2, Status: 1, Priority: 2, Category: 1},
+			{ID: 12, Summary: "Login works", Text: "Open the login page.", Plans: []int{2}, Sortkey: 1, Status: 1, Priority: 2, Category: 1, Legacy: kiwistub.Legacy{}},
+			{ID: 13, Summary: "Logout works", Text: "Log out.", Plans: []int{2}, Sortkey: 2, Status: 1, Priority: 2, Category: 1, Legacy: kiwistub.Legacy{}},
 		},
 		Categories: []kiwistub.Category{{ID: 1, Name: "Functional", Product: 1}, {ID: 4, Name: "Regression", Product: 1}, {ID: 5, Name: "Regression", Product: 1}},
 		Priorities: []kiwistub.Priority{{ID: 2, Value: "P1"}},
@@ -188,13 +192,13 @@ func docOf(gw *kiwi.Gateway, raw string) (domain.SourceDocument, error) {
 }
 
 // callOf runs one call of a kind: a read of the product list, or a write that adds a case to a plan.
-func callOf(gw *kiwi.Gateway, kind string) error {
+func callOf(gateway *kiwi.Gateway, kind string) error {
 	ctx := context.Background()
 	if kind == "read" {
-		_, err := gw.ListCollections(ctx)
+		_, err := gateway.ListCollections(ctx)
 		return err
 	}
-	_, err := gw.Write(ctx, domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{"planId": "plan-2", "caseId": "case-12"}))
+	_, err := gateway.Write(ctx, domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{"planId": "plan-2", "caseId": "case-12"}))
 	return err
 }
 
@@ -247,16 +251,16 @@ func inOrder(t *testing.T, text string, parts ...string) {
 	t.Helper()
 	last := -1
 	for _, part := range parts {
-		at := strings.Index(text, part)
-		if at < 0 {
+		index := strings.Index(text, part)
+		if index < 0 {
 			t.Errorf("the text does not contain %q:\n%s", part, text)
 			return
 		}
-		if at < last {
+		if index < last {
 			t.Errorf("%q comes before the part that should precede it:\n%s", part, text)
 			return
 		}
-		last = at
+		last = index
 	}
 }
 
@@ -273,15 +277,15 @@ type call struct {
 func readCall(req *http.Request) call {
 	var body []byte
 	if req.Body != nil {
-		body, _ = io.ReadAll(req.Body)
-		_ = req.Body.Close()
+		body, _ = io.ReadAll(req.Body) //nolint:errcheck // an in-memory body; a short one leaves an empty method
+		_ = req.Body.Close()           //nolint:errcheck // an in-memory body; the close only frees it
 		req.Body = io.NopCloser(bytes.NewReader(body))
 	}
 	var env struct {
 		Method string `json:"method"`
 		ID     int64  `json:"id"`
 	}
-	_ = json.Unmarshal(body, &env)
+	_ = json.Unmarshal(body, &env) //nolint:errcheck // a body that is not JSON is recorded with an empty method
 	return call{method: env.Method, id: env.ID, host: req.Host, auth: req.Header.Get("Authorization"), cookie: req.Header.Get("Cookie")}
 }
 
@@ -418,7 +422,7 @@ func (l *parkedListener) Addr() net.Addr {
 // source, so the certificate is the same on every run.
 func caPEM(t *testing.T) []byte {
 	t.Helper()
-	fixed := func() time.Time { return epoch }
+	fixed := epoch
 	stub := kiwistub.New(sentinelKey,
 		kiwistub.WithClock(fixed),
 		kiwistub.WithRandom(&stepReader{state: 1}),

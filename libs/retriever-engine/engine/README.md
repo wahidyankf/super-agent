@@ -30,6 +30,7 @@ through the `Ports` that the caller passes.
 
 - The tests in `package engine_test` cover behaviour through the public API, with the replay stub and fake ports.
 - The tests in `package engine` cover the unexported helpers: the caps, the classifier, the renderer, and the guard.
+  Their files end in `_internal_test.go`.
 - `loopback_integration_test.go` has the `integration` build tag. It runs real TLS against a loopback server, with the
   real dialer. It covers the time limit, the redirect refusal, and the dial refusal, with and without the
   `AllowPrivateNetwork` option.

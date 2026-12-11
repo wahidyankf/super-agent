@@ -100,7 +100,7 @@ type Row struct {
 	// binder refuses a call with none of them with ErrMissingArgument, so an empty update fails too.
 	AnyOf []string
 	// NotIdempotent marks an update whose repeat is not the same change, such as an append. Its tool says so in its hints
-	//. A create is never idempotent, and it needs no flag.
+	// . A create is never idempotent, and it needs no flag.
 	NotIdempotent bool
 	// SameOnRepeat marks a create whose repeat answers the same object, so its tool announces idempotent. It is set on shares.create, which returns the share of a document that is already shared.
 	SameOnRepeat bool

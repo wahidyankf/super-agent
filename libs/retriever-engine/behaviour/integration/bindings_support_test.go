@@ -22,8 +22,9 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // The support of the integration bindings. Every name carries the reintg prefix, so the bindings of the other features of
@@ -68,7 +69,7 @@ func reintgSpecFrom(t *testing.T, header, operations string) *spec.Spec {
 // reintgSource returns a source of the example kind, on the documentation host, with the example credential name.
 func reintgSource(t *testing.T) domain.Source {
 	t.Helper()
-	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: "example-wiki"})
+	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +77,7 @@ func reintgSource(t *testing.T) domain.Source {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := domain.NewSourceID("wiki-main")
+	sourceID, err := domain.NewSourceID("wiki-main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +93,7 @@ func reintgSource(t *testing.T) domain.Source {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return domain.NewSource(id, kind, tags, endpoint, cred)
+	return domain.NewSource(sourceID, kind, tags, endpoint, cred)
 }
 
 // reintgCredentials is the credentials port of the bindings. It returns a fake key, which is not a real key.
@@ -162,18 +163,18 @@ func reintgCertificate(t *testing.T) (tls.Certificate, *x509.CertPool) {
 }
 
 // reintgStart starts an HTTPS server on 127.0.0.1 that counts each request and then calls the handler.
-func reintgStart(t *testing.T, h http.HandlerFunc) *reintgLoopback {
+func reintgStart(t *testing.T, handler http.HandlerFunc) *reintgLoopback {
 	t.Helper()
 	cert, roots := reintgCertificate(t)
-	lb := &reintgLoopback{roots: roots}
-	lb.srv = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		lb.hits.Add(1)
-		h(w, r)
+	loopback := &reintgLoopback{roots: roots}
+	loopback.srv = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		loopback.hits.Add(1)
+		handler(w, r)
 	}))
-	lb.srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
-	lb.srv.StartTLS()
-	t.Cleanup(lb.srv.Close)
-	return lb
+	loopback.srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+	loopback.srv.StartTLS()
+	t.Cleanup(loopback.srv.Close)
+	return loopback
 }
 
 // reintgNetwork returns the network of a test: the documentation host resolves to the loopback address, and a dial to the
@@ -212,13 +213,13 @@ func reintgEngineOver(t *testing.T, s *spec.Spec, n engine.Network, opts ...engi
 }
 
 // reintgEngine builds an engine for a spec over the real dialer and the loopback server, with the given options.
-func reintgEngine(t *testing.T, s *spec.Spec, lb *reintgLoopback, opts ...engine.Option) *engine.Engine {
+func reintgEngine(t *testing.T, s *spec.Spec, loopback *reintgLoopback, opts ...engine.Option) *engine.Engine {
 	t.Helper()
 	eng, err := engine.New(s, reintgSource(t), engine.Ports{
 		Credentials: reintgCredentials{},
 		Clock:       reintgClock{},
-		Network:     lb.network(),
-		Roots:       lb.roots,
+		Network:     loopback.network(),
+		Roots:       loopback.roots,
 	}, opts...)
 	if err != nil {
 		t.Fatalf("build the engine: %v", err)

@@ -3,10 +3,12 @@ package engine_test
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
 )
 
@@ -96,16 +98,18 @@ func fallbackArgs() domain.Args {
 // scriptFallbackMeta scripts the first reply of the metadata read.
 func scriptFallbackMeta(t *testing.T, stub *replay.Stub, body string) {
 	t.Helper()
-	stub.Script("GET", fallbackMetaTarget, replay.Reply{Status: 200, Body: []byte(body)})
+	stub.Script("GET", fallbackMetaTarget, replay.Reply{Status: 200, Body: []byte(body), Header: nil})
 }
 
 // TestFallbackRunsOnceWhenFieldIsEmpty checks the E8 behaviour: when the mapped markdown field is empty, the engine
 // runs the export once and fills markdown with its value, keeping the title of the first reply. The call sends
 // exactly two requests, so the fallback runs at most once per call.
 func TestFallbackRunsOnceWhenFieldIsEmpty(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, fallbackDoc))
 	scriptFallbackMeta(t, stub, `{"title":"First document","markdown":""}`)
-	stub.Script("GET", fallbackExportTarget, replay.Reply{Status: 200, Body: []byte(`{"markdown":"# Body"}`)})
+	stub.Script("GET", fallbackExportTarget, replay.Reply{Status: 200, Body: []byte(`{"markdown":"# Body"}`), Header: nil})
 
 	rec, err := eng.Read(context.Background(), "example-wiki.docs.meta", fallbackArgs())
 	if err != nil {
@@ -121,10 +125,10 @@ func TestFallbackRunsOnceWhenFieldIsEmpty(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("got %d requests, want 2", len(got))
 	}
-	if got[0].Method != "GET" || got[0].Path != "/v1/docs/doc-1/meta" {
+	if got[0].Method != http.MethodGet || got[0].Path != "/v1/docs/doc-1/meta" {
 		t.Fatalf("first request = %s %s; want the metadata read", got[0].Method, got[0].Path)
 	}
-	if got[1].Method != "GET" || got[1].Path != "/v1/docs/doc-1/export" {
+	if got[1].Method != http.MethodGet || got[1].Path != "/v1/docs/doc-1/export" {
 		t.Fatalf("second request = %s %s; want the export read", got[1].Method, got[1].Path)
 	}
 }
@@ -133,6 +137,8 @@ func TestFallbackRunsOnceWhenFieldIsEmpty(t *testing.T) {
 // first reply, and the export is never asked. A field that holds a number is present too, so only a missing, null,
 // or empty value triggers the fallback.
 func TestFallbackSkippedWhenFieldIsPresent(t *testing.T) {
+	t.Parallel()
+
 	for _, body := range []string{`{"title":"First document","markdown":"Full text"}`, `{"title":"First document","markdown":5}`} {
 		eng, stub, _ := newStubEngine(t, loadSpecFrom(t, fallbackDoc))
 		scriptFallbackMeta(t, stub, body)
@@ -150,9 +156,11 @@ func TestFallbackSkippedWhenFieldIsPresent(t *testing.T) {
 // lowered limit of 10 seconds is recorded once for the shared scope and once for each request, and both requests are
 // sent. A fallback that opened its own scope would record one limit fewer.
 func TestFallbackSharesTheTimeLimit(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, clock := newStubEngine(t, loadSpecFrom(t, fallbackDoc))
 	scriptFallbackMeta(t, stub, `{"title":"First document","markdown":""}`)
-	stub.Script("GET", fallbackExportTarget, replay.Reply{Status: 200, Body: []byte(`{"markdown":"# Body"}`)})
+	stub.Script("GET", fallbackExportTarget, replay.Reply{Status: 200, Body: []byte(`{"markdown":"# Body"}`), Header: nil})
 
 	if _, err := eng.Read(context.Background(), "example-wiki.docs.meta", fallbackArgs()); err != nil {
 		t.Fatalf("the fallback read fails: %v", err)
@@ -175,10 +183,15 @@ func TestFallbackSharesTheTimeLimit(t *testing.T) {
 // answers with a redirect, the read fails with the redirect error instead of following it, after exactly two
 // requests. No request reaches the host the redirect names.
 func TestFallbackFollowsNoRedirect(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, fallbackDoc))
 	scriptFallbackMeta(t, stub, `{"title":"First document","markdown":""}`)
-	stub.Script("GET", fallbackExportTarget, replay.Reply{Status: 301,
-		Header: map[string][]string{"Location": {"https://elsewhere.example.test/v1/docs/doc-1/export"}}})
+	stub.Script("GET", fallbackExportTarget, replay.Reply{
+		Status: 301,
+		Header: map[string][]string{"Location": {"https://elsewhere.example.test/v1/docs/doc-1/export"}},
+		Body:   nil,
+	})
 
 	_, err := eng.Read(context.Background(), "example-wiki.docs.meta", fallbackArgs())
 	if !errors.Is(err, domain.ErrRedirected) {
@@ -194,6 +207,8 @@ func TestFallbackFollowsNoRedirect(t *testing.T) {
 // first read, with the fill fields taken from the fallback and every other field null. A reply whose status is not
 // listed returns the first record with no second request.
 func TestFallbackRunsOnAMappedStatus(t *testing.T) {
+	t.Parallel()
+
 	statusDoc := func(status int) string {
 		return replaceIn(t, fallbackDoc, "      when:\n        empty: markdown\n",
 			"      when:\n        status: ["+itoa(status)+"]\n")
@@ -206,33 +221,39 @@ func TestFallbackRunsOnAMappedStatus(t *testing.T) {
 		wantTitle    string
 		wantRequests int
 	}{
-		{"a listed error status", statusDoc(404), replay.Reply{Status: 404}, "# Body", "", 2},
-		{"a listed success status", statusDoc(200),
-			replay.Reply{Status: 200, Body: []byte(`{"title":"First document","markdown":"Full text"}`)},
-			"# Body", "", 2},
-		{"an unlisted status skips the fallback", statusDoc(404),
-			replay.Reply{Status: 200, Body: []byte(`{"title":"First document","markdown":"Full text"}`)},
-			"Full text", "First document", 1},
+		{"a listed error status", statusDoc(404), replay.Reply{Status: 404, Header: nil, Body: nil}, "# Body", "", 2},
+		{
+			"a listed success status", statusDoc(200),
+			replay.Reply{Status: 200, Body: []byte(`{"title":"First document","markdown":"Full text"}`), Header: nil},
+			"# Body", "", 2,
+		},
+		{
+			"an unlisted status skips the fallback", statusDoc(404),
+			replay.Reply{Status: 200, Body: []byte(`{"title":"First document","markdown":"Full text"}`), Header: nil},
+			"Full text", "First document", 1,
+		},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			eng, stub, _ := newStubEngine(t, loadSpecFrom(t, c.doc))
-			stub.Script("GET", fallbackMetaTarget, c.first)
+	for _, item := range cases {
+		t.Run(item.name, func(t *testing.T) {
+			t.Parallel()
+
+			eng, stub, _ := newStubEngine(t, loadSpecFrom(t, item.doc))
+			stub.Script("GET", fallbackMetaTarget, item.first)
 			stub.Script("GET", fallbackExportTarget,
-				replay.Reply{Status: 200, Body: []byte(`{"markdown":"# Body"}`)})
+				replay.Reply{Status: 200, Body: []byte(`{"markdown":"# Body"}`), Header: nil})
 
 			rec, err := eng.Read(context.Background(), "example-wiki.docs.meta", fallbackArgs())
 			if err != nil {
 				t.Fatalf("the fallback read fails: %v", err)
 			}
-			if got := rec.Str("markdown"); got != c.wantMarkdown {
-				t.Fatalf("markdown = %q; want %q", got, c.wantMarkdown)
+			if got := rec.Str("markdown"); got != item.wantMarkdown {
+				t.Fatalf("markdown = %q; want %q", got, item.wantMarkdown)
 			}
-			if got := rec.Str("title"); got != c.wantTitle {
-				t.Fatalf("title = %q; want %q", got, c.wantTitle)
+			if got := rec.Str("title"); got != item.wantTitle {
+				t.Fatalf("title = %q; want %q", got, item.wantTitle)
 			}
-			if n := len(stub.Requests()); n != c.wantRequests {
-				t.Fatalf("got %d requests, want %d", n, c.wantRequests)
+			if n := len(stub.Requests()); n != item.wantRequests {
+				t.Fatalf("got %d requests, want %d", n, item.wantRequests)
 			}
 		})
 	}
@@ -242,24 +263,31 @@ func TestFallbackRunsOnAMappedStatus(t *testing.T) {
 // export answers 404, the read ends with not found, not with the empty field of the first reply, and when the export
 // answers a value the mapper refuses, the read ends with that refusal.
 func TestFallbackFailureFailsTheRead(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		export replay.Reply
 		want   error
 	}{
-		{"an error status", replay.Reply{Status: 404}, domain.ErrNotFound},
-		{"an unmappable reply", replay.Reply{Status: 200, Body: []byte(`{"markdown":[1]}`)},
-			domain.ErrUnexpectedResponse},
+		{"an error status", replay.Reply{Status: 404, Header: nil, Body: nil}, domain.ErrNotFound},
+		{
+			"an unmappable reply",
+			replay.Reply{Status: 200, Body: []byte(`{"markdown":[1]}`), Header: nil},
+			domain.ErrUnexpectedResponse,
+		},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
+	for _, item := range cases {
+		t.Run(item.name, func(t *testing.T) {
+			t.Parallel()
+
 			eng, stub, _ := newStubEngine(t, loadSpecFrom(t, fallbackDoc))
 			scriptFallbackMeta(t, stub, `{"title":"First document","markdown":""}`)
-			stub.Script("GET", fallbackExportTarget, c.export)
+			stub.Script("GET", fallbackExportTarget, item.export)
 
 			_, err := eng.Read(context.Background(), "example-wiki.docs.meta", fallbackArgs())
-			if !errors.Is(err, c.want) {
-				t.Fatalf("err = %v, want the fallback's %v", err, c.want)
+			if !errors.Is(err, item.want) {
+				t.Fatalf("err = %v, want the fallback's %v", err, item.want)
 			}
 			if n := len(stub.Requests()); n != 2 {
 				t.Fatalf("got %d requests, want 2", n)
@@ -272,6 +300,8 @@ func TestFallbackFailureFailsTheRead(t *testing.T) {
 // mapping failure: when the required markdown field has no value, the read fails before any fallback can fill it,
 // after exactly one request.
 func TestFallbackSkippedWhenARequiredFieldIsMissing(t *testing.T) {
+	t.Parallel()
+
 	doc := replaceIn(t, fallbackDoc, "        markdown:\n          pointer: /markdown\n    fallback:",
 		"        markdown:\n          pointer: /markdown\n          required: true\n    fallback:")
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, doc))
@@ -289,11 +319,13 @@ func TestFallbackSkippedWhenARequiredFieldIsMissing(t *testing.T) {
 // TestFallbackSharesOneReplyBudget checks that both replies draw from the one reply budget of the read: with a small
 // reply cap, the export value that no longer fits fails the read with the cap error, after exactly two requests.
 func TestFallbackSharesOneReplyBudget(t *testing.T) {
+	t.Parallel()
+
 	doc := replaceIn(t, fallbackDoc, "  timeout_seconds: 10\n", "  timeout_seconds: 10\n  max_reply_bytes: 64\n")
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, doc))
 	scriptFallbackMeta(t, stub, `{"title":"abcd","markdown":""}`)
 	stub.Script("GET", fallbackExportTarget,
-		replay.Reply{Status: 200, Body: []byte(`{"markdown":"0123456789012345678901234567890123456789"}`)})
+		replay.Reply{Status: 200, Body: []byte(`{"markdown":"0123456789012345678901234567890123456789"}`), Header: nil})
 
 	_, err := eng.Read(context.Background(), "example-wiki.docs.meta", fallbackArgs())
 	if !errors.Is(err, domain.ErrReplyTooLarge) {
@@ -307,6 +339,8 @@ func TestFallbackSharesOneReplyBudget(t *testing.T) {
 // TestFallbackSkippedWhenTheFirstReadFails checks that a failed read is never retried through the fallback: when no
 // reply arrives, the read ends with the transport error after exactly one request.
 func TestFallbackSkippedWhenTheFirstReadFails(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, fallbackDoc))
 	stub.Fail("GET", fallbackMetaTarget, errors.New("connection reset"))
 
@@ -322,6 +356,8 @@ func TestFallbackSkippedWhenTheFirstReadFails(t *testing.T) {
 // TestFallbackSkippedWhenTheFirstReplyCannotMap checks that a reply the mapper refuses ends the read with the
 // mapping error: no fallback can fill a record that never mapped.
 func TestFallbackSkippedWhenTheFirstReplyCannotMap(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, fallbackDoc))
 	scriptFallbackMeta(t, stub, `{not json`)
 
@@ -337,11 +373,13 @@ func TestFallbackSkippedWhenTheFirstReplyCannotMap(t *testing.T) {
 // TestFallbackTargetWithAConverterFailsClosed checks that a fallback target the engine does not serve fails the
 // read before any second mapping: the converter of the target is refused, so raw HTML never passes as Markdown.
 func TestFallbackTargetWithAConverterFailsClosed(t *testing.T) {
+	t.Parallel()
+
 	doc := replaceIn(t, fallbackDoc, "          pointer: /markdown\n    examples:",
 		"          pointer: /markdown\n          convert: markdown-from-html\n    examples:")
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, doc))
 	scriptFallbackMeta(t, stub, `{"title":"First document","markdown":""}`)
-	stub.Script("GET", fallbackExportTarget, replay.Reply{Status: 200, Body: []byte(`{"markdown":"<p>Body</p>"}`)})
+	stub.Script("GET", fallbackExportTarget, replay.Reply{Status: 200, Body: []byte(`{"markdown":"<p>Body</p>"}`), Header: nil})
 
 	_, err := eng.Read(context.Background(), "example-wiki.docs.meta", fallbackArgs())
 	if !errors.Is(err, domain.ErrUnsupportedOperation) {
@@ -353,6 +391,8 @@ func TestFallbackTargetWithAConverterFailsClosed(t *testing.T) {
 // export requires a revision that the metadata read leaves optional, and when the caller gives none, the read fails
 // with the missing argument of the fallback.
 func TestFallbackTargetWithAMissingValueFailsTheRead(t *testing.T) {
+	t.Parallel()
+
 	withRev := func(doc, path, required string) string {
 		return replaceIn(t, doc, "    path: "+path+"\n    params:\n      - name: id\n        type: ID\n        in: path\n        required: true\n",
 			"    path: "+path+"\n    params:\n      - name: id\n        type: ID\n        in: path\n        required: true\n      - name: rev\n        type: ID\n        in: query\n        required: "+required+"\n")

@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net"
+	"net" //nolint:depguard // only the net.Listener and net.Conn types and net.Pipe: no socket opens
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -18,13 +18,13 @@ import (
 const testAuthorization = "Bearer stub-test-key"
 
 // serveRecorded sends one request to the stub's ServeHTTP, as the TLS listener does, and returns the recorder.
-func serveRecorded(t *testing.T, s *outlinestub.Stub, method, target, body string) *httptest.ResponseRecorder {
+func serveRecorded(t *testing.T, stub *outlinestub.Stub, method, target, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(context.Background(), method, target, strings.NewReader(body))
 	req.Header.Set("Authorization", testAuthorization)
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
-	s.ServeHTTP(rec, req)
+	stub.ServeHTTP(rec, req)
 	return rec
 }
 
@@ -36,6 +36,7 @@ func outlineURL(method string) string {
 // hijackRecorder is a response writer that can be hijacked. Its connection is an in-memory pipe end.
 type hijackRecorder struct {
 	*httptest.ResponseRecorder
+
 	conn     net.Conn
 	err      error
 	hijacked bool
@@ -58,9 +59,11 @@ func (failingBody) Read([]byte) (int, error) { return 0, errBodyUnreadable }
 func (failingBody) Close() error             { return nil }
 
 func TestServeHTTPAnswersAMethodFromTheTLSPath(t *testing.T) {
-	s := newStub()
+	t.Parallel()
 
-	rec := serveRecorded(t, s, http.MethodPost, outlineURL("auth.info"), `{}`)
+	stub := newStub()
+
+	rec := serveRecorded(t, stub, http.MethodPost, outlineURL("auth.info"), `{}`)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
@@ -68,7 +71,13 @@ func TestServeHTTPAnswersAMethodFromTheTLSPath(t *testing.T) {
 	if got := rec.Header().Get("Content-Type"); got != "application/json" {
 		t.Fatalf("Content-Type = %q, want application/json", got)
 	}
-	reqs := s.Requests()
+	checkAuthInfoRecord(t, stub.Requests())
+}
+
+// checkAuthInfoRecord checks that the one recorded request is auth.info over TLS, answered 200, with the test
+// authorization, host, and clock.
+func checkAuthInfoRecord(t *testing.T, reqs []outlinestub.Request) {
+	t.Helper()
 	if len(reqs) != 1 {
 		t.Fatalf("recorded %d requests, want 1", len(reqs))
 	}
@@ -85,9 +94,11 @@ func TestServeHTTPAnswersAMethodFromTheTLSPath(t *testing.T) {
 }
 
 func TestServeHTTPRefusesEveryPathOutsideTheAPIPrefix(t *testing.T) {
-	s := newStub()
+	t.Parallel()
 
-	rec := serveRecorded(t, s, http.MethodPost, "https://outline-stub.invalid/other/auth.info", `{}`)
+	stub := newStub()
+
+	rec := serveRecorded(t, stub, http.MethodPost, "https://outline-stub.invalid/other/auth.info", `{}`)
 
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
@@ -95,12 +106,14 @@ func TestServeHTTPRefusesEveryPathOutsideTheAPIPrefix(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "Endpoint not found") {
 		t.Fatalf("body %q lacks the router's catch-all message", rec.Body.String())
 	}
-	if reqs := s.Requests(); len(reqs) != 1 || reqs[0].Method != "" {
+	if reqs := stub.Requests(); len(reqs) != 1 || reqs[0].Method != "" {
 		t.Fatalf("recorded %+v, want one request with no method name", reqs)
 	}
 }
 
 func TestServeHTTPRecordsTheBodyAndRefusesItWhenItIsBad(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name       string
 		method     string
@@ -134,21 +147,23 @@ func TestServeHTTPRecordsTheBodyAndRefusesItWhenItIsBad(t *testing.T) {
 			wantStatus: http.StatusBadRequest,
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			s := newStub()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-			rec := serveRecorded(t, s, http.MethodPost, outlineURL(tc.method), tc.body)
+			stub := newStub()
 
-			if rec.Code != tc.wantStatus {
-				t.Fatalf("status = %d, want %d", rec.Code, tc.wantStatus)
+			rec := serveRecorded(t, stub, http.MethodPost, outlineURL(testCase.method), testCase.body)
+
+			if rec.Code != testCase.wantStatus {
+				t.Fatalf("status = %d, want %d", rec.Code, testCase.wantStatus)
 			}
-			reqs := s.Requests()
-			if len(reqs) != 1 || reqs[0].Status != tc.wantStatus {
-				t.Fatalf("recorded %+v, want one request answered %d", reqs, tc.wantStatus)
+			reqs := stub.Requests()
+			if len(reqs) != 1 || reqs[0].Status != testCase.wantStatus {
+				t.Fatalf("recorded %+v, want one request answered %d", reqs, testCase.wantStatus)
 			}
-			if tc.wantBody != nil {
-				for k, want := range tc.wantBody {
+			if testCase.wantBody != nil {
+				for k, want := range testCase.wantBody {
 					if got := reqs[0].Body[k]; got != want {
 						t.Fatalf("recorded body[%q] = %v, want %v", k, got, want)
 					}
@@ -159,24 +174,28 @@ func TestServeHTTPRecordsTheBodyAndRefusesItWhenItIsBad(t *testing.T) {
 }
 
 func TestServeHTTPAnswersABodyThatCannotBeReadAsBadRequest(t *testing.T) {
-	s := newStub()
-	req := httptest.NewRequest(http.MethodPost, outlineURL("auth.info"), http.NoBody)
+	t.Parallel()
+
+	stub := newStub()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, outlineURL("auth.info"), http.NoBody)
 	req.Body = failingBody{}
 	rec := httptest.NewRecorder()
 
-	s.ServeHTTP(rec, req)
+	stub.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 for a body that cannot be read", rec.Code)
 	}
-	if reqs := s.Requests(); len(reqs) != 1 || reqs[0].Body != nil {
+	if reqs := stub.Requests(); len(reqs) != 1 || reqs[0].Body != nil {
 		t.Fatalf("recorded %+v, want one request with no body", reqs)
 	}
 }
 
 func TestServeHTTPTreatsAMissingBodyAsAnEmptyRequest(t *testing.T) {
+	t.Parallel()
+
 	s := newStub()
-	req := httptest.NewRequest(http.MethodPost, outlineURL("auth.info"), nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, outlineURL("auth.info"), nil)
 	req.Body = nil
 	rec := httptest.NewRecorder()
 
@@ -188,28 +207,32 @@ func TestServeHTTPTreatsAMissingBodyAsAnEmptyRequest(t *testing.T) {
 }
 
 func TestServeHTTPMarksAPlainHTTPRequestAsNotSecure(t *testing.T) {
-	s := newStub()
-	req := httptest.NewRequest(http.MethodPost, "http://outline-stub.invalid/api/auth.info", strings.NewReader("{}"))
+	t.Parallel()
+
+	stub := newStub()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "http://outline-stub.invalid/api/auth.info", strings.NewReader("{}"))
 	req.TLS = nil
 	rec := httptest.NewRecorder()
 
-	s.ServeHTTP(rec, req)
+	stub.ServeHTTP(rec, req)
 
-	if reqs := s.Requests(); len(reqs) != 1 || reqs[0].Secure {
+	if reqs := stub.Requests(); len(reqs) != 1 || reqs[0].Secure {
 		t.Fatalf("recorded %+v, want one request that is not secure", reqs)
 	}
 }
 
 func TestServeHTTPRecordsAVersionHeaderAndTheClientVersionAsSent(t *testing.T) {
-	s := newStub()
-	req := httptest.NewRequest(http.MethodPost, outlineURL("documents.info"), strings.NewReader(`{"id":"doc-1"}`))
-	req.Header.Set("X-API-Version", "3")
+	t.Parallel()
+
+	stub := newStub()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, outlineURL("documents.info"), strings.NewReader(`{"id":"doc-1"}`))
+	req.Header.Set("X-Api-Version", "3")
 	req.Header.Set("X-Client-Version", "retriever/0.0.0-test")
 	rec := httptest.NewRecorder()
 
-	s.ServeHTTP(rec, req)
+	stub.ServeHTTP(rec, req)
 
-	reqs := s.Requests()
+	reqs := stub.Requests()
 	if len(reqs) != 1 {
 		t.Fatalf("recorded %d requests, want 1", len(reqs))
 	}
@@ -219,15 +242,17 @@ func TestServeHTTPRecordsAVersionHeaderAndTheClientVersionAsSent(t *testing.T) {
 }
 
 func TestServeHTTPHangsUntilItsRequestEnds(t *testing.T) {
-	s := newStub()
-	s.SetFault(outlinestub.Fault{Hang: true})
+	t.Parallel()
+
+	stub := newStub()
+	stub.SetFault(outlinestub.Fault{Hang: true})
 	ctx, cancel := context.WithCancel(context.Background())
-	req := httptest.NewRequest(http.MethodPost, outlineURL("auth.info"), strings.NewReader("{}")).WithContext(ctx)
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, outlineURL("auth.info"), strings.NewReader("{}"))
 	rec := httptest.NewRecorder()
 	done := make(chan struct{})
 
 	go func() {
-		s.ServeHTTP(rec, req)
+		stub.ServeHTTP(rec, req)
 		close(done)
 	}()
 	cancel()
@@ -239,35 +264,43 @@ func TestServeHTTPHangsUntilItsRequestEnds(t *testing.T) {
 }
 
 func TestServeHTTPHangsUntilTheStubCloses(t *testing.T) {
-	s := newStub()
-	s.SetFault(outlinestub.Fault{Hang: true})
-	req := httptest.NewRequest(http.MethodPost, outlineURL("auth.info"), strings.NewReader("{}"))
+	t.Parallel()
+
+	stub := newStub()
+	stub.SetFault(outlinestub.Fault{Hang: true})
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, outlineURL("auth.info"), strings.NewReader("{}"))
 	rec := httptest.NewRecorder()
 	done := make(chan struct{})
 
 	go func() {
-		s.ServeHTTP(rec, req)
+		stub.ServeHTTP(rec, req)
 		close(done)
 	}()
-	s.Close()
+	stub.Close()
 
 	<-done
 }
 
 func TestServeHTTPDropsTheConnectionOfAHijackableWriter(t *testing.T) {
-	s := newStub()
-	s.SetFault(outlinestub.Fault{Drop: true})
+	t.Parallel()
+
+	stub := newStub()
+	stub.SetFault(outlinestub.Fault{Drop: true})
 	client, server := net.Pipe()
-	defer client.Close()
-	w := &hijackRecorder{ResponseRecorder: httptest.NewRecorder(), conn: server}
+	t.Cleanup(func() {
+		if err := client.Close(); err != nil {
+			t.Errorf("close the pipe: %v", err)
+		}
+	})
+	writer := &hijackRecorder{ResponseRecorder: httptest.NewRecorder(), conn: server}
 
-	s.ServeHTTP(w, httptest.NewRequest(http.MethodPost, outlineURL("auth.info"), strings.NewReader("{}")))
+	stub.ServeHTTP(writer, httptest.NewRequestWithContext(context.Background(), http.MethodPost, outlineURL("auth.info"), strings.NewReader("{}")))
 
-	if !w.hijacked {
+	if !writer.hijacked {
 		t.Fatal("a dropped request was not hijacked")
 	}
-	if w.Body.Len() != 0 {
-		t.Fatalf("a dropped request wrote %q before the drop", w.Body.String())
+	if writer.Body.Len() != 0 {
+		t.Fatalf("a dropped request wrote %q before the drop", writer.Body.String())
 	}
 	if _, err := client.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
 		t.Fatalf("the client read %v after the drop, want the connection closed", err)
@@ -275,11 +308,13 @@ func TestServeHTTPDropsTheConnectionOfAHijackableWriter(t *testing.T) {
 }
 
 func TestServeHTTPDropsNothingWhenTheWriterCannotBeHijacked(t *testing.T) {
+	t.Parallel()
+
 	s := newStub()
 	s.SetFault(outlinestub.Fault{Drop: true})
 	rec := httptest.NewRecorder()
 
-	s.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, outlineURL("auth.info"), strings.NewReader("{}")))
+	s.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodPost, outlineURL("auth.info"), strings.NewReader("{}")))
 
 	if rec.Body.Len() != 0 || rec.Flushed {
 		t.Fatalf("a dropped request on a plain writer wrote %q", rec.Body.String())
@@ -287,21 +322,25 @@ func TestServeHTTPDropsNothingWhenTheWriterCannotBeHijacked(t *testing.T) {
 }
 
 func TestServeHTTPWritesNothingWhenTheHijackFails(t *testing.T) {
+	t.Parallel()
+
 	s := newStub()
 	s.SetFault(outlinestub.Fault{Drop: true})
-	w := &hijackRecorder{ResponseRecorder: httptest.NewRecorder(), err: errors.New("hijack refused")}
+	writer := &hijackRecorder{ResponseRecorder: httptest.NewRecorder(), err: errors.New("hijack refused")}
 
-	s.ServeHTTP(w, httptest.NewRequest(http.MethodPost, outlineURL("auth.info"), strings.NewReader("{}")))
+	s.ServeHTTP(writer, httptest.NewRequestWithContext(context.Background(), http.MethodPost, outlineURL("auth.info"), strings.NewReader("{}")))
 
-	if !w.hijacked {
+	if !writer.hijacked {
 		t.Fatal("the drop did not try to hijack the connection")
 	}
-	if w.Body.Len() != 0 {
-		t.Fatalf("a drop whose hijack failed wrote %q", w.Body.String())
+	if writer.Body.Len() != 0 {
+		t.Fatalf("a drop whose hijack failed wrote %q", writer.Body.String())
 	}
 }
 
 func TestServeHTTPWritesTheFaultHeadersAndBody(t *testing.T) {
+	t.Parallel()
+
 	s := newStub()
 	s.SetFault(outlinestub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "7"})
 

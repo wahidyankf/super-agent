@@ -15,11 +15,14 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	plugin "github.com/wahidyankf/super-agent/libs/retriever-plugin"
 )
 
 // @scenario specs/libs/retriever-plugin/behaviours/exchange-and-timeouts.feature: One call sends one request and reads one reply, passes the error output through, and removes the private folder
 func TestOneRealCallSendsOneRequestPassesErrorOutputAndRemovesItsFolder(t *testing.T) {
+	t.Parallel()
+
 	files := &realFiles{}
 	cfg := helperConfig(t, 10*time.Second)
 	reply, err := plugin.Call(context.Background(), cfg, "list_collections", nil, plugin.Seams{Files: files})
@@ -49,6 +52,8 @@ func TestOneRealCallSendsOneRequestPassesErrorOutputAndRemovesItsFolder(t *testi
 
 // @scenario specs/libs/retriever-plugin/behaviours/exchange-and-timeouts.feature: A reply that breaks the one-object rule is refused with a protocol error
 func TestARealPluginReplyThatBreaksTheOneObjectRuleIsRefused(t *testing.T) {
+	t.Parallel()
+
 	replies := []struct {
 		name  string
 		reply string
@@ -68,17 +73,18 @@ func TestARealPluginReplyThatBreaksTheOneObjectRuleIsRefused(t *testing.T) {
 		{"a reply that holds both a result and an error", `{"jsonrpc":"2.0","id":1,"result":{},"error":{"code":-1}}` + "\n"},
 		{"a reply that holds no result", `{"jsonrpc":"2.0","id":1}` + "\n"},
 	}
-	for _, tc := range replies {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range replies {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			dir := t.TempDir()
 			replyFile := filepath.Join(dir, "reply.txt")
-			if err := os.WriteFile(replyFile, []byte(tc.reply), 0o600); err != nil {
+			if err := os.WriteFile(replyFile, []byte(testCase.reply), 0o600); err != nil {
 				t.Fatalf("write the reply: %v", err)
 			}
 			script := writeScript(t, dir, "plugin", "#!/bin/sh\ncat '"+replyFile+"'\n")
 			_, err := plugin.Call(context.Background(), helperConfigFor(t, script), "env", nil, plugin.Seams{})
-			var protocol plugin.ProtocolError
-			if !errors.As(err, &protocol) {
+			if _, ok := errors.AsType[plugin.ProtocolError](err); !ok {
 				t.Fatalf("Call error = %#v, want a protocol error", err)
 			}
 		})
@@ -87,6 +93,8 @@ func TestARealPluginReplyThatBreaksTheOneObjectRuleIsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/exchange-and-timeouts.feature: A reply with an object result passes through
 func TestARealObjectResultPassesThroughUnchanged(t *testing.T) {
+	t.Parallel()
+
 	reply, err := plugin.Call(context.Background(), helperConfig(t, 10*time.Second), "list_collections", nil, plugin.Seams{})
 	if err != nil {
 		t.Fatalf("Call error = %v, want the reply", err)
@@ -105,6 +113,8 @@ func TestARealObjectResultPassesThroughUnchanged(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/exchange-and-timeouts.feature: A reply with a null result is refused by the gateway as a missing object
 func TestARealNullResultIsRefusedByTheGateway(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	script := writeScript(t, dir, "plugin", "#!/bin/sh\nread line\nprintf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":null}'\n")
 	gw := gatewayFor(t, script, false, &fixedCredentials{})
@@ -113,14 +123,15 @@ func TestARealNullResultIsRefusedByTheGateway(t *testing.T) {
 		t.Fatalf("NewDocumentID: %v", err)
 	}
 	_, err = gw.Document(context.Background(), doc)
-	var protocol plugin.ProtocolError
-	if !errors.As(err, &protocol) {
+	if _, ok := errors.AsType[plugin.ProtocolError](err); !ok {
 		t.Fatalf("error = %#v, want the null result refused as a protocol error", err)
 	}
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/exchange-and-timeouts.feature: A frame over 1 MiB fails the call
 func TestAFloodingPluginFailsTheCallWithAFrameOver1MiB(t *testing.T) {
+	t.Parallel()
+
 	_, err := plugin.Call(context.Background(), helperConfig(t, 10*time.Second), "flood", nil, plugin.Seams{})
 	var protocol plugin.ProtocolError
 	if !errors.As(err, &protocol) || protocol.Rule != "the plugin frame is larger than 1 MiB" {
@@ -130,6 +141,8 @@ func TestAFloodingPluginFailsTheCallWithAFrameOver1MiB(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/exchange-and-timeouts.feature: The error output of a plugin is kept to its first 64 KiB however it is chunked
 func TestTheErrorOutputOfARealPluginIsKeptToItsFirst64KiB(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	long := filepath.Join(dir, "long.txt")
 	if err := os.WriteFile(long, []byte(strings.Repeat("e", 100<<10)), 0o600); err != nil {
@@ -148,6 +161,8 @@ func TestTheErrorOutputOfARealPluginIsKeptToItsFirst64KiB(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/exchange-and-timeouts.feature: A plugin that never answers is killed at the time limit and the call fails with exit status 124
 func TestASilentRealPluginIsKilledAtTheTimeLimit(t *testing.T) {
+	t.Parallel()
+
 	start := time.Now()
 	_, err := plugin.Call(context.Background(), helperConfig(t, 300*time.Millisecond), "silent", nil, plugin.Seams{})
 	elapsed := time.Since(start)
@@ -161,6 +176,8 @@ func TestASilentRealPluginIsKilledAtTheTimeLimit(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-plugin/behaviours/exchange-and-timeouts.feature: A cancelled caller ends the plugin and the call fails with the caller's own error
+//
+//nolint:paralleltest // a real process runs under a short time limit, which parallel load can outlast.
 func TestACancelledCallerEndsARealPluginAndFailsWithItsOwnError(t *testing.T) {
 	dir := t.TempDir()
 	pidFile := filepath.Join(dir, "pid")
@@ -193,6 +210,8 @@ func TestACancelledCallerEndsARealPluginAndFailsWithItsOwnError(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/exchange-and-timeouts.feature: A protocol failure from the exchange passes through unchanged, and any other failure maps onto the fixed rules
 func TestAProtocolFailurePassesThroughAndAnotherFailureMapsOntoTheFixedRule(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	wrongID := writeScript(t, dir, "wrong-id", "#!/bin/sh\nread line\n"+
 		"printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{}}'\n")

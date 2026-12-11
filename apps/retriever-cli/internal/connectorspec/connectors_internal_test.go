@@ -11,7 +11,8 @@ import (
 
 // TestAnErrorWithNoPathNamesTheWholeDocument checks the text of a whole-document finding.
 func TestAnErrorWithNoPathNamesTheWholeDocument(t *testing.T) {
-	err := &Error{File: "x.yml", Rule: "is not a spec"}
+	t.Parallel()
+	err := &Error{File: "x.yml", Rule: "is not a spec", Path: ""}
 	if got, want := err.Error(), "connector spec file x.yml: (document): is not a spec"; got != want {
 		t.Fatalf("Error() = %q, want %q", got, want)
 	}
@@ -19,6 +20,7 @@ func TestAnErrorWithNoPathNamesTheWholeDocument(t *testing.T) {
 
 // TestAParameterDefaultAndBoundsReachTheRow checks that a spec parameter's default, minimum, and maximum reach the row.
 func TestAParameterDefaultAndBoundsReachTheRow(t *testing.T) {
+	t.Parallel()
 	data := strings.Replace(wikiHeader+docsGet, "      - name: id\n        type: ID\n        in: path\n        required: true\n",
 		"      - name: id\n        type: ID\n        in: path\n        required: true\n"+
 			"      - name: limit\n        type: Int\n        in: query\n        required: false\n        default: 20\n"+
@@ -36,36 +38,40 @@ func TestAParameterDefaultAndBoundsReachTheRow(t *testing.T) {
 
 // TestAKindNameLongerThanTheSpecAcceptsIsRefusedByTheSpecModule checks that a long kind name stops at the spec rule.
 func TestAKindNameLongerThanTheSpecAcceptsIsRefusedByTheSpecModule(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("a", 33)
 	data := strings.ReplaceAll(strings.Replace(wikiHeader+docsGet, "kind: example-wiki", "kind: "+long, 1), "example-wiki.", long+".")
 	mustFail(t, "connector spec file bad.yml: /kind: is longer than this field allows", specFile("bad.yml", data))
 }
 
 // mustPanic runs f and requires it to panic, which is how a broken invariant fails.
-func mustPanic(t *testing.T, f func()) {
+func mustPanic(t *testing.T, callback func()) {
 	t.Helper()
 	defer func() {
 		if recover() == nil {
 			t.Fatal("no panic, want the invariant to fail loudly")
 		}
 	}()
-	f()
+	callback()
 }
 
 // TestKindSetFailsLoudlyOnARepeatedKind checks the kind set the start-up builds, which never repeats a kind on input.
 func TestKindSetFailsLoudlyOnARepeatedKind(t *testing.T) {
-	mustPanic(t, func() { kindSet([]domain.KindDefinition{{Name: "outline"}}) })
+	t.Parallel()
+	mustPanic(t, func() { kindSet([]domain.KindDefinition{{Name: "outline", Display: "", UsesIdentity: false}}) })
 }
 
 // TestBuildCatalogFailsLoudlyOnTwoRowsWithOneOperationID checks the catalog build, which never repeats an ID on input.
 func TestBuildCatalogFailsLoudlyOnTwoRowsWithOneOperationID(t *testing.T) {
-	kinds := kindSet([]domain.KindDefinition{{Name: "example-wiki"}})
+	t.Parallel()
+	kinds := kindSet([]domain.KindDefinition{{Name: "example-wiki", Display: "", UsesIdentity: false}})
 	row := operations.Row{ID: "example-wiki.docs.get", CLI: "example-wiki docs get"}
 	mustPanic(t, func() { buildCatalog(kinds, []operations.Row{row, row}) })
 }
 
 // TestPlainValueReadsANumberAsAGoValue checks each branch of the default conversion.
 func TestPlainValueReadsANumberAsAGoValue(t *testing.T) {
+	t.Parallel()
 	if got := plainValue(json.Number("20")); got != 20 {
 		t.Fatalf("plainValue(20) = %v, want int 20", got)
 	}

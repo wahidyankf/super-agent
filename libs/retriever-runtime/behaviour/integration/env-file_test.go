@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-runtime/envfile"
 )
 
@@ -59,6 +60,8 @@ func TestTheProcessValueWinsAndTheEnvFileIsNotRead(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: The env file value is read when the process has none
+//
+//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestTheEnvFileValueIsReadWhenTheProcessHasNone(t *testing.T) {
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{".env.local": "EXAMPLE_OUTLINE_API_KEY=EXAMPLE-FILE-KEY\n"})
@@ -75,6 +78,8 @@ func TestAnEmptyProcessValueCountsAsMissingSoTheFileValueIsRead(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: A key missing from both places names its variable in the error
+//
+//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestAKeyMissingFromBothPlacesNamesItsVariableInTheError(t *testing.T) {
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{".env.local": "EXAMPLE_OUTLINE_API_KEY=\n"})
@@ -84,6 +89,8 @@ func TestAKeyMissingFromBothPlacesNamesItsVariableInTheError(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: A key whose env file is absent is a missing key
+//
+//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestAKeyWhoseEnvFileIsAbsentIsAMissingKey(t *testing.T) {
 	unsetEnv(t, "EXAMPLE_OUTLINE_API_KEY")
 	_, err := envFolder(t, t.TempDir()).APIKey(outlineKeyRef(t))
@@ -91,6 +98,8 @@ func TestAKeyWhoseEnvFileIsAbsentIsAMissingKey(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: A value in the env file is read with its quotes and comments taken off
+//
+//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestAValueInTheEnvFileIsReadWithItsQuotesAndCommentsTakenOff(t *testing.T) {
 	cases := []struct {
 		line  string
@@ -101,17 +110,19 @@ func TestAValueInTheEnvFileIsReadWithItsQuotesAndCommentsTakenOff(t *testing.T) 
 		{`EXAMPLE_OUTLINE_API_KEY="EXAMPLE KEY"`, "EXAMPLE KEY"},
 		{"EXAMPLE_OUTLINE_API_KEY=EXAMPLE-KEY # a comment", "EXAMPLE-KEY"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.line, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.line, func(t *testing.T) {
 			dir := t.TempDir()
-			writeFiles(t, dir, map[string]string{".env.local": tc.line + "\n"})
+			writeFiles(t, dir, map[string]string{".env.local": testCase.line + "\n"})
 			unsetEnv(t, "EXAMPLE_OUTLINE_API_KEY")
-			wantKey(t, envFolder(t, dir), tc.value)
+			wantKey(t, envFolder(t, dir), testCase.value)
 		})
 	}
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: A repeated variable in the env file takes its last value
+//
+//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestARepeatedVariableInTheEnvFileTakesItsLastValue(t *testing.T) {
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{".env.local": "EXAMPLE_OUTLINE_API_KEY=FIRST\nEXAMPLE_OUTLINE_API_KEY=LAST\n"})
@@ -120,6 +131,8 @@ func TestARepeatedVariableInTheEnvFileTakesItsLastValue(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: A malformed env file line is refused and the error gives its number
+//
+//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestAMalformedEnvFileLineIsRefusedAndTheErrorGivesItsNumber(t *testing.T) {
 	const secretLine = "EXAMPLE-SECRET-VALUE"
 	cases := []struct {
@@ -131,14 +144,14 @@ func TestAMalformedEnvFileLineIsRefusedAndTheErrorGivesItsNumber(t *testing.T) {
 		{"has an unclosed quote", `EXAMPLE_OUTLINE_API_KEY="` + secretLine, "unclosed quote"},
 		{"has text after a closing quote", `EXAMPLE_OUTLINE_API_KEY="a" ` + secretLine, "text after a closing quote"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			dir := t.TempDir()
-			writeFiles(t, dir, map[string]string{".env.local": "EXAMPLE_OUTLINE_API_KEY=FIRST\n" + tc.line + "\n"})
+			writeFiles(t, dir, map[string]string{".env.local": "EXAMPLE_OUTLINE_API_KEY=FIRST\n" + testCase.line + "\n"})
 			unsetEnv(t, "EXAMPLE_OUTLINE_API_KEY")
 			_, err := envFolder(t, dir).APIKey(outlineKeyRef(t))
-			wantError(t, err, "local env file line 2: "+tc.reason)
-			if strings.Contains(err.Error(), tc.line) {
+			wantError(t, err, "local env file line 2: "+testCase.reason)
+			if strings.Contains(err.Error(), testCase.line) {
 				t.Fatalf("error %q holds the line text", err.Error())
 			}
 		})
@@ -146,19 +159,25 @@ func TestAMalformedEnvFileLineIsRefusedAndTheErrorGivesItsNumber(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: An env file that is a symbolic link or a folder is refused
+//
+//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestAnEnvFileThatIsASymbolicLinkOrAFolderIsRefused(t *testing.T) {
 	cases := []struct {
 		name  string
 		setup func(t *testing.T, dir string)
 	}{
 		{"symbolic link", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeFiles(t, dir, map[string]string{"real.env": "EXAMPLE_OUTLINE_API_KEY=KEY\n"})
 			if err := os.Symlink(filepath.Join(dir, "real.env"), filepath.Join(dir, ".env.local")); err != nil {
 				t.Fatalf("symlink: %v", err)
 			}
 		}},
 		{"folder", func(t *testing.T, dir string) {
-			if err := os.Mkdir(filepath.Join(dir, ".env.local"), 0o755); err != nil {
+			t.Helper()
+
+			if err := os.Mkdir(filepath.Join(dir, ".env.local"), 0o750); err != nil {
 				t.Fatalf("mkdir: %v", err)
 			}
 		}},
@@ -175,6 +194,8 @@ func TestAnEnvFileThatIsASymbolicLinkOrAFolderIsRefused(t *testing.T) {
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: An account address held in the env file is read when the process has none
+//
+//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestAnAccountAddressHeldInTheEnvFileIsReadWhenTheProcessHasNone(t *testing.T) {
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{".env.local": "EXAMPLE_JIRA_EMAIL=name@example.test\n"})
@@ -193,6 +214,8 @@ func TestAnAccountAddressHeldInTheEnvFileIsReadWhenTheProcessHasNone(t *testing.
 }
 
 // @scenario specs/libs/retriever-runtime/behaviours/env-file.feature: A malformed account address is refused, naming the variable only
+//
+//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestAMalformedAccountAddressIsRefusedNamingTheVariableOnly(t *testing.T) {
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{".env.local": "EXAMPLE_JIRA_EMAIL=EXAMPLE-NOT-AN-ADDRESS\n"})

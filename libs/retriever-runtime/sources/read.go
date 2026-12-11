@@ -11,8 +11,8 @@ import (
 // its kind are looked up, and an operation its kind does not support is refused; the raw arguments are bound and
 // validated; the source is selected by the default rule for the kind; and the reader is called last. A refused or
 // invalid call makes no request to the wiki.
-func Read(ctx context.Context, svc Service, op domain.OperationID, source *string, raw map[string]any) (domain.Record, error) {
-	row, kind, err := rowOf(svc, op)
+func Read(ctx context.Context, svc Service, operation domain.OperationID, source *string, raw map[string]any) (domain.Record, error) {
+	row, kind, err := rowOf(svc, operation)
 	if err != nil {
 		return domain.Record{}, err
 	}
@@ -28,7 +28,7 @@ func Read(ctx context.Context, svc Service, op domain.OperationID, source *strin
 	if err != nil {
 		return domain.Record{}, err
 	}
-	reply, err := reader.Read(ctx, op, args)
+	reply, err := reader.Read(ctx, operation, args)
 	if err != nil {
 		return domain.Record{}, err
 	}

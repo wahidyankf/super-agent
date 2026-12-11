@@ -12,6 +12,8 @@ import (
 
 // @scenario specs/libs/retriever-testkit/behaviours/synthetic-replies.feature: The package holds one valid JSON reply for each method
 func TestPackageHoldsOneValidJSONReplyForEachMethod(t *testing.T) {
+	t.Parallel()
+
 	replies := synthetic.Replies()
 	entries, err := fs.ReadDir(replies, ".")
 	if err != nil {
@@ -36,8 +38,12 @@ func TestPackageHoldsOneValidJSONReplyForEachMethod(t *testing.T) {
 
 // @scenario specs/libs/retriever-testkit/behaviours/synthetic-replies.feature: The package holds the reply of each named method
 func TestPackageHoldsReplyOfEachNamedMethod(t *testing.T) {
+	t.Parallel()
+
 	for _, method := range []string{"collections.list", "collections.info", "documents.info", "documents.export"} {
 		t.Run(method, func(t *testing.T) {
+			t.Parallel()
+
 			name := method + ".json"
 			info, err := fs.Stat(synthetic.Replies(), name)
 			if err != nil {

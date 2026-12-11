@@ -35,15 +35,18 @@ func parseNumber(raw, prefix string) (int, bool) {
 	}
 	// The digits are one to nine ASCII digits with no leading zero, so the value is at least one and fits an int: no
 	// overflow or zero check is needed after the loop.
-	n := 0
+	number := 0
 	for _, c := range digits {
 		if c < '0' || c > '9' {
 			return 0, false
 		}
-		n = n*10 + int(c-'0')
+		number = number*decimalBase + int(c-'0')
 	}
-	return n, true
+	return number, true
 }
+
+// decimalBase is the base of the digits of an ID.
+const decimalBase = 10
 
 // parseProductID returns the number of a product-<n> collection ID, or ErrInvalidCollectionID.
 func parseProductID(raw string) (int, error) {

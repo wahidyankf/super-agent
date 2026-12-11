@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 )
 
@@ -179,8 +180,9 @@ func lookupAssign(t *testing.T, eng *engine.Engine, args map[string]any) (domain
 
 // lookupMethods returns the methods of the requests that the transport received, in order.
 func lookupMethods(tr *rebindTransport) []string {
-	var out []string
-	for _, r := range tr.seen() {
+	seen := tr.seen()
+	out := make([]string, 0, len(seen))
+	for _, r := range seen {
 		out = append(out, r.method)
 	}
 	return out
@@ -190,16 +192,18 @@ func lookupMethods(tr *rebindTransport) []string {
 // entry and not the name.
 // @scenario specs/libs/retriever-engine/behaviours/write-lookups.feature: A write named by one matching entry is sent with the ID of that entry
 func TestLookups_MatchedEntrySentWithItsID(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, lookupWriteDoc("example-wiki.categories.find", "true")+lookupFindDoc)
-	tr := rebindReplies(
+	rebindTransport := rebindReplies(
 		lookupReply(`{"id":7,"name":"Engineering"},{"id":8,"name":"Marketing"}`),
 		rebindJSON(http.StatusCreated, `{"id":"doc-9"}`),
 	)
-	eng := rebindEngine(t, s, tr, &rebindClock{})
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
 	if _, err := lookupAssign(t, eng, map[string]any{"category": "Engineering"}); err != nil {
 		t.Fatalf("the write fails: %v", err)
 	}
-	body := writesBody(t, tr)
+	body := writesBody(t, rebindTransport)
 	if got := fmt.Sprint(body["category"]); got != "7" {
 		t.Fatalf("the write carries %v, want the ID 7 and not the name", body["category"])
 	}
@@ -209,6 +213,8 @@ func TestLookups_MatchedEntrySentWithItsID(t *testing.T) {
 // with no write sent.
 // @scenario specs/libs/retriever-engine/behaviours/write-lookups.feature: A name that matches <matches> fails with the unresolved-name error and no write is sent
 func TestLookups_NoSingleMatchUnresolvedNoWrite(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		matches, items string
 	}{
@@ -217,14 +223,16 @@ func TestLookups_NoSingleMatchUnresolvedNoWrite(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.matches, func(t *testing.T) {
+			t.Parallel()
+
 			s := rebindSpec(t, lookupWriteDoc("example-wiki.categories.find", "true")+lookupFindDoc)
-			tr := rebindReplies(lookupReply(row.items), rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
-			eng := rebindEngine(t, s, tr, &rebindClock{})
+			rebindTransport := rebindReplies(lookupReply(row.items), rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
+			eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
 			_, err := lookupAssign(t, eng, map[string]any{"category": "Engineering"})
 			if !errors.Is(err, domain.ErrUnresolvedName) {
 				t.Fatalf("the error is %v, want the unresolved-name error", err)
 			}
-			for _, m := range lookupMethods(tr) {
+			for _, m := range lookupMethods(rebindTransport) {
 				if m != http.MethodGet {
 					t.Fatalf("a %s was sent, want only the lookup read", m)
 				}
@@ -237,14 +245,16 @@ func TestLookups_NoSingleMatchUnresolvedNoWrite(t *testing.T) {
 // write request.
 // @scenario specs/libs/retriever-engine/behaviours/write-lookups.feature: A lookup whose single read fails maps its error as a read does and sends no write
 func TestLookups_FailedLookupReadMapsAsReadAndSendsNoWrite(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, lookupWriteDoc("example-wiki.categories.find", "true")+lookupFindDoc)
-	tr := rebindReplies(timingRetryAfter(""), rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
+	rebindTransport := rebindReplies(timingRetryAfter(""), rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
 	_, err := lookupAssign(t, eng, map[string]any{"category": "Engineering"})
 	if !errors.Is(err, domain.ErrSourceRateLimited) {
 		t.Fatalf("the error is %v, want the error of the failed read", err)
 	}
-	for _, m := range lookupMethods(tr) {
+	for _, m := range lookupMethods(rebindTransport) {
 		if m == http.MethodPost {
 			t.Fatalf("the write was sent after a failed lookup")
 		}
@@ -255,20 +265,22 @@ func TestLookups_FailedLookupReadMapsAsReadAndSendsNoWrite(t *testing.T) {
 // with the one entry found by its field.
 // @scenario specs/libs/retriever-engine/behaviours/write-lookups.feature: A lookup whose read declares no name parameter reads every entry and finds the one that matches by its field
 func TestLookups_ReadWithoutNameParamMatchesByField(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, lookupWriteDoc("example-wiki.categories.list", "true")+lookupListDoc)
-	tr := rebindReplies(
+	rebindTransport := rebindReplies(
 		lookupReply(`{"id":7,"name":"Engineering"},{"id":8,"name":"Marketing"}`),
 		rebindJSON(http.StatusCreated, `{"id":"doc-9"}`),
 	)
-	eng := rebindEngine(t, s, tr, &rebindClock{})
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
 	if _, err := lookupAssign(t, eng, map[string]any{"category": "Marketing"}); err != nil {
 		t.Fatalf("the write fails: %v", err)
 	}
-	reqs := tr.seen()
+	reqs := rebindTransport.seen()
 	if len(reqs) != 2 || reqs[0].url.Query().Has("name") {
 		t.Fatalf("the lookup read sends a name, want no name in the read")
 	}
-	if got := fmt.Sprint(writesBody(t, tr)["category"]); got != "8" {
+	if got := fmt.Sprint(writesBody(t, rebindTransport)["category"]); got != "8" {
 		t.Fatalf("the write carries %s, want the entry that matches by its field, 8", got)
 	}
 }
@@ -276,16 +288,18 @@ func TestLookups_ReadWithoutNameParamMatchesByField(t *testing.T) {
 // TestLookups_TextIDSentAsItCame binds a lookup entry with a text ID to the write carrying that text as it came.
 // @scenario specs/libs/retriever-engine/behaviours/write-lookups.feature: A lookup whose matched entry carries a text ID sends that text as it came
 func TestLookups_TextIDSentAsItCame(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, lookupWriteDoc("example-wiki.categories.list", "true")+lookupListDoc)
-	tr := rebindReplies(
+	rebindTransport := rebindReplies(
 		lookupReply(`{"id":"cat-7","name":"Engineering"}`),
 		rebindJSON(http.StatusCreated, `{"id":"doc-9"}`),
 	)
-	eng := rebindEngine(t, s, tr, &rebindClock{})
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
 	if _, err := lookupAssign(t, eng, map[string]any{"category": "Engineering"}); err != nil {
 		t.Fatalf("the write fails: %v", err)
 	}
-	if got := writesBody(t, tr)["category"]; got != "cat-7" {
+	if got := writesBody(t, rebindTransport)["category"]; got != "cat-7" {
 		t.Fatalf("the write carries %v, want the text ID as it came", got)
 	}
 }
@@ -294,16 +308,18 @@ func TestLookups_TextIDSentAsItCame(t *testing.T) {
 // no key in the body.
 // @scenario specs/libs/retriever-engine/behaviours/write-lookups.feature: A lookup parameter the caller leaves unset runs no read and its key is left out of the body
 func TestLookups_UnsetLookupParamRunsNoRead(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, lookupWriteDoc("example-wiki.categories.find", "false")+lookupFindDoc)
-	tr := rebindReplies(rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
+	rebindTransport := rebindReplies(rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
 	if _, err := lookupAssign(t, eng, map[string]any{}); err != nil {
 		t.Fatalf("the write fails: %v", err)
 	}
-	if got := strings.Join(lookupMethods(tr), ","); got != "POST" {
+	if got := strings.Join(lookupMethods(rebindTransport), ","); got != "POST" {
 		t.Fatalf("the requests are %s, want only the write", got)
 	}
-	if _, present := writesBody(t, tr)["category"]; present {
+	if _, present := writesBody(t, rebindTransport)["category"]; present {
 		t.Fatalf("the body holds a category key, want none")
 	}
 }
@@ -312,20 +328,22 @@ func TestLookups_UnsetLookupParamRunsNoRead(t *testing.T) {
 // caller's argument, with the write keeping its own argument too.
 // @scenario specs/libs/retriever-engine/behaviours/write-lookups.feature: A lookup read passes the caller's argument of the same name when it declares that parameter
 func TestLookups_LookupReadGetsCallerArgumentOfSameName(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, lookupWriteDoc("example-wiki.categories.team", "true")+lookupTeamDoc)
-	tr := rebindReplies(
+	rebindTransport := rebindReplies(
 		lookupReply(`{"id":7,"name":"Engineering"}`),
 		rebindJSON(http.StatusCreated, `{"id":"doc-9"}`),
 	)
-	eng := rebindEngine(t, s, tr, &rebindClock{})
+	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
 	if _, err := lookupAssign(t, eng, map[string]any{"category": "Engineering", "team": "ops"}); err != nil {
 		t.Fatalf("the write fails: %v", err)
 	}
-	reqs := tr.seen()
+	reqs := rebindTransport.seen()
 	if len(reqs) != 2 || reqs[0].url.Query().Get("team") != "ops" {
 		t.Fatalf("the lookup read carries team %q, want the caller's argument", reqs[0].url.Query().Get("team"))
 	}
-	body := writesBody(t, tr)
+	body := writesBody(t, rebindTransport)
 	if body["team"] != "ops" || fmt.Sprint(body["category"]) != "7" {
 		t.Fatalf("the write body holds team %v and category %v, want its own team argument and the ID", body["team"], body["category"])
 	}
@@ -335,6 +353,8 @@ func TestLookups_LookupReadGetsCallerArgumentOfSameName(t *testing.T) {
 // with no request sent.
 // @scenario specs/libs/retriever-engine/behaviours/write-lookups.feature: A write whose lookup is over a paged read is refused before any request
 func TestLookups_PagedLookupRefusedBeforeRequest(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, lookupWriteDoc("example-wiki.categories.paged", "true")+lookupPagedDoc)
 	tr := rebindReplies(lookupReply(`{"id":7,"name":"Engineering"}`), rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
 	eng := rebindEngine(t, s, tr, &rebindClock{})

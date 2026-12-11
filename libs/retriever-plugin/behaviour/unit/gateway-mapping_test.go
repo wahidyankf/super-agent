@@ -10,6 +10,7 @@ import (
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
+
 	plugin "github.com/wahidyankf/super-agent/libs/retriever-plugin"
 )
 
@@ -40,7 +41,9 @@ func documentOf(t *testing.T) domain.DocumentID {
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: The list of collections maps each collection onto a domain value in reply order
 func TestTheListOfCollectionsMapsInReplyOrder(t *testing.T) {
-	gw, _ := gatewayOver(t, false, newMemFiles(pluginBody), never,
+	t.Parallel()
+
+	gw, _ := gatewayOver(t, false, newMemFiles(pluginBody()), never,
 		answering(okFrame(`{"collections":[{"id":"c1","name":"One"},{"id":"c2","name":"Two"}]}`)))
 	got, err := gw.ListCollections(context.Background())
 	if err != nil {
@@ -54,6 +57,8 @@ func TestTheListOfCollectionsMapsInReplyOrder(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: A collection list reply of a bad shape fails with a protocol error
 func TestACollectionListReplyOfABadShapeFailsWithAProtocolError(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		reply string
@@ -64,10 +69,11 @@ func TestACollectionListReplyOfABadShapeFailsWithAProtocolError(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			gw, _ := gatewayOver(t, false, newMemFiles(pluginBody), never, answering(okFrame(tc.reply)))
+			t.Parallel()
+
+			gw, _ := gatewayOver(t, false, newMemFiles(pluginBody()), never, answering(okFrame(tc.reply)))
 			_, err := gw.ListCollections(context.Background())
-			var protocol plugin.ProtocolError
-			if !errors.As(err, &protocol) {
+			if _, ok := errors.AsType[plugin.ProtocolError](err); !ok {
 				t.Fatalf("error = %#v, want a protocol error", err)
 			}
 		})
@@ -76,10 +82,12 @@ func TestACollectionListReplyOfABadShapeFailsWithAProtocolError(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: The collection tree maps a null parent to a root and maps each depth onto a number
 func TestTheCollectionTreeMapsANullParentToARootAndEachDepthToANumber(t *testing.T) {
+	t.Parallel()
+
 	reply := `{"nodes":[` +
 		`{"id":"n1","title":"Root","url":"/r","parent_id":null,"depth":0},` +
 		`{"id":"n2","title":"Child","url":"/c","parent_id":"n1","depth":1}]}`
-	gw, _ := gatewayOver(t, false, newMemFiles(pluginBody), never, answering(okFrame(reply)))
+	gw, _ := gatewayOver(t, false, newMemFiles(pluginBody()), never, answering(okFrame(reply)))
 	nodes, err := gw.CollectionTree(context.Background(), collectionTreeOf(t))
 	if err != nil {
 		t.Fatalf("CollectionTree error = %v", err)
@@ -100,6 +108,8 @@ func TestTheCollectionTreeMapsANullParentToARootAndEachDepthToANumber(t *testing
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: A collection tree reply of a bad shape fails with a protocol error
 func TestACollectionTreeReplyOfABadShapeFailsWithAProtocolError(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		reply string
@@ -109,10 +119,11 @@ func TestACollectionTreeReplyOfABadShapeFailsWithAProtocolError(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			gw, _ := gatewayOver(t, false, newMemFiles(pluginBody), never, answering(okFrame(tc.reply)))
+			t.Parallel()
+
+			gw, _ := gatewayOver(t, false, newMemFiles(pluginBody()), never, answering(okFrame(tc.reply)))
 			_, err := gw.CollectionTree(context.Background(), collectionTreeOf(t))
-			var protocol plugin.ProtocolError
-			if !errors.As(err, &protocol) {
+			if _, ok := errors.AsType[plugin.ProtocolError](err); !ok {
 				t.Fatalf("error = %#v, want a protocol error", err)
 			}
 		})
@@ -121,8 +132,10 @@ func TestACollectionTreeReplyOfABadShapeFailsWithAProtocolError(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: A document reply maps onto the domain document
 func TestADocumentReplyMapsOntoTheDomainDocument(t *testing.T) {
+	t.Parallel()
+
 	reply := `{"id":"doc-1","title":"Notes","url":"/n","markdown":"# Notes","collection_id":"col-1"}`
-	gw, _ := gatewayOver(t, false, newMemFiles(pluginBody), never, answering(okFrame(reply)))
+	gw, _ := gatewayOver(t, false, newMemFiles(pluginBody()), never, answering(okFrame(reply)))
 	got, err := gw.Document(context.Background(), documentOf(t))
 	if err != nil {
 		t.Fatalf("Document error = %v", err)
@@ -135,6 +148,8 @@ func TestADocumentReplyMapsOntoTheDomainDocument(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: A document reply of a bad shape fails with a protocol error
 func TestADocumentReplyOfABadShapeFailsWithAProtocolError(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		reply string
@@ -144,10 +159,11 @@ func TestADocumentReplyOfABadShapeFailsWithAProtocolError(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			gw, _ := gatewayOver(t, false, newMemFiles(pluginBody), never, answering(okFrame(tc.reply)))
+			t.Parallel()
+
+			gw, _ := gatewayOver(t, false, newMemFiles(pluginBody()), never, answering(okFrame(tc.reply)))
 			_, err := gw.Document(context.Background(), documentOf(t))
-			var protocol plugin.ProtocolError
-			if !errors.As(err, &protocol) {
+			if _, ok := errors.AsType[plugin.ProtocolError](err); !ok {
 				t.Fatalf("error = %#v, want a protocol error", err)
 			}
 		})
@@ -156,25 +172,24 @@ func TestADocumentReplyOfABadShapeFailsWithAProtocolError(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: A read or write sends its operation and bound arguments in the request and maps the reply fields in name order
 func TestAReadOrWriteSendsItsOperationAndMapsFieldsInNameOrder(t *testing.T) {
-	gw, started := gatewayOver(t, false, newMemFiles(pluginBody), never,
+	t.Parallel()
+
+	gateway, started := gatewayOver(t, false, newMemFiles(pluginBody()), never,
 		answering(okFrame(`{"fields":{"zeta":1,"alpha":"a"}}`)))
 	args := domain.NewArgs(map[string]any{"documentId": "doc-1"})
-	op := domain.OpDocumentsGet
+	operation := domain.OpDocumentsGet
 	for _, run := range []struct {
 		method string
 		call   func() (domain.Record, error)
 	}{
-		{"read", func() (domain.Record, error) { return gw.Read(context.Background(), op, args) }},
-		{"write", func() (domain.Record, error) { return gw.Write(context.Background(), op, args) }},
+		{"read", func() (domain.Record, error) { return gateway.Read(context.Background(), operation, args) }},
+		{"write", func() (domain.Record, error) { return gateway.Write(context.Background(), operation, args) }},
 	} {
 		rec, err := run.call()
 		if err != nil {
 			t.Fatalf("%s error = %v", run.method, err)
 		}
-		var names []string
-		for _, f := range rec.Fields() {
-			names = append(names, f.Name)
-		}
+		names := fieldNames(rec)
 		if !reflect.DeepEqual(names, []string{"alpha", "zeta"}) {
 			t.Fatalf("%s fields = %q, want name order", run.method, names)
 		}
@@ -182,7 +197,7 @@ func TestAReadOrWriteSendsItsOperationAndMapsFieldsInNameOrder(t *testing.T) {
 	if len(*started) != 2 {
 		t.Fatalf("processes = %d, want one for the read and one for the write", len(*started))
 	}
-	for i, method := range []string{"read", "write"} {
+	for index, method := range []string{"read", "write"} {
 		var req struct {
 			Method string `json:"method"`
 			Params struct {
@@ -191,7 +206,7 @@ func TestAReadOrWriteSendsItsOperationAndMapsFieldsInNameOrder(t *testing.T) {
 				Args      map[string]any `json:"args"`
 			} `json:"params"`
 		}
-		if err := json.Unmarshal((*started)[i].sentFrames()[0], &req); err != nil {
+		if err := json.Unmarshal((*started)[index].sentFrames()[0], &req); err != nil {
 			t.Fatalf("%s request is not JSON: %v", method, err)
 		}
 		if req.Method != method || req.Params.Operation != "documents.get" || req.Params.Args["documentId"] != "doc-1" {
@@ -202,7 +217,9 @@ func TestAReadOrWriteSendsItsOperationAndMapsFieldsInNameOrder(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: A read reply of items maps each item onto an object record in order
 func TestAReadReplyOfItemsMapsEachItemInOrder(t *testing.T) {
-	gw, _ := gatewayOver(t, false, newMemFiles(pluginBody), never,
+	t.Parallel()
+
+	gw, _ := gatewayOver(t, false, newMemFiles(pluginBody()), never,
 		answering(okFrame(`{"items":[{"name":"a"},{"name":"b"}]}`)))
 	rec, err := gw.Read(context.Background(), domain.OpDocumentsList, domain.NewArgs(nil))
 	if err != nil {
@@ -220,6 +237,8 @@ func TestAReadReplyOfItemsMapsEachItemInOrder(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: A read or write reply whose fields or items have the wrong shape fails with a protocol error
 func TestAReadOrWriteReplyOfTheWrongShapeFailsWithAProtocolError(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		reply string
@@ -231,10 +250,11 @@ func TestAReadOrWriteReplyOfTheWrongShapeFailsWithAProtocolError(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			gw, _ := gatewayOver(t, false, newMemFiles(pluginBody), never, answering(okFrame(tc.reply)))
+			t.Parallel()
+
+			gw, _ := gatewayOver(t, false, newMemFiles(pluginBody()), never, answering(okFrame(tc.reply)))
 			_, err := gw.Read(context.Background(), domain.OpDocumentsGet, domain.NewArgs(nil))
-			var protocol plugin.ProtocolError
-			if !errors.As(err, &protocol) {
+			if _, ok := errors.AsType[plugin.ProtocolError](err); !ok {
 				t.Fatalf("error = %#v, want a protocol error", err)
 			}
 		})
@@ -243,6 +263,8 @@ func TestAReadOrWriteReplyOfTheWrongShapeFailsWithAProtocolError(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: A failure of the plugin call reaches the caller unchanged from every gateway method
 func TestAFailureOfThePluginCallReachesTheCallerUnchangedFromEveryMethod(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		files *memFiles
@@ -254,11 +276,11 @@ func TestAFailureOfThePluginCallReachesTheCallerUnchangedFromEveryMethod(t *test
 			var pin plugin.PinMismatchError
 			return errors.As(err, &pin)
 		}},
-		{"protocol", newMemFiles(pluginBody), never, answering(""), func(err error) bool {
+		{"protocol", newMemFiles(pluginBody()), never, answering(""), func(err error) bool {
 			var protocol plugin.ProtocolError
 			return errors.As(err, &protocol)
 		}},
-		{"timeout", newMemFiles(pluginBody), fired, func() *fakeCommand {
+		{"timeout", newMemFiles(pluginBody()), fired, func() *fakeCommand {
 			cmd := newFakeCommand("")
 			cmd.holdStdout = true
 			return cmd
@@ -267,26 +289,28 @@ func TestAFailureOfThePluginCallReachesTheCallerUnchangedFromEveryMethod(t *test
 			return errors.As(err, &timeout)
 		}},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			gw, _ := gatewayOver(t, false, tc.files, tc.after, tc.build)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			gateway, _ := gatewayOver(t, false, testCase.files, testCase.after, testCase.build)
 			ctx := context.Background()
 			calls := map[string]func() error{
-				"ListCollections": func() error { _, err := gw.ListCollections(ctx); return err },
-				"CollectionTree":  func() error { _, err := gw.CollectionTree(ctx, collectionTreeOf(t)); return err },
-				"Document":        func() error { _, err := gw.Document(ctx, documentOf(t)); return err },
+				"ListCollections": func() error { _, err := gateway.ListCollections(ctx); return err },
+				"CollectionTree":  func() error { _, err := gateway.CollectionTree(ctx, collectionTreeOf(t)); return err },
+				"Document":        func() error { _, err := gateway.Document(ctx, documentOf(t)); return err },
 				"Read": func() error {
-					_, err := gw.Read(ctx, domain.OpDocumentsGet, domain.NewArgs(nil))
+					_, err := gateway.Read(ctx, domain.OpDocumentsGet, domain.NewArgs(nil))
 					return err
 				},
 				"Write": func() error {
-					_, err := gw.Write(ctx, domain.OpDocumentsGet, domain.NewArgs(nil))
+					_, err := gateway.Write(ctx, domain.OpDocumentsGet, domain.NewArgs(nil))
 					return err
 				},
 			}
 			for method, call := range calls {
-				if err := call(); !tc.check(err) {
-					t.Fatalf("%s error = %#v, want the %s failure unchanged", method, err, tc.name)
+				if err := call(); !testCase.check(err) {
+					t.Fatalf("%s error = %#v, want the %s failure unchanged", method, err, testCase.name)
 				}
 			}
 		})
@@ -295,7 +319,9 @@ func TestAFailureOfThePluginCallReachesTheCallerUnchangedFromEveryMethod(t *test
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: A timeout of the plugin call surfaces through the gateway with exit status 124
 func TestATimeoutSurfacesThroughTheGatewayAsTheTimeoutSentinel(t *testing.T) {
-	gw, _ := gatewayOver(t, false, newMemFiles(pluginBody), fired, func() *fakeCommand {
+	t.Parallel()
+
+	gw, _ := gatewayOver(t, false, newMemFiles(pluginBody()), fired, func() *fakeCommand {
 		cmd := newFakeCommand("")
 		cmd.holdStdout = true
 		return cmd
@@ -309,7 +335,9 @@ func TestATimeoutSurfacesThroughTheGatewayAsTheTimeoutSentinel(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: A source with an identity resolves its address and passes both variables to the plugin
 func TestASourceWithAnIdentityPassesItsAddressAndBothVariables(t *testing.T) {
-	gw, started := gatewayOver(t, true, newMemFiles(pluginBody), never, answering(okFrame(`{"collections":[]}`)))
+	t.Parallel()
+
+	gw, started := gatewayOver(t, true, newMemFiles(pluginBody()), never, answering(okFrame(`{"collections":[]}`)))
 	if _, err := gw.ListCollections(context.Background()); err != nil {
 		t.Fatalf("ListCollections error = %v", err)
 	}
@@ -321,14 +349,26 @@ func TestASourceWithAnIdentityPassesItsAddressAndBothVariables(t *testing.T) {
 
 // @scenario specs/libs/retriever-plugin/behaviours/gateway-mapping.feature: The gateway serves the same three ports as the engine
 func TestTheGatewayServesTheSameThreePortsAsTheEngine(t *testing.T) {
-	var gw any = &plugin.Gateway{}
-	if _, ok := gw.(ports.SourceGateway); !ok {
+	t.Parallel()
+
+	var gateway any = &plugin.Gateway{}
+	if _, ok := gateway.(ports.SourceGateway); !ok {
 		t.Fatal("the gateway does not serve ports.SourceGateway")
 	}
-	if _, ok := gw.(ports.SourceReader); !ok {
+	if _, ok := gateway.(ports.SourceReader); !ok {
 		t.Fatal("the gateway does not serve ports.SourceReader")
 	}
-	if _, ok := gw.(ports.SourceWriter); !ok {
+	if _, ok := gateway.(ports.SourceWriter); !ok {
 		t.Fatal("the gateway does not serve ports.SourceWriter")
 	}
+}
+
+// fieldNames returns the names of the record's fields, in their order.
+func fieldNames(rec domain.Record) []string {
+	fields := rec.Fields()
+	names := make([]string, 0, len(fields))
+	for _, field := range fields {
+		names = append(names, field.Name)
+	}
+	return names
 }

@@ -13,17 +13,19 @@ import (
 // TestServeHTTPHoldHookRunsBeforeTheWait checks the hold hook: a held request calls the hook once, before it waits, so a
 // test can end the hold on its own clock. The hook here ends the request's context, so the wait returns at once.
 func TestServeHTTPHoldHookRunsBeforeTheWait(t *testing.T) {
-	s := newStub()
-	s.SetFault(outlinestub.Fault{Hang: true})
+	t.Parallel()
+
+	stub := newStub()
+	stub.SetFault(outlinestub.Fault{Hang: true})
 	ctx, cancel := context.WithCancel(context.Background())
 	calls := 0
-	s.SetHoldHook(func() {
+	stub.SetHoldHook(func() {
 		calls++
 		cancel()
 	})
-	req := httptest.NewRequest(http.MethodPost, outlineURL("auth.info"), strings.NewReader("{}")).WithContext(ctx)
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, outlineURL("auth.info"), strings.NewReader("{}"))
 	rec := httptest.NewRecorder()
-	s.ServeHTTP(rec, req)
+	stub.ServeHTTP(rec, req)
 	if calls != 1 {
 		t.Fatalf("the hold hook ran %d times, want once", calls)
 	}

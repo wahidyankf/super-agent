@@ -42,7 +42,7 @@ func ToolsJSON(rows []operations.Row) []byte {
 	for _, row := range rows {
 		tools = append(tools, toolFor(row))
 	}
-	out, _ := json.MarshalIndent(tools, "", "  ")
+	out, _ := json.MarshalIndent(tools, "", "  ") //nolint:errcheck,errchkjson // catalog rows always encode, as said above.
 	return append(out, '\n')
 }
 
@@ -87,11 +87,11 @@ func rowAnnotations(row operations.Row) *sdk.ToolAnnotations {
 	if row.WriteHints {
 		effect = domain.EffectAdditive
 	}
-	switch effect {
+	switch effect { //nolint:exhaustive // a read and a destructive effect take the hints of annotationsOf below.
 	case domain.EffectAdditive:
-		return &sdk.ToolAnnotations{IdempotentHint: row.SameOnRepeat, DestructiveHint: ptr(false), OpenWorldHint: &world}
+		return &sdk.ToolAnnotations{IdempotentHint: row.SameOnRepeat, DestructiveHint: new(false), OpenWorldHint: &world}
 	case domain.EffectUpdate:
-		return &sdk.ToolAnnotations{IdempotentHint: !row.NotIdempotent, DestructiveHint: ptr(false), OpenWorldHint: &world}
+		return &sdk.ToolAnnotations{IdempotentHint: !row.NotIdempotent, DestructiveHint: new(false), OpenWorldHint: &world}
 	}
 	return annotationsOf(effect, row.OpensWorld)
 }
@@ -134,45 +134,45 @@ func inputSchema(row operations.Row) map[string]any {
 }
 
 // propertySchema returns the JSON schema of one catalog parameter, from its kind.
-func propertySchema(p operations.Param) map[string]any {
-	switch p.Kind {
+func propertySchema(param operations.Param) map[string]any {
+	switch param.Kind { //nolint:exhaustive // every other kind, an ID kind among them, is a string below.
 	case operations.KindLimit:
-		return map[string]any{"type": "integer", "minimum": 1, "maximum": domain.MaxPageLimit, "description": p.Help}
+		return map[string]any{"type": "integer", "minimum": 1, "maximum": domain.MaxPageLimit, "description": param.Help}
 	case operations.KindOffset:
-		return map[string]any{"type": "integer", "minimum": 0, "description": p.Help}
+		return map[string]any{"type": "integer", "minimum": 0, "description": param.Help}
 	case operations.KindInt:
-		return map[string]any{"type": "integer", "minimum": p.Min, "maximum": p.Max, "description": p.Help}
+		return map[string]any{"type": "integer", "minimum": param.Min, "maximum": param.Max, "description": param.Help}
 	case operations.KindBool:
-		return map[string]any{"type": "boolean", "description": p.Help}
+		return map[string]any{"type": "boolean", "description": param.Help}
 	case operations.KindScore:
-		return map[string]any{"type": "number", "minimum": -1, "maximum": 1, "description": p.Help}
+		return map[string]any{"type": "number", "minimum": -1, "maximum": 1, "description": param.Help}
 	case operations.KindIDList, operations.KindUUIDList, operations.KindEventList:
-		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": domain.MaxIDList, "description": p.Help}
+		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": domain.MaxIDList, "description": param.Help}
 	case operations.KindURLList:
-		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "minItems": 1, "maxItems": domain.MaxURLList, "description": p.Help}
+		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "minItems": 1, "maxItems": domain.MaxURLList, "description": param.Help}
 	case operations.KindEnum:
-		return map[string]any{"type": "string", "enum": p.Values, "description": p.Help}
+		return map[string]any{"type": "string", "enum": param.Values, "description": param.Help}
 	case operations.KindEnumList:
-		return map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": p.Values}, "description": p.Help}
+		return map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": param.Values}, "description": param.Help}
 	}
-	return map[string]any{"type": "string", "description": p.Help}
+	return map[string]any{"type": "string", "description": param.Help}
 }
 
 // snakeCase turns a camelCase catalog name into the snake_case name of the MCP input, such as collectionId into
 // collection_id.
 func snakeCase(name string) string {
-	var b strings.Builder
-	for i, r := range name {
-		if r >= 'A' && r <= 'Z' {
+	var builder strings.Builder
+	for i, char := range name {
+		if char >= 'A' && char <= 'Z' {
 			if i > 0 {
-				b.WriteByte('_')
+				builder.WriteByte('_')
 			}
-			b.WriteRune(r + ('a' - 'A'))
+			builder.WriteRune(char + ('a' - 'A'))
 			continue
 		}
-		b.WriteRune(r)
+		builder.WriteRune(char)
 	}
-	return b.String()
+	return builder.String()
 }
 
 // resourceSet is the set of resources a server offers. A nil set offers every resource.
@@ -198,13 +198,13 @@ func (s resourceSet) offers(resource string) bool {
 
 // registerOperations adds the generated tools whose resource the set offers. It returns the names it added.
 func registerOperations(server *sdk.Server, svc sources.Service, log *slog.Logger, now func() time.Time, offers resourceSet) []string {
-	c := caller{svc: svc, log: log, now: now}
+	clr := caller{svc: svc, log: log, now: now}
 	var names []string
 	for _, row := range operationTools(svc) {
 		if !offers.offers(row.Resource()) {
 			continue
 		}
-		server.AddTool(toolFor(row), operationHandler(c, row))
+		server.AddTool(toolFor(row), operationHandler(clr, row))
 		names = append(names, row.Tool)
 	}
 	return names
@@ -213,27 +213,30 @@ func registerOperations(server *sdk.Server, svc sources.Service, log *slog.Logge
 // operationHandler returns the call handler of one row. It decodes the arguments, binds them through the catalog, runs
 // the one use case, renders the answer, and maps a failure to the public text. Its outcome is one log line, as the
 // typed tools write.
-func operationHandler(c caller, row operations.Row) sdk.ToolHandler {
-	return func(ctx context.Context, req *sdk.CallToolRequest) (result *sdk.CallToolResult, err error) {
-		start := c.now()
-		out, source, class, public := runOperation(ctx, c.svc, row, req)
+func operationHandler(clr caller, row operations.Row) sdk.ToolHandler {
+	return func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+		start := clr.now()
+		out, source, class, public := runOperation(ctx, clr.svc, row, req)
 		if class == outcomeUnexpected {
-			c.record(row.Tool, source, outcomeUnexpected, start)
+			clr.record(row.Tool, source, outcomeUnexpected, start)
 			return toolError(errUnexpected), nil
 		}
 		if public != nil {
-			c.record(row.Tool, source, class, start)
+			clr.record(row.Tool, source, class, start)
 			return toolError(public), nil
 		}
-		c.record(row.Tool, source, outcomeOK, start)
+		clr.record(row.Tool, source, outcomeOK, start)
 		return toolResult(out), nil
 	}
 }
 
 // runOperation runs one row for one call. It recovers a panic, so no panic value reaches the model, and it returns the
 // answer, the resolved source ID, the outcome class, and the public error when the call failed.
+//
+//nolint:nonamedreturns // the deferred recover sets the results of a call that panicked.
 func runOperation(ctx context.Context, svc sources.Service, row operations.Row, req *sdk.CallToolRequest) (
-	out map[string]any, source, class string, public error) {
+	out map[string]any, source, class string, public error,
+) {
 	defer func() {
 		if r := recover(); r != nil {
 			out, source, class, public = nil, "", outcomeUnexpected, errUnexpected
@@ -241,52 +244,53 @@ func runOperation(ctx context.Context, svc sources.Service, row operations.Row, 
 	}()
 	args, err := decodeArgs(req)
 	if err != nil {
-		return nil, "", "bad arguments", errors.New("arguments must be a JSON object")
+		return nil, "", outcomeBadArguments, errArgsNotObject
 	}
-	if err := refuseUndeclared(row, args); err != nil {
-		return nil, "", "bad arguments", err
+	if refused := refuseUndeclared(row, args); refused != nil {
+		return nil, "", outcomeBadArguments, refused
 	}
 	sourceArg, err := sourceOf(args)
 	if err != nil {
-		return nil, "", "bad arguments", err
+		return nil, "", outcomeBadArguments, err
 	}
 	if isWrite(row) {
 		return runWriteOperation(ctx, svc, row, args, sourceArg)
 	}
 	src, err := sources.Resolve(svc, domain.KindOutline, sourceArg)
 	if err != nil {
-		public, class := publicError(err)
-		return nil, "", class, public
+		outcome, failed := publicError(err)
+		return nil, "", outcome, failed
 	}
-	id := src.ID().String()
+	ident := src.ID().String()
 	offset, err := bodyOffset(row, args)
 	if err != nil {
-		return nil, id, "negative offset", err
+		return nil, ident, "negative offset", err
 	}
 	rec, err := sources.Read(ctx, svc, row.ID, sourceArg, catalogArgs(row, args))
 	if err != nil {
-		public, class := publicError(err)
-		return nil, id, class, public
+		outcome, failed := publicError(err)
+		return nil, ident, outcome, failed
 	}
-	answer, err := render(row, id, rec, offset)
+	answer, err := render(row, ident, rec, offset)
 	if err != nil {
-		public, class := publicError(err)
-		return nil, id, class, public
+		outcome, failed := publicError(err)
+		return nil, ident, outcome, failed
 	}
-	return answer, id, outcomeOK, nil
+	return answer, ident, outcomeOK, nil
 }
 
 // runWriteOperation runs one write row for one call. The source is required, and the use case refuses a call without
 // one before any request.
 func runWriteOperation(ctx context.Context, svc sources.Service, row operations.Row, args map[string]any, sourceArg *string) (
-	out map[string]any, source, class string, public error) {
-	id := resolvedID(svc, sourceArg)
+	map[string]any, string, string, error,
+) {
+	ident := resolvedID(svc, sourceArg)
 	rec, err := sources.Write(ctx, svc, row.ID, sourceArg, catalogArgs(row, args))
 	if err != nil {
-		public, class := publicError(err)
-		return nil, id, class, public
+		outcome, failed := publicError(err)
+		return nil, ident, outcome, failed
 	}
-	return renderObject(id, rec), id, outcomeOK, nil
+	return renderObject(ident, rec), ident, outcomeOK, nil
 }
 
 // resolvedID returns the ID of the source a call names, for the answer and the log line. It returns "" when the call
@@ -329,7 +333,7 @@ func decodeArgs(req *sdk.CallToolRequest) (map[string]any, error) {
 		return args, nil
 	}
 	if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("decode the tool arguments: %w", err)
 	}
 	return args, nil
 }
@@ -339,7 +343,7 @@ func decodeArgs(req *sdk.CallToolRequest) (map[string]any, error) {
 func sourceOf(args map[string]any) (*string, error) {
 	v, ok := args["source"]
 	if !ok {
-		return nil, nil
+		return nil, nil //nolint:nilnil // no source and no error is the omitted argument, which selects the default source.
 	}
 	s, ok := v.(string)
 	if !ok {
@@ -370,14 +374,14 @@ func bodyOffset(row operations.Row, args map[string]any) (int, error) {
 	if !ok || v == nil {
 		return 0, nil
 	}
-	f, ok := v.(float64)
-	if !ok || f != float64(int(f)) {
+	value, ok := v.(float64)
+	if !ok || value != float64(int(value)) {
 		return 0, errBadOffset
 	}
-	if f < 0 {
+	if value < 0 {
 		return 0, errNegativeOffset
 	}
-	return int(f), nil
+	return int(value), nil
 }
 
 // render turns the Record of a call into the answer of the tool, with snake_case names and the source it ran against.

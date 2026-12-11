@@ -9,10 +9,13 @@ the host holds it tightly: the pin, the scrubbed environment, the time limit, th
 
 ## Packages
 
-- The root package `plugin` holds the host: `plugin.go` (the call, the pin check, the framing, the redaction),
-  `gateway.go` (the source ports over the call), `plugin_test.go` and `gateway_test.go` (the hermetic unit tests),
-  and `plugin_integration_test.go` (the `integration` tests over real plugins, including one source served through
-  the gateway).
+The module is laid out as ports and adapters; see [architecture](./architecture.md).
+
+- The root package `plugin` holds the host: `plugin.go` (the call, the pin check, the framing, the redaction, and
+  the ports), `gateway.go` (the source ports over the call), and `defaults.go` (the wiring of the production
+  adapters).
+- `internal/osfiles` and `internal/process` are the adapters: the real disk, and the plugin process as a
+  process-group leader. See [the adapters](./internal/README.md).
 
 ## Public surface
 
@@ -27,10 +30,11 @@ the host holds it tightly: the pin, the scrubbed environment, the time limit, th
 
 ## Tests
 
-- `plugin_test.go` drives every path with fakes: no real file, process, or wait is touched.
-- `plugin_integration_test.go` runs real plugins: an env-printing plugin proves the scrubbed environment, and a
+- `plugin_internal_test.go` drives every path with fakes: no real file, process, or wait is touched.
+- `plugin_integration_internal_test.go` runs real plugins: an env-printing plugin proves the scrubbed environment, and a
   silent plugin proves the kill and the timeout. It carries the `integration` tag.
-- `gateway_test.go` maps every reply shape with fakes; `gateway_integration_test.go` serves a source through a real
-  plugin.
+- `gateway_internal_test.go` maps every reply shape with fakes; `plugin_integration_internal_test.go` also serves a
+  source through a real plugin.
+- `architecture_test.go` checks the dependency rule of every package; the adapters have their own unit tests.
 - `behaviour/` binds every scenario of [the plugin specs](../../specs/libs/retriever-plugin/behaviours/): `unit/` with
   injected seams, and `integration/` with real child processes and files. See [behaviour](./behaviour/README.md).

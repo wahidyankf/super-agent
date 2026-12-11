@@ -10,7 +10,7 @@ const pageCap = 32768
 // character: the end moves back to a character boundary, and an offset inside a character moves forward to the next
 // one. Malformed UTF-8 with no boundary inside the cap is cut at the cap, so the page still moves on. next is the offset
 // to pass to read on, and truncated reports whether more text follows the page.
-func cutPage(markdown string, offset int) (text string, next int, truncated bool) {
+func cutPage(markdown string, offset int) (string, int, bool) {
 	start := offset
 	for start < len(markdown) && !utf8.RuneStart(markdown[start]) {
 		start++

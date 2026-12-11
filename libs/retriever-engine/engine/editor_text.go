@@ -19,7 +19,7 @@ const editorDepthCap = 64
 // any mapped text.
 func editorText(raw any, budget *int) (any, error) {
 	if raw == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // a missing or null value maps to null, which is not an error
 	}
 	if s, ok := raw.(string); ok {
 		return cleanText(s, budget)
@@ -40,35 +40,34 @@ func editorText(raw any, budget *int) (any, error) {
 
 // writeEditorNode writes the text of one editor node and of its children, in order. depth is the nesting of the
 // node. A value that is not an editor node writes nothing, and a node nested deeper than the cap is skipped.
-func writeEditorNode(b *strings.Builder, raw any, depth int) {
+func writeEditorNode(builder *strings.Builder, raw any, depth int) {
 	if depth > editorDepthCap {
 		return
 	}
-	m, ok := raw.(map[string]any)
+	fields, ok := raw.(map[string]any)
 	if !ok {
 		return
 	}
-	typ, _ := m["type"].(string)
-	switch typ {
+	switch attrString(fields, "type") {
 	case "hard_break":
-		b.WriteString("\n")
+		builder.WriteString("\n")
 		return
-	case "mention":
+	case nodeMention:
 		// A mention is inline: its label is its text, and it never ends a line.
-		if label := editorMentionLabel(m); label != "" {
-			b.WriteString("@" + label)
+		if label := editorMentionLabel(fields); label != "" {
+			builder.WriteString("@" + label)
 		}
 		return
 	}
-	if text, ok := m["text"].(string); ok {
-		b.WriteString(text)
+	if text, ok := fields[keyText].(string); ok {
+		builder.WriteString(text)
 	}
-	children, _ := m["content"].([]any)
+	children := editorChildren(fields)
 	for _, child := range children {
-		writeEditorNode(b, child, depth+1)
+		writeEditorNode(builder, child, depth+1)
 	}
-	if editorEndsBlock(m, children) {
-		b.WriteString("\n")
+	if editorEndsBlock(fields, children) {
+		builder.WriteString("\n")
 	}
 }
 
@@ -78,19 +77,29 @@ func editorMentionLabel(m map[string]any) string {
 	if !ok {
 		return ""
 	}
-	label, _ := attrs["label"].(string)
-	return label
+	return attrString(attrs, "label")
 }
 
-// editorInlineTypes are the node types that sit within a line, so a node holding only them is a text block.
-var editorInlineTypes = map[string]bool{"text": true, "hard_break": true, "mention": true}
+// editorChildren returns the content list of a node, or nil when it has none or the content is not a list.
+func editorChildren(fields map[string]any) []any {
+	children, isList := fields["content"].([]any)
+	if !isList {
+		return nil
+	}
+	return children
+}
+
+// isEditorInline reports whether a node type sits within a line, so a node holding only such nodes is a text block.
+func isEditorInline(typ string) bool {
+	return typ == nodeText || typ == "hard_break" || typ == nodeMention
+}
 
 // editorEndsBlock reports whether a node is a text block, whose text ends with a line break. A block is a node whose
 // children are all inline, or that holds no children at all, such as an empty paragraph. The document and the inline
 // nodes are never blocks.
 func editorEndsBlock(m map[string]any, children []any) bool {
-	typ, _ := m["type"].(string)
-	if typ == "" || typ == "doc" || editorInlineTypes[typ] {
+	typ := attrString(m, "type")
+	if typ == "" || typ == nodeDoc || isEditorInline(typ) {
 		return false
 	}
 	if len(children) == 0 {
@@ -101,7 +110,7 @@ func editorEndsBlock(m map[string]any, children []any) bool {
 		if !ok {
 			continue
 		}
-		if t, _ := c["type"].(string); !editorInlineTypes[t] {
+		if !isEditorInline(attrString(c, "type")) {
 			return false
 		}
 	}

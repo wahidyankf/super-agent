@@ -2,10 +2,11 @@ package engine
 
 import (
 	"context"
+	"slices"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // runWithFallback runs a read with a declared fallback. Both requests run under one shared time limit, so the pair
@@ -14,28 +15,28 @@ import (
 // never from reply data, and at most one fallback request runs per call, because the target has no fallback of its
 // own and this function never calls itself. A first reply the mapper refuses ends the read with that failure: a
 // failed read is never retried through the fallback.
-func (e *Engine) runWithFallback(ctx context.Context, o spec.Operation, args domain.Args, budget *int) (domain.Record, error) {
-	fb := o.Fallback
+func (e *Engine) runWithFallback(ctx context.Context, operation spec.Operation, args domain.Args, budget *int) (domain.Record, error) {
+	fallback := operation.Fallback
 	fctx, cancel := e.ports.Clock.WithTimeout(ctx, e.timeout)
 	defer cancel()
-	root, status, err := e.fetchFull(fctx, o, args, nil)
+	root, status, err := e.fetchFull(fctx, operation, args, nil)
 	if err != nil {
-		if status != 0 && triggersOnStatus(fb, status) {
-			return e.runFallbackTarget(fctx, o, args, domain.Record{}, false, budget)
+		if status != 0 && triggersOnStatus(fallback, status) {
+			return e.runFallbackTarget(fctx, operation, args, domain.Record{}, false, budget)
 		}
 		return domain.Record{}, err
 	}
-	if triggersOnStatus(fb, status) {
-		return e.runFallbackTarget(fctx, o, args, domain.Record{}, false, budget)
+	if triggersOnStatus(fallback, status) {
+		return e.runFallbackTarget(fctx, operation, args, domain.Record{}, false, budget)
 	}
-	rec, err := mapReply(o, args, root, budget, e.base)
+	rec, err := mapReply(operation, args, root, budget, e.base)
 	if err != nil {
 		return domain.Record{}, err
 	}
-	if fb.When.Empty != "" {
-		v, _ := rec.Get(fb.When.Empty)
+	if fallback.When.Empty != "" {
+		v, _ := rec.Get(fallback.When.Empty)
 		if v == nil || v == "" {
-			return e.runFallbackTarget(fctx, o, args, rec, true, budget)
+			return e.runFallbackTarget(fctx, operation, args, rec, true, budget)
 		}
 	}
 	return rec, nil
@@ -44,12 +45,7 @@ func (e *Engine) runWithFallback(ctx context.Context, o spec.Operation, args dom
 // triggersOnStatus reports whether the trigger of the fallback lists the status of the first reply. A fallback with
 // the empty trigger lists no status, so it never fires here.
 func triggersOnStatus(fb *spec.Fallback, status int) bool {
-	for _, s := range fb.When.Status {
-		if s == status {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(fb.When.Status, status)
 }
 
 // runFallbackTarget runs the one fallback request of a read and fills the named output fields with its values. The
@@ -57,22 +53,15 @@ func triggersOnStatus(fb *spec.Fallback, status int) bool {
 // value the caller gave none, the read fails with the missing argument. The output keeps the shape and the other
 // fields of the first record when the first reply mapped, and null fields otherwise. When the fallback fails, the
 // read fails with the fallback's error.
-func (e *Engine) runFallbackTarget(ctx context.Context, o spec.Operation, args domain.Args, first domain.Record, hasFirst bool, budget *int) (domain.Record, error) {
-	target, ok := e.ops[domain.OperationID(o.Fallback.Operation)]
+func (e *Engine) runFallbackTarget(ctx context.Context, operation spec.Operation, args domain.Args, first domain.Record, hasFirst bool, budget *int) (domain.Record, error) {
+	target, ok := e.ops[domain.OperationID(operation.Fallback.Operation)]
 	if !ok {
 		return domain.Record{}, domain.ErrUnsupportedOperation
 	}
 	if err := unsupported(target); err != nil {
 		return domain.Record{}, err
 	}
-	vals := args.Values()
-	targs := make(map[string]any, len(target.Params))
-	for _, p := range target.Params {
-		if v, given := vals[p.Name]; given {
-			targs[p.Name] = v
-		}
-	}
-	bound, err := operations.Bind(rowOf(target), targs)
+	bound, err := operations.Bind(rowOf(target), fallbackArgs(target, args))
 	if err != nil {
 		return domain.Record{}, err
 	}
@@ -86,14 +75,33 @@ func (e *Engine) runFallbackTarget(ctx context.Context, o spec.Operation, args d
 	}
 	out := first
 	if !hasFirst {
-		out = emptyRecordOf(o)
+		out = emptyRecordOf(operation)
 	}
-	for _, name := range o.Fallback.Fill {
-		v, _ := trec.Get(name)
-		out, err = withComputedField(out, name, v, budget)
+	return fillFallback(out, operation.Fallback.Fill, trec, budget)
+}
+
+// fallbackArgs returns the arguments of the call that the fallback target takes: each of its parameters that the
+// caller gave.
+func fallbackArgs(target spec.Operation, args domain.Args) map[string]any {
+	vals := args.Values()
+	targs := make(map[string]any, len(target.Params))
+	for _, p := range target.Params {
+		if v, given := vals[p.Name]; given {
+			targs[p.Name] = v
+		}
+	}
+	return targs
+}
+
+// fillFallback sets each named field of the record to its value in the fallback record, charged to the shared budget.
+func fillFallback(out domain.Record, names []string, from domain.Record, budget *int) (domain.Record, error) {
+	for _, name := range names {
+		v, _ := from.Get(name)
+		filled, err := withComputedField(out, name, v, budget)
 		if err != nil {
 			return domain.Record{}, err
 		}
+		out = filled
 	}
 	return out, nil
 }
@@ -104,7 +112,7 @@ func emptyRecordOf(o spec.Operation) domain.Record {
 	names := sortedKeys(o.Response.Fields)
 	fields := make([]domain.Field, 0, len(names))
 	for _, name := range names {
-		fields = append(fields, domain.Field{Name: name})
+		fields = append(fields, domain.Field{Name: name, Value: nil})
 	}
 	return domain.NewRecord(fields...)
 }

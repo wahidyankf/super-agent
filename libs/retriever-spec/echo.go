@@ -18,30 +18,30 @@ const (
 // shape for documents. The validation and the engine constructor both call it, so a model built by hand meets the
 // same refusals as a document. Each finding names the field path and a fixed rule.
 func CheckEcho(s *Spec) []Finding {
-	var fs []Finding
-	for i, op := range s.Operations {
-		if op.Response.Echo == nil {
+	var findings []Finding
+	for i, operation := range s.Operations {
+		if operation.Response.Echo == nil {
 			continue
 		}
 		base := "/operations/" + strconv.Itoa(i) + "/response/echo"
-		if op.Access != "read" || !isObjectRead(op) {
-			fs = append(fs, finding(base, ruleEchoShape))
+		if operation.Access != accessRead || !isObjectRead(operation) {
+			findings = append(findings, finding(base, ruleEchoShape))
 			continue
 		}
-		echo := op.Response.Echo
+		echo := operation.Response.Echo
 		named := false
-		for _, p := range op.Params {
+		for _, p := range operation.Params {
 			if p.Name == echo.Param {
 				named = true
 				break
 			}
 		}
 		if !named {
-			fs = append(fs, finding(base+"/param", ruleEchoParam))
+			findings = append(findings, finding(base+"/param", ruleEchoParam))
 		}
 		if len(echo.Pointer) == 0 || echo.Pointer[0] != '/' {
-			fs = append(fs, finding(base+"/pointer", ruleEchoPointer))
+			findings = append(findings, finding(base+"/pointer", ruleEchoPointer))
 		}
 	}
-	return fs
+	return findings
 }

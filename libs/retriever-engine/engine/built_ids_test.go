@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 )
 
@@ -64,6 +65,8 @@ operations:
 // TestBrowseUrlIgnoresReplyUrl checks that the browse URL is built from the endpoint origin: the reply plants an
 // attacker address in its own URL field, and the output still carries the endpoint-origin /browse/ URL only.
 func TestBrowseUrlIgnoresReplyUrl(t *testing.T) {
+	t.Parallel()
+
 	const planted = "https://attacker.example/evil"
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, builtIDsYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"key":"EXAMPLE-12","self":"`+planted+`"}`))
@@ -82,6 +85,8 @@ func TestBrowseUrlIgnoresReplyUrl(t *testing.T) {
 // TestBuiltIdRefusesBadKey checks that a reply key outside the issue-key shape fails the read: the failure names
 // the field and never the planted value.
 func TestBuiltIdRefusesBadKey(t *testing.T) {
+	t.Parallel()
+
 	const planted = "not-a-key"
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, builtIDsYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"key":"`+planted+`","self":"https://docs.example.test/rest/api/3/issue/x"}`))
@@ -104,6 +109,8 @@ func TestBuiltIdRefusesBadKey(t *testing.T) {
 // TestProjectKeyTakesPrefix checks that the project key is the text before the last hyphen: the document ID and the
 // collection ID carry the same prefix forms.
 func TestProjectKeyTakesPrefix(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, builtIDsYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"key":"EXAMPLE-12","self":"https://docs.example.test/rest/api/3/issue/EXAMPLE-12"}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
@@ -123,6 +130,8 @@ func TestProjectKeyTakesPrefix(t *testing.T) {
 
 // TestBuiltIdMissingKeyIsUnexpected checks that a reply with no key at the built pointer fails naming the field.
 func TestBuiltIdMissingKeyIsUnexpected(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, builtIDsYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"self":"https://docs.example.test/rest/api/3/issue/EXAMPLE-12"}`))
 	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
@@ -138,6 +147,8 @@ func TestBuiltIdMissingKeyIsUnexpected(t *testing.T) {
 // TestBuiltIdNonTextKeyIsUnexpected checks that a key held as another shape fails the same way: only text passes
 // the shared check.
 func TestBuiltIdNonTextKeyIsUnexpected(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, builtIDsYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"key":12,"self":"https://docs.example.test/rest/api/3/issue/EXAMPLE-12"}`))
 	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
@@ -187,6 +198,8 @@ operations:
 // TestBuiltIdsMapInListItems checks that each item of a list builds its own IDs: the per-item key feeds the same
 // shared check, so a search row carries the project part of its own key.
 func TestBuiltIdsMapInListItems(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, builtListYAML))
 	stub.Script("GET", "/v1/search", page(`{"issues":[{"key":"EXAMPLE-1"},{"key":"EXAMPLE-2"}]}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.issues.search", domain.NewArgs(nil))
@@ -248,6 +261,8 @@ operations:
 // TestBuiltIdOverBudgetIsTooLarge checks that a built URL past the shared output budget fails with reply_too_large:
 // the raw reply fits the cap, but the endpoint-origin URL the read builds does not.
 func TestBuiltIdOverBudgetIsTooLarge(t *testing.T) {
+	t.Parallel()
+
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, smallBudgetYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"key":"EXAMPLE-12"}`))
 	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))

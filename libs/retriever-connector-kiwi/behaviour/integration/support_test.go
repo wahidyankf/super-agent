@@ -22,10 +22,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi/kiwi"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/retriever-testkit/kiwistub"
+
+	"github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi/kiwi"
 )
 
 // The support of the integration bindings. Each binding serves the testkit's Kiwi stub on a real TLS listener of the loopback
@@ -36,6 +37,8 @@ const (
 	testHost    = "kiwi.example.test"
 	sentinelKey = "sentinel-kiwi-key-7d3a91"
 	keyVariable = "EXAMPLE_KIWI_API_KEY"
+	// serverHeaderTimeout bounds how long the test server waits for a request's headers.
+	serverHeaderTimeout = 10 * time.Second
 )
 
 func must(t *testing.T, err error) {
@@ -48,7 +51,7 @@ func must(t *testing.T, err error) {
 // kiwiSource returns the Kiwi source of the bindings, whose endpoint is the test host.
 func kiwiSource(t *testing.T) domain.Source {
 	t.Helper()
-	id, err := domain.NewSourceID("kiwi")
+	sourceID, err := domain.NewSourceID("kiwi")
 	must(t, err)
 	endpoint, err := domain.NewEndpoint("https://" + testHost)
 	must(t, err)
@@ -56,7 +59,7 @@ func kiwiSource(t *testing.T) domain.Source {
 	must(t, err)
 	tags, err := domain.NewTagSet()
 	must(t, err)
-	return domain.NewSource(id, domain.KindKiwi, tags, endpoint, ref)
+	return domain.NewSource(sourceID, domain.KindKiwi, tags, endpoint, ref)
 }
 
 // staticCreds returns the fake key for every request.
@@ -99,12 +102,12 @@ func sampleDataset() kiwistub.Dataset {
 	return kiwistub.Dataset{
 		Products: []kiwistub.Product{{ID: 1, Name: "Example Portal"}, {ID: 2, Name: "Empty"}},
 		Plans: []kiwistub.Plan{
-			{ID: 1, Name: "Smoke", Product: 1, Text: "Run before each release."},
+			{ID: 1, Name: "Smoke", Product: 1, Text: "Run before each release.", Parent: 0},
 			{ID: 2, Name: "Login", Product: 1, Parent: 1, Text: "Check the login flow."},
 		},
 		Cases: []kiwistub.Case{
-			{ID: 12, Summary: "Login works", Text: "Open the login page.", Plans: []int{2}, Sortkey: 1, Status: 1, Priority: 2, Category: 1},
-			{ID: 13, Summary: "Logout works", Text: "Log out.", Plans: []int{2}, Sortkey: 2, Status: 1, Priority: 2, Category: 1},
+			{ID: 12, Summary: "Login works", Text: "Open the login page.", Plans: []int{2}, Sortkey: 1, Status: 1, Priority: 2, Category: 1, Legacy: kiwistub.Legacy{}},
+			{ID: 13, Summary: "Logout works", Text: "Log out.", Plans: []int{2}, Sortkey: 2, Status: 1, Priority: 2, Category: 1, Legacy: kiwistub.Legacy{}},
 		},
 		Categories: []kiwistub.Category{{ID: 1, Name: "Functional", Product: 1}, {ID: 4, Name: "Regression", Product: 1}, {ID: 5, Name: "Regression", Product: 1}},
 		Priorities: []kiwistub.Priority{{ID: 2, Value: "P1"}},
@@ -214,19 +217,26 @@ func serveKiwi(t *testing.T, stub *kiwistub.Stub, wrap func(http.Handler) http.H
 		log.add(seenOf(r))
 		inner.ServeHTTP(w, r)
 	})
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	must(t, err)
 	srv := &http.Server{
-		Handler:   handler,
-		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
+		Handler:           handler,
+		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
+		ReadHeaderTimeout: serverHeaderTimeout,
 	}
-	go func() { _ = srv.Serve(tls.NewListener(ln, srv.TLSConfig)) }()
-	t.Cleanup(func() { _ = srv.Close() })
+	go func() {
+		_ = srv.Serve(tls.NewListener(listener, srv.TLSConfig)) //nolint:errcheck // Serve returns ErrServerClosed once the test closes the server
+	}()
+	t.Cleanup(func() {
+		if err := srv.Close(); err != nil {
+			t.Errorf("close the test server: %v", err)
+		}
+	})
 	client := &http.Client{Transport: &http.Transport{
 		Proxy:           nil,
 		TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
 	}}
-	return kiwiServer{Base: "https://" + ln.Addr().String(), Client: client, CA: caPEM, Stub: stub, Log: log}
+	return kiwiServer{Base: "https://" + listener.Addr().String(), Client: client, CA: caPEM, Stub: stub, Log: log}
 }
 
 // rpcMux records the method of each call the server receives. It answers the methods named in results with the JSON-RPC result
@@ -239,30 +249,30 @@ type rpcMux struct {
 
 // wrap is the handler wrapper of the mux.
 func (m *rpcMux) wrap(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		_ = r.Body.Close()
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		body, _ := io.ReadAll(request.Body) //nolint:errcheck // a body cut short passes on to the stub, which refuses it
+		_ = request.Body.Close()            //nolint:errcheck // the server owns the request body; the close only frees it
 		var env struct {
 			Method string          `json:"method"`
 			ID     json.RawMessage `json:"id"`
 		}
-		_ = json.Unmarshal(body, &env)
+		_ = json.Unmarshal(body, &env) //nolint:errcheck // a body that is not JSON has no method, so it passes on to the stub
 		m.mu.Lock()
 		m.methods = append(m.methods, env.Method)
 		result, shaped := m.results[env.Method]
 		m.mu.Unlock()
 		if !shaped {
-			r.Body = io.NopCloser(bytes.NewReader(body))
-			next.ServeHTTP(w, r)
+			request.Body = io.NopCloser(bytes.NewReader(body))
+			next.ServeHTTP(writer, request)
 			return
 		}
-		id := string(env.ID)
-		if id == "" {
-			id = "1"
+		requestID := string(env.ID)
+		if requestID == "" {
+			requestID = "1"
 		}
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":` + id + `,"result":` + result + `}`))
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		_, _ = writer.Write([]byte(`{"jsonrpc":"2.0","id":` + requestID + `,"result":` + result + `}`)) //nolint:errcheck // the client sees a failed write as its own error
 	})
 }
 
@@ -270,26 +280,27 @@ func (m *rpcMux) wrap(next http.Handler) http.Handler {
 func (m *rpcMux) count(method string) int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	n := 0
+	total := 0
 	for _, got := range m.methods {
 		if got == method {
-			n++
+			total++
 		}
 	}
-	return n
+	return total
 }
 
 // breakBody answers 200 with the start of a body that is cut short, then closes the connection. The declared length is longer
 // than what is sent, so the client sees the body end early.
 func breakBody(_ http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Content-Length", "1000")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"jsonrpc":"2.0"`))
-		_ = http.NewResponseController(w).Flush()
-		if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
-			_ = conn.Close()
+	return http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writer.Header().Set("Content-Length", "1000")
+		writer.WriteHeader(http.StatusOK)
+		// Each step below breaks the reply on purpose, so an error from it is the point and not a fault of the test.
+		_, _ = writer.Write([]byte(`{"jsonrpc":"2.0"`)) //nolint:errcheck // the reply is cut short on purpose
+		_ = http.NewResponseController(writer).Flush()  //nolint:errcheck // the reply is cut short on purpose
+		if conn, _, err := http.NewResponseController(writer).Hijack(); err == nil {
+			_ = conn.Close() //nolint:errcheck // the connection is dropped on purpose
 		}
 	})
 }
@@ -330,13 +341,13 @@ func docOf(gw *kiwi.Gateway, raw string) (domain.SourceDocument, error) {
 }
 
 // callOf runs one call of a kind: a read of the product list, or a write that adds a case to a plan.
-func callOf(gw *kiwi.Gateway, kind string) error {
+func callOf(gateway *kiwi.Gateway, kind string) error {
 	ctx := context.Background()
 	if kind == "read" {
-		_, err := gw.ListCollections(ctx)
+		_, err := gateway.ListCollections(ctx)
 		return err
 	}
-	_, err := gw.Write(ctx, domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{"planId": "plan-2", "caseId": "case-12"}))
+	_, err := gateway.Write(ctx, domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{"planId": "plan-2", "caseId": "case-12"}))
 	return err
 }
 

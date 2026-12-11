@@ -9,6 +9,8 @@ import (
 
 // TestLookupReportsAnUnknownOperation checks the miss branch: an ID that no row names returns no row and false.
 func TestLookupReportsAnUnknownOperation(t *testing.T) {
+	t.Parallel()
+
 	row, found := operations.Lookup(domain.OperationID("no.such.operation"))
 	if found {
 		t.Fatalf("Lookup of an unknown ID found row %+v", row)

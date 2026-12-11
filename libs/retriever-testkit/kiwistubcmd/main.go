@@ -11,9 +11,11 @@ import (
 
 // exit ends the process, and host is the process's own effects. main reads both, so a test replaces them and runs main
 // with fakes.
+//
+//nolint:gochecknoglobals // the exit and the host are the seams the main test replaces
 var (
 	exit = os.Exit
-	host = kiwi.Real
+	host = kiwi.Real()
 )
 
 func main() {

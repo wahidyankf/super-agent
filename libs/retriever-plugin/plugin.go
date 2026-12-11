@@ -30,19 +30,14 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
@@ -62,7 +57,12 @@ const (
 	exitGrace = 5 * time.Second
 	// redacted is the only text a secret is ever replaced with.
 	redacted = "[REDACTED]"
+	// readChunk is the size of one read from a plugin pipe.
+	readChunk = 4096
 )
+
+// errMethodRequired refuses a call with no method name.
+var errMethodRequired = errors.New("plugin: a method name is required")
 
 const (
 	// PinMismatchCode is the stable code of a plugin whose bytes differ from the approved pin (P1). The CLI keeps
@@ -236,65 +236,8 @@ type Seams struct {
 	After      func(d time.Duration) <-chan time.Time
 }
 
-// withDefaults returns the seams with production in every unset slot.
-func (s Seams) withDefaults() Seams {
-	if s.Files == nil {
-		s.Files = osFiles{}
-	}
-	if s.Start == nil {
-		s.Start = func(path, dir string, env []string) (Proc, error) {
-			if s.NewCommand == nil {
-				return startProcess(path, dir, env)
-			}
-			return startCommand(s.NewCommand(path, dir, env))
-		}
-	}
-	if s.After == nil {
-		s.After = time.After
-	}
-	return s
-}
-
-// osCalls are the operating-system calls the production file calls make. Each is a direct alias, so a unit test
-// stubs it with a fake and the logic above runs with no real file.
-var (
-	osMkdirTemp = os.MkdirTemp
-	osReadFile  = os.ReadFile
-	osWriteFile = os.WriteFile
-	osRemoveAll = os.RemoveAll
-)
-
-// osFiles implements Files over the real disk, through osCalls. Only these methods touch real files, and a unit
-// test never calls them: it stubs the calls or passes its own Files.
-type osFiles struct{}
-
-// MakePrivateDir returns a fresh folder with no group or other access, only for this call.
-func (osFiles) MakePrivateDir() (string, error) { return osMkdirTemp("", "retriever-plugin-") }
-
-// CopyFile copies the plugin file to its private copy.
-func (osFiles) CopyFile(src, dst string) error {
-	data, err := osReadFile(src)
-	if err != nil {
-		return err
-	}
-	return osWriteFile(dst, data, 0o700)
-}
-
-// HashFile returns the SHA-256 of the file at path, in lower-case hexadecimal.
-func (osFiles) HashFile(path string) (string, error) {
-	data, err := osReadFile(path)
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:]), nil
-}
-
-// RemoveAll removes the private folder and everything in it.
-func (osFiles) RemoveAll(path string) error { return osRemoveAll(path) }
-
-// command is the subset of exec.Cmd the host drives. *exec.Cmd satisfies it through the execGroup wrapper, which
-// adds the process-group kill; a unit test passes a fake, so no real process starts.
+// command is the subset of exec.Cmd the host drives. The process adapter's Group satisfies it with the
+// process-group kill; a unit test passes a fake, so no real process starts.
 type command interface {
 	StdinPipe() (io.WriteCloser, error)
 	StdoutPipe() (io.ReadCloser, error)
@@ -308,37 +251,9 @@ type command interface {
 // group kill. Production builds the real one, and a unit test returns a fake.
 type Command = command
 
-// execGroup is an exec.Cmd that kills its process group. The host starts every plugin as a group leader, so the
-// kill ends the plugin and the work it spawned (P4).
-type execGroup struct {
-	*exec.Cmd
-}
-
-// killGroup ends one process group. It is a variable so a unit test stubs it with a recorder; production kills the
-// real group.
-var killGroup = syscall.Kill
-
-// KillGroup ends the process group of the command with SIGKILL, which cannot be caught or ignored.
-func (e *execGroup) KillGroup() error { return killGroup(-e.Process.Pid, syscall.SIGKILL) }
-
-// newCommand builds the process for the plugin copy at path, in dir, with env as its whole environment. It is a
-// variable so a unit test stubs it with a fake command; production runs the only os/exec call of the repository.
-// Building the command starts no process: Start runs only in the integration tests.
-var newCommand = func(path, dir string, env []string) command {
-	cmd := exec.Command(path)
-	cmd.Dir, cmd.Env, cmd.SysProcAttr = dir, env, &syscall.SysProcAttr{Setpgid: true}
-	return &execGroup{Cmd: cmd}
-}
-
-// startProcess starts the plugin copy at path, with dir as its working directory and env as its whole
-// environment. The copy runs as a process-group leader in the empty private folder (P3).
-func startProcess(path, dir string, env []string) (Proc, error) {
-	return startCommand(newCommand(path, dir, env))
-}
-
 // startCommand wires the pipes of cmd and starts it. A unit test passes a fake command, so every failure path is
 // measured with no real process.
-func startCommand(cmd command) (Proc, error) {
+func startCommand(cmd command) (*execProc, error) {
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, StartError{Rule: "could not open the plugin input"}
@@ -361,16 +276,16 @@ func startCommand(cmd command) (Proc, error) {
 // newExecProc returns the Proc over the live ends of one process: the input writer, the output reader, the
 // diagnostics reader, and the kill and wait calls. It starts the background copy of the standard error at once, so
 // a plugin that floods it never blocks the reply.
-func newExecProc(stdin io.WriteCloser, stdout io.Reader, stderrPipe io.Reader, kill, wait func() error) *execProc {
-	p := &execProc{
+func newExecProc(stdin io.WriteCloser, stdout, stderrPipe io.Reader, kill, wait func() error) *execProc {
+	execProcValue := &execProc{
 		stdin:  stdin,
 		stdout: bufio.NewReader(stdout),
 		stderr: newCappedStderr(),
 		kill:   kill,
 		wait:   wait,
 	}
-	p.stderr.capture(stderrPipe)
-	return p
+	execProcValue.stderr.capture(stderrPipe)
+	return execProcValue
 }
 
 // execProc is the Proc over a live plugin process.
@@ -400,9 +315,9 @@ func (p *execProc) Write(frame []byte) error {
 // Read returns the reply frame: the bytes up to the first newline, or the bytes up to the end of the output when
 // the plugin exits without one. A frame past MaxFrameBytes fails the call, so a flooding plugin is stopped (P4).
 func (p *execProc) Read() ([]byte, error) {
-	frame := make([]byte, 0, 4096)
+	frame := make([]byte, 0, readChunk)
 	for {
-		b, err := p.stdout.ReadByte()
+		data, err := p.stdout.ReadByte()
 		if err != nil {
 			if len(frame) > 0 && errors.Is(err, io.EOF) {
 				return frame, nil
@@ -412,10 +327,10 @@ func (p *execProc) Read() ([]byte, error) {
 			}
 			return nil, ProtocolError{Rule: "could not read the plugin reply"}
 		}
-		if b == '\n' {
+		if data == '\n' {
 			return frame, nil
 		}
-		frame = append(frame, b)
+		frame = append(frame, data)
 		if len(frame) > MaxFrameBytes {
 			return nil, ProtocolError{Rule: "the plugin frame is larger than 1 MiB"}
 		}
@@ -445,19 +360,17 @@ func newCappedStderr() *cappedStderr { return &cappedStderr{} }
 
 // capture copies r in the background until it ends, keeping only the first MaxStderrBytes.
 func (c *cappedStderr) capture(r io.Reader) {
-	c.wg.Add(1)
-	go func() {
-		defer c.wg.Done()
-		chunk := make([]byte, 4096)
+	c.wg.Go(func() {
+		chunk := make([]byte, readChunk)
 		for {
-			n, err := r.Read(chunk)
-			if n > 0 {
+			count, err := r.Read(chunk)
+			if count > 0 {
 				c.mu.Lock()
 				if remaining := MaxStderrBytes - c.buf.Len(); remaining > 0 {
-					if n > remaining {
-						n = remaining
+					if count > remaining {
+						count = remaining
 					}
-					c.buf.Write(chunk[:n])
+					c.buf.Write(chunk[:count])
 				}
 				c.mu.Unlock()
 			}
@@ -465,7 +378,7 @@ func (c *cappedStderr) capture(r io.Reader) {
 				return
 			}
 		}
-	}()
+	})
 }
 
 // bytes returns the kept bytes, after the copy is done.
@@ -484,33 +397,55 @@ func (c *cappedStderr) bytes() []byte {
 // with TimeoutError (P4). A refused reply fails with ProtocolError (P5). A failure to prepare or start the process
 // fails with StartError and exits 2, never 126 or 127. The parent context ending fails with its own error. The
 // result and the captured standard error are redacted with the secret values (P6).
-func Call(ctx context.Context, cfg Config, method string, params map[string]any, s Seams) (Reply, error) {
-	s = s.withDefaults()
+func Call(ctx context.Context, cfg Config, method string, params map[string]any, seams Seams) (Reply, error) {
+	seams = seams.withDefaults()
 	frame, err := encodeRequest(method, params)
 	if err != nil {
 		return Reply{}, err
 	}
-	dir, err := s.Files.MakePrivateDir()
+	dir, err := seams.Files.MakePrivateDir()
 	if err != nil {
 		return Reply{}, StartError{Rule: "could not prepare the private folder"}
 	}
-	defer func() { _ = s.Files.RemoveAll(dir) }()
-	copyPath := filepath.Join(dir, "plugin")
-	if err := s.Files.CopyFile(cfg.Plugin.Path(), copyPath); err != nil {
-		return Reply{}, StartError{Rule: "could not copy the plugin file"}
-	}
-	// The hash is taken over the copy, so a swap of the original after the check changes nothing (P1).
-	sum, err := s.Files.HashFile(copyPath)
+	defer removePrivateDir(seams.Files, dir)
+	copyPath, err := copyPinned(cfg, dir, seams.Files)
 	if err != nil {
-		return Reply{}, StartError{Rule: "could not hash the plugin copy"}
+		return Reply{}, err
 	}
-	if sum != cfg.Plugin.SHA256() {
-		return Reply{}, PinMismatchError{}
-	}
-	proc, err := s.Start(copyPath, dir, cfg.environ())
+	proc, err := seams.Start(copyPath, dir, cfg.environ())
 	if err != nil {
 		return Reply{}, StartError{Rule: "could not start the plugin process"}
 	}
+	return exchange(ctx, cfg, proc, frame, seams)
+}
+
+// removePrivateDir removes the private folder of one call when the call ends. The caller sees the outcome of the
+// call itself; the folder holds only the plugin copy, so a failed removal changes nothing the caller can act on.
+func removePrivateDir(files Files, dir string) {
+	_ = files.RemoveAll(dir) //nolint:errcheck // the folder holds only the plugin copy; a failed removal leaves the caller nothing to act on.
+}
+
+// copyPinned copies the plugin into the private folder and returns the path of the copy only when the hash of the
+// copy equals the pin. The hash is taken over the copy, so a swap of the original after the check changes nothing
+// (P1).
+func copyPinned(cfg Config, dir string, files Files) (string, error) {
+	copyPath := filepath.Join(dir, "plugin")
+	if err := files.CopyFile(cfg.Plugin.Path(), copyPath); err != nil {
+		return "", StartError{Rule: "could not copy the plugin file"}
+	}
+	sum, err := files.HashFile(copyPath)
+	if err != nil {
+		return "", StartError{Rule: "could not hash the plugin copy"}
+	}
+	if sum != cfg.Plugin.SHA256() {
+		return "", PinMismatchError{}
+	}
+	return copyPath, nil
+}
+
+// exchange sends the request frame to the running plugin and reads one reply under the time limit. A timeout and
+// the end of the parent context each stop the process before the call returns.
+func exchange(ctx context.Context, cfg Config, proc Proc, frame []byte, seams Seams) (Reply, error) {
 	type outcome struct {
 		reply []byte
 		err   error
@@ -528,50 +463,56 @@ func Call(ctx context.Context, cfg Config, method string, params map[string]any,
 		}
 		done <- outcome{reply: reply}
 	}()
-	timer := s.After(cfg.limit())
+	timer := seams.After(cfg.limit())
 	select {
 	case out := <-done:
-		waitForExit(proc, s)
+		waitForExit(proc, seams)
 		stderr := redact(string(proc.Stderr()), cfg.secrets())
 		if out.err != nil {
-			return Reply{Stderr: stderr}, out.err
+			return Reply{Stderr: stderr, Result: nil}, out.err
 		}
 		result, err := decodeReply(out.reply)
 		if err != nil {
-			return Reply{Stderr: stderr}, err
+			return Reply{Stderr: stderr, Result: nil}, err
 		}
 		return Reply{Result: redactBytes(result, cfg.secrets()), Stderr: stderr}, nil
 	case <-timer:
-		_ = proc.Kill()
-		_ = proc.Wait()
+		stopProc(proc)
 		stderr := redact(string(proc.Stderr()), cfg.secrets())
-		return Reply{Stderr: stderr}, TimeoutError{Limit: cfg.limit()}
+		return Reply{Stderr: stderr, Result: nil}, TimeoutError{Limit: cfg.limit()}
 	case <-ctx.Done():
-		_ = proc.Kill()
-		_ = proc.Wait()
+		stopProc(proc)
 		stderr := redact(string(proc.Stderr()), cfg.secrets())
-		return Reply{Stderr: stderr}, ctx.Err()
+		//nolint:wrapcheck // the caller's own cancellation returns as it is, so the CLI reports it unchanged.
+		return Reply{Stderr: stderr, Result: nil}, ctx.Err()
 	}
+}
+
+// stopProc kills the process group and reaps the process. Both fail harmlessly when the plugin has already exited,
+// and the caller sees the timeout or the cancellation that stopped it, so their errors carry nothing to act on.
+func stopProc(proc Proc) {
+	_ = proc.Kill() //nolint:errcheck // a plugin that already exited fails the kill; the stop reason is reported.
+	_ = proc.Wait() //nolint:errcheck // the reaped status of a killed plugin carries nothing for the caller.
 }
 
 // waitForExit waits for the plugin to exit after it answered, closing the input first through the finished Write.
 // The wait is bounded by exitGrace: a plugin that lingers is killed, so an answered call never leaks a process.
-func waitForExit(proc Proc, s Seams) {
+func waitForExit(proc Proc, seams Seams) {
 	exited := make(chan error, 1)
 	go func() { exited <- proc.Wait() }()
+	// The plugin already answered, so its exit status carries nothing for the caller: the waits below only reap it.
 	select {
-	case <-exited:
-	case <-s.After(exitGrace):
-		_ = proc.Kill()
-		<-exited
+	case <-exited: //nolint:errcheck // the plugin already answered; its exit status is only reaped, never reported.
+	case <-seams.After(exitGrace):
+		_ = proc.Kill() //nolint:errcheck // a plugin that exited during the grace fails the kill harmlessly.
+		<-exited        //nolint:errcheck // the killed plugin is only reaped; its exit status is never reported.
 	}
 }
 
 // writeError maps a failed request write onto a protocol failure: the process started, so a closed input means the
 // plugin went away instead of answering.
 func writeError(err error) error {
-	var protocol ProtocolError
-	if errors.As(err, &protocol) {
+	if _, ok := errors.AsType[ProtocolError](err); ok {
 		return err
 	}
 	return ProtocolError{Rule: "could not write the plugin request"}
@@ -579,8 +520,7 @@ func writeError(err error) error {
 
 // readError maps a failed reply read onto a protocol failure: an empty output means the plugin answered nothing.
 func readError(err error) error {
-	var protocol ProtocolError
-	if errors.As(err, &protocol) {
+	if _, ok := errors.AsType[ProtocolError](err); ok {
 		return err
 	}
 	if errors.Is(err, io.EOF) {
@@ -592,12 +532,16 @@ func readError(err error) error {
 // encodeRequest returns the JSON-RPC 2.0 request frame for one call, always with id 1: one process serves one call.
 func encodeRequest(method string, params map[string]any) ([]byte, error) {
 	if method == "" {
-		return nil, errors.New("plugin: a method name is required")
+		return nil, errMethodRequired
 	}
 	if params == nil {
 		params = map[string]any{}
 	}
-	return json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+	frame, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+	if err != nil {
+		return nil, fmt.Errorf("plugin: encode the request: %w", err)
+	}
+	return frame, nil
 }
 
 // rpcWire is the shape Call accepts: a single JSON-RPC 2.0 reply object. The id stays raw so the check is exact,

@@ -68,6 +68,8 @@ func nestedBody(levels int) string {
 
 // @scenario specs/libs/retriever-spec/behaviours/access-and-post-reads.feature: The access matrix accepts a label, method, and marker pair only when it allows the pair
 func TestAccessMatrixAcceptsAPairOnlyWhenItAllowsIt(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		access, method, marker, verdict string
 	}{
@@ -85,16 +87,18 @@ func TestAccessMatrixAcceptsAPairOnlyWhenItAllowsIt(t *testing.T) {
 		{"admin", "GET", "no", "refused"},
 		{"owner", "GET", "no", "refused"},
 	}
-	for _, c := range cases {
-		t.Run(fmt.Sprintf("%s %s marker %s", c.access, c.method, c.marker), func(t *testing.T) {
-			marker := c.marker == "yes"
-			allowed := spec.AccessMethodAllowed(c.access, c.method, marker)
-			if allowed != (c.verdict == "accepted") {
-				t.Fatalf("the matrix answers %v; want %s", allowed, c.verdict)
+	for _, item := range cases {
+		t.Run(fmt.Sprintf("%s %s marker %s", item.access, item.method, item.marker), func(t *testing.T) {
+			t.Parallel()
+
+			marker := item.marker == "yes"
+			allowed := spec.AccessMethodAllowed(item.access, item.method, marker)
+			if allowed != (item.verdict == "accepted") {
+				t.Fatalf("the matrix answers %v; want %s", allowed, item.verdict)
 			}
-			r := validate(singleOpDoc(c.access, c.method, marker))
-			if r.Valid() != (c.verdict == "accepted") {
-				t.Fatalf("the spec is valid = %v; want %s. findings:\n%s", r.Valid(), c.verdict, text(r))
+			r := validate(singleOpDoc(item.access, item.method, marker))
+			if r.Valid() != (item.verdict == "accepted") {
+				t.Fatalf("the spec is valid = %v; want %s. findings:\n%s", r.Valid(), item.verdict, text(r))
 			}
 		})
 	}
@@ -102,6 +106,8 @@ func TestAccessMatrixAcceptsAPairOnlyWhenItAllowsIt(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/access-and-post-reads.feature: An access label that the spec does not define is refused at the label
 func TestAccessLabelThatTheSpecDoesNotDefineIsRefusedAtTheLabel(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, exampleWiki, "    access: read\n    method: GET\n    path: /docs\n    params:",
 		"    access: owner\n    method: GET\n    path: /docs\n    params:")
 	requireRefusedAt(t, doc, "/operations/0/access")
@@ -109,12 +115,16 @@ func TestAccessLabelThatTheSpecDoesNotDefineIsRefusedAtTheLabel(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/access-and-post-reads.feature: A delete that the spec labels as a read is refused at the method
 func TestDeleteLabelledAsReadIsRefusedAtTheMethod(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, exampleWiki, "    access: write\n    method: DELETE", "    access: read\n    method: DELETE")
 	requireRefusedAt(t, doc, "/operations/3/method")
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/access-and-post-reads.feature: A POST read without the read-over-POST marker is refused at the operation
 func TestPostReadWithoutMarkerIsRefusedAtTheOperation(t *testing.T) {
+	t.Parallel()
+
 	requireAccepted(t, withOps(postReadOp))
 	doc := mutate(t, withOps(postReadOp), "    read_over_post: true\n", "")
 	requireRefusedAt(t, doc, "/operations/4/read_over_post")
@@ -122,18 +132,24 @@ func TestPostReadWithoutMarkerIsRefusedAtTheOperation(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/access-and-post-reads.feature: The read-over-POST marker on a GET operation is refused at the marker
 func TestReadOverPostMarkerOnGetIsRefusedAtTheMarker(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, exampleWiki, "    method: GET\n    path: /docs\n", "    method: GET\n    read_over_post: true\n    path: /docs\n")
 	requireRefusedAt(t, doc, "/operations/0/read_over_post")
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/access-and-post-reads.feature: A POST read with no body is refused at the body
 func TestPostReadWithNoBodyIsRefusedAtTheBody(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, withOps(postReadOp), "    body: {}\n", "")
 	requireRefusedAt(t, doc, "/operations/4/body")
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/access-and-post-reads.feature: A POST read whose body slot names a path parameter is refused at the slot
 func TestPostReadBodySlotNamingPathParameterIsRefusedAtTheSlot(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, withOps(postReadOp), "    path: /search\n    body: {}\n",
 		"    path: /docs/{id}\n    params:\n      - name: id\n        type: ID\n        in: path\n        required: true\n"+
 			"    body:\n      collectionId: \"{{id}}\"\n")
@@ -142,6 +158,8 @@ func TestPostReadBodySlotNamingPathParameterIsRefusedAtTheSlot(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/access-and-post-reads.feature: A POST read body that holds a slot inside a longer text is refused
 func TestPostReadBodyWithSlotInsideLongerTextIsRefused(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, withOps(postReadOp), "    body: {}\n",
 		"    params:\n      - name: title\n        type: Name\n        in: body\n        required: true\n"+
 			"    body:\n      title: \"id-{{title}}\"\n")
@@ -150,6 +168,8 @@ func TestPostReadBodyWithSlotInsideLongerTextIsRefused(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/access-and-post-reads.feature: A POST read body is accepted up to eight levels of nesting and refused past eight
 func TestPostReadBodyIsAcceptedUpToEightLevelsAndRefusedPastEight(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		levels  int
 		verdict string
@@ -157,12 +177,14 @@ func TestPostReadBodyIsAcceptedUpToEightLevelsAndRefusedPastEight(t *testing.T) 
 		{8, "accepted"},
 		{9, "refused"},
 	}
-	for _, c := range cases {
-		t.Run(fmt.Sprintf("%d levels", c.levels), func(t *testing.T) {
-			doc := mutate(t, withOps(postReadOp), "    body: {}\n", "    body: "+nestedBody(c.levels)+"\n")
+	for _, item := range cases {
+		t.Run(fmt.Sprintf("%d levels", item.levels), func(t *testing.T) {
+			t.Parallel()
+
+			doc := mutate(t, withOps(postReadOp), "    body: {}\n", "    body: "+nestedBody(item.levels)+"\n")
 			r := validate(doc)
-			if r.Valid() != (c.verdict == "accepted") {
-				t.Fatalf("the spec is valid = %v; want %s. findings:\n%s", r.Valid(), c.verdict, text(r))
+			if r.Valid() != (item.verdict == "accepted") {
+				t.Fatalf("the spec is valid = %v; want %s. findings:\n%s", r.Valid(), item.verdict, text(r))
 			}
 		})
 	}
@@ -170,23 +192,29 @@ func TestPostReadBodyIsAcceptedUpToEightLevelsAndRefusedPastEight(t *testing.T) 
 
 // @scenario specs/libs/retriever-spec/behaviours/access-and-post-reads.feature: A POST read may not set its own content type, in any letter case
 func TestPostReadMayNotSetItsOwnContentTypeInAnyLetterCase(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		header, path string
 	}{
 		{"Content-Type", "/operations/4/headers/Content-Type"},
 		{"content-type", "/operations/4/headers/content-type"},
 	}
-	for _, c := range cases {
-		t.Run(c.header, func(t *testing.T) {
+	for _, item := range cases {
+		t.Run(item.header, func(t *testing.T) {
+			t.Parallel()
+
 			doc := mutate(t, withOps(postReadOp), "    body: {}\n",
-				"    body: {}\n    headers:\n      "+c.header+": text/plain\n")
-			requireRefusedAt(t, doc, c.path)
+				"    body: {}\n    headers:\n      "+item.header+": text/plain\n")
+			requireRefusedAt(t, doc, item.path)
 		})
 	}
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/access-and-post-reads.feature: A POST read that names a resolve on its parameter is refused at the parameter
 func TestPostReadNamingResolveOnItsParameterIsRefusedAtTheParameter(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, withOps(postReadOp), "    body: {}\n",
 		"    params:\n      - name: query\n        type: Text\n        in: body\n        required: false\n"+
 			"        resolve:\n          operation: example-wiki.docs.list\n          field: id\n"+
@@ -196,6 +224,8 @@ func TestPostReadNamingResolveOnItsParameterIsRefusedAtTheParameter(t *testing.T
 
 // @scenario specs/libs/retriever-spec/behaviours/access-and-post-reads.feature: The limits of a POST read body are 64 KiB and eight levels of nesting
 func TestLimitsOfPostReadBodyAre64KiBAndEightLevels(t *testing.T) {
+	t.Parallel()
+
 	if spec.MaxPostBodyBytes != 65536 {
 		t.Fatalf("size limit = %d bytes; want 65536", spec.MaxPostBodyBytes)
 	}
@@ -206,6 +236,8 @@ func TestLimitsOfPostReadBodyAre64KiBAndEightLevels(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/access-and-post-reads.feature: A list in a body adds one level of depth, as an object does
 func TestListInBodyAddsOneLevelOfDepthAsAnObjectDoes(t *testing.T) {
+	t.Parallel()
+
 	body := []any{map[string]any{"field": []any{"text"}}}
 	if got := spec.BodyDepth(body); got != 3 {
 		t.Fatalf("depth = %d levels; want 3", got)

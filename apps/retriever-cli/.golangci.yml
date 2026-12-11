@@ -1,48 +1,106 @@
-# golangci-lint configuration for retriever-cli, enforced by the lint target through the go tool directive that go.mod
-# pins (golangci-lint v2.15.0). It carries the hermetic unit-test rules (C21) of the repository root .golangci.yml, which
-# every other module inherits: keep the two files in step.
-#
-# Hermetic unit tests: forbidigo bans the clock, environment, file system, host, process, signal, randomness, and network
-# identifiers, and depguard bans os/exec and database/sql, in unit-test files only. A unit-test file is a _test.go file
-# with no build tag. The default run compiles no tagged file, so integration and end-to-end files (tags integration and
-# e2e) sit outside this rule without a path exclusion, and their own lint runs with the tags.
-#
-# Placeholders (C18): a testing skip is a placeholder, so forbidigo bans the skip methods in every unit-test file.
-#
-# Lint Strictness: every finding fails the gate. golangci-lint exits non-zero on any reported issue, so the severity
-# below is a label in the report, never a second threshold. Both linters report at error severity.
-#
-# The broad rule set this module's file held before, which has 1362 findings, is kept unenforced in
-# .golangci-broad.yml for the owner's adoption decision.
+# Strict golangci-lint configuration for github.com/wahidyankf/super-agent/apps/retriever-cli.
+# It is the strict shared rule set with this module's path, its reviewed imports, and the repository's hermetic
+# unit-test rules (C21) and placeholder ban (C18). Suppression comments need a linter name and a reason (nolintlint).
+# Every exclusion below is narrow and says why it exists.
 version: "2"
 
-issues:
-  # No cap: every finding is reported, so a backlog is never hidden by a limit.
-  max-issues-per-linter: 0
-  max-same-issues: 0
+run:
+  build-tags: [integration, e2e]
+  tests: true
+  modules-download-mode: readonly
+  relative-path-mode: gomod
+  allow-serial-runners: true
 
 severity:
   default: error
 
-linters:
-  default: none
-  enable:
-    - depguard
-    - forbidigo
+formatters:
+  enable: [gofumpt, goimports]
   settings:
-    depguard:
-      rules:
-        unit-tests-hermetic:
-          files:
-            - "$test"
-          deny:
-            - pkg: "os/exec"
-              desc: a unit test starts no child process; inject a runner double instead
-            - pkg: "database/sql$"
-              desc: a unit test opens no database; inject a double instead
+    gofumpt:
+      extra:
+        group-params: true
+    goimports:
+      local-prefixes: [github.com/wahidyankf/super-agent/apps/retriever-cli]
+  exclusions:
+    # The gqlgen output carries the standard "Code generated ... DO NOT EDIT." header; its generator owns its shape.
+    generated: strict
+    paths: ["^local-tmp/", "^worktrees/"]
+
+linters:
+  default: all
+  disable:
+    - exhaustruct # deprecated; exhaustruct_v5 replaces it
+    - gomodguard # deprecated; gomodguard_v2 replaces it
+    - wsl # deprecated; wsl_v5 replaces it
+    - wsl_v5 # blank-line cuddling is style churn; gofumpt owns whitespace
+    - funcorder # methods are ordered by flow
+    - lll # gofmt does not wrap lines
+    # nlreturn asks for a blank line before each return and branch statement. That is whitespace style, the same check
+    # as the return and branch rules of wsl_v5, disabled above; gofumpt owns whitespace, and the rule finds no defect.
+    # Enabling it reported 2760 findings over the eight modules, each one a missing blank line.
+    - nlreturn
+    - noinlineerr # inline error check keeps the error in its smallest scope
+    - tagliatelle # JSON names are wire contracts
+  settings:
+    godot:
+      # A behaviour test names its scenario in a reference comment, which must hold the scenario name exactly as the
+      # feature file writes it, so a period there would break the reference.
+      exclude: ["^ @scenario specs/"]
+    errcheck:
+      check-blank: true
+      check-type-assertions: true
+      disable-default-exclusions: true
+      exclude-functions:
+        - (fmt.State).Write
+        - (*strings.Builder).Write
+        - (*strings.Builder).WriteByte
+        - (*strings.Builder).WriteRune
+        - (*strings.Builder).WriteString
+        - (*bytes.Buffer).Write
+        - (*bytes.Buffer).WriteByte
+        - (*bytes.Buffer).WriteString
+        - fmt.Fprintf(*strings.Builder)
+    exhaustive:
+      check: [switch, mapliteral, typeswitch]
+      # OperationID is an open set: a composition root registers kinds and their rows at start-up, so a map or a
+      # switch names the operations it serves, never all of them.
+      ignore-types: ["retriever-contract/domain\\.OperationID$"]
+    exhaustruct_v5:
+      # explicit-mode checks only the closed types named below, whose every field is a decision at each construction, so
+      # a literal must set each field, a zero value included. This module names the conformance issues and derived
+      # texts, the loaded specs, their set and errors, and the CLI and MCP command values. It also names the closed
+      # types it builds from the contract, the spec module, the runtime, the engine, the plugin host, the Kiwi
+      # connector, and the testkit. A type with optional fields (the spec model nodes, the operation rows and
+      # parameters, a source with its identity and plugin), a set of injected ports where nil means the default, and a
+      # type that holds a mutex stay open. An error return may give the empty value, which carries no field by design.
+      explicit-mode: true
+      allow-empty-returns: true
+      # A kind, an endpoint, and the credential and identity references keep the empty literal as their unset value,
+      # which the catalog rules compare a source against, so that literal stays allowed.
+      allow-empty-patterns:
+        - 'github\.com/wahidyankf/super-agent/libs/retriever-contract/domain\.(SourceKind|Endpoint|CredentialRef|IdentityRef)'
+      enforce-patterns:
+        - 'github\.com/wahidyankf/super-agent/apps/retriever-cli/internal/(conformance\.(Issue|Derived)|connectorspec\.(Spec|Error|Set)|adapters/in/cli\.(exitStatusError|flag|Globals|invocation|pipeWatch)|adapters/in/mcp\.tool)'
+        - 'github\.com/wahidyankf/super-agent/libs/retriever-contract/domain\.(Field|TreeNode|SourceDocument|KindDefinition|SourceSummary|Collection|Page|CatalogError|SourceKind|IdentityRef|Endpoint|CredentialRef)'
+        - 'github\.com/wahidyankf/super-agent/libs/retriever-spec\.(Result|InvalidError|Finding|Surface|Fallback|Merge|MergeList|DocPair|Echo|Truncated|Resolve)'
+        - 'github\.com/wahidyankf/super-agent/libs/retriever-runtime/(configpaths\.Paths|catalog\.(Files|Loader)|markdownfiles\.Folder)'
+        - 'github\.com/wahidyankf/super-agent/libs/retriever-engine/engine\.(request|reply|renderer|sink|adfNode)'
+        - 'github\.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay\.(Reply|step)'
+        - 'github\.com/wahidyankf/super-agent/libs/retriever-plugin\.(Reply|Config|StartError|TimeoutError|ProtocolError)'
+        - 'github\.com/wahidyankf/super-agent/libs/retriever-connector-kiwi/kiwi\.(planTree|caseDocument|planDocument|rpcRequest)'
+        - 'github\.com/wahidyankf/super-agent/libs/retriever-testkit/(jirastub\.(Issue|Comment|Request)|kiwistub\.(Case|Plan|Request)|outlinestub\.(Document|Request)|sourcecontract\.(Document|Dataset|Wiring)|memfs\.node)'
     forbidigo:
       analyze-types: true
       forbid:
+        - pattern: ^(print|println)$
+        - pattern: ^fmt\.Print(f|ln)?$
+        - pattern: ^os\.Exit$
+          msg: "only main ends the process"
+        - pattern: ^time\.(Now|Since|Until|Sleep|After|AfterFunc|NewTimer|NewTicker|Tick)$
+          msg: "core-clock: the domain and application take time from a port"
+        # The hermetic unit-test rules (C21) and the placeholder ban (C18). The exclusions below keep them on
+        # untagged test files only.
         - pattern: '^time\.(Now|Since|Until|Sleep|After|AfterFunc|NewTimer|NewTicker|Tick)$'
           msg: a unit test reads no clock and waits on no timer; inject a clock double
         - pattern: '^context\.(WithTimeout|WithDeadline|WithTimeoutCause|WithDeadlineCause)$'
@@ -84,12 +142,153 @@ linters:
         - pattern: '^httptest\.(NewServer|NewTLSServer|NewUnstartedServer)$'
           pkg: "^net/http/httptest$"
           msg: a unit test starts no listening server; inject an in-memory transport
-        - pattern: '^(fmt\.Print(|f|ln)|print|println)$'
-          msg: the default forbidigo ban, kept with the rule set
+    funlen: {}
+    cyclop: {}
+    gocognit: {}
+    goconst:
+      ignore-tests: true
+    gomoddirectives:
+      replace-local: true
+    govet:
+      enable-all: true
+      # fieldalignment only reorders struct fields. Every finding it reports here (378 over the eight modules) is about
+      # the pointer bytes the garbage collector scans, and none saves padding. Among the reordered structs are JSON wire
+      # types, whose field order is the key order of the encoded output, and rule tables kept in reading order.
+      disable: [fieldalignment]
+    ireturn:
+      # The composition root returns the contract port that each gateway and the export sink implement, and the
+      # temporary-file seam returns the TempFile interface that a test can make fail: returning the interface is the
+      # point of both.
+      allow:
+        [
+          anon,
+          error,
+          empty,
+          stdlib,
+          generic,
+          'retriever-contract/ports\.',
+          'retriever-runtime/markdownfiles\.TempFile$',
+        ]
+    misspell: {}
+    nolintlint:
+      allow-unused: false
+      require-explanation: true
+      require-specific: true
+    paralleltest:
+      check-cleanup: true
+    revive:
+      enable-default-rules: true
+      severity: error
+      rules:
+        - name: exported
+          severity: error
+    staticcheck:
+      checks: [all]
+    wrapcheck:
+      # The repository's own errors are typed domain errors that carry their meaning, and the Go standard wraps an
+      # error only where its meaning changes. Errors from the standard library and other modules are still checked.
+      ignore-package-globs: ["github.com/wahidyankf/super-agent/*"]
+    testpackage:
+      skip-regexp: _internal_test\.go$
+    depguard:
+      rules:
+        production:
+          list-mode: strict
+          files: [$all, "!$test"]
+          allow:
+            [
+              "$gostd",
+              "github.com/wahidyankf/super-agent/apps/retriever-cli",
+              "github.com/wahidyankf/super-agent/libs/retriever-contract",
+              "github.com/wahidyankf/super-agent/libs/retriever-runtime",
+              "github.com/wahidyankf/super-agent/libs/retriever-engine",
+              "github.com/wahidyankf/super-agent/libs/retriever-spec",
+              "github.com/wahidyankf/super-agent/libs/retriever-plugin",
+              "github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi",
+              "github.com/99designs/gqlgen",
+              "github.com/vektah/gqlparser/v2",
+              "github.com/modelcontextprotocol/go-sdk",
+              "go.yaml.in/yaml/v3",
+            ]
+        tests:
+          list-mode: strict
+          files: [$test]
+          allow:
+            [
+              "$gostd",
+              "github.com/wahidyankf/super-agent/apps/retriever-cli",
+              "github.com/wahidyankf/super-agent/libs/retriever-contract",
+              "github.com/wahidyankf/super-agent/libs/retriever-runtime",
+              "github.com/wahidyankf/super-agent/libs/retriever-engine",
+              "github.com/wahidyankf/super-agent/libs/retriever-spec",
+              "github.com/wahidyankf/super-agent/libs/retriever-plugin",
+              "github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi",
+              "github.com/wahidyankf/super-agent/libs/retriever-testkit",
+              "github.com/vektah/gqlparser/v2",
+              "github.com/modelcontextprotocol/go-sdk",
+              "github.com/cucumber/godog",
+            ]
+        unit-scope:
+          files:
+            [
+              "$test",
+              "!**/*_integration_test.go",
+              "!**/*_e2e_test.go",
+              "!**/*_integration_internal_test.go",
+              "!**/*_e2e_internal_test.go",
+              "!**/in/cli/environment_internal_test.go",
+              "!**/in/graphql/integration_internal_test.go",
+              "!**/behaviour/backend_disk_internal_test.go",
+              "!**/behaviour/e2e_suite_internal_test.go",
+              "!**/behaviour/integration_suite_internal_test.go",
+              "!**/conformance/exemption_pairs_internal_test.go",
+            ]
+          deny:
+            - { pkg: os/exec, desc: "unit scope starts no process; inject a runner double" }
+            - { pkg: net$, desc: "unit scope opens no socket" }
+            - { pkg: database/sql$, desc: "unit scope opens no database" }
+            - { pkg: math/rand$, desc: "unit scope is deterministic" }
+            - { pkg: math/rand/v2$, desc: "unit scope is deterministic" }
+            - { pkg: crypto/rand$, desc: "unit scope is deterministic" }
   exclusions:
+    # The gqlgen output carries the standard "Code generated ... DO NOT EDIT." header; its generator owns its shape.
+    generated: strict
+    warn-unused: true
     rules:
-      # Production code legitimately uses the file system, the environment, and processes behind its adapters.
-      - linters:
-          - forbidigo
-          - depguard
-        path-except: '_test\.go$'
+      - path: (_test\.go$|(^|/)tests/)
+        linters: [err113, wrapcheck, mnd]
+      # The generated MCP tools spell their JSON schema with the literal schema keywords, so each schema reads as the
+      # wire shape it sends; a named constant would hide that shape.
+      - path: ^internal/adapters/in/mcp/operation_tools\.go$
+        linters: [goconst]
+      # core-clock judges the one application package of the app, the conformance use case, which reads no clock.
+      # The adapters and the composition root may read the real clock; architecture_test.go holds the clock rule of
+      # each of them, so it, not this rule, keeps the clock out of connectorspec and the test seams.
+      - path-except: ^internal/conformance/
+        linters: [forbidigo]
+        text: core-clock
+      # Only the process entry point may end the process.
+      - path: (^|/)(cmd/[^/]+/)?main\.go$
+        linters: [forbidigo]
+        text: only main ends the process
+      - path: _test\.go$
+        linters: [forbidigo]
+        text: core-clock|only main ends the process
+      # The hermetic rules judge unit tests only: production code reaches the outside world behind its adapters.
+      - path-except: _test\.go$
+        linters: [forbidigo]
+        text: a unit test|a skipped test
+      # A file with the integration or e2e build tag is not a unit test, so the hermetic rules skip it.
+      - path: _(integration|e2e)(_internal)?_test\.go$|^internal/adapters/in/(cli/environment|graphql/integration)_internal_test\.go$|^tests/behaviour/(backend_disk|e2e_suite|integration_suite)_internal_test\.go$|^tests/conformance/exemption_pairs_internal_test\.go$
+        linters: [forbidigo]
+        text: a unit test|a skipped test
+      # Test code runs the binaries it built and reads the files it wrote; no suppression comment is needed.
+      # Each rule is named; never widen this to non-test paths.
+      - path: (_test\.go$|(^|/)tests/)
+        linters: [gosec]
+        text: "G204:|G304:|G302:|G306:|G101:|G122:|G702:|G703:"
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false

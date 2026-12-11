@@ -135,7 +135,7 @@ Exemptions](../../repo-governance/development/behaviour-driven-development/001-b
   alternative proof is `retriever-cli:test:e2e`. No library declares `test:e2e`. Four e2e-tagged test files under
   `libs/*/behaviour/e2e/` are compiled by the `vet` and `build` targets, but no target runs them. Their scenarios are
   not yet run by any gate.
-- **Hermetic unit tests.** The architecture guard in `apps/retriever-cli/tests/architecture/hermetic_test.go` reads each
-  untagged test file and flags calls to the environment, the disk, processes, sockets, and the real clock.
+- **Hermetic unit tests.** The architecture guard in `apps/retriever-cli/tests/architecture/hermetic_internal_test.go`
+  reads each untagged test file and flags calls to the environment, the disk, processes, sockets, and the real clock.
 - **Network denial.** No gate yet runs `test:quick` with the network denied. The gate inventory records this check as
   pending. Until it runs, the guard above is the only enforcement of the unit-level network rule.

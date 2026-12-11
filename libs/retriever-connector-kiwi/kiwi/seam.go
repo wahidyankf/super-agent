@@ -72,48 +72,69 @@ func seamFromEnv(getenv func(string) string, readFile func(string) ([]byte, erro
 	caFile := getenv(CAFileEnv)
 	timeoutText := getenv(TimeoutEnv)
 	if base == "" {
-		switch {
-		case caFile != "":
-			return Seam{}, errSeamNeedsBase
-		case timeoutText != "":
-			return Seam{}, errSeamTimeoutNeedsBase
-		}
-		return Seam{}, nil
+		return Seam{}, settingsWithoutBase(caFile, timeoutText)
 	}
-
-	u, parseErr := url.Parse(base)
-	switch {
-	case parseErr != nil:
-		return Seam{}, errSeamBaseNotParsed
-	case u.Scheme != "https":
-		return Seam{}, fmt.Errorf("%s must be an https URL: %w", BaseURLEnv, domain.ErrHTTPSRequired)
-	case u.User != nil:
-		return Seam{}, errSeamUserInfo
-	case !isLoopbackHost(u.Hostname()):
-		return Seam{}, errSeamNotLoopback
-	case caFile == "":
-		return Seam{}, errSeamNeedsCAFile
+	if err := checkSeamBase(base, caFile); err != nil {
+		return Seam{}, err
 	}
 	timeout, err := parseSeamTimeout(timeoutText)
 	if err != nil {
 		return Seam{}, err
 	}
+	client, err := seamClient(caFile, readFile)
+	if err != nil {
+		return Seam{}, err
+	}
+	return Seam{BaseURL: base, Client: client, Timeout: timeout, Enabled: true}, nil
+}
 
+// settingsWithoutBase refuses a CA file or a timeout set with no base URL. With neither set, the seam is off and the
+// result is nil.
+func settingsWithoutBase(caFile, timeoutText string) error {
+	switch {
+	case caFile != "":
+		return errSeamNeedsBase
+	case timeoutText != "":
+		return errSeamTimeoutNeedsBase
+	}
+	return nil
+}
+
+// checkSeamBase checks the base URL of the seam: an https URL with no user information whose host is a loopback IP
+// address. A base URL needs a CA file too.
+func checkSeamBase(base, caFile string) error {
+	parsed, parseErr := url.Parse(base)
+	switch {
+	case parseErr != nil:
+		return errSeamBaseNotParsed
+	case parsed.Scheme != "https":
+		return fmt.Errorf("%s must be an https URL: %w", BaseURLEnv, domain.ErrHTTPSRequired)
+	case parsed.User != nil:
+		return errSeamUserInfo
+	case !isLoopbackHost(parsed.Hostname()):
+		return errSeamNotLoopback
+	case caFile == "":
+		return errSeamNeedsCAFile
+	}
+	return nil
+}
+
+// seamClient returns a client that trusts only the certificates of the CA file, follows no redirect, and uses no proxy.
+func seamClient(caFile string, readFile func(string) ([]byte, error)) (*http.Client, error) {
 	pemBytes, readErr := readFile(caFile)
 	if readErr != nil {
 		// The file's path is not repeated: it is a local path, and the error names the variable only.
-		return Seam{}, errSeamCAUnreadable
+		return nil, errSeamCAUnreadable
 	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(pemBytes) {
-		return Seam{}, errSeamNoCertificate
+		return nil, errSeamNoCertificate
 	}
 	transport := &http.Transport{
 		Proxy:           nil,
 		TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
 	}
-	client := &http.Client{Transport: transport, CheckRedirect: refuseRedirects}
-	return Seam{BaseURL: base, Client: client, Timeout: timeout, Enabled: true}, nil
+	return &http.Client{Transport: transport, CheckRedirect: refuseRedirects}, nil
 }
 
 // isLoopbackHost reports whether host is a loopback IP address. A name is never loopback here, so the seam does not

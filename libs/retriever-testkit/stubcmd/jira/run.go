@@ -28,6 +28,9 @@ import (
 	"github.com/wahidyankf/super-agent/libs/retriever-testkit/jirastub"
 )
 
+// caFileMode keeps the written CA file to its owner.
+const caFileMode = 0o600
+
 // errNoCAFile reports a run that names no -ca-file.
 var errNoCAFile = errors.New("the -ca-file flag is required")
 
@@ -53,14 +56,16 @@ type Host struct {
 	Notify     func(parent context.Context, signals ...os.Signal) (context.Context, context.CancelFunc)
 }
 
-// Real is the host of a process: the real files, clock, TLS server, and stop signals.
-var Real = Host{
-	ReadFile:   os.ReadFile,
-	WriteFile:  os.WriteFile,
-	CreateFile: openRecordFile,
-	Now:        time.Now,
-	Serve:      serveTLS,
-	Notify:     signal.NotifyContext,
+// Real returns the host of a process: the real files, clock, TLS server, and stop signals.
+func Real() Host {
+	return Host{
+		ReadFile:   os.ReadFile,
+		WriteFile:  os.WriteFile,
+		CreateFile: openRecordFile,
+		Now:        time.Now,
+		Serve:      serveTLS,
+		Notify:     signal.NotifyContext,
+	}
 }
 
 // serveTLS starts h on a real loopback port with the stub certificate.
@@ -84,9 +89,13 @@ type config struct {
 	recordFile  string // where each received request is appended as one JSON line
 }
 
+// recordFileMode keeps the record file to its owner, because it holds the requests a test made.
+const recordFileMode = 0o600
+
 // openRecordFile opens the record file for appending, creating it when it does not exist.
 func openRecordFile(name string) (io.WriteCloser, error) {
-	return os.OpenFile(name, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	//nolint:gosec,wrapcheck // G304: the path is the -record flag; recorderFor wraps the error with what it opened
+	return os.OpenFile(name, os.O_CREATE|os.O_APPEND|os.O_WRONLY, recordFileMode)
 }
 
 // running is a started stub: the stub, its TLS server, and the open record file, if any.
@@ -106,21 +115,21 @@ func (r running) stop() {
 		r.server.Stop()
 	}
 	if r.record != nil {
-		_ = r.record.Close()
+		_ = r.record.Close() //nolint:errcheck // the stub is stopping; a record that cannot close is read as it stands
 	}
 }
 
 // newStub builds the stub that cfg describes: the -config file when one is named, otherwise the flags. Its clock is h.Now.
-func newStub(h Host, cfg config) (*jirastub.Stub, error) {
+func newStub(host Host, cfg config) (*jirastub.Stub, error) {
 	if cfg.configFile == "" {
 		stub := jirastub.New(cfg.email, cfg.token)
 		if cfg.faultStatus > 0 {
 			stub.SetFault(jirastub.Fault{Path: cfg.faultPath, Status: cfg.faultStatus, RetryAfter: cfg.retryAfter})
 		}
-		stub.SetClock(h.Now)
+		stub.SetClock(host.Now)
 		return stub, nil
 	}
-	data, err := h.ReadFile(cfg.configFile)
+	data, err := host.ReadFile(cfg.configFile)
 	if err != nil {
 		return nil, fmt.Errorf("read the config file: %w", err)
 	}
@@ -130,50 +139,51 @@ func newStub(h Host, cfg config) (*jirastub.Stub, error) {
 	}
 	stub := jirastub.New("", "")
 	stub.ApplyConfig(c)
-	stub.SetClock(h.Now)
+	stub.SetClock(host.Now)
 	return stub, nil
 }
 
 // recorderFor opens the record file and returns the hook that appends each request to it, and the file to close.
 func recorderFor(h Host, path string) (func(jirastub.Request), io.Closer, error) {
-	f, err := h.CreateFile(path)
+	sink, err := h.CreateFile(path)
 	if err != nil {
 		return nil, nil, fmt.Errorf("open the record file: %w", err)
 	}
 	var mu sync.Mutex
-	enc := json.NewEncoder(f)
+	enc := json.NewEncoder(sink)
 	hook := func(req jirastub.Request) {
 		mu.Lock()
 		defer mu.Unlock()
+		//nolint:errcheck,errchkjson // the record is best effort: a failed write leaves a short record, which its reader reports
 		_ = enc.Encode(req)
 	}
-	return hook, f, nil
+	return hook, sink, nil
 }
 
 // startStub serves the stub over TLS, and writes its certificate to cfg.caFile. A fault applies to every request whose path
 // starts with faultPath, when faultStatus is set. The caller stops the result.
-func startStub(h Host, cfg config) (running, error) {
-	stub, err := newStub(h, cfg)
+func startStub(host Host, cfg config) (running, error) {
+	stub, err := newStub(host, cfg)
 	if err != nil {
 		return running{}, err
 	}
 	out := running{stub: stub}
 	if cfg.recordFile != "" {
-		hook, closer, err := recorderFor(h, cfg.recordFile)
-		if err != nil {
-			return running{}, err
+		hook, closer, recordErr := recorderFor(host, cfg.recordFile)
+		if recordErr != nil {
+			return running{}, recordErr
 		}
 		stub.SetRecorder(hook)
 		out.record = closer
 	}
-	server, err := h.Serve(stub)
+	server, err := host.Serve(stub)
 	if err != nil {
 		out.stop()
 		return running{}, fmt.Errorf("start the TLS server: %w", err)
 	}
 	out.server = server
 	certificate := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.DER})
-	if err := h.WriteFile(cfg.caFile, certificate, 0o600); err != nil {
+	if err := host.WriteFile(cfg.caFile, certificate, caFileMode); err != nil {
 		out.stop()
 		return running{}, fmt.Errorf("write the CA file: %w", err)
 	}
@@ -182,7 +192,7 @@ func startStub(h Host, cfg config) (running, error) {
 
 // run parses the flags, starts the stub, prints its address to stdout, and waits until ctx is done or a stop signal arrives.
 // Flag diagnostics go to stderr.
-func run(ctx context.Context, args []string, stdout, stderr io.Writer, h Host) error {
+func run(ctx context.Context, args []string, stdout, stderr io.Writer, host Host) error {
 	flags := flag.NewFlagSet("jirastubcmd", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	caFile := flags.String("ca-file", "", "where to write the PEM certificate of the stub")
@@ -194,7 +204,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, h Host) e
 	configFile := flags.String("config", "", "a JSON jirastub.Config file that replaces -email, -token, and the fault flags")
 	recordFile := flags.String("record", "", "append each received request to this file as one JSON line")
 	if err := flags.Parse(args); err != nil {
-		return err
+		return err //nolint:wrapcheck // the flag package names the flag, and the command prints its error as it is
 	}
 	if *caFile == "" {
 		return errNoCAFile
@@ -203,7 +213,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, h Host) e
 		return errNoCredentials
 	}
 
-	r, err := startStub(h, config{
+	running, err := startStub(host, config{
 		caFile:      *caFile,
 		email:       *email,
 		token:       *token,
@@ -216,12 +226,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, h Host) e
 	if err != nil {
 		return err
 	}
-	defer r.stop()
+	defer running.stop()
 
-	ctx, stop := h.Notify(ctx, os.Interrupt, syscall.SIGTERM)
+	ctx, stop := host.Notify(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	fmt.Fprintf(stdout, "jira stub listening on %s\n", r.server.URL)
+	fmt.Fprintf(stdout, "jira stub listening on %s\n", running.server.URL) //nolint:errcheck // a caller that cannot read the line never connects
 
 	<-ctx.Done()
 	return nil
@@ -230,7 +240,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, h Host) e
 // Run runs the command and returns the process status: 0 on success, and 1 after printing the error to stderr.
 func Run(args []string, stdout, stderr io.Writer, h Host) int {
 	if err := run(context.Background(), args, stdout, stderr, h); err != nil {
-		fmt.Fprintln(stderr, err)
+		fmt.Fprintln(stderr, err) //nolint:errcheck // the status already reports the failure
 		return 1
 	}
 	return 0

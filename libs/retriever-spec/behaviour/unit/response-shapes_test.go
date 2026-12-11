@@ -28,16 +28,17 @@ func shapeOp(responseBlock string) string {
 	return fmt.Sprintf(shapeOpTemplate, responseBlock)
 }
 
-// mergeBlock returns a response block that merges count lists, each labelled with one lower-case letter.
-func mergeBlock(count int, labelField string) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "      merge:\n        label_field: %s\n        lists:\n", labelField)
-	for i := 0; i < count; i++ {
+// mergeBlock returns a response block that merges count lists, each labelled with one lower-case letter, under the
+// label field source.
+func mergeBlock(count int) string {
+	var data strings.Builder
+	data.WriteString("      merge:\n        label_field: source\n        lists:\n")
+	for i := range count {
 		label := string(rune('a' + i))
-		fmt.Fprintf(&b, "          - items: /%s\n            label: %s\n            fields:\n              id:\n                pointer: /id\n",
+		fmt.Fprintf(&data, "          - items: /%s\n            label: %s\n            fields:\n              id:\n                pointer: /id\n",
 			label, label)
 	}
-	return b.String()
+	return data.String()
 }
 
 // treeOp is a tree read at index four: its items list holds nodes that each carry a required id.
@@ -69,16 +70,20 @@ const treeOp = `  - id: example-wiki.docs.tree
 
 // @scenario specs/libs/retriever-spec/behaviours/response-shapes.feature: A response that names two reply shapes at once is refused at the response
 func TestResponseNamingTwoReplyShapesAtOnceIsRefusedAtTheResponse(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name, block string
 	}{
 		{"items and first", "      items: /items\n      first: /items\n"},
-		{"merge and items", mergeBlock(2, "source") + "      items: /items\n"},
-		{"merge and first", mergeBlock(2, "source") + "      first: /items\n"},
-		{"merge and top-level fields", mergeBlock(2, "source") + "      fields:\n        id:\n          pointer: /id\n"},
+		{"merge and items", mergeBlock(2) + "      items: /items\n"},
+		{"merge and first", mergeBlock(2) + "      first: /items\n"},
+		{"merge and top-level fields", mergeBlock(2) + "      fields:\n        id:\n          pointer: /id\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			requireRefusedAt(t, withOps(shapeOp(c.block)), "/operations/4/response")
 		})
 	}
@@ -86,6 +91,8 @@ func TestResponseNamingTwoReplyShapesAtOnceIsRefusedAtTheResponse(t *testing.T) 
 
 // @scenario specs/libs/retriever-spec/behaviours/response-shapes.feature: A merge of lists is accepted only with two to eight lists
 func TestMergeOfListsIsAcceptedOnlyWithTwoToEightLists(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		count   int
 		verdict string
@@ -95,11 +102,13 @@ func TestMergeOfListsIsAcceptedOnlyWithTwoToEightLists(t *testing.T) {
 		{8, "accepted"},
 		{9, "refused"},
 	}
-	for _, c := range cases {
-		t.Run(fmt.Sprintf("%d lists", c.count), func(t *testing.T) {
-			r := validate(withOps(shapeOp(mergeBlock(c.count, "source"))))
-			if r.Valid() != (c.verdict == "accepted") {
-				t.Fatalf("the spec is valid = %v; want %s. findings:\n%s", r.Valid(), c.verdict, text(r))
+	for _, item := range cases {
+		t.Run(fmt.Sprintf("%d lists", item.count), func(t *testing.T) {
+			t.Parallel()
+
+			r := validate(withOps(shapeOp(mergeBlock(item.count))))
+			if r.Valid() != (item.verdict == "accepted") {
+				t.Fatalf("the spec is valid = %v; want %s. findings:\n%s", r.Valid(), item.verdict, text(r))
 			}
 		})
 	}
@@ -107,6 +116,8 @@ func TestMergeOfListsIsAcceptedOnlyWithTwoToEightLists(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/response-shapes.feature: A merge label or label field that is not lower-case is refused at that label
 func TestMergeLabelOrLabelFieldThatIsNotLowerCaseIsRefusedAtThatLabel(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name, old, repl, path string
 	}{
@@ -125,7 +136,9 @@ func TestMergeLabelOrLabelFieldThatIsNotLowerCaseIsRefusedAtThatLabel(t *testing
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			doc := withOps(shapeOp(mergeBlock(2, "source")))
+			t.Parallel()
+
+			doc := withOps(shapeOp(mergeBlock(2)))
 			requireRefusedAt(t, mutate(t, doc, c.old, c.repl), c.path)
 		})
 	}
@@ -133,6 +146,8 @@ func TestMergeLabelOrLabelFieldThatIsNotLowerCaseIsRefusedAtThatLabel(t *testing
 
 // @scenario specs/libs/retriever-spec/behaviours/response-shapes.feature: A first-item read is accepted when its response names only the first list
 func TestFirstItemReadIsAcceptedWhenItsResponseNamesOnlyTheFirstList(t *testing.T) {
+	t.Parallel()
+
 	const firstOp = `  - id: example-wiki.docs.first
     summary: Read the first document.
     access: read
@@ -158,24 +173,36 @@ func TestFirstItemReadIsAcceptedWhenItsResponseNamesOnlyTheFirstList(t *testing.
 
 // @scenario specs/libs/retriever-spec/behaviours/response-shapes.feature: A tree read is accepted when it rides on an items list and names a required id
 func TestTreeReadIsAcceptedWhenItRidesOnAnItemsListAndNamesARequiredID(t *testing.T) {
+	t.Parallel()
+
 	requireAccepted(t, withOps(treeOp))
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/response-shapes.feature: A tree read that breaks its shape is refused at the part that breaks it
 func TestTreeReadThatBreaksItsShapeIsRefusedAtThePartThatBreaksIt(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name, old, repl, path string
 	}{
-		{"has no items list to ride on", "      items: /items\n      fields:\n        id:\n          pointer: /id\n          required: true\n",
-			"      fields:\n        id:\n          pointer: /id\n          required: true\n", "/operations/4/response/items"},
-		{"also names a first item", "      items: /items\n      fields:\n        id:\n          pointer: /id\n          required: true\n",
+		{
+			"has no items list to ride on", "      items: /items\n      fields:\n        id:\n          pointer: /id\n          required: true\n",
+			"      fields:\n        id:\n          pointer: /id\n          required: true\n", "/operations/4/response/items",
+		},
+		{
+			"also names a first item", "      items: /items\n      fields:\n        id:\n          pointer: /id\n          required: true\n",
 			"      items: /items\n      first: /items\n      fields:\n        id:\n          pointer: /id\n          required: true\n",
-			"/operations/4/response"},
-		{"sets a depth cap above 64", "        depth_field: depth\n", "        depth_field: depth\n        max_depth: 65\n",
-			"/operations/4/response/tree/max_depth"},
+			"/operations/4/response",
+		},
+		{
+			"sets a depth cap above 64", "        depth_field: depth\n", "        depth_field: depth\n        max_depth: 65\n",
+			"/operations/4/response/tree/max_depth",
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			requireRefusedAt(t, mutate(t, withOps(treeOp), c.old, c.repl), c.path)
 		})
 	}
@@ -183,12 +210,16 @@ func TestTreeReadThatBreaksItsShapeIsRefusedAtThePartThatBreaksIt(t *testing.T) 
 
 // @scenario specs/libs/retriever-spec/behaviours/response-shapes.feature: A tree read whose reply holds no required id field is refused at the tree
 func TestTreeReadWhoseReplyHoldsNoRequiredIDFieldIsRefusedAtTheTree(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, withOps(treeOp), "        id:\n          pointer: /id\n          required: true\n", "        name:\n          pointer: /name\n")
 	requireRefusedAt(t, doc, "/operations/4/response/tree")
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/response-shapes.feature: A read that names the exact unavailable message of its method is accepted
 func TestReadNamingExactUnavailableMessageOfItsMethodIsAccepted(t *testing.T) {
+	t.Parallel()
+
 	const legacyOp = `  - id: example-wiki.docs.legacy
     summary: Read a legacy document.
     access: read

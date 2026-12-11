@@ -10,7 +10,7 @@ import (
 	"crypto/x509/pkix"
 	"errors"
 	"math/big"
-	"net"
+	"net" //nolint:depguard // the Network port dials a net.Conn; net.Pipe joins two ends in memory, so no socket opens
 	"net/http"
 	"net/netip"
 	"sync/atomic"
@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 )
 
@@ -53,7 +54,7 @@ func (p *pipeNetwork) network() engine.Network {
 			}
 			client, server := net.Pipe()
 			go func() {
-				defer server.Close()
+				defer server.Close() //nolint:errcheck // the close of a net.Pipe end never fails
 				tc := tls.Server(server, &tls.Config{Certificates: []tls.Certificate{p.cert}, MinVersion: tls.VersionTLS12})
 				p.behave(tc, &p.hits)
 			}()
@@ -93,13 +94,13 @@ func pipeCertificate(t *testing.T) (tls.Certificate, *x509.CertPool) {
 }
 
 // guardedWriteEngine builds an engine that uses the guarded transport over a pipe network.
-func guardedWriteEngine(t *testing.T, n *pipeNetwork) *engine.Engine {
+func guardedWriteEngine(t *testing.T, pipe *pipeNetwork) *engine.Engine {
 	t.Helper()
 	eng, err := engine.New(loadSpec(t), testSource(t), engine.Ports{
 		Credentials: &fakeCredentials{},
 		Clock:       &fakeClock{},
-		Network:     n.network(),
-		Roots:       n.roots,
+		Network:     pipe.network(),
+		Roots:       pipe.roots,
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -110,6 +111,8 @@ func guardedWriteEngine(t *testing.T, n *pipeNetwork) *engine.Engine {
 // TestS5_AWriteToAPrivateAddressIsRefusedBeforeAnyDial checks that a source name that resolves to a private address is
 // refused before the dialer runs, so the write never reaches the address and its outcome is known.
 func TestS5_AWriteToAPrivateAddressIsRefusedBeforeAnyDial(t *testing.T) {
+	t.Parallel()
+
 	var dials atomic.Int32
 	private := engine.Network{
 		Lookup: func(context.Context, string) ([]netip.Addr, error) {
@@ -126,7 +129,7 @@ func TestS5_AWriteToAPrivateAddressIsRefusedBeforeAnyDial(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	_, err = eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs))
+	_, err = eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
 	if !errors.Is(err, engine.ErrNetworkRefused) {
 		t.Fatalf("err = %v, want ErrNetworkRefused", err)
 	}
@@ -144,18 +147,20 @@ func TestS5_AWriteToAPrivateAddressIsRefusedBeforeAnyDial(t *testing.T) {
 // TestAWriteWhoseDialFailsIsKnownAndSendsNothing checks that a connection that never opens is a known failure. The
 // write did not leave, so the outcome is not unknown.
 func TestAWriteWhoseDialFailsIsKnownAndSendsNothing(t *testing.T) {
-	n := newPipeNetwork(t, func(*tls.Conn, *atomic.Int32) {})
-	n.dialErr = errors.New("the test dialer refuses the connection")
-	eng := guardedWriteEngine(t, n)
-	_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs))
+	t.Parallel()
+
+	pipe := newPipeNetwork(t, func(*tls.Conn, *atomic.Int32) {})
+	pipe.dialErr = errors.New("the test dialer refuses the connection")
+	eng := guardedWriteEngine(t, pipe)
+	_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
 	if !errors.Is(err, domain.ErrUnreachable) {
 		t.Fatalf("err = %v, want ErrUnreachable", err)
 	}
 	if errors.Is(err, domain.ErrWriteOutcomeUnknown) {
 		t.Fatal("a dial that failed reported an unknown outcome, but no request was sent")
 	}
-	if n.hits.Load() != 0 {
-		t.Fatalf("the source received %d requests after a failed dial", n.hits.Load())
+	if pipe.hits.Load() != 0 {
+		t.Fatalf("the source received %d requests after a failed dial", pipe.hits.Load())
 	}
 }
 
@@ -163,17 +168,19 @@ func TestAWriteWhoseDialFailsIsKnownAndSendsNothing(t *testing.T) {
 // source closes the connection at once, so the write's outcome is known, as the Go connectors decide it. Its error is the
 // unreachable error, not the unknown outcome.
 func TestAWriteWhoseHandshakeFailsIsKnownAndSendsNothing(t *testing.T) {
-	n := newPipeNetwork(t, func(*tls.Conn, *atomic.Int32) {})
-	eng := guardedWriteEngine(t, n)
-	_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs))
+	t.Parallel()
+
+	pipe := newPipeNetwork(t, func(*tls.Conn, *atomic.Int32) {})
+	eng := guardedWriteEngine(t, pipe)
+	_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
 	if !errors.Is(err, domain.ErrUnreachable) {
 		t.Fatalf("err = %v, want ErrUnreachable", err)
 	}
 	if errors.Is(err, domain.ErrWriteOutcomeUnknown) {
 		t.Fatal("a handshake that failed reported an unknown outcome, but no request was sent")
 	}
-	if n.dials.Load() != 1 || n.hits.Load() != 0 {
-		t.Fatalf("dials = %d, requests = %d; want one dial and no request", n.dials.Load(), n.hits.Load())
+	if pipe.dials.Load() != 1 || pipe.hits.Load() != 0 {
+		t.Fatalf("dials = %d, requests = %d; want one dial and no request", pipe.dials.Load(), pipe.hits.Load())
 	}
 }
 
@@ -181,20 +188,22 @@ func TestAWriteWhoseHandshakeFailsIsKnownAndSendsNothing(t *testing.T) {
 // request, and then breaks before a reply. The request reached the source, so the outcome is unknown and the write is
 // sent once.
 func TestAWriteCutAfterTheRequestLeftIsAnUnknownOutcomeOverTheGuardedTransport(t *testing.T) {
-	n := newPipeNetwork(t, func(conn *tls.Conn, hits *atomic.Int32) {
-		if err := conn.Handshake(); err != nil {
+	t.Parallel()
+
+	pipe := newPipeNetwork(t, func(conn *tls.Conn, hits *atomic.Int32) {
+		if err := conn.HandshakeContext(t.Context()); err != nil {
 			return
 		}
 		if _, err := http.ReadRequest(bufio.NewReader(conn)); err == nil {
 			hits.Add(1)
 		}
 	})
-	eng := guardedWriteEngine(t, n)
-	_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs))
+	eng := guardedWriteEngine(t, pipe)
+	_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
 	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
 		t.Fatalf("err = %v, want ErrWriteOutcomeUnknown", err)
 	}
-	if n.hits.Load() != 1 || n.dials.Load() != 1 {
-		t.Fatalf("dials = %d, requests received = %d; want one connection and one request", n.dials.Load(), n.hits.Load())
+	if pipe.hits.Load() != 1 || pipe.dials.Load() != 1 {
+		t.Fatalf("dials = %d, requests received = %d; want one connection and one request", pipe.dials.Load(), pipe.hits.Load())
 	}
 }

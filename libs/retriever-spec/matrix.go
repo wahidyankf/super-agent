@@ -28,7 +28,7 @@ const (
 // this in its constructor, so a model that breaks the matrix is refused before any request.
 func AccessMethodAllowed(access, method string, readOverPost bool) bool {
 	switch access {
-	case "read":
+	case accessRead:
 		switch method {
 		case "GET", "HEAD":
 			return !readOverPost
@@ -49,41 +49,41 @@ func AccessMethodAllowed(access, method string, readOverPost bool) bool {
 // read a read. The validation and the engine constructor both call it, so a model built by hand meets the same refusals as
 // a document. Each finding names the field path and a fixed rule.
 func CheckAccessMatrix(s *Spec) []Finding {
-	var fs []Finding
-	for i, op := range s.Operations {
+	var findings []Finding
+	for i, operation := range s.Operations {
 		base := "/operations/" + strconv.Itoa(i)
-		if !AccessMethodAllowed(op.Access, op.Method, op.ReadOverPost) {
-			fs = append(fs, finding(base+"/method", ruleMatrix))
+		if !AccessMethodAllowed(operation.Access, operation.Method, operation.ReadOverPost) {
+			findings = append(findings, finding(base+"/method", ruleMatrix))
 		}
-		if op.ReadOverPost {
-			fs = append(fs, checkPostRead(op, base)...)
+		if operation.ReadOverPost {
+			findings = append(findings, checkPostRead(operation, base)...)
 		}
 	}
-	return fs
+	return findings
 }
 
 // checkPostRead checks the rules of a POST read that the matrix does not state: the body is present, the spec sets no
 // content type, no parameter resolves a name, and the body nests within the depth limit. The schema and the slot rules
 // check the rest of the body.
-func checkPostRead(op Operation, base string) []Finding {
-	var fs []Finding
-	if op.Body == nil {
-		fs = append(fs, finding(base+"/body", ruleBodyMissing))
+func checkPostRead(operation Operation, base string) []Finding {
+	var findings []Finding
+	if operation.Body == nil {
+		findings = append(findings, finding(base+"/body", ruleBodyMissing))
 	}
-	for name := range op.Headers {
+	for name := range operation.Headers {
 		if strings.EqualFold(name, "Content-Type") {
-			fs = append(fs, finding(base+"/headers/"+safeName(name), reservedRule))
+			findings = append(findings, finding(base+"/headers/"+safeName(name), reservedRule))
 		}
 	}
-	for j, p := range op.Params {
+	for j, p := range operation.Params {
 		if p.Resolve != nil {
-			fs = append(fs, finding(paramAt(base, j)+"/resolve", ruleResolve))
+			findings = append(findings, finding(paramAt(base, j)+"/resolve", ruleResolve))
 		}
 	}
-	if BodyDepth(op.Body) > MaxPostBodyDepth {
-		fs = append(fs, finding(base+"/body", ruleDepth))
+	if BodyDepth(operation.Body) > MaxPostBodyDepth {
+		findings = append(findings, finding(base+"/body", ruleDepth))
 	}
-	return fs
+	return findings
 }
 
 // BodyDepth returns how many levels a decoded JSON value nests. A scalar nests none, and each object or list adds one level,
@@ -91,13 +91,13 @@ func checkPostRead(op Operation, base string) []Finding {
 // adds a level the template does not show.
 func BodyDepth(v any) int {
 	var children []any
-	switch x := v.(type) {
+	switch node := v.(type) {
 	case map[string]any:
-		for _, child := range x {
+		for _, child := range node {
 			children = append(children, child)
 		}
 	case []any:
-		children = x
+		children = node
 	default:
 		return 0
 	}
@@ -112,17 +112,17 @@ func BodyDepth(v any) int {
 
 // bodySlotNames returns the names of the whole {{name}} slots of a body, at every depth, in sorted order.
 func bodySlotNames(v any, out map[string]bool) {
-	switch x := v.(type) {
+	switch node := v.(type) {
 	case string:
-		if m := bodySlotPattern.FindStringSubmatch(x); m != nil {
+		if m := bodySlotPattern.FindStringSubmatch(node); m != nil {
 			out[m[1]] = true
 		}
 	case map[string]any:
-		for _, child := range x {
+		for _, child := range node {
 			bodySlotNames(child, out)
 		}
 	case []any:
-		for _, child := range x {
+		for _, child := range node {
 			bodySlotNames(child, out)
 		}
 	}

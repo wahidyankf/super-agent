@@ -2,6 +2,7 @@ package outlinestub
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 )
@@ -162,71 +163,111 @@ var opaqueKeys = map[string]bool{
 
 // presenterKeys are the keys each presenter sends, by presenter name.
 var presenterKeys = map[string][]string{
-	"user": {"id", "name", "avatarUrl", "color", "role", "isSuspended", "createdAt", "updatedAt", "deletedAt",
-		"lastActiveAt", "timezone", "email", "language", "preferences", "notificationSettings", "invitedBy"},
-	"team": {"id", "name", "description", "avatarUrl", "sharing", "memberCollectionCreate", "memberTeamCreate",
+	"user": {
+		"id", "name", "avatarUrl", "color", "role", "isSuspended", "createdAt", "updatedAt", "deletedAt",
+		"lastActiveAt", "timezone", "email", "language", "preferences", "notificationSettings", "invitedBy",
+	},
+	"team": {
+		"id", "name", "description", "avatarUrl", "sharing", "memberCollectionCreate", "memberTeamCreate",
 		"defaultCollectionId", "documentEmbeds", "guestSignin", "passkeysEnabled", "subdomain", "domain", "url",
-		"defaultUserRole", "inviteRequired", "allowedDomains", "preferences", "guidanceMCP", "plan", "entitlements"},
-	"group": {"id", "name", "description", "icon", "color", "externalId", "memberCount", "disableMentions",
-		"externalGroup", "createdAt", "updatedAt"},
-	"externalGroup": {"id", "externalId", "name", "groupId", "provider", "displayName", "authenticationProviderId",
-		"lastSyncedAt", "createdAt", "updatedAt"},
+		"defaultUserRole", "inviteRequired", "allowedDomains", "preferences", "guidanceMCP", "plan", "entitlements",
+	},
+	"group": {
+		"id", "name", "description", "icon", "color", "externalId", "memberCount", "disableMentions",
+		"externalGroup", "createdAt", "updatedAt",
+	},
+	"externalGroup": {
+		"id", "externalId", "name", "groupId", "provider", "displayName", "authenticationProviderId",
+		"lastSyncedAt", "createdAt", "updatedAt",
+	},
 	"groupMembership": {"id", "groupId", "documentId", "collectionId", "permission", "sourceId"},
 	"groupUser":       {"id", "userId", "groupId", "permission", "createdById", "createdBy", "createdAt", "user"},
 	"membership":      {"id", "userId", "documentId", "collectionId", "permission", "createdById", "sourceId", "index"},
 	"navigationNode":  {"id", "title", "url", "children"},
-	"document": {"id", "url", "urlId", "title", "data", "icon", "color", "tasks", "language", "createdAt", "createdBy",
+	"document": {
+		"id", "url", "urlId", "title", "data", "icon", "color", "tasks", "language", "createdAt", "createdBy",
 		"updatedAt", "updatedBy", "publishedAt", "archivedAt", "deprecatedReason", "deletedAt", "deletedBy",
 		"collaboratorIds", "revision", "fullWidth", "preferences", "collectionId", "parentDocumentId", "lastViewedAt",
-		"isCollectionDeleted", "backlinkIds", "isPublic"},
-	"collection": {"id", "url", "urlId", "name", "data", "description", "sort", "icon", "color", "createdAt",
+		"isCollectionDeleted", "backlinkIds", "isPublic",
+	},
+	"collection": {
+		"id", "url", "urlId", "name", "data", "description", "sort", "icon", "color", "createdAt",
 		"updatedAt", "archivedBy", "index", "sharing", "commenting", "templateManagement", "permission", "ownerId",
 		"deletedAt", "archivedAt", "deprecatedReason", "sourceMetadata", "externalId", "externalName", "createdByName",
 		// sort is the stored order of the collection: a field and a direction.
-		"field", "direction"},
-	"comment": {"id", "data", "documentId", "parentCommentId", "createdBy", "createdById", "resolvedAt", "resolvedBy",
-		"resolvedById", "createdAt", "updatedAt", "reactions", "anchorText"},
-	"revision": {"id", "documentId", "title", "name", "data", "text", "icon", "color", "collaborators",
-		"sourceMetadata", "authType", "createdAt", "createdBy", "createdById", "deletedAt"},
-	"share": {"id", "sourceTitle", "sourcePath", "collectionId", "documentId", "documentTitle", "documentUrl",
+		"field", "direction",
+	},
+	"comment": {
+		"id", "data", "documentId", "parentCommentId", "createdBy", "createdById", "resolvedAt", "resolvedBy",
+		"resolvedById", "createdAt", "updatedAt", "reactions", "anchorText",
+	},
+	"revision": {
+		"id", "documentId", "title", "name", "data", "text", "icon", "color", "collaborators",
+		"sourceMetadata", "authType", "createdAt", "createdBy", "createdById", "deletedAt",
+	},
+	"share": {
+		"id", "sourceTitle", "sourcePath", "collectionId", "documentId", "documentTitle", "documentUrl",
 		"published", "url", "urlId", "createdBy", "includeChildDocuments", "allowIndexing", "allowSubscriptions",
-		"showLastUpdated", "showTOC", "title", "iconUrl", "lastAccessedAt", "views", "domain", "createdAt", "updatedAt"},
-	"template": {"id", "url", "urlId", "title", "data", "icon", "color", "createdAt", "createdBy", "updatedAt",
-		"updatedBy", "deletedAt", "publishedAt", "fullWidth", "collectionId"},
+		"showLastUpdated", "showTOC", "title", "iconUrl", "lastAccessedAt", "views", "domain", "createdAt", "updatedAt",
+	},
+	"template": {
+		"id", "url", "urlId", "title", "data", "icon", "color", "createdAt", "createdBy", "updatedAt",
+		"updatedBy", "deletedAt", "publishedAt", "fullWidth", "collectionId",
+	},
 	"pin":          {"id", "documentId", "collectionId", "index", "createdAt", "updatedAt"},
 	"star":         {"id", "documentId", "collectionId", "index", "createdAt", "updatedAt"},
 	"subscription": {"id", "userId", "documentId", "collectionId", "event", "createdAt", "updatedAt"},
 	"searchQuery":  {"id", "query", "source", "createdAt", "answer", "score"},
 	"searchHit":    {"context", "ranking", "document"},
-	"documentInsight": {"date", "period", "viewCount", "viewerCount", "commentCount", "reactionCount",
-		"revisionCount", "editorCount"},
+	"documentInsight": {
+		"date", "period", "viewCount", "viewerCount", "commentCount", "reactionCount",
+		"revisionCount", "editorCount",
+	},
 	"view": {"id", "documentId", "count", "firstViewedAt", "lastViewedAt", "userId", "user"},
 	// value is the secret of the key. The router sends it on apiKeys.list, and Retriever must not print it.
-	"apiKey": {"id", "user", "userId", "name", "scope", "value", "last4", "createdAt", "updatedAt", "expiresAt",
-		"lastActiveAt"},
+	"apiKey": {
+		"id", "user", "userId", "name", "scope", "value", "last4", "createdAt", "updatedAt", "expiresAt",
+		"lastActiveAt",
+	},
 	// settings is opaque (see opaqueKeys). The provider has no secret key of its own.
 	"authenticationProvider": {"id", "name", "providerId", "createdAt", "isEnabled", "isConnected", "settings"},
-	"import": {"id", "name", "service", "state", "documentCount", "error", "createdBy", "createdById", "createdAt",
-		"updatedAt"},
-	"integration": {"id", "type", "userId", "collectionId", "authenticationId", "service", "events", "settings",
-		"url", "channel", "measurementId", "instanceUrl", "scriptName", "createdAt", "updatedAt"},
+	"import": {
+		"id", "name", "service", "state", "documentCount", "error", "createdBy", "createdById", "createdAt",
+		"updatedAt",
+	},
+	"integration": {
+		"id", "type", "userId", "collectionId", "authenticationId", "service", "events", "settings",
+		"url", "channel", "measurementId", "instanceUrl", "scriptName", "createdAt", "updatedAt",
+	},
 	// clientSecret is sent only to a token with the manage scope (presentOAuthClient, includeSecret).
-	"oauthClient": {"id", "name", "description", "developerName", "developerUrl", "avatarUrl", "clientId",
-		"clientSecret", "clientType", "redirectUris", "published", "lastActiveAt", "createdAt", "updatedAt"},
+	"oauthClient": {
+		"id", "name", "description", "developerName", "developerUrl", "avatarUrl", "clientId",
+		"clientSecret", "clientType", "redirectUris", "published", "lastActiveAt", "createdAt", "updatedAt",
+	},
 	// The client inside an authorization is the published view (presentPublishedOAuthClient), which has no secret.
-	"oauthAuthentication": {"id", "userId", "oauthClientId", "oauthClient", "scope", "lastActiveAt", "createdAt",
-		"name", "description", "developerName", "developerUrl", "avatarUrl", "clientId", "published"},
+	"oauthAuthentication": {
+		"id", "userId", "oauthClientId", "oauthClient", "scope", "lastActiveAt", "createdAt",
+		"name", "description", "developerName", "developerUrl", "avatarUrl", "clientId", "published",
+	},
 	"emoji":      {"id", "name", "teamId", "url", "createdBy", "createdById", "createdAt", "updatedAt"},
 	"attachment": {"userId", "documentId", "contentType", "name", "id", "url", "size"},
-	"event": {"id", "name", "modelId", "userId", "actorId", "authType", "actorIpAddress", "collectionId",
-		"documentId", "createdAt", "data", "changes", "actor"},
-	"fileOperation": {"id", "type", "format", "name", "state", "error", "size", "collectionId", "documentId", "user",
-		"createdAt", "updatedAt"},
-	"accessRequest": {"id", "documentId", "userId", "user", "teamId", "status", "responderId", "responder",
-		"respondedAt", "createdAt", "updatedAt"},
-	"notification": {"id", "viewedAt", "accessRequestId", "accessRequestStatus", "archivedAt", "createdAt", "event",
+	"event": {
+		"id", "name", "modelId", "userId", "actorId", "authType", "actorIpAddress", "collectionId",
+		"documentId", "createdAt", "data", "changes", "actor",
+	},
+	"fileOperation": {
+		"id", "type", "format", "name", "state", "error", "size", "collectionId", "documentId", "user",
+		"createdAt", "updatedAt",
+	},
+	"accessRequest": {
+		"id", "documentId", "userId", "user", "teamId", "status", "responderId", "responder",
+		"respondedAt", "createdAt", "updatedAt",
+	},
+	"notification": {
+		"id", "viewedAt", "accessRequestId", "accessRequestStatus", "archivedAt", "createdAt", "event",
 		"userId", "actorId", "actor", "commentId", "comment", "documentId", "document", "revisionId", "collectionId",
-		"groupId", "group", "data"},
+		"groupId", "group", "data",
+	},
 	"reaction":     {"id", "emoji", "commentId", "user", "userId", "createdAt", "updatedAt"},
 	"relationship": {"id", "type", "documentId", "reverseDocumentId", "userId", "createdAt", "updatedAt"},
 	"installation": {"version", "latestVersion", "versionsBehind"},
@@ -504,7 +545,7 @@ func VerifiedEnvelope(method string) ([]string, bool) {
 func CheckReplyKeys(method string, body []byte) error {
 	allowed, ok := RouterKeys(method)
 	if !ok {
-		return fmt.Errorf("the router key table has no entry for %s", method)
+		return fmt.Errorf("%w for %s", errNoRouterEntry, method)
 	}
 	var root any
 	if err := json.Unmarshal(body, &root); err != nil {
@@ -513,28 +554,34 @@ func CheckReplyKeys(method string, body []byte) error {
 	return checkKeys(method, root, allowed)
 }
 
-// checkKeys walks v and returns an error for the first object key that allowed does not hold.
-func checkKeys(method string, v any, allowed map[string]bool) error {
-	switch x := v.(type) {
+// errNoRouterEntry and errKeyNotSent are the two ways a stated reply fails the router key table.
+var (
+	errNoRouterEntry = errors.New("the router key table has no entry")
+	errKeyNotSent    = errors.New("which the router does not send for that method")
+)
+
+// checkKeys walks node and returns an error for the first object key that allowed does not hold.
+func checkKeys(method string, node any, allowed map[string]bool) error {
+	switch typed := node.(type) {
 	case map[string]any:
-		keys := make([]string, 0, len(x))
-		for k := range x {
+		keys := make([]string, 0, len(typed))
+		for k := range typed {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		for _, k := range keys {
-			if !allowed[k] {
-				return fmt.Errorf("the reply for %s has the key %q, which the router does not send for that method", method, k)
+		for _, key := range keys {
+			if !allowed[key] {
+				return fmt.Errorf("the reply for %s has the key %q, %w", method, key, errKeyNotSent)
 			}
-			if opaqueKeys[k] {
+			if opaqueKeys[key] {
 				continue
 			}
-			if err := checkKeys(method, x[k], allowed); err != nil {
+			if err := checkKeys(method, typed[key], allowed); err != nil {
 				return err
 			}
 		}
 	case []any:
-		for _, item := range x {
+		for _, item := range typed {
 			if err := checkKeys(method, item, allowed); err != nil {
 				return err
 			}

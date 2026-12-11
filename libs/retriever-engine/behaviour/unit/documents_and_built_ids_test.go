@@ -7,8 +7,9 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // wireIssueDocOps is the document read of one issue: a title, the metadata lines with their skip, default, valid, and join
@@ -206,6 +207,8 @@ func wireIssueDocRead(t *testing.T, body string) (string, error) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/documents-and-built-ids.feature: Markup in a summary or a field value stays text in the document
 func TestDocumentValuesStayLiteralText(t *testing.T) {
+	t.Parallel()
+
 	body := `{"key":"EXAMPLE-12","fields":{"summary":"Fix [link](https://x.test)","issuetype":{"name":"**Bug**"}}}`
 	doc, err := wireIssueDocRead(t, body)
 	if err != nil {
@@ -222,6 +225,8 @@ func TestDocumentValuesStayLiteralText(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/documents-and-built-ids.feature: A metadata line with an empty value is skipped where its layout skips it and kept where it does not
 func TestDocumentSkipsEmptyLinesOnlyWhereTheLayoutSkips(t *testing.T) {
+	t.Parallel()
+
 	doc, err := wireIssueDocRead(t, `{"key":"EXAMPLE-12","fields":{"summary":"Login fails"}}`)
 	if err != nil {
 		t.Fatalf("Read: %v", err)
@@ -238,6 +243,8 @@ func TestDocumentSkipsEmptyLinesOnlyWhereTheLayoutSkips(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/documents-and-built-ids.feature: An unassigned value shows its default and a null description ends the document with empty text
 func TestDocumentShowsDefaultsAndEndsWithoutALineBreak(t *testing.T) {
+	t.Parallel()
+
 	doc, err := wireIssueDocRead(t, `{"key":"EXAMPLE-12","fields":{"summary":"Login fails","assignee":null,"description":null}}`)
 	if err != nil {
 		t.Fatalf("Read: %v", err)
@@ -254,6 +261,8 @@ func TestDocumentShowsDefaultsAndEndsWithoutALineBreak(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/documents-and-built-ids.feature: A full document of an object with every field renders the title, each metadata line, and the converted description
 func TestDocumentOfAFullObjectHoldsEveryLineInLayoutOrder(t *testing.T) {
+	t.Parallel()
+
 	doc, err := wireIssueDocRead(t, wireIssueDocBody)
 	if err != nil {
 		t.Fatalf("Read: %v", err)
@@ -279,22 +288,23 @@ func TestDocumentOfAFullObjectHoldsEveryLineInLayoutOrder(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/documents-and-built-ids.feature: A document layout on a list read is refused before any request
 func TestDocumentLayoutOnAListIsRefused(t *testing.T) {
+	t.Parallel()
+
 	layout := rebindSpec(t, wireIssueDocOps).Operations[0].Response.Document
 	base := rebindSpec(t, wireBuiltListOps)
 	model := *base
 	ops := append([]spec.Operation(nil), base.Operations...)
 	ops[0].Response.Document = layout
 	model.Operations = ops
-	rt := rebindReplies(rebindJSON(200, "{}"))
-	eng, err := engine.New(&model, rebindSource(t), wirePorts(&rebindClock{}, rt))
-	var inv *spec.InvalidError
-	if !errors.As(err, &inv) {
+	rebindTransport := rebindReplies(rebindJSON(200, "{}"))
+	eng, err := engine.New(&model, rebindSource(t), wirePorts(&rebindClock{}, rebindTransport))
+	if _, ok := errors.AsType[*spec.InvalidError](err); !ok {
 		t.Fatalf("err = %v, want the spec refusal", err)
 	}
 	if eng != nil {
 		t.Fatal("an engine was returned for a document layout on a list")
 	}
-	if n := len(rt.seen()); n != 0 {
+	if n := len(rebindTransport.seen()); n != 0 {
 		t.Fatalf("the refused model sent %d requests, want 0", n)
 	}
 }
@@ -303,6 +313,8 @@ func TestDocumentLayoutOnAListIsRefused(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/documents-and-built-ids.feature: A browse URL is built from the endpoint origin and ignores a URL that the reply holds
 func TestBrowseURLIsBuiltFromTheEndpointOrigin(t *testing.T) {
+	t.Parallel()
+
 	const planted = "https://attacker.example/evil"
 	s := rebindSpec(t, wireBuiltOps)
 	rt := rebindReplies(rebindJSON(200, `{"key":"EXAMPLE-12","self":"`+planted+`"}`))
@@ -320,6 +332,8 @@ func TestBrowseURLIsBuiltFromTheEndpointOrigin(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/documents-and-built-ids.feature: A reply key outside the issue-key shape fails the read and the error names the field, never the value
 func TestBuiltIDKeyOutsideTheShapeFailsNamingTheField(t *testing.T) {
+	t.Parallel()
+
 	const planted = "not-a-key"
 	s := rebindSpec(t, wireBuiltOps)
 	rt := rebindReplies(rebindJSON(200, `{"key":"`+planted+`"}`))
@@ -340,6 +354,8 @@ func TestBuiltIDKeyOutsideTheShapeFailsNamingTheField(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/documents-and-built-ids.feature: A project key is the text before the last hyphen of the key
 func TestProjectKeyIsTheTextBeforeTheLastHyphen(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, wireBuiltOps)
 	rt := rebindReplies(rebindJSON(200, `{"key":"EXAMPLE-12","self":"https://docs.example.test/x"}`))
 	eng := rebindEngine(t, s, rt, &rebindClock{})
@@ -359,6 +375,8 @@ func TestProjectKeyIsTheTextBeforeTheLastHyphen(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/documents-and-built-ids.feature: A built identifier whose key is <problem> fails the read naming the field
 func TestBuiltIDKeyThatIsMissingOrNotTextFails(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		problem string
 		body    string
@@ -368,6 +386,8 @@ func TestBuiltIDKeyThatIsMissingOrNotTextFails(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.problem, func(t *testing.T) {
+			t.Parallel()
+
 			s := rebindSpec(t, wireBuiltOps)
 			rt := rebindReplies(rebindJSON(200, c.body))
 			eng := rebindEngine(t, s, rt, &rebindClock{})
@@ -386,6 +406,8 @@ func TestBuiltIDKeyThatIsMissingOrNotTextFails(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/documents-and-built-ids.feature: A list read builds the identifiers of each item from that item's own key
 func TestListReadBuildsEachItemFromItsOwnKey(t *testing.T) {
+	t.Parallel()
+
 	s := rebindSpec(t, wireBuiltListOps)
 	rt := rebindReplies(rebindJSON(200, `{"items":[{"key":"ALPHA-1"},{"key":"BETA-22"}]}`))
 	eng := rebindEngine(t, s, rt, &rebindClock{})
@@ -407,6 +429,8 @@ func TestListReadBuildsEachItemFromItsOwnKey(t *testing.T) {
 //
 // @scenario specs/libs/retriever-engine/behaviours/documents-and-built-ids.feature: A built URL past the shared output budget fails with the reply-size error
 func TestBuiltURLPastTheBudgetFailsWithTheReplySizeError(t *testing.T) {
+	t.Parallel()
+
 	const body = `{"key":"EXAMPLE-12"}`
 	s := wireCapped(t, 40, wireLinkOps)
 	rt := rebindReplies(rebindJSON(200, body))

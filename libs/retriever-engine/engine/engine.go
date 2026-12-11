@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,7 +22,7 @@ import (
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // The limits that a spec may only lower. A spec value above the default is ignored, and a zero value keeps the default.
@@ -45,6 +46,14 @@ const (
 	// envelope, the same slack the S9 cap keeps for 65 tree levels. No spec field sets it, so the owner can still
 	// veto it at review.
 	treeJSONDepth = 146
+)
+
+// The words of a spec that the engine compares against.
+const (
+	accessRead    = "read"
+	inBody        = "body"
+	formatStrings = "strings"
+	pagingNone    = "none"
 )
 
 // Clock supplies the time limit of one request and the waits between two tries. A test passes a fake, so no unit test
@@ -122,50 +131,73 @@ var (
 
 // New builds an engine for one source of a validated spec. It refuses a source of another kind, a host that the spec's
 // host suffixes do not bind, a port that is missing, and a model that the spec rules would refuse.
-func New(model *spec.Spec, src domain.Source, p Ports, opts ...Option) (*Engine, error) {
-	if model == nil || p.Credentials == nil || p.Clock == nil {
-		return nil, ErrNotConfigured
-	}
-	if model.Kind != src.Kind().String() {
-		return nil, domain.ErrWrongSourceKind
-	}
-	if !bindsHost(model.Endpoint.HostSuffix, src.Endpoint().Host()) {
-		return nil, domain.ErrInvalidEndpoint
-	}
-	if model.Auth.Type == "basic" && p.Identities == nil {
-		return nil, ErrNotConfigured
-	}
-	if p.Transport == nil && (p.Network.Lookup == nil || p.Network.Dial == nil) {
-		return nil, ErrNotConfigured
+func New(model *spec.Spec, src domain.Source, ports Ports, opts ...Option) (*Engine, error) {
+	if err := checkNew(model, src, ports); err != nil {
+		return nil, err
 	}
 	if err := checkSpecShape(model); err != nil {
 		return nil, err
 	}
-	e := &Engine{
+	built := &Engine{
 		model:    model,
 		src:      src,
-		ports:    p,
+		ports:    ports,
 		base:     "https://" + src.Endpoint().Host(),
 		ops:      make(map[domain.OperationID]spec.Operation, len(model.Operations)),
 		roles:    make(map[string]spec.Operation),
-		timeout:  capDuration(defaultTimeout, model.Limits.TimeoutSeconds),
+		timeout:  capDuration(model.Limits.TimeoutSeconds),
 		maxReply: capInt(defaultMaxReply, model.Limits.MaxReplyBytes),
 	}
 	for _, opt := range opts {
-		opt(e)
+		opt(built)
 	}
-	rt := p.Transport
+	rt := ports.Transport
 	if rt == nil {
-		rt = guardedTransport(p.Network, e.allowPrivate, p.Roots)
+		rt = guardedTransport(ports.Network, built.allowPrivate, ports.Roots)
 	}
-	e.client = &http.Client{Transport: rt, CheckRedirect: refuseRedirects}
+	built.client = &http.Client{Transport: rt, CheckRedirect: refuseRedirects}
 	for _, o := range model.Operations {
-		e.ops[domain.OperationID(o.ID)] = o
-		if o.Role != "" && o.Access == "read" {
-			e.roles[o.Role] = o
+		built.ops[domain.OperationID(o.ID)] = o
+		if o.Role != "" && o.Access == accessRead {
+			built.roles[o.Role] = o
 		}
 	}
-	return e, nil
+	return built, nil
+}
+
+// checkNew refuses what New cannot build an engine from, in this order: a missing model, credential port, or clock; a
+// source of another kind or on a host the spec does not bind; and a missing port that the spec or the transport needs.
+func checkNew(model *spec.Spec, src domain.Source, ports Ports) error {
+	if model == nil || ports.Credentials == nil || ports.Clock == nil {
+		return ErrNotConfigured
+	}
+	if err := checkSource(model, src); err != nil {
+		return err
+	}
+	return checkPorts(model, ports)
+}
+
+// checkSource refuses a source of another kind than the spec, or on a host that the spec does not bind.
+func checkSource(model *spec.Spec, src domain.Source) error {
+	if model.Kind != src.Kind().String() {
+		return domain.ErrWrongSourceKind
+	}
+	if !bindsHost(model.Endpoint.HostSuffix, src.Endpoint().Host()) {
+		return domain.ErrInvalidEndpoint
+	}
+	return nil
+}
+
+// checkPorts refuses basic authentication with no identity port, and an engine with neither a transport nor a whole
+// network port.
+func checkPorts(model *spec.Spec, ports Ports) error {
+	if model.Auth.Type == "basic" && ports.Identities == nil {
+		return ErrNotConfigured
+	}
+	if ports.Transport == nil && (ports.Network.Lookup == nil || ports.Network.Dial == nil) {
+		return ErrNotConfigured
+	}
+	return nil
 }
 
 // refuseRedirects stops the client at the first redirect, so the 3xx reply is read and refused, never followed.
@@ -177,21 +209,21 @@ func refuseRedirects(*http.Request, []*http.Request) error {
 // converter fails before any request is sent. An argument the spec does not declare, or one of the wrong kind, fails the
 // same way.
 func (e *Engine) Read(ctx context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
-	o, ok := e.ops[op]
+	operation, ok := e.ops[op]
 	if !ok {
 		return domain.Record{}, domain.ErrUnsupportedOperation
 	}
-	if o.Access != "read" {
+	if operation.Access != accessRead {
 		return domain.Record{}, domain.ErrWrongOperationClass
 	}
-	bound, err := operations.Bind(rowOf(o), args.Values())
+	bound, err := operations.Bind(rowOf(operation), args.Values())
 	if err != nil {
 		return domain.Record{}, err
 	}
-	if err := unsupported(o); err != nil {
+	if err := unsupported(operation); err != nil {
 		return domain.Record{}, err
 	}
-	return e.run(ctx, o, bound)
+	return e.run(ctx, operation, bound)
 }
 
 // ListCollections returns the collections of the source, read by the spec's list-collections operation.
@@ -217,9 +249,17 @@ func (e *Engine) CollectionTree(ctx context.Context, id domain.CollectionID) ([]
 	}
 	var out []domain.TreeNode
 	for _, item := range rec.Items() {
-		node := domain.TreeNode{ID: item.Str("id"), Title: item.Str("title"), URL: item.Str("url")}
+		node := domain.TreeNode{
+			ID:       item.Str("id"),
+			Title:    item.Str("title"),
+			URL:      item.Str("url"),
+			ParentID: nil,
+			Depth:    0,
+		}
 		if d, ok := item.Get("depth"); ok {
-			node.Depth, _ = d.(int)
+			if depth, isInt := d.(int); isInt {
+				node.Depth = depth
+			}
 		}
 		if parent, ok := item.Get("parent_id"); ok {
 			if p, isText := parent.(string); isText {
@@ -249,7 +289,7 @@ func (e *Engine) Document(ctx context.Context, id domain.DocumentID) (domain.Sou
 // roleRead runs the read operation that the spec gives a gateway role. The one identifier is passed under the parameter
 // name the role needs, and a role with no parameter takes none.
 func (e *Engine) roleRead(ctx context.Context, role, param, value string) (domain.Record, error) {
-	o, ok := e.roles[role]
+	operation, ok := e.roles[role]
 	if !ok {
 		return domain.Record{}, domain.ErrUnsupportedOperation
 	}
@@ -257,30 +297,30 @@ func (e *Engine) roleRead(ctx context.Context, role, param, value string) (domai
 	if param != "" {
 		raw = map[string]any{param: value}
 	}
-	return e.Read(ctx, domain.OperationID(o.ID), domain.NewArgs(raw))
+	return e.Read(ctx, domain.OperationID(operation.ID), domain.NewArgs(raw))
 }
 
 // run sends the request of a bound read, follows its pages, and maps the reply. The output budget is shared by every
 // page of one read, so a read cannot build more output than one reply may hold. A read with a declared fallback runs
 // under runWithFallback instead, so both requests share the time limit.
-func (e *Engine) run(ctx context.Context, o spec.Operation, args domain.Args) (domain.Record, error) {
+func (e *Engine) run(ctx context.Context, operation spec.Operation, args domain.Args) (domain.Record, error) {
 	budget := e.maxReply
-	if o.Fallback != nil {
-		return e.runWithFallback(ctx, o, args, &budget)
+	if operation.Fallback != nil {
+		return e.runWithFallback(ctx, operation, args, &budget)
 	}
-	switch pagingStyle(o) {
+	switch pagingStyle(operation) {
 	case "offset":
-		return e.readOffset(ctx, o, args, &budget)
+		return e.readOffset(ctx, operation, args, &budget)
 	case "cursor":
-		return e.readCursor(ctx, o, args, &budget)
+		return e.readCursor(ctx, operation, args, &budget)
 	case "page-all":
-		return e.readPageAll(ctx, o, args, &budget)
+		return e.readPageAll(ctx, operation, args, &budget)
 	}
-	root, err := e.fetch(ctx, o, args, nil)
+	root, err := e.fetch(ctx, operation, args, nil)
 	if err != nil {
 		return domain.Record{}, err
 	}
-	return mapReply(o, args, root, &budget, e.base)
+	return mapReply(operation, args, root, &budget, e.base)
 }
 
 // fetch renders the request of one page and sends it. A refused argument or header fails here, before any request.
@@ -317,14 +357,14 @@ func unsupported(o spec.Operation) error {
 // HTML converter is unserved, so an operation naming it fails closed before any request is sent. The ADF, hostname,
 // editor-data, and Jira converters are served, so they never refuse. The fields of each list of a merge meet the same
 // refusal.
-func converterUnsupported(o spec.Operation) error {
-	for _, f := range o.Response.Fields {
+func converterUnsupported(operation spec.Operation) error {
+	for _, f := range operation.Response.Fields {
 		if f.Convert == "markdown-from-html" {
 			return domain.ErrUnsupportedOperation
 		}
 	}
-	if o.Response.Merge != nil {
-		for _, l := range o.Response.Merge.Lists {
+	if operation.Response.Merge != nil {
+		for _, l := range operation.Response.Merge.Lists {
 			for _, f := range l.Fields {
 				if f.Convert == "markdown-from-html" {
 					return domain.ErrUnsupportedOperation
@@ -340,19 +380,19 @@ func converterUnsupported(o spec.Operation) error {
 // rides on items. A read of one object with the key echo checks the mapped reply after mapping: the text at the
 // pointer must equal the request argument exactly. A read of one object with a document renders the layout from the
 // mapped record into the markdown output field.
-func mapReply(o spec.Operation, args domain.Args, root any, budget *int, base string) (domain.Record, error) {
-	if o.Response.First != "" {
-		return firstRecord(o, root, budget, base)
+func mapReply(operation spec.Operation, args domain.Args, root any, budget *int, base string) (domain.Record, error) {
+	if operation.Response.First != "" {
+		return firstRecord(operation, root, budget, base)
 	}
-	if o.Response.Merge != nil {
-		items, err := mergeRecords(o, root, budget, base)
+	if operation.Response.Merge != nil {
+		items, err := mergeRecords(operation, root, budget, base)
 		if err != nil {
 			return domain.Record{}, err
 		}
 		return domain.NewList(items), nil
 	}
-	if o.Response.Items != "" {
-		items, err := pageItems(o, args, root, budget, base)
+	if operation.Response.Items != "" {
+		items, err := pageItems(operation, args, root, budget, base)
 		if err != nil {
 			return domain.Record{}, err
 		}
@@ -362,15 +402,15 @@ func mapReply(o spec.Operation, args domain.Args, root any, budget *int, base st
 	if !ok {
 		return domain.Record{}, domain.ErrUnexpectedResponse
 	}
-	rec, err := mapRecord(o.Response.Fields, obj, budget, base)
+	rec, err := mapRecord(operation.Response.Fields, obj, budget, base)
 	if err != nil {
 		return domain.Record{}, err
 	}
-	if err := checkEchoValue(o, args, root); err != nil {
+	if err := checkEchoValue(operation, args, root); err != nil {
 		return domain.Record{}, err
 	}
-	if o.Response.Document != nil {
-		return renderDocument(o, rec, budget)
+	if operation.Response.Document != nil {
+		return renderDocument(operation, rec, budget)
 	}
 	return rec, nil
 }
@@ -378,7 +418,7 @@ func mapReply(o spec.Operation, args domain.Args, root any, budget *int, base st
 // pagingStyle returns the paging style of an operation, and "none" when it has no paging.
 func pagingStyle(o spec.Operation) string {
 	if o.Pagination == nil {
-		return "none"
+		return pagingNone
 	}
 	return o.Pagination.Style
 }
@@ -396,12 +436,13 @@ func bindsHost(suffixes []string, host string) bool {
 	return false
 }
 
-// capDuration returns the spec's time limit in seconds when it is lower than the default, and the default otherwise.
-func capDuration(def time.Duration, seconds int) time.Duration {
-	if seconds > 0 && time.Duration(seconds)*time.Second < def {
+// capDuration returns the spec's time limit in seconds when it is lower than the default timeout, and the default
+// timeout otherwise.
+func capDuration(seconds int) time.Duration {
+	if seconds > 0 && time.Duration(seconds)*time.Second < defaultTimeout {
 		return time.Duration(seconds) * time.Second
 	}
-	return def
+	return defaultTimeout
 }
 
 // capInt returns the spec's value when it is positive and lower than the default, and the default otherwise.
@@ -412,19 +453,16 @@ func capInt(def, value int) int {
 	return def
 }
 
-// reservedHeaders are the header names that no spec may set, because the engine sets the key, the host, the length, and
-// the cookies itself. The names compare without case.
-var reservedHeaders = []string{"authorization", "cookie", "host", "content-length"}
+// reservedHeaders returns the header names that no spec may set, because the engine sets the key, the host, the
+// length, and the cookies itself. The names compare without case.
+func reservedHeaders() []string {
+	return []string{"authorization", "cookie", "host", "content-length"}
+}
 
 // reservedHeader reports whether a header name is one that a spec may not set.
 func reservedHeader(name string) bool {
 	lower := strings.ToLower(name)
-	for _, r := range reservedHeaders {
-		if lower == r {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(reservedHeaders(), lower)
 }
 
 // checkSpecShape refuses a model that a validated spec would refuse. A model built by hand goes through the same rules,
@@ -432,43 +470,58 @@ func reservedHeader(name string) bool {
 // The access matrix and the rules of a POST read are re-checked here too, so a label that the matrix forbids never reaches
 // a request.
 func checkSpecShape(model *spec.Spec) error {
-	fs := spec.CheckAccessMatrix(model)
-	fs = append(fs, spec.CheckObjectFields(model)...)
-	fs = append(fs, spec.CheckResponseShape(model)...)
-	fs = append(fs, spec.CheckMerge(model)...)
-	fs = append(fs, spec.CheckTree(model)...)
-	fs = append(fs, spec.CheckFallback(model)...)
-	fs = append(fs, spec.CheckPageEnd(model)...)
-	fs = append(fs, spec.CheckEcho(model)...)
-	fs = append(fs, spec.CheckBuiltFields(model)...)
-	fs = append(fs, spec.CheckDocument(model)...)
-	fs = append(fs, spec.CheckQueryKeys(model)...)
-	for i, o := range model.Operations {
-		base := "/operations/" + strconv.Itoa(i)
-		if !pathOK(o.Path) {
-			fs = append(fs, specFinding(base+"/path", "has a segment that is not a literal or one whole slot"))
-		}
-		for name := range o.Headers {
-			if reservedHeader(name) {
-				fs = append(fs, specFinding(base+"/headers", "names a header that the engine sets itself"))
-			}
-		}
-		for _, pointer := range pointersOf(o) {
-			if pointer != "" && !strings.HasPrefix(pointer, "/") {
-				fs = append(fs, specFinding(base+"/response", "has a pointer that does not start with a slash"))
-			}
-		}
-		for name, f := range o.Response.Fields {
-			if f.Format != "" && f.Format != "id" && f.Format != "uuid" && f.Format != "share-id" &&
-				f.Format != "strings" {
-				fs = append(fs, specFinding(base+"/response/fields/"+name+"/format", "is not id, uuid, share-id, or strings"))
-			}
-		}
+	findings := spec.CheckAccessMatrix(model)
+	findings = append(findings, spec.CheckObjectFields(model)...)
+	findings = append(findings, spec.CheckResponseShape(model)...)
+	findings = append(findings, spec.CheckMerge(model)...)
+	findings = append(findings, spec.CheckTree(model)...)
+	findings = append(findings, spec.CheckFallback(model)...)
+	findings = append(findings, spec.CheckPageEnd(model)...)
+	findings = append(findings, spec.CheckEcho(model)...)
+	findings = append(findings, spec.CheckBuiltFields(model)...)
+	findings = append(findings, spec.CheckDocument(model)...)
+	findings = append(findings, spec.CheckQueryKeys(model)...)
+	for i, operation := range model.Operations {
+		findings = append(findings, operationShapeFindings("/operations/"+strconv.Itoa(i), operation)...)
 	}
-	if len(fs) > 0 {
-		return &spec.InvalidError{Findings: fs}
+	if len(findings) > 0 {
+		return &spec.InvalidError{Findings: findings}
 	}
 	return nil
+}
+
+// operationShapeFindings returns the findings of one operation of a model: its path, its headers, its pointers, and
+// the formats of its fields. base is the pointer of the operation in the spec.
+func operationShapeFindings(base string, operation spec.Operation) []spec.Finding {
+	var findings []spec.Finding
+	if !pathOK(operation.Path) {
+		findings = append(findings, specFinding(base+"/path", "has a segment that is not a literal or one whole slot"))
+	}
+	for name := range operation.Headers {
+		if reservedHeader(name) {
+			findings = append(findings, specFinding(base+"/headers", "names a header that the engine sets itself"))
+		}
+	}
+	for _, pointer := range pointersOf(operation) {
+		if pointer != "" && !strings.HasPrefix(pointer, "/") {
+			findings = append(findings, specFinding(base+"/response", "has a pointer that does not start with a slash"))
+		}
+	}
+	for name, f := range operation.Response.Fields {
+		if !knownFormat(f.Format) {
+			findings = append(findings, specFinding(base+"/response/fields/"+name+"/format", "is not id, uuid, share-id, or strings"))
+		}
+	}
+	return findings
+}
+
+// knownFormat reports whether a field format is one the engine maps: none, id, uuid, share-id, or strings.
+func knownFormat(format string) bool {
+	switch format {
+	case "", "id", "uuid", "share-id", formatStrings:
+		return true
+	}
+	return false
 }
 
 // pathOK reports whether every segment of a path is a literal or one whole slot, and no segment starts with a dot.
@@ -476,7 +529,7 @@ func pathOK(path string) bool {
 	if !strings.HasPrefix(path, "/") {
 		return false
 	}
-	for _, seg := range strings.Split(path[1:], "/") {
+	for seg := range strings.SplitSeq(path[1:], "/") {
 		if strings.HasPrefix(seg, ".") {
 			return false
 		}
@@ -491,31 +544,31 @@ func pathOK(path string) bool {
 // lists of a merge with the pointers of each of their fields, the fields with the pointers of each nested sub-field,
 // the key echo pointer, the built ID pointers, and the cursor. The label field of a merge is a constant, never a
 // pointer.
-func pointersOf(o spec.Operation) []string {
-	out := []string{o.Response.Items, o.Response.First}
-	if o.Response.Echo != nil {
-		out = append(out, o.Response.Echo.Pointer)
+func pointersOf(operation spec.Operation) []string {
+	out := []string{operation.Response.Items, operation.Response.First}
+	if operation.Response.Echo != nil {
+		out = append(out, operation.Response.Echo.Pointer)
 	}
-	for _, f := range o.Response.Fields {
+	for _, f := range operation.Response.Fields {
 		out = append(out, fieldPointers(f)...)
 	}
-	if o.Response.Merge != nil {
-		for _, l := range o.Response.Merge.Lists {
+	if operation.Response.Merge != nil {
+		for _, l := range operation.Response.Merge.Lists {
 			out = append(out, l.Items)
 			for _, f := range l.Fields {
 				out = append(out, fieldPointers(f)...)
 			}
 		}
 	}
-	if o.Response.Tree != nil {
-		out = append(out, o.Response.Tree.Children)
+	if operation.Response.Tree != nil {
+		out = append(out, operation.Response.Tree.Children)
 	}
-	if o.Pagination != nil {
-		out = append(out, o.Pagination.NextPointer)
-		out = append(out, o.Pagination.LastPointer)
+	if operation.Pagination != nil {
+		out = append(out, operation.Pagination.NextPointer)
+		out = append(out, operation.Pagination.LastPointer)
 	}
-	if o.Response.Truncated != nil {
-		out = append(out, o.Response.Truncated.Token, o.Response.Truncated.Last)
+	if operation.Response.Truncated != nil {
+		out = append(out, operation.Response.Truncated.Token, operation.Response.Truncated.Last)
 	}
 	return out
 }
@@ -523,7 +576,9 @@ func pointersOf(o spec.Operation) []string {
 // fieldPointers returns every JSON pointer that one response field names: its pointer, its fallback pointer, its
 // built ID pointer, and the pointers of each nested sub-field.
 func fieldPointers(f spec.Field) []string {
-	out := []string{f.Pointer, f.FallbackPointer, f.ProjectKey, f.IssueID, f.CollectionID, f.BrowseURL}
+	const pointersPerField = 6
+	out := make([]string, 0, pointersPerField*(1+len(f.Object)))
+	out = append(out, f.Pointer, f.FallbackPointer, f.ProjectKey, f.IssueID, f.CollectionID, f.BrowseURL)
 	for _, name := range sortedKeys(f.Object) {
 		sub := f.Object[name]
 		out = append(out, sub.Pointer, sub.FallbackPointer, sub.ProjectKey, sub.IssueID, sub.CollectionID, sub.BrowseURL)

@@ -30,21 +30,25 @@ working directory and the process environment.
 
 ## Files
 
-- `world_test.go`: the state of one scenario and the three levels it runs at.
-- `backend_test.go`: where a level keeps a scenario; the in-memory backend and its export sink.
-- `backend_disk_test.go`: the disk backend and the built binary, tagged `integration || e2e`.
-- `inprocess_wiring_test.go`: the in-process wiring, mirrored from `cmd/retriever`.
-- `stubs_test.go`: the stub lifecycle and the seam variables. It loads the synthetic Outline replies.
-- `process_test.go`: the `serve` and `mcp` sessions and the GraphQL request.
-- `steps_cli_test.go`, `steps_stub_test.go`, `steps_process_test.go`, `steps_connectors_test.go`: the step definitions.
-- `steps_plugin_test.go`: the step definitions for the plugin catalog, plugin-file, and process-count steps.
-- `plugin_fakes_test.go`: the in-memory plugin files, fake process, and start error the unit level uses.
-- `connector_fixtures_test.go`: the example wiki spec and its variants, which the connector steps write into the scenario.
-- `spec_runtime_test.go`: how the in-process levels reach a spec source. The unit level answers from the replay stubs in
-  memory, behind a network that refuses every call.
-- `spec_loopback_integration_test.go`: the integration level's spec source, the loopback stub of `tests/specstub`. It is
-  tagged `integration`, so the unit and end-to-end builds never import the stub.
-- `suite_test.go`, `unit_suite_test.go`, `integration_suite_test.go`, `e2e_suite_test.go`: the suite entry points.
+- `world_internal_test.go`: the state of one scenario and the three levels it runs at.
+- `backend_internal_test.go`: where a level keeps a scenario; the in-memory backend and its export sink.
+- `backend_disk_internal_test.go`: the disk backend and the built binary, tagged `integration || e2e`.
+- `inprocess_wiring_internal_test.go`: the in-process wiring, mirrored from `internal/wiring`.
+- `stubs_internal_test.go`: the stub lifecycle and the seam variables. It loads the synthetic Outline replies.
+- `process_internal_test.go`: the `serve` and `mcp` sessions and the GraphQL request.
+- `steps_cli_internal_test.go`, `steps_stub_internal_test.go`, `steps_process_internal_test.go`,
+  `steps_connectors_internal_test.go`: the step definitions.
+- `steps_plugin_internal_test.go`: the step definitions for the plugin catalog, plugin-file, and process-count steps.
+- `plugin_fakes_internal_test.go`: the in-memory plugin files, fake process, and start error the unit level uses.
+- `typed_values_internal_test.go`: the helper that reads a JSON value as a type, or as its zero value.
+- `connector_fixtures_internal_test.go`: the example wiki spec and its variants, which the connector steps write into
+  the scenario.
+- `spec_runtime_internal_test.go`: how the in-process levels reach a spec source. The unit level answers from the replay
+  stubs in memory, behind a network that refuses every call.
+- `spec_loopback_integration_internal_test.go`: the integration level's spec source, the loopback stub of
+  `tests/specstub`. It is tagged `integration`, so the unit and end-to-end builds never import the stub.
+- `suite_internal_test.go`, `unit_suite_internal_test.go`, `integration_suite_internal_test.go`,
+  `e2e_suite_internal_test.go`: the suite entry points.
 - The stub servers come from [libs/retriever-testkit](../../../../libs/retriever-testkit/README.md). The synthetic
   Outline replies for the write and admin methods are in
   [synthetic/](../../../../libs/retriever-testkit/synthetic/README.md).

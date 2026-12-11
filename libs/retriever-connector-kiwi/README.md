@@ -15,5 +15,7 @@ operations come from the operation catalog in the contract. This module makes th
 - [kiwi/](./kiwi/README.md) holds the package: the source, its client, its reader, its writer, and its decoders.
 - [scripts/](./scripts/README.md) holds the coverage exclusions that this module's gate reads.
 
+Read [architecture.md](./architecture.md) for the dependency rule of the module and the checks that hold it.
+
 Read [add a connector](../../docs/how-to/add-a-connector.md) for the steps that a connector follows, and
 [library layering](../../docs/explanation/library-layering.md) for the imports it may make.

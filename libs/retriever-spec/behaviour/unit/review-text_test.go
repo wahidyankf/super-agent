@@ -1,6 +1,7 @@
 package unit_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -106,12 +107,7 @@ func reviewOf(t *testing.T, doc string) []string {
 
 // hasLine reports whether a review holds a line that equals want.
 func hasLine(lines []string, want string) bool {
-	for _, line := range lines {
-		if line == want {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(lines, want)
 }
 
 // lineWith returns the first line of a review that holds the text, or the empty text.
@@ -126,6 +122,8 @@ func lineWith(lines []string, text string) string {
 
 // @scenario specs/libs/retriever-spec/behaviours/review-text.feature: The review of the bundled example opens with the name, the summary, the endpoint, and the auth
 func TestReviewOfBundledExampleOpensWithNameSummaryEndpointAndAuth(t *testing.T) {
+	t.Parallel()
+
 	lines := reviewOf(t, exampleWiki)
 	if lines[0] != "connector spec example-wiki, version 1" {
 		t.Fatalf("first line = %q; want the name and version", lines[0])
@@ -142,6 +140,8 @@ func TestReviewOfBundledExampleOpensWithNameSummaryEndpointAndAuth(t *testing.T)
 
 // @scenario specs/libs/retriever-spec/behaviours/review-text.feature: The review lists each operation with its label, method, path, writes flag, and surfaces
 func TestReviewListsEachOperationWithLabelMethodPathWritesAndSurfaces(t *testing.T) {
+	t.Parallel()
+
 	lines := reviewOf(t, exampleWiki)
 	for _, want := range []string{
 		"1. example-wiki.docs.list: read, GET /v1/docs, writes no, cli on, mcp on",
@@ -151,6 +151,13 @@ func TestReviewListsEachOperationWithLabelMethodPathWritesAndSurfaces(t *testing
 			t.Fatalf("the review has no line %q:\n%s", want, strings.Join(lines, "\n"))
 		}
 	}
+	if count := operationLines(lines); count != 4 {
+		t.Fatalf("the review lists %d operations; want 4:\n%s", count, strings.Join(lines, "\n"))
+	}
+}
+
+// operationLines counts the numbered review lines, from 1 to 5, that name an operation of the example kind.
+func operationLines(lines []string) int {
 	count := 0
 	for _, line := range lines {
 		if strings.HasPrefix(line, "1. ") || strings.HasPrefix(line, "2. ") || strings.HasPrefix(line, "3. ") ||
@@ -160,13 +167,13 @@ func TestReviewListsEachOperationWithLabelMethodPathWritesAndSurfaces(t *testing
 			}
 		}
 	}
-	if count != 4 {
-		t.Fatalf("the review lists %d operations; want 4:\n%s", count, strings.Join(lines, "\n"))
-	}
+	return count
 }
 
 // @scenario specs/libs/retriever-spec/behaviours/review-text.feature: The review of a spec with a POST read adds a block that names its body slots
 func TestReviewOfSpecWithPostReadAddsBlockNamingItsBodySlots(t *testing.T) {
+	t.Parallel()
+
 	const postCollection = `  - id: example-wiki.docs.search
     summary: Search documents by collection.
     access: read
@@ -205,6 +212,8 @@ func TestReviewOfSpecWithPostReadAddsBlockNamingItsBodySlots(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/review-text.feature: The review of a spec with no POST read has no POST reads block
 func TestReviewOfSpecWithNoPostReadHasNoPostReadsBlock(t *testing.T) {
+	t.Parallel()
+
 	if review := strings.Join(reviewOf(t, exampleWiki), "\n"); strings.Contains(review, "POST reads") {
 		t.Fatalf("the review has a POST reads block:\n%s", review)
 	}
@@ -212,6 +221,8 @@ func TestReviewOfSpecWithNoPostReadHasNoPostReadsBlock(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/review-text.feature: The review of a spec shows no value that the spec holds
 func TestReviewOfSpecShowsNoValueThatTheSpecHolds(t *testing.T) {
+	t.Parallel()
+
 	const distinctive = "Distinctive reply text 7431"
 	doc := strings.ReplaceAll(exampleWiki, "First document", distinctive)
 	review := strings.Join(reviewOf(t, doc), "\n")
@@ -225,6 +236,8 @@ func TestReviewOfSpecShowsNoValueThatTheSpecHolds(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/review-text.feature: The review of the same spec is the same text on every call
 func TestReviewOfSameSpecIsTheSameTextOnEveryCall(t *testing.T) {
+	t.Parallel()
+
 	s := requireAccepted(t, exampleWiki).Spec
 	if first, second := spec.Review(s), spec.Review(s); first != second {
 		t.Fatal("two reviews of the same spec differ")
@@ -233,6 +246,8 @@ func TestReviewOfSameSpecIsTheSameTextOnEveryCall(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/review-text.feature: The review states a limit the spec does not set as a cap
 func TestReviewStatesLimitThatSpecDoesNotSetAsCap(t *testing.T) {
+	t.Parallel()
+
 	lines := reviewOf(t, exampleWiki)
 	if lineWith(lines, "timeout 20s") == "" {
 		t.Fatalf("no limits line reads timeout 20s:\n%s", strings.Join(lines, "\n"))
@@ -244,6 +259,8 @@ func TestReviewStatesLimitThatSpecDoesNotSetAsCap(t *testing.T) {
 
 // @scenario specs/libs/retriever-spec/behaviours/review-text.feature: The review states the reply size limit the spec sets
 func TestReviewStatesReplySizeLimitTheSpecSets(t *testing.T) {
+	t.Parallel()
+
 	doc := mutate(t, exampleWiki, "limits:\n  timeout_seconds: 20\n", "limits:\n  timeout_seconds: 20\n  max_reply_bytes: 1048576\n")
 	if lineWith(reviewOf(t, doc), "reply 1048576 bytes") == "" {
 		t.Fatal("the review does not state the reply size as 1048576 bytes")
@@ -312,7 +329,7 @@ const queryKeyOp = `  - id: example-wiki.docs.aliased
 func reviewShapeCases() []shapeCase {
 	return []shapeCase{
 		{shape: "tree read", doc: oneOp(treeOp), opID: "example-wiki.docs.tree", keyword: "tree"},
-		{shape: "merged list", doc: oneOp(shapeOp(mergeBlock(2, "source"))), opID: "example-wiki.docs.shape", keyword: "merge"},
+		{shape: "merged list", doc: oneOp(shapeOp(mergeBlock(2))), opID: "example-wiki.docs.shape", keyword: "merge"},
 		{shape: "first-item read", doc: oneOp(firstOp), opID: "example-wiki.docs.first", keyword: "first"},
 		{shape: "document layout", doc: oneOp(docLayoutOp()), opID: "example-wiki.docs.report", keyword: "document"},
 		{shape: "nested record", doc: oneOp(userRecordOp), opID: "example-wiki.docs.user", keyword: "object"},
@@ -320,8 +337,10 @@ func reviewShapeCases() []shapeCase {
 		{shape: "built IDs", doc: oneOp(builtOp), opID: "example-wiki.docs.built", keyword: "built"},
 		{shape: "query key alias", doc: oneOp(queryKeyOp), opID: "example-wiki.docs.aliased", keyword: "maxResults"},
 		{shape: "key echo", doc: oneOp(echoOp), opID: "example-wiki.docs.fetch", keyword: "echo"},
-		{shape: "fallback read", doc: withOps(meta("example-wiki.docs.full", "{status: [404]}", "[title]"), fullOp),
-			opID: "example-wiki.docs.meta", keyword: "fallback"},
+		{
+			shape: "fallback read", doc: withOps(meta("example-wiki.docs.full", "{status: [404]}", "[title]"), fullOp),
+			opID: "example-wiki.docs.meta", keyword: "fallback",
+		},
 		{shape: "issue key and page end", doc: oneOp(issuePageOp), opID: "example-wiki.issues.list", keyword: "page"},
 		{shape: "required reply fields", doc: oneOp(listRequiredOp), opID: "example-wiki.docs.required", keyword: "required"},
 		{shape: "body paging", doc: oneOp(bodyOffsetOp), opID: "example-wiki.docs.page", keyword: "body"},
@@ -332,21 +351,25 @@ func reviewShapeCases() []shapeCase {
 
 // @scenario specs/libs/retriever-spec/behaviours/review-text.feature: The review names each reply shape and rule that an operation uses
 func TestReviewNamesEachReplyShapeAndRuleThatAnOperationUses(t *testing.T) {
-	for _, c := range reviewShapeCases() {
-		t.Run(c.shape, func(t *testing.T) {
+	t.Parallel()
+
+	for _, shapeCase := range reviewShapeCases() {
+		t.Run(shapeCase.shape, func(t *testing.T) {
+			t.Parallel()
+
 			var lines []string
-			if c.bundled {
-				r := spec.ParseBundled([]byte(c.doc))
+			if shapeCase.bundled {
+				r := spec.ParseBundled([]byte(shapeCase.doc))
 				if r.Spec == nil {
 					t.Fatalf("the bundled stub is refused:\n%s", text(r))
 				}
 				lines = strings.Split(spec.Review(r.Spec), "\n")
 			} else {
-				lines = reviewOf(t, c.doc)
+				lines = reviewOf(t, shapeCase.doc)
 			}
 			review := strings.Join(lines, "\n")
-			if !strings.Contains(review, c.opID) || !strings.Contains(review, c.keyword) {
-				t.Fatalf("the review has no block that names %s and its %s:\n%s", c.opID, c.shape, review)
+			if !strings.Contains(review, shapeCase.opID) || !strings.Contains(review, shapeCase.keyword) {
+				t.Fatalf("the review has no block that names %s and its %s:\n%s", shapeCase.opID, shapeCase.shape, review)
 			}
 		})
 	}

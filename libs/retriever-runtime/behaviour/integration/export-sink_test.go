@@ -27,6 +27,8 @@ func hasTempFile(t *testing.T, dir string) bool {
 
 // @scenario specs/libs/retriever-runtime/behaviours/export-sink.feature: A write stores the file under the folder and returns its path
 func TestAWriteStoresTheFileUnderTheFolderAndReturnsItsPath(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	path, err := realSink(dir).Write(context.Background(), "doc-1.md", []byte("# Notes"))
 	if err != nil {
@@ -43,6 +45,8 @@ func TestAWriteStoresTheFileUnderTheFolderAndReturnsItsPath(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/export-sink.feature: A write creates the folder when it is missing
 func TestAWriteCreatesTheFolderWhenItIsMissing(t *testing.T) {
+	t.Parallel()
+
 	dir := filepath.Join(t.TempDir(), "new")
 	if _, err := realSink(dir).Write(context.Background(), "doc-1.md", []byte("# Notes")); err != nil {
 		t.Fatalf("Write error = %v", err)
@@ -55,6 +59,8 @@ func TestAWriteCreatesTheFolderWhenItIsMissing(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/export-sink.feature: A write replaces an existing file and leaves no temporary file
 func TestAWriteReplacesAnExistingFileAndLeavesNoTemporaryFile(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"doc-1.md": "old"})
 	if _, err := realSink(dir).Write(context.Background(), "doc-1.md", []byte("new")); err != nil {
@@ -71,9 +77,13 @@ func TestAWriteReplacesAnExistingFileAndLeavesNoTemporaryFile(t *testing.T) {
 
 // @scenario specs/libs/retriever-runtime/behaviours/export-sink.feature: A file name that is not one plain .md name is refused before any folder
 func TestAFileNameThatIsNotOnePlainMdNameIsRefusedBeforeAnyFolder(t *testing.T) {
+	t.Parallel()
+
 	names := []string{"../doc.md", "sub/doc.md", "doc.txt", ".md", ".", "..", ""}
 	for _, name := range names {
 		t.Run("name "+name, func(t *testing.T) {
+			t.Parallel()
+
 			dir := filepath.Join(t.TempDir(), "exports")
 			_, err := realSink(dir).Write(context.Background(), name, []byte("x"))
 			wantError(t, err, "the export file name must be one plain name ending in .md")
@@ -86,6 +96,8 @@ func TestAFileNameThatIsNotOnePlainMdNameIsRefusedBeforeAnyFolder(t *testing.T) 
 
 // @scenario specs/libs/retriever-runtime/behaviours/export-sink.feature: A folder that cannot be created returns the folder error
 func TestAFolderThatCannotBeCreatedReturnsTheFolderError(t *testing.T) {
+	t.Parallel()
+
 	// A regular file where the export folder should be makes the folder impossible to create on the real disk.
 	blocker := filepath.Join(t.TempDir(), "blocker")
 	writeFiles(t, filepath.Dir(blocker), map[string]string{"blocker": "not a folder"})

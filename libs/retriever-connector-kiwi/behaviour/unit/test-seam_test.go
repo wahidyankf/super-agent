@@ -35,6 +35,8 @@ func namesSeamVariable(msg string) bool {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/test-seam.feature: With no seam variable set the seam is off, reads no file, and returns no error
 func TestUnsetSeamIsOffReadsNoFileAndReturnsNoError(t *testing.T) {
+	t.Parallel()
+
 	files := &fileDouble{}
 	seam, err := kiwi.TestSeamFromEnvWithFiles(envOf(nil), files.read)
 	if err != nil || seam.Enabled {
@@ -47,6 +49,8 @@ func TestUnsetSeamIsOffReadsNoFileAndReturnsNoError(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/test-seam.feature: The Kiwi seam reads only its own variables and never the Outline ones
 func TestKiwiSeamIgnoresOutlineVariables(t *testing.T) {
+	t.Parallel()
+
 	vars := map[string]string{
 		"RETRIEVER_OUTLINE_TEST_BASE_URL": "https://127.0.0.1:9443",
 		"RETRIEVER_OUTLINE_TEST_CA_FILE":  "/ca.pem",
@@ -60,23 +64,27 @@ func TestKiwiSeamIgnoresOutlineVariables(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/test-seam.feature: A bad seam setting stops the command with a message that names its variable
 func TestBadSeamSettingNamesItsVariableAndCAFileIsNotRead(t *testing.T) {
-	const base, ca = "https://127.0.0.1:9443", "/ca.pem"
+	t.Parallel()
+
+	const base, authority = "https://127.0.0.1:9443", "/ca.pem"
 	rows := []struct {
 		name string
 		vars map[string]string
 	}{
-		{"a CA file without a base address", map[string]string{kiwi.CAFileEnv: ca}},
+		{"a CA file without a base address", map[string]string{kiwi.CAFileEnv: authority}},
 		{"a timeout without a base address", map[string]string{kiwi.TimeoutEnv: "1s"}},
-		{"a base address that does not parse", map[string]string{kiwi.BaseURLEnv: "https://[::1", kiwi.CAFileEnv: ca}},
-		{"a plain HTTP base address", map[string]string{kiwi.BaseURLEnv: "http://127.0.0.1:9443", kiwi.CAFileEnv: ca}},
-		{"a base address with user information", map[string]string{kiwi.BaseURLEnv: "https://user@127.0.0.1:9443", kiwi.CAFileEnv: ca}},
-		{"a base address that is a host name and not a loopback address", map[string]string{kiwi.BaseURLEnv: "https://kiwi.example.test", kiwi.CAFileEnv: ca}},
+		{"a base address that does not parse", map[string]string{kiwi.BaseURLEnv: "https://[::1", kiwi.CAFileEnv: authority}},
+		{"a plain HTTP base address", map[string]string{kiwi.BaseURLEnv: "http://127.0.0.1:9443", kiwi.CAFileEnv: authority}},
+		{"a base address with user information", map[string]string{kiwi.BaseURLEnv: "https://user@127.0.0.1:9443", kiwi.CAFileEnv: authority}},
+		{"a base address that is a host name and not a loopback address", map[string]string{kiwi.BaseURLEnv: "https://kiwi.example.test", kiwi.CAFileEnv: authority}},
 		{"a base address with no CA file", map[string]string{kiwi.BaseURLEnv: base}},
-		{"a timeout that is not a duration", map[string]string{kiwi.BaseURLEnv: base, kiwi.CAFileEnv: ca, kiwi.TimeoutEnv: "soon"}},
-		{"a timeout of zero", map[string]string{kiwi.BaseURLEnv: base, kiwi.CAFileEnv: ca, kiwi.TimeoutEnv: "0s"}},
+		{"a timeout that is not a duration", map[string]string{kiwi.BaseURLEnv: base, kiwi.CAFileEnv: authority, kiwi.TimeoutEnv: "soon"}},
+		{"a timeout of zero", map[string]string{kiwi.BaseURLEnv: base, kiwi.CAFileEnv: authority, kiwi.TimeoutEnv: "0s"}},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			files := &fileDouble{data: []byte("unused")}
 			_, err := kiwi.TestSeamFromEnvWithFiles(envOf(row.vars), files.read)
 			if err == nil || !namesSeamVariable(err.Error()) {
@@ -91,6 +99,8 @@ func TestBadSeamSettingNamesItsVariableAndCAFileIsNotRead(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/test-seam.feature: A CA file that is missing names only the variable and not its path
 func TestMissingCAFileNamesOnlyTheVariable(t *testing.T) {
+	t.Parallel()
+
 	files := &fileDouble{err: errors.New("open /private/ca.pem: no such file or directory")}
 	vars := map[string]string{kiwi.BaseURLEnv: "https://127.0.0.1:9443", kiwi.CAFileEnv: "/private/ca.pem"}
 	_, err := kiwi.TestSeamFromEnvWithFiles(envOf(vars), files.read)
@@ -103,6 +113,8 @@ func TestMissingCAFileNamesOnlyTheVariable(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/test-seam.feature: A CA file with a valid certificate gives a client that trusts only that certificate and refuses redirects
 func TestValidCAFileGivesClientThatTrustsOnlyThatCertificate(t *testing.T) {
+	t.Parallel()
+
 	files := &fileDouble{data: caPEM(t)}
 	vars := map[string]string{
 		kiwi.BaseURLEnv: "https://127.0.0.1:9443",
@@ -125,6 +137,8 @@ func TestValidCAFileGivesClientThatTrustsOnlyThatCertificate(t *testing.T) {
 
 // @scenario specs/libs/retriever-connector-kiwi/behaviours/test-seam.feature: A CA file that <problem> is refused without showing its path
 func TestCAFileThatCannotBeUsedIsRefusedWithoutItsPath(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		name  string
 		files *fileDouble
@@ -134,6 +148,8 @@ func TestCAFileThatCannotBeUsedIsRefusedWithoutItsPath(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			vars := map[string]string{kiwi.BaseURLEnv: "https://127.0.0.1:9443", kiwi.CAFileEnv: "/private/ca.pem"}
 			_, err := kiwi.TestSeamFromEnvWithFiles(envOf(vars), row.files.read)
 			if err == nil {

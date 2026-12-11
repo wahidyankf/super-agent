@@ -9,7 +9,7 @@ import (
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // fixtureKey is the fixed fake key the replay engine authenticates with. The
@@ -62,7 +62,7 @@ func (replayClock) WithTimeout(parent context.Context, _ time.Duration) (context
 
 // Sleep returns nil at once, without waiting.
 func (replayClock) Sleep(ctx context.Context, _ time.Duration) error {
-	return ctx.Err()
+	return ctx.Err() //nolint:wrapcheck // a clock returns the context's own error, which the engine tests with errors.Is.
 }
 
 // mustKind returns the registered kind of a set, panicking on an unregistered
@@ -81,21 +81,21 @@ func mustKind(kinds domain.KindSet, name string) domain.SourceKind {
 // credential name the spec declares, so basic auth finds its identity variable
 // too. A spec the engine refuses cannot replay, and the caller reports it as
 // a replay issue with no value.
-func testEngine(s *spec.Spec, stub *replay.Stub) (*engine.Engine, error) {
-	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: s.Kind})
+func testEngine(model *spec.Spec, stub *replay.Stub) (*engine.Engine, error) {
+	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: model.Kind, Display: "", UsesIdentity: false})
 	if err != nil {
 		return nil, err
 	}
-	kind := mustKind(kinds, s.Kind)
-	id, err := domain.NewSourceID("conformance")
+	kind := mustKind(kinds, model.Kind)
+	srcID, err := domain.NewSourceID("conformance")
 	if err != nil {
 		return nil, err
 	}
-	endpoint, err := domain.NewEndpoint("https://" + fixtureHostOf(s))
+	endpoint, err := domain.NewEndpoint("https://" + fixtureHostOf(model))
 	if err != nil {
 		return nil, err
 	}
-	cred, err := domain.NewCredentialRef(s.Auth.CredentialEnv)
+	cred, err := domain.NewCredentialRef(model.Auth.CredentialEnv)
 	if err != nil {
 		return nil, err
 	}
@@ -103,15 +103,15 @@ func testEngine(s *spec.Spec, stub *replay.Stub) (*engine.Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	src := domain.NewSource(id, kind, tags, endpoint, cred)
-	if s.Auth.Type == "basic" {
-		ref, err := domain.NewIdentityRef(s.Auth.IdentityEnv)
+	src := domain.NewSource(srcID, kind, tags, endpoint, cred)
+	if model.Auth.Type == "basic" {
+		ref, err := domain.NewIdentityRef(model.Auth.IdentityEnv)
 		if err != nil {
 			return nil, fmt.Errorf("the identity variable is refused: %w", err)
 		}
 		src = src.WithIdentity(ref)
 	}
-	return engine.New(s, src, engine.Ports{
+	return engine.New(model, src, engine.Ports{
 		Credentials: replayCredentials{},
 		Identities:  replayIdentities{},
 		Clock:       replayClock{},
@@ -119,6 +119,8 @@ func testEngine(s *spec.Spec, stub *replay.Stub) (*engine.Engine, error) {
 	})
 }
 
-var _ ports.Credentials = replayCredentials{}
-var _ ports.Identities = replayIdentities{}
-var _ engine.Clock = replayClock{}
+var (
+	_ ports.Credentials = replayCredentials{}
+	_ ports.Identities  = replayIdentities{}
+	_ engine.Clock      = replayClock{}
+)

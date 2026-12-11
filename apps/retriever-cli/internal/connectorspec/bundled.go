@@ -12,7 +12,7 @@ import (
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/retriever-runtime/specfolder"
-	"github.com/wahidyankf/super-agent/libs/retriever-spec"
+	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
 )
 
 // bundledSpecs is the tree of the embedded bundled specs. E9 carries no spec yet, so the tree holds only the note of
@@ -40,7 +40,7 @@ func LoadBundled() (Set, error) {
 func loadBundledFrom(fsys fs.FS, dir string) (Set, error) {
 	entries, err := fs.ReadDir(fsys, dir)
 	if err != nil {
-		return Set{}, &Error{File: dir, Rule: ruleBundledUnreadable}
+		return Set{}, &Error{File: dir, Rule: ruleBundledUnreadable, Path: ""}
 	}
 	var files []specfolder.File
 	for _, entry := range entries {
@@ -49,7 +49,7 @@ func loadBundledFrom(fsys fs.FS, dir string) (Set, error) {
 		}
 		data, err := fs.ReadFile(fsys, dir+"/"+entry.Name())
 		if err != nil {
-			return Set{}, &Error{File: entry.Name(), Rule: ruleBundledUnreadable}
+			return Set{}, &Error{File: entry.Name(), Rule: ruleBundledUnreadable, Path: ""}
 		}
 		sum := sha256.Sum256(data)
 		files = append(files, specfolder.File{Name: entry.Name(), Data: data, Digest: hex.EncodeToString(sum[:])})
@@ -69,26 +69,41 @@ func isBundledSpecName(name string) bool {
 // every read row of that kind in the built-in catalog, so the catalog row stays the single source of each surface. A
 // bundled kind is a built-in kind, which every user set registers, so the set needs no row of its own.
 func loadBundled(files []specfolder.File) (Set, error) {
-	set := Set{Digests: map[string]string{}}
+	set := Set{
+		Digests:    map[string]string{},
+		Specs:      nil,
+		Kinds:      domain.KindSet{},
+		Operations: operations.Catalog{},
+		CLIRows:    nil,
+	}
 	var defs []domain.KindDefinition
 	var models []*spec.Spec
-	var names []string
+	names := make([]string, 0, len(files))
 	for _, file := range files {
 		res := spec.ParseBundled(file.Data)
 		if !res.Valid() {
 			first := res.Findings[0]
 			return Set{}, &Error{File: file.Name, Path: first.Path, Rule: first.Rule}
 		}
-		m := res.Spec
-		if _, taken := set.Digests[m.Kind]; taken {
-			return Set{}, &Error{File: file.Name, Path: "/kind", Rule: ruleKindDuplicate}
+		model := res.Spec
+		if _, taken := set.Digests[model.Kind]; taken {
+			return Set{}, &Error{File: file.Name, Path: kindPath, Rule: ruleKindDuplicate}
 		}
-		if _, err := domain.BuiltinKinds().Kind(m.Kind); err != nil {
-			defs = append(defs, domain.KindDefinition{Name: m.Kind, UsesIdentity: m.Auth.Type == "basic"})
+		if _, err := domain.BuiltinKinds().Kind(model.Kind); err != nil {
+			defs = append(defs, domain.KindDefinition{
+				Name:         model.Kind,
+				UsesIdentity: model.Auth.Type == "basic",
+				Display:      "",
+			})
 		}
-		set.Specs = append(set.Specs, Spec{File: file.Name, Digest: file.Digest, Model: m})
-		set.Digests[m.Kind] = file.Digest
-		models = append(models, m)
+		set.Specs = append(set.Specs, Spec{
+			File:   file.Name,
+			Digest: file.Digest,
+			Model:  model,
+			Kind:   domain.SourceKind{},
+		})
+		set.Digests[model.Kind] = file.Digest
+		models = append(models, model)
 		names = append(names, file.Name)
 	}
 	set.Kinds = kindSet(defs)
@@ -106,6 +121,8 @@ func loadBundled(files []specfolder.File) (Set, error) {
 // change row, so the set is empty; the Outline gateway runs every claimed change row on the engine. The set stays, so
 // a future port that cannot claim a row names it here instead of silently dropping it, and the coverage test names
 // the set exactly.
+//
+//nolint:gochecknoglobals // the documented set of unclaimed rows, which only the coverage check reads.
 var unclaimedChangeRows = map[string]bool{}
 
 // checkBundledCoverage refuses a bundled kind that leaves a catalog row of the kind without an operation, except for
@@ -115,21 +132,21 @@ var unclaimedChangeRows = map[string]bool{}
 func checkBundledCoverage(names []string, models []*spec.Spec, kinds domain.KindSet) *Error {
 	claimed := map[string]map[string]bool{}
 	first := map[string]string{}
-	for f, m := range models {
-		if _, ok := claimed[m.Kind]; !ok {
-			claimed[m.Kind] = map[string]bool{}
-			first[m.Kind] = names[f]
+	for f, model := range models {
+		if _, ok := claimed[model.Kind]; !ok {
+			claimed[model.Kind] = map[string]bool{}
+			first[model.Kind] = names[f]
 		}
-		for _, op := range m.Operations {
+		for _, op := range model.Operations {
 			if op.CatalogID != "" {
-				claimed[m.Kind][op.CatalogID] = true
+				claimed[model.Kind][op.CatalogID] = true
 			}
 		}
 	}
 	for _, kind := range slices.Sorted(maps.Keys(claimed)) {
 		for _, row := range operations.RowsOf(mustKind(kinds, kind)) {
 			if !claimed[kind][string(row.ID)] && !unclaimedChangeRows[string(row.ID)] {
-				return &Error{File: first[kind], Rule: ruleBundledMissing}
+				return &Error{File: first[kind], Rule: ruleBundledMissing, Path: ""}
 			}
 		}
 	}
@@ -147,7 +164,7 @@ func Merge(user, bundled Set) (Set, error) {
 	}
 	for _, sp := range user.Specs {
 		if claimed[sp.Model.Kind] {
-			return Set{}, &Error{File: sp.File, Path: "/kind", Rule: ruleKindShadow}
+			return Set{}, &Error{File: sp.File, Path: kindPath, Rule: ruleKindShadow}
 		}
 	}
 	out := Set{
@@ -157,8 +174,6 @@ func Merge(user, bundled Set) (Set, error) {
 		CLIRows:    append([]operations.Row{}, user.CLIRows...),
 		Digests:    maps.Clone(user.Digests),
 	}
-	for kind, digest := range bundled.Digests {
-		out.Digests[kind] = digest
-	}
+	maps.Copy(out.Digests, bundled.Digests)
 	return out, nil
 }

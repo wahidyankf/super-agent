@@ -8,6 +8,8 @@ import (
 )
 
 func TestHostileReplyPutsTheKeyInEveryObjectAndEveryList(t *testing.T) {
+	t.Parallel()
+
 	body := []byte(`{"ok":true,"data":{"items":[{"id":"a"},{"id":"b","nested":{"id":"c"}}]}}`)
 
 	out, err := outlinestub.HostileReply(body, "leakedField", "injected-value")
@@ -19,11 +21,11 @@ func TestHostileReplyPutsTheKeyInEveryObjectAndEveryList(t *testing.T) {
 	if err := json.Unmarshal(out, &root); err != nil {
 		t.Fatalf("hostile reply is not JSON: %v", err)
 	}
-	data := root["data"].(map[string]any)
-	items := data["items"].([]any)
-	first := items[0].(map[string]any)
-	second := items[1].(map[string]any)
-	nested := second["nested"].(map[string]any)
+	data := as[map[string]any](t, root["data"])
+	items := as[[]any](t, data["items"])
+	first := as[map[string]any](t, items[0])
+	second := as[map[string]any](t, items[1])
+	nested := as[map[string]any](t, second["nested"])
 	for name, obj := range map[string]map[string]any{
 		"the envelope": root, "data": data, "the first item": first, "the second item": second, "the nested object": nested,
 	} {
@@ -37,6 +39,8 @@ func TestHostileReplyPutsTheKeyInEveryObjectAndEveryList(t *testing.T) {
 }
 
 func TestHostileReplyLeavesAScalarReplyAsItIs(t *testing.T) {
+	t.Parallel()
+
 	out, err := outlinestub.HostileReply([]byte(`"just text"`), "leakedField", "injected-value")
 	if err != nil {
 		t.Fatalf("HostileReply: %v", err)
@@ -47,6 +51,8 @@ func TestHostileReplyLeavesAScalarReplyAsItIs(t *testing.T) {
 }
 
 func TestHostileReplyRefusesAReplyThatIsNotJSON(t *testing.T) {
+	t.Parallel()
+
 	out, err := outlinestub.HostileReply([]byte(`{"ok":`), "leakedField", "injected-value")
 	if err == nil {
 		t.Fatalf("HostileReply returned %s for a body that is not JSON, want an error", out)
