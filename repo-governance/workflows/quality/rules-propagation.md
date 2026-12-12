@@ -34,6 +34,11 @@ as such, with the reason. Enforcement is named with the rule, not added later.
 
 When a shared rule changes:
 
+When the owner says `propagate`, `propagasi`, `adopt`, or `adopsi` to `{{some projects}}`, that names the delivery
+scope: ensure the rule is present on `origin/main` in every named project that has an `origin/main`, present on local
+`main` (uncommitted is acceptable) in every named project with no origin or remote, and clean up the dev artifacts,
+build cache, and worktrees used for that delivery.
+
 1. Change the statement in `repo-governance/` first.
 2. Find every summary and every binding that cites it. Search the instruction files, the agent definitions, and the
    skill definitions.
