@@ -14,23 +14,23 @@ each removed its directory. The targets below come from each `project.json`.
 
 ### App targets (`retriever-cli`)
 
-| Target                    | Runs                                                                                     |
-| ------------------------- | ---------------------------------------------------------------------------------------- |
-| `lint`                    | `go vet`, a `gofmt` check, `golangci-lint`, NilAway, then the placeholder check          |
-| `typecheck`               | `go build ./...`, then compiles every test package with those tags, without running      |
-| `install`                 | `go mod download`                                                                        |
-| `build`                   | `go build -trimpath -o dist/retriever ./cmd/retriever`                                   |
-| `build:release`           | `scripts/build-release.sh`: the four platform archives and `SHA256SUMS` of one tag       |
-| `format`                  | `gofmt -w .`                                                                             |
-| `format:check`            | `gofmt -l`, which fails when it lists a file                                             |
-| `test:unit`               | skip check, gate self-test, gate, release build self-test; see below                     |
-| `test:quick`              | `typecheck`, `lint`, `test:unit`, then `test:behaviour:coverage`                         |
-| `test:integration`        | `go test -count=1 -timeout 20m -tags integration ./...`                                  |
-| `test:e2e`                | `go test -count=1 -timeout 20m -tags e2e ./tests/behaviour/...`; builds the binary first |
-| `test:conformance`        | `go test -count=1 -tags integration ./tests/conformance/... ./tests/architecture/...`    |
-| `test:behaviour:coverage` | `./rhino behaviour coverage validate`; see [Behaviour check](#behaviour-check)           |
-| `test:coverage`           | `sh ../../scripts/go-coverage-gate.sh`, the gate without its self-test or skip check     |
-| `deps:audit`              | `go tool govulncheck ./...`, which reads vuln.go.dev and needs the network               |
+| Target                    | Runs                                                                                                  |
+| ------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `lint`                    | `go vet`, a `gofmt` check, `golangci-lint`, NilAway, then the placeholder check                       |
+| `typecheck`               | `go build ./...`, then compiles every test package with the integration and e2e tags, without running |
+| `install`                 | `go mod download`                                                                                     |
+| `build`                   | `go build -trimpath -o dist/retriever ./cmd/retriever`                                                |
+| `build:release`           | `scripts/build-release.sh`: the four platform archives and `SHA256SUMS` of one tag                    |
+| `format`                  | `gofmt -w .`                                                                                          |
+| `format:check`            | `gofmt -l`, which fails when it lists a file                                                          |
+| `test:unit`               | skip check, gate self-test, gate, release build self-test; see below                                  |
+| `test:quick`              | `typecheck`, `lint`, `test:unit`, then `test:behaviour:coverage`                                      |
+| `test:integration`        | `go test -count=1 -timeout 20m -tags integration ./...`                                               |
+| `test:e2e`                | `go test -count=1 -timeout 20m -tags e2e ./tests/behaviour/...`; builds the binary first              |
+| `test:conformance`        | `go test -count=1 -tags integration ./tests/conformance/... ./tests/architecture/...`                 |
+| `test:behaviour:coverage` | `./rhino behaviour coverage validate`; see [Behaviour check](#behaviour-check)                        |
+| `test:coverage`           | `sh ../../scripts/go-coverage-gate.sh`, the gate without its self-test or skip check                  |
+| `deps:audit`              | `go tool govulncheck ./...`, which reads vuln.go.dev and needs the network                            |
 
 The skip check fails when a `_test.go` file under `internal`, `cmd`, or `tests` calls `.Skip(`.
 
@@ -49,20 +49,20 @@ Every library has the same targets, except that `retriever-contract` and `retrie
 they have no integration-tagged test. Each runs the static behaviour check, `test:behaviour:coverage`. None runs
 `test:conformance` or `test:e2e`.
 
-| Target                    | Runs                                                                                |
-| ------------------------- | ----------------------------------------------------------------------------------- |
-| `install`                 | `go mod download`                                                                   |
-| `build`                   | `go build ./...`                                                                    |
-| `lint`                    | `go vet`, a `gofmt` check, `golangci-lint`, NilAway, then the placeholder check     |
-| `typecheck`               | `go build ./...`, then compiles every test package with those tags, without running |
-| `format`                  | `gofmt -w .`                                                                        |
-| `format:check`            | `gofmt -l`, which fails when it lists a file                                        |
-| `test:unit`               | skip check, then the coverage gate with `COVERAGE_PACKAGES='./...'`                 |
-| `test:quick`              | `typecheck`, `lint`, `test:unit`, then `test:behaviour:coverage`                    |
-| `test:integration`        | `go test -count=1 -tags integration ./...`                                          |
-| `test:coverage`           | the coverage gate with `COVERAGE_PACKAGES='./...'`, without the skip check          |
-| `test:behaviour:coverage` | `./rhino behaviour coverage validate` from the repository root                      |
-| `deps:audit`              | `go tool govulncheck ./...`, which reads vuln.go.dev and needs the network          |
+| Target                    | Runs                                                                                                  |
+| ------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `install`                 | `go mod download`                                                                                     |
+| `build`                   | `go build ./...`                                                                                      |
+| `lint`                    | `go vet`, a `gofmt` check, `golangci-lint`, NilAway, then the placeholder check                       |
+| `typecheck`               | `go build ./...`, then compiles every test package with the integration and e2e tags, without running |
+| `format`                  | `gofmt -w .`                                                                                          |
+| `format:check`            | `gofmt -l`, which fails when it lists a file                                                          |
+| `test:unit`               | skip check, then the coverage gate with `COVERAGE_PACKAGES='./...'`                                   |
+| `test:quick`              | `typecheck`, `lint`, `test:unit`, then `test:behaviour:coverage`                                      |
+| `test:integration`        | `go test -count=1 -tags integration ./...`                                                            |
+| `test:coverage`           | the coverage gate with `COVERAGE_PACKAGES='./...'`, without the skip check                            |
+| `test:behaviour:coverage` | `./rhino behaviour coverage validate` from the repository root                                        |
+| `deps:audit`              | `go tool govulncheck ./...`, which reads vuln.go.dev and needs the network                            |
 
 ## Coverage gate
 
