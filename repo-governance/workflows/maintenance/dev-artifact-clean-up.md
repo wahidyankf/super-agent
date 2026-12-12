@@ -13,6 +13,13 @@ A finished task leaves artifacts: worktrees, task branches, scratch files, cache
 while the work runs. Others are the record of what was checked. This workflow removes the first kind and keeps the
 second.
 
+A delivery landing on the default branch also starts this workflow, immediately and in the same session: whoever
+merged the pull request into `origin/main`, pushed to `origin/main`, or committed to local `main` runs it for exactly
+the artifacts that delivery created — the task worktree and branch, the regenerable build output and build cache it
+produced, and its `local-tmp/` scratch — before starting other work. Leaving the delivery's worktree in place while
+the next unit starts, or waiting until a session ends, violates this rule. This trigger is enforced by instruction
+alone, with no deterministic check: only the delivering actor can prove which artifacts the delivery created.
+
 ## Classes
 
 | Class    | Examples                                                              | Action                         |
