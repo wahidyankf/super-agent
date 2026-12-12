@@ -1,16 +1,13 @@
-# Broad lint rule set for retriever-cli, kept for the owner's adoption decision. NOT ENFORCED: no lint target reads this
-# file, and .golangci.yml (the enforced hermetic set) is the only configuration golangci-lint loads in this module.
+# Earlier broad lint rule set for retriever-cli, kept as a record. NOT ENFORCED: no lint target reads this file.
+# .golangci.yml, the strict rule set, is the only configuration golangci-lint loads in this module, and the lint target
+# holds it at zero findings.
 #
 # Measured on 2026-11-22 with golangci-lint v2.15.0 against Go 1.27.4, with this content loaded as the module's
-# .golangci.yml (before the hermetic set replaced it): 1362 issues in 37 linters (depguard 301, varnamelen 282,
+# .golangci.yml (before the strict set replaced it): 1362 issues in 37 linters (depguard 301, varnamelen 282,
 # err113 198, wrapcheck 157, modernize 67, testpackage 99, forcetypeassert 26, ireturn 27, noctx 21, gofumpt 19,
 # unused 19, and others). Adopting it means cleaning that backlog first, per Lint Strictness (Clean, Then Gate).
 #
-# The rules below are the team's earlier configuration, moved here unchanged except for this note. They apply once the
-# owner decides to adopt them as the enforced set.
-#
-# Lint rules for retriever-cli. The rules apply once golangci-lint is adopted as a tool directive in go.mod; until then the
-# lint target runs go vet and gofmt.
+# The rules below are the team's earlier configuration, moved here unchanged.
 version: "2"
 
 formatters:
