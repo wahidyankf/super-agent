@@ -36,7 +36,8 @@ tool <name>`. Nothing is installed globally.
 ## Layout
 
 - Use hexagonal layering: a core package decides and receives its inputs as parameters, adapters perform effects, and
-  the command layer wires them together. See [Hexagonal Architecture](../../pattern/hexagonal-architecture.md).
+  a composition root, such as the app's `internal/wiring`, wires the adapters to the core. The command layer only hands
+  the command line to the root. See [Hexagonal Architecture](../../pattern/hexagonal-architecture.md).
 - Keep each package small and named for its role.
 - Export only what another package uses.
 

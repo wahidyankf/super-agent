@@ -93,5 +93,5 @@ The spec module owns the YAML and JSON Schema libraries. No other module imports
 
 The loopback stub for spec kinds does not live in the testkit. The testkit may import only the contract, and the stub
 needs the engine's replay stub and the spec module. So the stub lives in `apps/retriever-cli/tests/specstub`, under the
-`integration` tag. Only the composition-root tests in `cmd/retriever` and the integration-tagged part of the behaviour
+`integration` tag. Only the composition-root tests in `internal/wiring` and the integration-tagged part of the behaviour
 suite import it. The testkit has no spec stub.

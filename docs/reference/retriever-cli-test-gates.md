@@ -16,7 +16,7 @@ each removed its directory. The targets below come from each `project.json`.
 
 | Target                    | Runs                                                                                     |
 | ------------------------- | ---------------------------------------------------------------------------------------- |
-| `lint`                    | `go vet` with the integration and e2e tags, then a `gofmt` check                         |
+| `lint`                    | `go vet`, a `gofmt` check, `golangci-lint`, NilAway, then the placeholder check          |
 | `typecheck`               | `go build ./...`, then compiles every test package with those tags, without running      |
 | `install`                 | `go mod download`                                                                        |
 | `build`                   | `go build -trimpath -o dist/retriever ./cmd/retriever`                                   |
@@ -34,6 +34,15 @@ each removed its directory. The targets below come from each `project.json`.
 
 The skip check fails when a `_test.go` file under `internal`, `cmd`, or `tests` calls `.Skip(`.
 
+The `lint` target of every module runs five checks, in order, from the module root:
+
+1. `go vet -tags 'integration e2e' ./...`.
+2. A `gofmt` check: `gofmt -l .` must list no file.
+3. `go tool golangci-lint run ./...`, which loads the module's own strict `.golangci.yml` and fails on any finding.
+4. `go tool nilaway` with the integration and e2e tags, limited to the module's own packages.
+5. `sh ../../scripts/go-placeholder-check.sh`, which fails on a test skip, a focus call, a pending step, a
+   placeholder assertion, or an empty test function.
+
 ### Library targets
 
 Every library has the same targets, except that `retriever-contract` and `retriever-spec` declare no `test:integration`:
@@ -44,7 +53,7 @@ they have no integration-tagged test. Each runs the static behaviour check, `tes
 | ------------------------- | ----------------------------------------------------------------------------------- |
 | `install`                 | `go mod download`                                                                   |
 | `build`                   | `go build ./...`                                                                    |
-| `lint`                    | `go vet` with the integration and e2e tags, then a `gofmt` check                    |
+| `lint`                    | `go vet`, a `gofmt` check, `golangci-lint`, NilAway, then the placeholder check     |
 | `typecheck`               | `go build ./...`, then compiles every test package with those tags, without running |
 | `format`                  | `gofmt -w .`                                                                        |
 | `format:check`            | `gofmt -l`, which fails when it lists a file                                        |
@@ -53,6 +62,7 @@ they have no integration-tagged test. Each runs the static behaviour check, `tes
 | `test:integration`        | `go test -count=1 -tags integration ./...`                                          |
 | `test:coverage`           | the coverage gate with `COVERAGE_PACKAGES='./...'`, without the skip check          |
 | `test:behaviour:coverage` | `./rhino behaviour coverage validate` from the repository root                      |
+| `deps:audit`              | `go tool govulncheck ./...`, which reads vuln.go.dev and needs the network          |
 
 ## Coverage gate
 

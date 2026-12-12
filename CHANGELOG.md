@@ -14,6 +14,9 @@ upgrade.
 - Contributor tooling: agent adapters are no longer committed. A pull removes the formerly tracked copies, and the new
   Git hooks generate them again. If your checkout has no hooks installed, or the hook warns, run
   `./rhino harness adapters generate`.
+- Contributor tooling: every Go module's `lint` target now runs `golangci-lint` with the module's own strict
+  `.golangci.yml` and NilAway, both at zero findings. The shared root `.golangci.yml` is removed. Every module has a
+  `deps:audit` target that runs `govulncheck`. Every `go.mod` pins `toolchain go1.27.5`.
 - Contributor tooling: `REMOTE_DISPATCH_HOME` is no longer read. Dispatch targets come from the ignored
   `agent-context.local.yml`; copy `agent-context.local.example.yml` to start it.
 
