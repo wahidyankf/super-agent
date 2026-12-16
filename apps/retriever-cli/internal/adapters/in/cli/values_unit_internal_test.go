@@ -3,10 +3,12 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
 )
 
 // flagLeaf returns a leaf with the flags the values tests need: a valued flag, a list flag, a switch, and the
@@ -14,6 +16,7 @@ import (
 func flagLeaf() *leaf {
 	return &leaf{
 		positional: []string{"documentId"},
+		listFlags:  []string{"--tags"},
 		flags: []flag{
 			{name: "--title", meta: "<value>", help: ""},
 			{name: "--tags", meta: "<a|b,...>", help: ""},
@@ -25,8 +28,8 @@ func flagLeaf() *leaf {
 }
 
 // readFrom returns a ReadFile that answers with raw.
-func readFrom(raw string) func(string) ([]byte, error) {
-	return func(string) ([]byte, error) { return []byte(raw), nil }
+func readFrom(raw string) func(string) (io.ReadCloser, error) {
+	return func(string) (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(raw)), nil }
 }
 
 // TestReadValuesAcceptsOnlyAJSONObject checks the shape of a values file: one JSON object, and nothing after it.
@@ -71,7 +74,7 @@ func TestReadValuesReportsAReadFailure(t *testing.T) {
 	if _, err := readValues(nil, "v.json"); err == nil {
 		t.Fatal("readValues with no reader = nil, want an error")
 	}
-	failing := func(string) ([]byte, error) { return nil, errors.New("no such file") }
+	failing := func(string) (io.ReadCloser, error) { return nil, errors.New("no such file") }
 	if _, err := readValues(failing, "v.json"); err == nil || !strings.Contains(err.Error(), "cannot be read") {
 		t.Fatalf("readValues on a failed read = %v, want a cannot-be-read error", err)
 	}
@@ -165,7 +168,7 @@ func TestApplyValuesRefusesAnUnknownAndAReservedKey(t *testing.T) {
 	if err := applyValues(obj, flagLeaf(), inv); !errors.Is(err, errValuesUnknownKey) {
 		t.Fatalf("unknown key = %v, want errValuesUnknownKey", err)
 	}
-	for _, key := range []string{"dry-run", "output", "env-file", "catalog", "values", "confirm", "help"} {
+	for _, key := range []string{"dry-run", "output", "env-file", "catalog", "values", "confirm", "help", "profile", "connectors-dir", "color", "version"} {
 		obj := mustValues(t, `{"`+key+`": "x"}`)
 		inv := &invocation{rt: nil, positional: nil, dryRun: false, values: map[string]string{}, switches: map[string]bool{}}
 		if err := applyValues(obj, flagLeaf(), inv); !errors.Is(err, errValuesReserved) {
@@ -225,11 +228,11 @@ func runWithValues(t *testing.T, line, raw string) (int, string) {
 	deps := Deps{
 		Stdout: &stdout,
 		Stderr: &stderr,
-		ReadFile: func(path string) ([]byte, error) {
+		OpenFile: func(path string) (io.ReadCloser, error) {
 			if path != "v.json" {
 				return nil, errors.New("no such file")
 			}
-			return []byte(raw), nil
+			return io.NopCloser(strings.NewReader(raw)), nil
 		},
 	}
 	code := Run(argv, deps)
@@ -255,4 +258,148 @@ func mustValues(t *testing.T, raw string) map[string]any {
 		t.Fatal(err)
 	}
 	return obj
+}
+
+// endlessFile is a file with no end. It counts the bytes read, so a test can see where the read stops.
+type endlessFile struct{ read *int }
+
+func (f endlessFile) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = 'x'
+	}
+	*f.read += len(p)
+	return len(p), nil
+}
+
+func (f endlessFile) Close() error { return nil }
+
+// TestReadValuesStopsAtTheLimit checks that a file with no end is not read whole: the read stops one byte past 1 MiB,
+// and the file is refused as too large.
+func TestReadValuesStopsAtTheLimit(t *testing.T) {
+	t.Parallel()
+
+	var read int
+	open := func(string) (io.ReadCloser, error) { return endlessFile{read: &read}, nil }
+	if _, err := readValues(open, "v.json"); !errors.Is(err, errValuesTooLarge) {
+		t.Fatalf("endless file = %v, want errValuesTooLarge", err)
+	}
+	if read != maxValuesBytes+1 {
+		t.Fatalf("read %d bytes, want %d", read, maxValuesBytes+1)
+	}
+}
+
+// scriptedFile is a file that returns its text and then fails the read, or fails to close.
+type scriptedFile struct {
+	reader   io.Reader
+	closeErr error
+}
+
+func (f scriptedFile) Read(p []byte) (int, error) { return f.reader.Read(p) }
+
+func (f scriptedFile) Close() error { return f.closeErr }
+
+// TestReadValuesReportsAFileThatFailsOnReadOrClose checks that a file which fails in the middle of the read, or on close,
+// is unreadable.
+func TestReadValuesReportsAFileThatFailsOnReadOrClose(t *testing.T) {
+	t.Parallel()
+
+	midRead := func(string) (io.ReadCloser, error) {
+		return scriptedFile{reader: io.MultiReader(strings.NewReader(`{"a": 1`), brokenRead{}), closeErr: nil}, nil
+	}
+	if _, err := readValues(midRead, "v.json"); !errors.Is(err, errValuesUnreadable) {
+		t.Fatalf("a read that fails = %v, want errValuesUnreadable", err)
+	}
+	onClose := func(string) (io.ReadCloser, error) {
+		return scriptedFile{reader: strings.NewReader(`{}`), closeErr: errors.New("close failed")}, nil
+	}
+	if _, err := readValues(onClose, "v.json"); !errors.Is(err, errValuesUnreadable) {
+		t.Fatalf("a close that fails = %v, want errValuesUnreadable", err)
+	}
+}
+
+// brokenRead is a reader whose every read fails.
+type brokenRead struct{}
+
+func (brokenRead) Read([]byte) (int, error) { return 0, errors.New("disk failed") }
+
+// TestValuesUnreadableMessageHoldsNoPathOrOSText checks the JSON refusal of a file that cannot be opened: the stable
+// usage code, and a message with no path and no operating-system text.
+func TestValuesUnreadableMessageHoldsNoPathOrOSText(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr strings.Builder
+	deps := Deps{
+		Stdout: &stdout,
+		Stderr: &stderr,
+		OpenFile: func(string) (io.ReadCloser, error) {
+			return nil, errors.New("open /secret/place.json: no such file")
+		},
+	}
+	code := Run([]string{"--output", "json", "outline", "documents", "create", "--values", "/secret/place.json"}, deps)
+	body := stderr.String()
+	if code != exitFailed || !strings.Contains(body, "usage_invalid_argument") {
+		t.Fatalf("unreadable values = code %d, stderr %q; want the stable usage code", code, body)
+	}
+	if strings.Contains(body, "secret") || strings.Contains(body, "no such file") {
+		t.Fatalf("the refusal names the path or the OS text: %q", body)
+	}
+}
+
+// emptyInvocation returns an invocation with nothing set, for a test that applies a values file to it.
+func emptyInvocation() *invocation {
+	return &invocation{rt: nil, positional: nil, values: map[string]string{}, switches: map[string]bool{}, dryRun: false}
+}
+
+// webhookLeaf returns the leaf of the webhook subscription row, whose events flag is a list.
+func webhookLeaf(t *testing.T) *leaf {
+	t.Helper()
+	var row operations.Row
+	for _, candidate := range operations.RowsOf(domain.KindOutline) {
+		if candidate.CLI == "outline webhook-subscriptions create" {
+			row = candidate
+		}
+	}
+	if row.CLI == "" {
+		t.Fatal("no webhook subscription row")
+	}
+	return readLeaf(domain.KindOutline, row, row.CLI)
+}
+
+// TestValuesListFlagsTakeAnArrayForEveryListKind checks a webhook subscription's events, a list kind whose placeholder has
+// no ",...". It takes a JSON array, which is joined with commas, as well as comma-joined text.
+func TestValuesListFlagsTakeAnArrayForEveryListKind(t *testing.T) {
+	t.Parallel()
+
+	leafNode := webhookLeaf(t)
+	inv := emptyInvocation()
+	if err := applyValues(mustValues(t, `{"events": ["documents.create", "documents.update"]}`), leafNode, inv); err != nil {
+		t.Fatalf("an array for events = %v", err)
+	}
+	if inv.values["--events"] != "documents.create,documents.update" {
+		t.Fatalf("events = %q, want the array joined by commas", inv.values["--events"])
+	}
+	inv = emptyInvocation()
+	if err := applyValues(mustValues(t, `{"events": "documents.create"}`), leafNode, inv); err != nil || inv.values["--events"] != "documents.create" {
+		t.Fatalf("a comma-joined text for events = %q, %v", inv.values["--events"], err)
+	}
+}
+
+// TestValuesRefusesAnArrayForATextFlag checks that a flag of text kind still refuses a JSON array, on the webhook row.
+func TestValuesRefusesAnArrayForATextFlag(t *testing.T) {
+	t.Parallel()
+
+	leafNode := webhookLeaf(t)
+	var textName string
+	for _, entry := range leafNode.flags {
+		if entry.meta == "<value>" && !leafNode.listsFlag(entry.name) {
+			textName = strings.TrimPrefix(entry.name, "--")
+			break
+		}
+	}
+	if textName == "" {
+		t.Fatal("the row has no text flag to test")
+	}
+	if err := applyValues(mustValues(t, `{"`+textName+`": ["x"]}`), leafNode, emptyInvocation()); !errors.Is(err, errValuesValue) {
+		t.Fatalf("an array for a text flag = %v, want errValuesValue", err)
+	}
 }

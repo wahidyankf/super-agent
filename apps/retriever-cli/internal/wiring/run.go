@@ -39,6 +39,7 @@ func run(argv []string, getenv func(string) string, hostDeps host) int {
 		Stderr:   hostDeps.stderr,
 		Getenv:   cli.SecretLookup(getenv),
 		ReadFile: os.ReadFile,
+		OpenFile: openValuesFile,
 		LoadSpec: loadSpec,
 		Now:      hostDeps.now,
 		Sink:     hostDeps.exportSink,
@@ -105,4 +106,14 @@ func attachSourcesFrom(deps *cli.Deps, globals cli.Globals, seams seamSet, geten
 	}
 	deps.Service, deps.Serve, deps.MCP = w.service, w.serve, w.mcp
 	return nil
+}
+
+// openValuesFile opens a values file for reading. The caller reads it up to its own size limit, so the file is never held
+// whole.
+func openValuesFile(name string) (io.ReadCloser, error) {
+	file, err := os.Open(name) //nolint:gosec // the name is the operator's own --values path, and reading it is the purpose.
+	if err != nil {
+		return nil, fmt.Errorf("opening the values file: %w", err)
+	}
+	return file, nil
 }

@@ -113,7 +113,7 @@ func attachOperations(group *command, kind domain.SourceKind, rows []operations.
 func readLeaf(kind domain.SourceKind, row operations.Row, path string) *leaf {
 	positional := row.Positional()
 	var names, required []string
-	var textFlags []string
+	var textFlags, listFlags []string
 	var flags []flag
 	var usage strings.Builder
 	usage.WriteString("retriever " + path)
@@ -126,9 +126,12 @@ func readLeaf(kind domain.SourceKind, row operations.Row, path string) *leaf {
 			continue
 		}
 		flg := flag{name: "--" + kebab(param.Name), meta: metaOf(param), help: param.Help}
-		if param.Kind == operations.KindText {
+		if param.Kind == operations.KindText && row.Effect != domain.EffectRead {
 			flg.help += stdinHelp
 			textFlags = append(textFlags, flg.name)
+		}
+		if isListKind(param.Kind) {
+			listFlags = append(listFlags, flg.name)
 		}
 		flags = append(flags, flg)
 		if param.Required {
@@ -156,6 +159,7 @@ func readLeaf(kind domain.SourceKind, row operations.Row, path string) *leaf {
 		write:      row.Effect != domain.EffectRead,
 		effect:     string(row.Effect),
 		textFlags:  textFlags,
+		listFlags:  listFlags,
 		usage:      usage.String(),
 		positional: names,
 		flags:      flags,

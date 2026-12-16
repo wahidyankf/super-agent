@@ -12,7 +12,7 @@ import (
 func describeNode() *command {
 	return &command{
 		name:    "describe",
-		summary: "print the command tree with each command's flags, arguments, effect, and whether it writes",
+		summary: "print the command tree: each command's flags, arguments, effect, and whether it writes; writes means it changes the source, so export, which writes local files, reports false",
 		leaf:    &leaf{usage: "retriever describe", run: runDescribe},
 	}
 }

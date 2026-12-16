@@ -39,12 +39,12 @@ retriever --version
   [add a spec connector](../how-to/add-a-spec-connector.md).
 - `--profile <name>`: the active profile (default: `RETRIEVER_PROFILE`). With a profiles folder one profile is
   required, and explicit paths are refused. See [configuration](./retriever-cli-configuration.md).
-- `--values <file>`: reads the flags and the positional arguments of the command from one JSON object in `<file>`. A key
-  is a flag name without its dashes, such as `"collection-id"`, and the key `args` holds the positional arguments as a
-  list. A flag given on the command line and in the file is refused. So are an unknown key, a reserved key (`dry-run`,
-  `output`, `env-file`, `catalog`, `values`, `confirm`, `help`), and a file over 1 MiB. A list is joined with
-  commas for a flag that takes a list.
-- `-V, --version`: print `retriever <version>` and the alpha notice, then exit `0`.
+- `--values <file>`: reads the flags and the positional arguments of the command from one JSON object in `<file>`. A key is
+  a flag name without its dashes, such as `"collection-id"`, and the key `args` holds the positional arguments as a list.
+  A flag given on the command line and in the file is refused. So are an unknown key, a reserved key (`dry-run`, `output`,
+  `env-file`, `catalog`, `values`, `confirm`, `help`, `profile`, `connectors-dir`, `color`, `version`), and a file over 1 MiB.
+  The read stops one byte past 1 MiB, so a larger file is never held whole. A flag that takes a list accepts a JSON array,
+  which is joined with commas, as well as comma-joined text.
 - `-h, --help`: show help for the command it follows. Help wins over other options.
 
 `--version` prints two lines, for example `retriever 0.3.0` and `ALPHA: expect breaking changes`.
@@ -53,10 +53,11 @@ retriever --version
 
 ## Text from standard input
 
-A text flag of a write command takes `-` to read its value from standard input, such as `--text -`. The input is read
-once, up to 1 MiB, and only one text flag of a command may read it. A `--values` file may also hold `-` for a text flag.
-An input that is exactly `-` is refused, because the catalog refuses the text `-` as a value. MCP tools cannot read
-standard input.
+A text flag of a write command, one that changes the source, takes `-` to read its value from standard input, such as
+`--text -`. The input is read once, up to 1 MiB, and only one text flag of a command may read it. The input must be UTF-8
+text with no NUL byte; other input is refused before any request. A `--values` file may also hold `-` for a text flag. An
+input that is exactly `-` is refused, because the catalog refuses the text `-` as a value. Read commands never read
+standard input, and MCP tools cannot read it.
 
 ## Command groups
 
@@ -155,10 +156,10 @@ Lists one page of documents. Use `--offset` with the `next_offset` value that th
 ```text
 retriever outline documents create --title <value> [--text <value>] [--publish <value>] [--full-width <value>] [--source <id>]
 retriever outline documents update <documentId> [--title <value>] [--text <value>] [--full-width <value>] [--insights <value>] [--source <id>]
-retriever outline documents move <documentId> --parent-document-id <uuid> [--source <id>]
+retriever outline documents move <documentId> [--parent-document-id <uuid>] [--source <id>]
 ```
 
-`create` drafts the document unless `--publish true` is given. Some other Outline command-line tools publish by default, so this one differs from them. `--full-width` and `--insights` are sent only when given. `update` with no field to change exits `2` with `retriever.outline.missing_argument` and sends no request. `move` with an empty `--parent-document-id` moves the document to the top of its collection. A document cannot be its own parent: `move` exits `2` with `retriever.outline.same_document`, before any request.
+`create` drafts the document unless `--publish true` is given. Some other Outline command-line tools publish by default, so this one differs from them. `--full-width` and `--insights` are sent only when given. `update` with no field to change exits `2` with `retriever.outline.missing_argument` and sends no request. `move` with an empty `--parent-document-id` moves the document to the top of its collection. A document cannot be its own parent: when the two IDs are equal, or the same UUID in another letter case, `move` exits `2` with `retriever.outline.same_document`, before any request. Other spellings of one document, such as a URL slug and its UUID, are not resolved locally; they reach Outline, which decides.
 
 `comments create` takes the document as a full UUID. It does not accept a URL slug.
 
@@ -197,7 +198,7 @@ The same export as `outline export`, for a Kiwi or a Jira document.
 retriever describe
 ```
 
-Prints every command of the tree: its path, its summary, its `effect` (`read`, `additive`, `update`, or `destructive`, or `none` for a command with no catalog row), whether it `writes`, its positional arguments, and its flags with the placeholder, help, and whether each is required. With `-o json` it prints one document with `schemaVersion` and a `commands` list. The tree includes the commands of every loaded connector spec.
+Prints every command of the tree: its path, its summary, its `effect` (`read`, `additive`, `update`, or `destructive`, or `none` for a command with no catalog row), whether it changes the source (`writes`; export writes local files and reports `false`), its positional arguments, and its flags with the placeholder, help, and whether each is required. With `-o json` it prints one document with `schemaVersion` and a `commands` list. The tree includes the commands of every loaded connector spec.
 
 ### serve
 

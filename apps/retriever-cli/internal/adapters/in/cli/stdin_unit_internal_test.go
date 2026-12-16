@@ -2,8 +2,12 @@ package cli
 
 import (
 	"errors"
+	"io"
 	"strings"
 	"testing"
+
+	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
 )
 
 // textLeaf returns a write leaf with two text flags, one of them named by the test.
@@ -94,3 +98,56 @@ func TestResolveStdinReportsAFailedRead(t *testing.T) {
 type failingReader struct{}
 
 func (failingReader) Read([]byte) (int, error) { return 0, errors.New("broken pipe") }
+
+// stdinInvocation returns an invocation whose text flag holds value and whose standard input is input.
+func stdinInvocation(value string, input io.Reader) *invocation {
+	return &invocation{rt: &runtime{stdin: input}, positional: nil, values: map[string]string{"--text": value}, switches: nil, dryRun: false}
+}
+
+// TestResolveStdinRefusesBinaryAndAcceptsUTF8 checks that the standard input must be UTF-8 text with no NUL byte, and that
+// such text is read as it is.
+func TestResolveStdinRefusesBinaryAndAcceptsUTF8(t *testing.T) {
+	t.Parallel()
+
+	for _, raw := range []string{"a\x00b", "\xff", "ok\xc3("} {
+		inv := stdinInvocation("-", strings.NewReader(raw))
+		if err := resolveStdin(inv, textLeaf(true, false)); !errors.Is(err, errStdinNotText) {
+			t.Errorf("input %q = %v, want errStdinNotText", raw, err)
+		}
+	}
+	const accented = "h\xc3\xa9llo \xe4\xb8\x96\xe7\x95\x8c"
+	inv := stdinInvocation("-", strings.NewReader(accented))
+	if err := resolveStdin(inv, textLeaf(true, false)); err != nil || inv.values["--text"] != accented {
+		t.Fatalf("UTF-8 text = %q, %v; want it read as it is", inv.values["--text"], err)
+	}
+}
+
+// TestResolveStdinNamesNoOSText checks that a standard input that fails to read is refused without the text of the error.
+func TestResolveStdinNamesNoOSText(t *testing.T) {
+	t.Parallel()
+
+	inv := stdinInvocation("-", failingReader{})
+	err := resolveStdin(inv, textLeaf(true, false))
+	if err == nil || !errors.Is(err, errStdinUnreadable) || strings.Contains(err.Error(), "broken pipe") {
+		t.Fatalf("a failed read = %v, want errStdinUnreadable with no OS text", err)
+	}
+}
+
+// TestOnlyWriteRowsTakeStandardInput checks that a text flag reads standard input only on a row that changes the source. A
+// read row sends its text as it is, so the dash is not a stdin marker there.
+func TestOnlyWriteRowsTakeStandardInput(t *testing.T) {
+	t.Parallel()
+
+	param := operations.Param{Name: "text", Kind: operations.KindText, Help: "the text"}
+	probe := func(effect domain.Effect) *leaf {
+		return readLeaf(domain.KindOutline, operations.Row{CLI: "outline probe", Effect: effect, Params: []operations.Param{param}}, "outline probe")
+	}
+	read := probe(domain.EffectRead)
+	if len(read.textFlags) != 0 || strings.Contains(read.flags[0].help, "standard input") {
+		t.Fatalf("a read row takes standard input: textFlags %v, help %q", read.textFlags, read.flags[0].help)
+	}
+	write := probe(domain.EffectUpdate)
+	if len(write.textFlags) != 1 || !strings.Contains(write.flags[0].help, "standard input") {
+		t.Fatalf("a write row does not take standard input: textFlags %v, help %q", write.textFlags, write.flags[0].help)
+	}
+}

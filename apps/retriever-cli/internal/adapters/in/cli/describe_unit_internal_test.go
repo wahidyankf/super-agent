@@ -145,3 +145,19 @@ func TestDescribeRefusesAnArgument(t *testing.T) {
 		t.Fatalf("describe extra = %d, want %d", code, exitFailed)
 	}
 }
+
+// TestDescribeSaysWhatWritesMeans checks that the describe help says what the writes flag counts: a change to the source.
+// The export commands write local files and report writes false, and the help must say so.
+func TestDescribeSaysWhatWritesMeans(t *testing.T) {
+	t.Parallel()
+
+	for _, entry := range describeJSON(t).Commands {
+		if entry.Path == "describe" {
+			if !strings.Contains(entry.Summary, "export") {
+				t.Fatalf("describe summary %q does not say what writes counts", entry.Summary)
+			}
+			return
+		}
+	}
+	t.Fatal("describe has no describe command")
+}

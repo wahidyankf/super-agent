@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -166,6 +167,16 @@ func (w *world) deps(stdout, stderr *bytes.Buffer) cli.Deps {
 				name = w.absPath(name)
 			}
 			return w.be.readFile(name)
+		},
+		OpenFile: func(name string) (io.ReadCloser, error) {
+			if !filepath.IsAbs(name) {
+				name = w.absPath(name)
+			}
+			data, err := w.be.readFile(name)
+			if err != nil {
+				return nil, err
+			}
+			return io.NopCloser(bytes.NewReader(data)), nil
 		},
 		LoadSpec: loadSpec,
 		Now:      w.clock.Now,

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
@@ -37,8 +38,10 @@ type leaf struct {
 	write bool
 	// signals marks a leaf that ends with 130 on an interrupt and 143 on SIGTERM, so its help page lists both.
 	signals bool
-	// textFlags names the flags of a text kind; one of them may read the standard input when its value is "-".
+	// textFlags names the flags of a text kind on a write row; one of them may read the standard input when its value is "-".
 	textFlags []string
+	// listFlags names the flags of a list kind; each takes a JSON array in a values file as well as comma-joined text.
+	listFlags []string
 	// effect is the catalog effect of the row the leaf runs. A leaf with no row leaves it empty.
 	effect string
 	run    func(*invocation) error
@@ -68,6 +71,11 @@ func (c *command) child(name string) *command {
 		}
 	}
 	return nil
+}
+
+// listsFlag reports whether the flag takes a list.
+func (l *leaf) listsFlag(name string) bool {
+	return slices.Contains(l.listFlags, name)
 }
 
 func (l *leaf) flagNamed(name string) *flag {

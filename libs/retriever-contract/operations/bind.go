@@ -58,17 +58,27 @@ func Bind(row Row, raw map[string]any) (domain.Args, error) {
 	return domain.NewArgs(values), nil
 }
 
-// checkNotSame refuses a pair of parameters that name the same ID, such as a document moved under itself. A pair with a
-// value that is not text, such as the top of a collection, is not compared.
+// checkNotSame refuses a pair of parameters that name the same document, such as a document moved under itself. Two values
+// match when they are equal text, or the same canonical UUID in another letter case. Other spellings of one document, such
+// as a URL slug and its UUID, are not resolved here: they pass, and the server decides. A pair with a value that is not
+// text, such as the top of a collection, is not compared.
 func checkNotSame(row Row, values map[string]any) error {
 	for _, pair := range row.NotSame {
 		first, okFirst := values[pair[0]].(string)
 		second, okSecond := values[pair[1]].(string)
-		if okFirst && okSecond && first == second {
+		if okFirst && okSecond && sameDocument(first, second) {
 			return domain.ErrSameDocument
 		}
 	}
 	return nil
+}
+
+// sameDocument reports whether two checked IDs are one ID: equal text, or the same canonical UUID in any letter case.
+func sameDocument(first, second string) bool {
+	if first == second {
+		return true
+	}
+	return domain.ValidateUUID(first) == nil && domain.ValidateUUID(second) == nil && strings.EqualFold(first, second)
 }
 
 // checkDeclared refuses an argument that the row does not declare. The source argument is on every operation, so it

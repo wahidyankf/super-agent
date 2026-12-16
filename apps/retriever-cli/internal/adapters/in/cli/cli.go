@@ -62,6 +62,9 @@ type Deps struct {
 	// ReadFile reads the bytes of one file. The connector commands check the
 	// spec file it names; every other command leaves it alone.
 	ReadFile func(string) ([]byte, error)
+	// OpenFile opens the values file that --values names. The run reads it up to 1 MiB and no further. Nil means no values
+	// file can be read.
+	OpenFile func(string) (io.ReadCloser, error)
 	Now      func() time.Time
 	// Context is the parent of the context that serve and mcp run under. SIGINT and SIGTERM cancel that context with
 	// SignalCause, so a caller can end either command as a signal would, without sending one. Nil means Background.
@@ -236,7 +239,7 @@ func parseLeaf(deps Deps, glob globals, tree *command, leafCmd *leaf, tokens []s
 	inv.dryRun = glob.dryRun
 	inv.rt = runtimeFor(deps, glob.format(), command)
 	inv.rt.tree = tree
-	if err := prepareInvocation(inv, leafCmd, glob.values, deps.ReadFile); err != nil {
+	if err := prepareInvocation(inv, leafCmd, glob.values, deps.OpenFile); err != nil {
 		return nil, err
 	}
 	return inv, nil

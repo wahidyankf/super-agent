@@ -20,14 +20,14 @@ upgrade.
   is not sensitive. With `-o json`, it prints a versioned document with `"dry_run": true`. It works in read-only mode,
   and a read command refuses it with a usage error. See [ADR 005](docs/explanation/decisions/005-outline-write-guards.md).
 
-- `retriever describe` prints the command tree: each command's path, summary, catalog effect, whether it writes, its
+- `retriever describe` prints the command tree: each command's path, summary, catalog effect, whether it changes the source (`writes`; export writes local files and reports `false`), its
   arguments, and its flags. With `-o json` it prints one document with a `schemaVersion` field. See
   [the commands reference](docs/reference/retriever-cli-commands.md#describe).
 - `--values <file>` is a global option that reads the flags and the positional arguments of a command from one JSON
   object. A key is a flag name without its dashes, and `args` holds the positional arguments. A flag given on the
   command line and in the file is refused, and so are unknown keys, reserved keys, and a file over 1 MiB.
 - A text flag of a write command takes `-` to read its value from standard input, such as `--text -`. The input is read
-  once, up to 1 MiB, and only one text flag may read it.
+  once, up to 1 MiB, and only one text flag may read it. The input must be UTF-8 text with no NUL byte.
 - `outline documents list` takes `--backlink-document-id`, `--sort`, and `--direction`, and its JSON rows carry
   `createdAt`, `updatedAt`, and `publishedAt`. The same three times are in the JSON of `documents get`, `search`,
   `create`, and `update`.

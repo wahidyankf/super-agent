@@ -10,25 +10,39 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
 )
 
-// maxValuesBytes is the largest values file that --values reads: 1 MiB. A larger file is refused before it is parsed.
+// maxValuesBytes is the largest values file that --values reads: 1 MiB. The read stops one byte past it, so the run never
+// holds a larger file, and a larger file is refused before it is parsed.
 const maxValuesBytes = 1 << 20
 
 // argsKey is the values key that holds the positional arguments of a command, as a list of text.
 const argsKey = "args"
 
-// isReservedValueKey reports whether a values file may not set key. The global options and the help stay on the command
-// line, and so does the confirmation of a destructive command, so a file cannot confirm a change for the person who runs it.
+// isReservedValueKey reports whether a values file may not set key. The global options, the help, and the confirmation of
+// a destructive command stay on the command line, so a file cannot choose them for the person who runs it. The reserved
+// keys name the global options even where no command has a flag of that name, so a spec kind cannot open one from a file.
 func isReservedValueKey(key string) bool {
 	switch key {
-	case "dry-run", "output", "env-file", "catalog", "values", "confirm", "help":
+	case "dry-run", "output", "env-file", "catalog", "values", "confirm", "help", "profile", "connectors-dir", "color", "version":
 		return true
 	}
 	return false
 }
 
-// The refusals of a values file. Each text names the rule, and none names a value the file held.
+// isListKind reports whether a parameter takes a list. A flag of a list kind takes comma-joined text, or a JSON array in a
+// values file, whatever its placeholder says.
+func isListKind(kind operations.Kind) bool {
+	switch kind { //nolint:exhaustive // every other kind takes one value, so the default below is enough.
+	case operations.KindIDList, operations.KindUUIDList, operations.KindEnumList, operations.KindEventList, operations.KindURLList:
+		return true
+	}
+	return false
+}
+
+// The refusals of a values file. Each text names the rule, and none names a value the file held or a path or OS text.
 var (
 	errValuesUnreadable = errors.New("the values file cannot be read")
 	errValuesTooLarge   = errors.New("the values file is larger than 1 MiB")
@@ -39,28 +53,23 @@ var (
 	errValuesValue      = errors.New("a value in the values file does not fit its flag")
 )
 
-// applyValuesFile reads the values file at path and sets the flags and the positional arguments of inv from it. read is
-// the injected file reader of the run.
-func applyValuesFile(read func(string) ([]byte, error), path string, l *leaf, inv *invocation) error {
-	obj, err := readValues(read, path)
+// applyValuesFile reads the values file at path and sets the flags and the positional arguments of inv from it. open is the
+// injected opener of the run.
+func applyValuesFile(open func(string) (io.ReadCloser, error), path string, leafNode *leaf, inv *invocation) error {
+	obj, err := readValues(open, path)
 	if err != nil {
 		return err
 	}
-	return applyValues(obj, l, inv)
+	return applyValues(obj, leafNode, inv)
 }
 
-// readValues reads one values file and returns its JSON object. The file is read whole, and a file over maxValuesBytes is
-// refused before it is parsed. The object holds numbers as their text, so a number reaches its flag as it was written.
-func readValues(read func(string) ([]byte, error), path string) (map[string]any, error) {
-	if read == nil {
-		return nil, fmt.Errorf("%w: no file reader", errValuesUnreadable)
-	}
-	raw, err := read(path)
+// readValues reads one values file and returns its JSON object. The read is capped at maxValuesBytes+1, so a file of any
+// size costs at most that much memory. The object holds numbers as their text, so a number reaches its flag as it was
+// written.
+func readValues(open func(string) (io.ReadCloser, error), path string) (map[string]any, error) {
+	raw, err := readCapped(open, path)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errValuesUnreadable, err)
-	}
-	if len(raw) > maxValuesBytes {
-		return nil, errValuesTooLarge
+		return nil, err
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
@@ -76,6 +85,28 @@ func readValues(read func(string) ([]byte, error), path string) (map[string]any,
 		return nil, errValuesNotObject
 	}
 	return obj, nil
+}
+
+// readCapped reads the values file at path up to maxValuesBytes+1 bytes. A file that cannot be opened, read, or closed is
+// errValuesUnreadable: the OS text names the path, and the refusal must not, so the text is dropped here on purpose. The
+// size check comes after the read, and a file of more than maxValuesBytes is errValuesTooLarge.
+func readCapped(open func(string) (io.ReadCloser, error), path string) ([]byte, error) {
+	if open == nil {
+		return nil, errValuesUnreadable
+	}
+	file, err := open(path)
+	if err != nil {
+		return nil, errValuesUnreadable
+	}
+	raw, readErr := io.ReadAll(io.LimitReader(file, maxValuesBytes+1))
+	closeErr := file.Close()
+	if readErr != nil || closeErr != nil {
+		return nil, errValuesUnreadable
+	}
+	if len(raw) > maxValuesBytes {
+		return nil, errValuesTooLarge
+	}
+	return raw, nil
 }
 
 // applyValues sets the flags and the positional arguments of inv from obj, in key order. A key is a flag name without its
@@ -100,16 +131,16 @@ func applyValues(obj map[string]any, leafNode *leaf, inv *invocation) error {
 		if _, given := inv.values[flg.name]; given || inv.switches[flg.name] {
 			return fmt.Errorf("%w: %s", errValuesConflict, flg.name)
 		}
-		if err := applyFlagValue(flg, value, inv); err != nil {
+		if err := applyFlagValue(flg, value, inv, leafNode.listsFlag(flg.name)); err != nil {
 			return fmt.Errorf("%w: %s", err, flg.name)
 		}
 	}
 	return nil
 }
 
-// applyFlagValue sets one flag from its JSON value. A switch takes true only, and a valued flag takes a text, a number, a
-// bool, or, for a list flag, a list of those, joined with commas.
-func applyFlagValue(flg *flag, value any, inv *invocation) error {
+// applyFlagValue sets one flag from its JSON value. A switch takes true only. A valued flag takes a text, a number, or a
+// bool, or, when the flag takes a list, a JSON array of those, joined with commas.
+func applyFlagValue(flg *flag, value any, inv *invocation, list bool) error {
 	if flg.meta == "" {
 		if on, ok := value.(bool); !ok || !on {
 			return errValuesValue
@@ -117,7 +148,7 @@ func applyFlagValue(flg *flag, value any, inv *invocation) error {
 		inv.switches[flg.name] = true
 		return nil
 	}
-	text, err := scalarsText(value, strings.Contains(flg.meta, ",..."))
+	text, err := scalarsText(value, list)
 	if err != nil {
 		return err
 	}
@@ -144,7 +175,7 @@ func applyArgs(value any, inv *invocation) error {
 	return nil
 }
 
-// scalarsText returns the text of a JSON scalar, or of a list of scalars when the flag takes a list.
+// scalarsText returns the text of a JSON scalar, or of a JSON array of scalars when the flag takes a list.
 func scalarsText(value any, list bool) (string, error) {
 	switch typed := value.(type) {
 	case string:
@@ -172,9 +203,9 @@ func scalarsText(value any, list bool) (string, error) {
 
 // prepareInvocation completes the arguments of inv in order: the values file, then the standard input of the text flags,
 // then the arity check, so a file may supply an argument the command line leaves out.
-func prepareInvocation(inv *invocation, leafNode *leaf, valuesPath string, read func(string) ([]byte, error)) error {
+func prepareInvocation(inv *invocation, leafNode *leaf, valuesPath string, open func(string) (io.ReadCloser, error)) error {
 	if valuesPath != "" {
-		if err := applyValuesFile(read, valuesPath, leafNode, inv); err != nil {
+		if err := applyValuesFile(open, valuesPath, leafNode, inv); err != nil {
 			return err
 		}
 	}

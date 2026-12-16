@@ -208,3 +208,19 @@ func TestTopLevelMarshalsAsNull(t *testing.T) {
 		t.Fatalf("TopLevel marshal = %q, %v; want null", raw, err)
 	}
 }
+
+// TestSelfParentMatchesTheSameIDInAnyUUIDCase checks that a document cannot be moved under itself when the two IDs are the
+// same UUID in different letter cases, and that a slug is not compared with a UUID here: the server decides that pair.
+func TestSelfParentMatchesTheSameIDInAnyUUIDCase(t *testing.T) {
+	t.Parallel()
+
+	row := rowOf(t, domain.OpDocumentsMove)
+	upper := "AAAAAAAA-1111-4111-8111-111111111111"
+	lower := "aaaaaaaa-1111-4111-8111-111111111111"
+	if _, err := Bind(row, map[string]any{"documentId": upper, "parentDocumentId": lower}); !errors.Is(err, domain.ErrSameDocument) {
+		t.Fatalf("the same UUID in two letter cases = %v, want ErrSameDocument", err)
+	}
+	if _, err := Bind(row, map[string]any{"documentId": "doc-one", "parentDocumentId": lower}); err != nil {
+		t.Fatalf("a slug and a UUID = %v, want both sent", err)
+	}
+}

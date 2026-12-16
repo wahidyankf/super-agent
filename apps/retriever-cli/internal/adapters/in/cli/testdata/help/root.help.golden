@@ -9,7 +9,7 @@ SUBCOMMANDS:
   serve      serve the GraphQL API for source content on 127.0.0.1 (read only)
   connector  check a connector spec file
   mcp        serve the source catalog to an MCP client over stdio
-  describe   print the command tree with each command's flags, arguments, effect, and whether it writes
+  describe   print the command tree: each command's flags, arguments, effect, and whether it writes; writes means it changes the source, so export, which writes local files, reports false
 
 OPTIONS:
   -o, --output <format>    output format: text (default) or json; json prints one document with a schemaVersion field
