@@ -31,6 +31,10 @@ folder existed, the repository kept no decision records, so the first one starts
   the spec engine, and the port that retires its Go module. It overrules the Jira stop rule of ADR 002.
 - [Companion pages of ADR 004](./004-jira-gaps/) hold its threat model delta, its nine gap decisions, and its
   pull-request sequence.
+- [ADR 005: Outline write guards](./005-outline-write-guards.md) records three guards for changes to an Outline wiki:
+  a read-only switch, a global dry-run, and a required confirmation on destructive commands, all built. It supersedes the
+  statements against a confirmation flag and a dry-run in ADR 001 and ADR 002, and it reverses the v0.3.0 removal of
+  those gates.
 
 ## Form of a record
 

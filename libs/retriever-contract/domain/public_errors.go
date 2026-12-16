@@ -62,6 +62,6 @@ func PublicErrors() []error {
 		ErrUnresolvedName,
 		ErrDocumentConflict,
 		ErrInvalidReason,
-		ErrInvalidEmail,
+		ErrInvalidEmail, ErrReadOnly,
 	}
 }

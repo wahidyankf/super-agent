@@ -136,6 +136,10 @@ var (
 	// dropped connection, a 5xx reply, a 2xx reply that is not a readable success, or a body over the cap. The change may
 	// or may not have happened, so the write is never retried by Retriever.
 	ErrWriteOutcomeUnknown = errors.New("the change may or may not have happened; check before you retry")
+	// ErrReadOnly refuses a change while read-only mode is on, which the process environment sets with
+	// RETRIEVER_READ_ONLY. It is returned before any source is looked up, so no request is sent. Its text is fixed and
+	// names no argument or value.
+	ErrReadOnly = errors.New("read-only mode is on, so the change was refused; unset RETRIEVER_READ_ONLY to allow changes")
 )
 
 // Upstream errors. A source gateway returns these, and the CLI and GraphQL layers map them.

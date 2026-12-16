@@ -46,12 +46,13 @@ func TestEveryReasonNamesAPublicError(t *testing.T) {
 	for _, err := range domain.PublicErrors() {
 		public[err] = true
 	}
-	for _, e := range errorReasons {
-		if errors.Is(e.err, errNotConfigured) {
+	for _, entry := range errorReasons {
+		if errors.Is(entry.err, errNotConfigured) || errors.Is(entry.err, errConfirmRequired) || errors.Is(entry.err, errConfirmMismatch) {
+			// The CLI owns these refusals, so the domain does not list them.
 			continue
 		}
-		if !public[e.err] {
-			t.Errorf("errorReasons names %q, which domain.PublicErrors does not list", e.err)
+		if !public[entry.err] {
+			t.Errorf("errorReasons names %q, which domain.PublicErrors does not list", entry.err)
 		}
 	}
 }

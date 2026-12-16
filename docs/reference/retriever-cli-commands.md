@@ -31,6 +31,7 @@ retriever --version
 - `--color <when>`: `auto` (default), `always`, or `never`. Output never contains escape sequences, so the value changes
   nothing today. No colour is emitted yet, so the `NO_COLOR` environment variable has no effect: a test checks that its
   set and empty values leave the output unchanged.
+- `--dry-run`: plans a write and sends no request. It works in read-only mode and is refused by read commands. See [Changes and API tokens](#changes-and-api-tokens).
 - `--catalog <path>`: the sources catalog file. See [configuration](./retriever-cli-configuration.md).
 - `--env-file <path>`: the local env file that holds source keys. See [configuration](./retriever-cli-configuration.md).
 - `--connectors-dir <path>`: the folder of connector specs. A loaded spec adds a command group named by its kind, such as
@@ -77,9 +78,20 @@ stored texts byte for byte.
 
 ## Changes and API tokens
 
-A command that changes a source runs the change that it names. `retriever` does not check an access level, and it asks
-for no confirmation flag first. The API token of each source decides what that source allows, so give each token only
-the rights that you want the tool to use. [Who guards what](../explanation/who-guards-what.md) explains the split.
+A command that changes a source runs the change that it names, unless read-only mode is on. With `RETRIEVER_READ_ONLY`
+set to a value other than empty, `0`, or `false`, each change exits `2` with `retriever.<area>.read_only` before any
+request is sent, and the MCP server offers no write tool. Reads still run. That includes `export`: it changes no
+source, so read-only mode does not stop it, but it writes a Markdown file on this machine and replaces a file of the same
+name. A wrapper that must not write local files has to refuse `export` itself.
+
+A destructive command takes `--confirm <value>`, which must equal its target: the positional argument, or the
+`--source` ID when the command takes no positional argument. A missing or different value exits `2` with
+`retriever.<area>.confirm_required` or `retriever.<area>.confirm_mismatch`, before any request is sent. Read-only mode
+is checked first. `--dry-run` plans a write and sends nothing, and it is accepted anywhere on the command line.
+
+`retriever` does not check an access level. The API token of each source decides what that source allows, so give
+each token only the rights that you want the tool to use. [Who guards
+what](../explanation/who-guards-what.md) explains the split.
 
 ## Source selection
 

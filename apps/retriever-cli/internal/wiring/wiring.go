@@ -148,13 +148,14 @@ func wireSources(paths configpaths.Paths, seams seamSet, hostDeps host, kinds do
 	if err != nil {
 		return sourceWiring{}, err
 	}
-	return wireSourcesWith(paths, seams, hostDeps, set)
+	return wireSourcesWith(paths, seams, hostDeps, set, false)
 }
 
 // wireSourcesWith is wireSources for a run that loaded connector specs. The set supplies the kinds the catalog may name,
 // the digests its spec pins are checked against, the operation rows the commands and tools are built from, and one engine
-// builder for each spec kind.
-func wireSourcesWith(paths configpaths.Paths, seams seamSet, hostDeps host, set connectorspec.Set) (sourceWiring, error) {
+// builder for each spec kind. The readOnly flag is the read-only switch of the run, which the composition root reads from
+// the process environment.
+func wireSourcesWith(paths configpaths.Paths, seams seamSet, hostDeps host, set connectorspec.Set, readOnly bool) (sourceWiring, error) {
 	if err := checkSeams(seams); err != nil {
 		return sourceWiring{}, err
 	}
@@ -205,7 +206,7 @@ func wireSourcesWith(paths configpaths.Paths, seams seamSet, hostDeps host, set 
 	}
 	resolver := registry.New(builders)
 	ops := set.Operations
-	svc := sources.Service{Catalog: cat, Gateways: resolver, Operations: &ops, Profile: paths.Profile}
+	svc := sources.Service{Catalog: cat, Gateways: resolver, Operations: &ops, Profile: paths.Profile, ReadOnly: readOnly}
 	// The GraphQL server serves the reads of the catalog only: its schema has no mutation.
 	return sourceWiring{
 		service: svc,

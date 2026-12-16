@@ -10,6 +10,6 @@ show on screen.
 - [outline-writes.feature](outline-writes.feature): creating and changing documents, comments, and pins. Each one sends
   one request.
 - [outline-critical-actions.feature](outline-critical-actions.feature): deleting, emptying the trash, removing users,
-  and creating integrations. Each one runs as its command names it, with no confirmation flag.
+  and creating integrations. A destructive one runs only when `--confirm` repeats its target.
 - [outline-redaction.feature](outline-redaction.feature): terminal controls, webhook secrets, and keys that a hostile or
   failing reply might echo.

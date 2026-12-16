@@ -204,6 +204,10 @@ func registerOperations(server *sdk.Server, svc sources.Service, log *slog.Logge
 		if !offers.offers(row.Resource()) {
 			continue
 		}
+		// Read-only mode leaves the write tools out, so a client cannot list or call a change.
+		if svc.ReadOnly && isWrite(row) {
+			continue
+		}
 		server.AddTool(toolFor(row), operationHandler(clr, row))
 		names = append(names, row.Tool)
 	}

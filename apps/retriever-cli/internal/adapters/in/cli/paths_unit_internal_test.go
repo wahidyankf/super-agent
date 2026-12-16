@@ -301,8 +301,8 @@ func (adminAcking) Write(context.Context, domain.OperationID, domain.Args) (doma
 	return domain.NewRecord(domain.Field{Name: "ok", Value: true}), nil
 }
 
-// TestAdminCommandPrintsTheChangeItSent checks that a destructive command runs through the admin use case with no
-// confirmation flag, and prints the change it made.
+// TestAdminCommandPrintsTheChangeItSent checks that a destructive command runs through the admin use case once its
+// --confirm names the target, and prints the change it made.
 func TestAdminCommandPrintsTheChangeItSent(t *testing.T) {
 	t.Parallel()
 	setup := wikiSetup(t)
@@ -310,7 +310,7 @@ func TestAdminCommandPrintsTheChangeItSent(t *testing.T) {
 	setup.service.Gateways = fixedResolver{gw: adminAcking{countingGateway: mustBe[*countingGateway](res.gw)}}
 	code, out, errOut := runRetriever(t, []string{
 		"outline", "documents", "delete", pathsDocumentID,
-		"--permanent", "true", "--source", "outline",
+		"--permanent", "true", "--confirm", pathsDocumentID, "--source", "outline",
 	}, setup)
 	if code != exitOK || errOut != "" || !strings.Contains(out, "changed: outline documents delete") {
 		t.Fatalf("an admin command must print the change, got %q / %q (exit %d)", out, errOut, code)
@@ -384,7 +384,7 @@ func TestAdminCommandPrintsTheChangeAsJSON(t *testing.T) {
 	setup.service.Gateways = fixedResolver{gw: adminAcking{countingGateway: mustBe[*countingGateway](res.gw)}}
 	code, out, errOut := runRetriever(t, []string{
 		"--output", "json", "outline", "documents", "delete", pathsDocumentID,
-		"--permanent", "true", "--source", "outline",
+		"--permanent", "true", "--confirm", pathsDocumentID, "--source", "outline",
 	}, setup)
 	if code != exitOK || errOut != "" || !json.Valid([]byte(out)) {
 		t.Fatalf("a destructive command in JSON mode must print one JSON document, got %q / %q (exit %d)", out, errOut, code)

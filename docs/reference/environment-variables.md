@@ -27,6 +27,10 @@ The `retriever` command-line tool reads these variables. Each one is optional.
 - `RETRIEVER_ENV_FILE`: the path of the env file that holds source keys. It is used when `--env-file` is not given.
 - `RETRIEVER_PROFILE`: the active profile. It is used when `--profile` is not given, and the flag wins over it. With
   a profiles folder one of the two is required.
+- `RETRIEVER_READ_ONLY`: turns on read-only mode when it is set to any value other than empty, `0`, or `false`, in any
+  letter case. Each change is then refused before any request, with exit status `2` and the code
+  `retriever.<area>.read_only`. Reads are not affected, and the MCP server offers no write tool. Only the process
+  environment sets it. A line in the env file has no effect.
 - `XDG_CONFIG_HOME`: the base folder for the user configuration. The tool reads `retriever/` inside it. When it is unset
   or empty, the tool reads `~/.config/retriever`.
 

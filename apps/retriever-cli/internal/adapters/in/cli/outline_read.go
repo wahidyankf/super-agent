@@ -140,9 +140,14 @@ func readLeaf(kind domain.SourceKind, row operations.Row, path string) *leaf {
 		source = writeSourceFlag()
 		run = func(inv *invocation) error { return runWrite(inv, row, kind) }
 	}
+	if row.Effect == domain.EffectDestructive {
+		flags = append(flags, confirmFlag(row))
+		usage.WriteString(" " + confirmName + " <value>")
+	}
 	flags = append(flags, source)
 	usage.WriteString(" [--source <id>]")
 	return &leaf{
+		write:      row.Effect != domain.EffectRead,
 		usage:      usage.String(),
 		positional: names,
 		flags:      flags,

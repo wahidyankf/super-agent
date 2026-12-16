@@ -104,7 +104,7 @@ func TestSourcesListRefusesAnUnknownKindAndAnInvalidTag(t *testing.T) {
 
 func TestSourceFilterParsesKindAndTheCommaSeparatedTags(t *testing.T) {
 	t.Parallel()
-	inv := &invocation{values: map[string]string{"--kind": "outline", "--tag": "wiki,engineering"}, rt: nil, positional: nil, switches: nil}
+	inv := &invocation{values: map[string]string{"--kind": "outline", "--tag": "wiki,engineering"}, rt: nil, positional: nil, switches: nil, dryRun: false}
 
 	filter, err := sourceFilter(inv)
 	if err != nil {
@@ -120,7 +120,7 @@ func TestSourceFilterParsesKindAndTheCommaSeparatedTags(t *testing.T) {
 
 func TestSourceFilterWithNoFlagsMatchesEverything(t *testing.T) {
 	t.Parallel()
-	filter, err := sourceFilter(&invocation{values: map[string]string{}, rt: nil, positional: nil, switches: nil})
+	filter, err := sourceFilter(&invocation{values: map[string]string{}, rt: nil, positional: nil, switches: nil, dryRun: false})
 
 	if err != nil || filter.Kind != nil || len(filter.Tags.Values()) != 0 {
 		t.Fatalf("sourceFilter = %+v, %v; want no kind and no tags", filter, err)
@@ -140,7 +140,7 @@ func TestSourceFilterReturnsTheUserTextForABadFlag(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := sourceFilter(&invocation{values: tc.values, rt: nil, positional: nil, switches: nil})
+			_, err := sourceFilter(&invocation{values: tc.values, rt: nil, positional: nil, switches: nil, dryRun: false})
 			if err == nil || err.Error() != tc.want {
 				t.Fatalf("error = %v, want %q", err, tc.want)
 			}
@@ -186,10 +186,10 @@ func TestWriteSourceRowsOfNoSourcesPrintsZero(t *testing.T) {
 
 func TestSourceArgIsNilWhenTheFlagIsOmittedAndTheValueOtherwise(t *testing.T) {
 	t.Parallel()
-	if got := sourceArg(&invocation{values: map[string]string{}, rt: nil, positional: nil, switches: nil}); got != nil {
+	if got := sourceArg(&invocation{values: map[string]string{}, rt: nil, positional: nil, switches: nil, dryRun: false}); got != nil {
 		t.Fatalf("sourceArg with no --source = %q, want nil so the default rule applies", *got)
 	}
-	got := sourceArg(&invocation{values: map[string]string{"--source": "outline-engineering"}, rt: nil, positional: nil, switches: nil})
+	got := sourceArg(&invocation{values: map[string]string{"--source": "outline-engineering"}, rt: nil, positional: nil, switches: nil, dryRun: false})
 	if got == nil || *got != "outline-engineering" {
 		t.Fatalf("sourceArg = %v, want outline-engineering", got)
 	}

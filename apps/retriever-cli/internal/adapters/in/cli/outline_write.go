@@ -20,10 +20,19 @@ func writeSourceFlag() flag {
 // runWrite runs one write row against the named source. It prints the reply of the wiki: the projected record in JSON
 // mode, or one line naming the change and the record in text mode.
 func runWrite(inv *invocation, row operations.Row, kind domain.SourceKind) error {
+	if inv.dryRun {
+		return runPlan(inv, row, kind)
+	}
 	rtm := inv.rt
 	service, err := rtm.outlineWiring()
 	if err != nil {
 		return withKind(kind, err)
+	}
+	// A read-only service refuses the change itself, so the confirmation is checked only when the change could run.
+	if row.Effect == domain.EffectDestructive && !service.ReadOnly {
+		if confirmErr := checkConfirm(inv, row); confirmErr != nil {
+			return withKind(kind, confirmErr)
+		}
 	}
 	rec, err := sources.Write(context.Background(), service, row.ID, sourceArg(inv), rawArgs(inv, row))
 	if err != nil {

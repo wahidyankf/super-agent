@@ -126,6 +126,19 @@ A passing run prints the validation report inside one versioned document:
 A passing run prints the same shape, with the full report: the validation, the replayed values of every example, and
 the CLI, MCP, and README texts derived from the spec.
 
+### dry-run plan
+
+A write run with `--dry-run` prints this document in JSON mode. It names the change and sends no request.
+
+- `schemaVersion`: `1`.
+- `dry_run`: always `true`.
+- `command`, `operation`, `effect`, and `source`: the CLI path, the operation ID, the effect (`additive`, `update`, or
+  `destructive`), and the source ID.
+- `arguments`: one entry for each argument that was set, in the order the command declares them. Each entry has `name`
+  and `shown`. `value` appears only when `shown` is `true`. `host_only` is `true` for a URL, whose `value` is its host.
+- `confirmation_required`: `true` for a destructive command. `confirm_target` then names the argument, or `--source`,
+  that `--confirm` must equal. It never carries the value.
+
 ## The failure body
 
 When a command fails in JSON mode, standard output stays empty and standard error gets one JSON line:
@@ -183,6 +196,10 @@ Reasons that the CLI can emit:
 - `usage_no_subcommand`: a group was named with no subcommand.
 - `invalid_*`: a typed value failed its rule, such as `invalid_uuid`, `invalid_url`, or `invalid_enum`.
 - `source_required`: a change does not name its source with `--source`.
+- `read_only`: `RETRIEVER_READ_ONLY` is set, so the change was refused before any request. Unset the variable to allow
+  changes.
+- `confirm_required`: a destructive command has no `--confirm`, so the change was refused before any request.
+- `confirm_mismatch`: the `--confirm` value is not the command's target, so the change was refused before any request.
 - `document_conflict`: a write was refused because the document changed since it was read.
 - `unresolved_name`: a name that a write takes matches no entry, or more than one, in the source. The write sends
   nothing.
