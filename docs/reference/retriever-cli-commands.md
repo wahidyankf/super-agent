@@ -192,7 +192,8 @@ retriever outline attachments get <attachmentId> --out <path> [--source <id>]
 Downloads one attachment of an Outline source to the file named by `--out`. The folder is created when it is missing.
 An existing regular file at that path is replaced: the write goes through a temporary file and a rename. A download
 larger than 25 MiB is refused. Read-only mode does not stop it, because it changes nothing in the wiki. A dry run is
-refused. Text mode prints `Wrote <path>`. JSON mode prints `schemaVersion` and `location`.
+refused. Text mode prints `Wrote <path>`. JSON mode prints `schemaVersion` and `location`. A wrapper that must not write local files has to refuse
+`attachments get` itself, as it must for `export`.
 
 ### outline attachments upload
 
@@ -203,7 +204,9 @@ retriever outline attachments upload <file> --document-id <uuid> [--name <name>]
 Uploads one local file as an attachment of an Outline document. A file larger than 25 MiB is refused before any
 request. The name defaults to the file's base name, and the type defaults to `application/octet-stream`; the type is
 never guessed from the extension. Read-only mode refuses the upload. `--dry-run` checks the file with a stat and plans
-the upload with no request. The command takes no `--confirm`. Text mode prints `changed: outline attachments upload`
+the upload with no request. The command takes no `--confirm`. The file bytes go to the upload address that the create reply names, which may be a
+storage host other than the source's own, such as a presigned upload target. The API key is sent only to the source's own
+host. Text mode prints `changed: outline attachments upload`
 and the attachment ID. JSON mode prints `schemaVersion` and `attachmentId`. See [ADR
 006](../explanation/decisions/006-outline-attachments.md).
 

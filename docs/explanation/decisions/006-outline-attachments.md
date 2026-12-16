@@ -58,9 +58,13 @@ answers the shapes that the implementation reads, so a live check is still neede
 - **D26. No confirmation.** An upload adds an attachment. It is not destructive, so it takes no `--confirm`.
 - **D27. URL rules.** Each address must be HTTPS, with a host and no user information. Only the source's own host
   receives the API key. The Location of a download redirect must name that host, and any other Location is refused and
-  never followed. The file request refuses every redirect. A loopback, private, link-local, or unspecified address is
-  refused unless it is the source's own host. Each resolved address is checked again before the dial, and the dial
-  uses the checked address. A request has a time limit of 2 minutes by default.
+  never followed. The file request refuses every redirect. A loopback, private, link-local, unspecified, or multicast address is
+  refused unless it is the source's own host. Reserved and documentation ranges are not listed; they are not routed, and
+  this record adds no routability allowlist. Each resolved address is checked again before the dial, and the dial
+  uses the checked address. A request has a time limit of 2 minutes by default. The upload address may name a host other than the source's own,
+  such as a presigned storage target, because the file goes to the address that the create reply names. The key never goes
+  to such a host. This is a design rule: the stub and the specs exercise only the source's own host, so the live behaviour
+  of a third-party address is unverified.
 - **D28. Credentials and text.** The API key is never written to output, plans, errors, or logs. An error carries a
   reason code and never a URL or a key.
 - **D29. Local paths.** `--out` names one file. A path that is not a regular file is refused, and a symbolic link is

@@ -184,7 +184,8 @@ func parseTicket(raw []byte) (ports.AttachmentTicket, error) {
 }
 
 // UploadAttachment sends the file once to the ticket's address, as a multipart form: the form fields in name order, then
-// the file. The address is checked first, so a refused address sends nothing. The key goes only when the address is on the
+// the file. The address is checked first, and a file over the attachment limit is refused before its bytes are read.
+// A refused address or file sends nothing. The key goes only when the address is on the
 // source's host. A redirect, a failure status, or a lost reply is an upload failure, and the send is never repeated.
 func (s *Store) UploadAttachment(ctx context.Context, ticket ports.AttachmentTicket, file ports.AttachmentFile) error {
 	target, err := url.Parse(ticket.UploadURL)
@@ -193,6 +194,12 @@ func (s *Store) UploadAttachment(ctx context.Context, ticket ports.AttachmentTic
 	}
 	if err = checkURL(target, s.trusted); err != nil {
 		return err
+	}
+	if file.Size > domain.MaxAttachmentBytes {
+		return domain.ErrAttachmentTooLarge
+	}
+	if file.Size < 0 {
+		return domain.ErrAttachmentUploadFailed
 	}
 	payload, contentType, err := multipartBody(ticket.Form, file)
 	if err != nil {
@@ -358,7 +365,7 @@ func (s *Store) apiURL(method string, query url.Values) *url.URL {
 }
 
 // guardedDial dials one host name of a request. The source's own host is dialled by name. Any other host name is resolved,
-// and only a public address is dialled, by the address that was checked, so a name cannot be rebound to a private one.
+// and each address that passes allowedAddr is dialled by that address, so a name cannot be rebound to a refused one.
 func (s *Store) guardedDial(ctx context.Context, network, address string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
@@ -380,7 +387,8 @@ func (s *Store) guardedDial(ctx context.Context, network, address string) (net.C
 }
 
 // checkURL applies the URL rules to an address that Outline sent: HTTPS, a host, and no user information. A private,
-// loopback, or otherwise non-public IP address is refused unless it is the trusted host. A host name is checked again when
+// loopback, private, link-local, unspecified, or multicast IP address is refused unless it is the trusted host. A host name
+// is checked again when
 // it is dialled.
 func checkURL(target *url.URL, trusted string) error {
 	if target.Scheme != "https" || target.User != nil || target.Host == "" {
@@ -396,7 +404,9 @@ func checkURL(target *url.URL, trusted string) error {
 	return nil
 }
 
-// allowedAddr reports whether an address is public: not loopback, private, unspecified, link-local, or multicast.
+// allowedAddr is the dial-time address check. It refuses a loopback, private, unspecified, link-local, or multicast address
+// and passes every other address. Reserved and documentation ranges are not listed, so they pass; they are not routed, so a
+// dial to one fails. The check is a refusal list, not an allowlist of routable addresses.
 func allowedAddr(addr netip.Addr) bool {
 	addr = addr.Unmap()
 	return !addr.IsLoopback() && !addr.IsPrivate() && !addr.IsUnspecified() && !addr.IsMulticast() &&

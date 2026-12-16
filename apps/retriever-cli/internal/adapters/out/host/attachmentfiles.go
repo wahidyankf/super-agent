@@ -88,6 +88,8 @@ func plainTarget(path string) bool {
 
 // WriteTarget stores data at path. The folder is made when it is missing. The bytes go to a temporary file in that folder,
 // which is renamed over the target, so a reader never sees a part of the file. A failed step removes the temporary file.
+// The target is checked again just before the rename, with the rule of CheckTarget, so a path that became a folder or a
+// link after the command checked it is refused, and the temporary file is removed.
 func (f AttachmentFiles) WriteTarget(_ context.Context, path string, data []byte) (string, error) {
 	dir := filepath.Dir(path)
 	if err := f.MkdirAll(dir, folderMode); err != nil {
@@ -100,6 +102,10 @@ func (f AttachmentFiles) WriteTarget(_ context.Context, path string, data []byte
 	if err := stageTemp(tmp, data); err != nil {
 		_ = f.Remove(tmp.Name()) //nolint:errcheck // a failed cleanup must not hide the write error the caller gets
 		return "", domain.ErrAttachmentWriteFailed
+	}
+	if err := f.CheckTarget(path); err != nil {
+		_ = f.Remove(tmp.Name()) //nolint:errcheck // a failed cleanup must not hide the refusal the caller gets
+		return "", err
 	}
 	if err := f.Rename(tmp.Name(), path); err != nil {
 		_ = f.Remove(tmp.Name()) //nolint:errcheck // a failed cleanup must not hide the write error the caller gets

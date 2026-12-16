@@ -46,6 +46,7 @@ type seenRequest struct {
 	auth   string
 	ctype  string
 	body   []byte
+	header http.Header
 }
 
 // fakeTransport is an in-memory http.RoundTripper. It records every request, and it answers each one with the reply
@@ -68,6 +69,7 @@ func (f *fakeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		method: req.Method,
 		url:    req.URL.String(),
 		auth:   req.Header.Get("Authorization"),
+		header: req.Header.Clone(),
 		ctype:  req.Header.Get("Content-Type"),
 		body:   body,
 	})
@@ -692,7 +694,7 @@ func TestGuardedDialRefusesAPrivateResolvedAddress(t *testing.T) {
 	}
 }
 
-// TestGuardedDialDialsThePublicAddressItChecked checks that a public address is dialled by its address, not its name,
+// TestGuardedDialDialsThePublicAddressItChecked checks that an address that passes allowedAddr is dialled by its address, not its name,
 // so the checked address is the one used.
 func TestGuardedDialDialsThePublicAddressItChecked(t *testing.T) {
 	t.Parallel()
