@@ -31,6 +31,7 @@ func commandTree() *command {
 // gets a group of its own, named by the kind.
 func commandTreeWith(cat operations.Catalog, specRows []operations.Row) *command {
 	tree := baseCommandTree()
+	tree.children = append(tree.children, describeNode())
 	// baseCommandTree always holds the three built-in groups; the checks keep a missing one from being written through.
 	if outline := tree.child("outline"); outline != nil {
 		attachOperations(outline, domain.KindOutline, operations.RowsOf(domain.KindOutline))
@@ -112,6 +113,7 @@ func attachOperations(group *command, kind domain.SourceKind, rows []operations.
 func readLeaf(kind domain.SourceKind, row operations.Row, path string) *leaf {
 	positional := row.Positional()
 	var names, required []string
+	var textFlags []string
 	var flags []flag
 	var usage strings.Builder
 	usage.WriteString("retriever " + path)
@@ -124,6 +126,10 @@ func readLeaf(kind domain.SourceKind, row operations.Row, path string) *leaf {
 			continue
 		}
 		flg := flag{name: "--" + kebab(param.Name), meta: metaOf(param), help: param.Help}
+		if param.Kind == operations.KindText {
+			flg.help += stdinHelp
+			textFlags = append(textFlags, flg.name)
+		}
 		flags = append(flags, flg)
 		if param.Required {
 			// The first required parameter is the positional one. Any other required parameter is a flag the command
@@ -148,6 +154,8 @@ func readLeaf(kind domain.SourceKind, row operations.Row, path string) *leaf {
 	usage.WriteString(" [--source <id>]")
 	return &leaf{
 		write:      row.Effect != domain.EffectRead,
+		effect:     string(row.Effect),
+		textFlags:  textFlags,
 		usage:      usage.String(),
 		positional: names,
 		flags:      flags,
@@ -183,8 +191,10 @@ func metaOf(param operations.Param) string {
 	case operations.KindCollectionID, operations.KindDocumentID, operations.KindID, operations.KindCollectionUUID,
 		operations.KindShareID:
 		return idMeta
-	case operations.KindUUID:
+	case operations.KindUUID, operations.KindParentUUID:
 		return "<uuid>"
+	case operations.KindDirection:
+		return "<asc|desc>"
 	case operations.KindUUIDList:
 		return "<uuid,...>"
 	case operations.KindEnum:

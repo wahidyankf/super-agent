@@ -4,7 +4,7 @@ package domain
 // shows these texts and no other. An error outside this list gets a generic text, because its raw text can carry
 // upstream detail or a local path. A new sentinel that a caller may show is added here, once, for every adapter.
 func PublicErrors() []error {
-	return []error{
+	return append([]error{
 		ErrInvalidCollectionID,
 		ErrInvalidDocumentID,
 		ErrUnsupportedSource,
@@ -46,6 +46,7 @@ func PublicErrors() []error {
 		ErrInvalidInt,
 		ErrInvalidBool,
 		ErrInvalidEnum,
+		ErrSameDocument,
 		ErrInvalidIDList,
 		ErrInvalidTime,
 		ErrInvalidURL,
@@ -61,7 +62,10 @@ func PublicErrors() []error {
 		ErrWriteOutcomeUnknown,
 		ErrUnresolvedName,
 		ErrDocumentConflict,
-		ErrInvalidReason,
-		ErrInvalidEmail, ErrReadOnly,
-	}
+	}, publicErrorsTail()...)
+}
+
+// publicErrorsTail returns the last public sentinels, kept apart so that PublicErrors stays within the function length limit.
+func publicErrorsTail() []error {
+	return []error{ErrInvalidReason, ErrInvalidEmail, ErrReadOnly}
 }

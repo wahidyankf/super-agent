@@ -114,16 +114,19 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline documents list [--collection-id <id>] [--offset <n>] [--limit <n>] [--source <id>]
+USAGE: retriever outline documents list [--collection-id <id>] [--offset <n>] [--limit <n>] [--backlink-document-id <uuid>] [--sort <createdAt|updatedAt|publishedAt|index|title|popularityScore>] [--direction <asc|desc>] [--source <id>]
 
 list one page of Outline documents
 
 OPTIONS:
-  --collection-id <id>  only documents of this collection, by its UUID
-  --offset <n>          the first document to return; 0 when omitted
-  --limit <n>           documents per page, from 1 to 100; 25 when omitted
-  --source <id>         configured source ID; required when more than one outline source exists
-  -h, --help            show help
+  --collection-id <id>                                                  only documents of this collection, by its UUID
+  --offset <n>                                                          the first document to return; 0 when omitted
+  --limit <n>                                                           documents per page, from 1 to 100; 25 when omitted
+  --backlink-document-id <uuid>                                         only documents that link to this document, by its UUID
+  --sort <createdAt|updatedAt|publishedAt|index|title|popularityScore>  the field to sort by; the server's default when omitted
+  --direction <asc|desc>                                                the order of --sort: asc or desc
+  --source <id>                                                         configured source ID; required when more than one outline source exists
+  -h, --help                                                            show help
 
 EXIT STATUS:
   0    the command completed
@@ -1251,17 +1254,18 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline documents create [--title <value>] [--text <value>] [--collection-id <id>] [--parent-document-id <uuid>] [--template-id <uuid>] [--publish <value>] [--source <id>]
+USAGE: retriever outline documents create [--title <value>] [--text <value>] [--collection-id <id>] [--parent-document-id <uuid>] [--template-id <uuid>] [--publish <value>] [--full-width <value>] [--source <id>]
 
 create one Outline document, as a draft unless --publish is true
 
 OPTIONS:
   --title <value>              the title, 1 to 255 characters
-  --text <value>               the Markdown body, at most 1 MiB
+  --text <value>               the Markdown body, at most 1 MiB (- reads standard input)
   --collection-id <id>         the collection the document goes in, by its UUID
   --parent-document-id <uuid>  the parent document, by its UUID
   --template-id <uuid>         a template to create the document from, by its UUID
   --publish <value>            true to publish at once; false or omitted keeps a draft
+  --full-width <value>         true to show the document at full width; omitted keeps the wiki's default
   --source <id>                configured source ID; required, a change names its source
   -h, --help                   show help
 
@@ -1302,7 +1306,7 @@ ARGUMENTS:
 
 OPTIONS:
   --collection-id <id>         the collection to move it to, by its UUID
-  --parent-document-id <uuid>  the new parent document, by its UUID; it must not be the document itself
+  --parent-document-id <uuid>  the new parent document, by its UUID; empty moves it to the top of its collection; it must not be the document itself
   --index <n>                  the position among its siblings, from 0
   --source <id>                configured source ID; required, a change names its source
   -h, --help                   show help
@@ -1369,7 +1373,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline documents update <documentId> [--title <value>] [--text <value>] [--edit-mode <replace|append|prepend|patch>] [--find-text <value>] [--last-revision <n>] [--publish <value>] [--collection-id <id>] [--source <id>]
+USAGE: retriever outline documents update <documentId> [--title <value>] [--text <value>] [--edit-mode <replace|append|prepend|patch>] [--find-text <value>] [--last-revision <n>] [--publish <value>] [--collection-id <id>] [--full-width <value>] [--insights <value>] [--source <id>]
 
 change the title or the text of one Outline document
 
@@ -1378,12 +1382,14 @@ ARGUMENTS:
 
 OPTIONS:
   --title <value>                             the new title, 1 to 255 characters
-  --text <value>                              the Markdown text, at most 1 MiB
+  --text <value>                              the Markdown text, at most 1 MiB (- reads standard input)
   --edit-mode <replace|append|prepend|patch>  how text applies: replace (the default), append, prepend, or patch
   --find-text <value>                         for patch: the text to find and replace in the document
   --last-revision <n>                         the revision you read, from get_document; the wiki refuses the change if it moved on
   --publish <value>                           true to publish the document
   --collection-id <id>                        the collection to move it into, by its UUID
+  --full-width <value>                        true to show the document at full width
+  --insights <value>                          true to show the viewer insights of the document; false to hide them
   --source <id>                               configured source ID; required, a change names its source
   -h, --help                                  show help
 
@@ -1401,7 +1407,7 @@ ARGUMENTS:
   <name>
 
 OPTIONS:
-  --description <value>                     the Markdown description, at most 1 MiB
+  --description <value>                     the Markdown description, at most 1 MiB (- reads standard input)
   --permission <read|read_write|admin>      the default access of its members: read, read_write, or admin; omitted makes it private
   --sharing <value>                         true to allow the collection to be shared publicly
   --commenting <value>                      true to allow comments in the collection
@@ -1496,7 +1502,7 @@ ARGUMENTS:
 
 OPTIONS:
   --name <value>                            the new name, 1 to 255 characters
-  --description <value>                     the new Markdown description, at most 1 MiB
+  --description <value>                     the new Markdown description, at most 1 MiB (- reads standard input)
   --permission <read|read_write|admin>      the default access of its members: read, read_write, or admin
   --sharing <value>                         true to allow the collection to be shared publicly
   --commenting <value>                      true to allow comments in the collection
@@ -1518,7 +1524,7 @@ ARGUMENTS:
   <documentId>
 
 OPTIONS:
-  --text <value>              the Markdown text of the comment
+  --text <value>              the Markdown text of the comment (- reads standard input)
   --parent-comment-id <uuid>  the comment this one replies to, by its UUID
   --source <id>               configured source ID; required, a change names its source
   -h, --help                  show help
@@ -1537,7 +1543,7 @@ ARGUMENTS:
   <commentId>
 
 OPTIONS:
-  --text <value>  the new Markdown text of the comment
+  --text <value>  the new Markdown text of the comment (- reads standard input)
   --source <id>   configured source ID; required, a change names its source
   -h, --help      show help
 
@@ -2415,7 +2421,7 @@ ARGUMENTS:
   <name>
 
 OPTIONS:
-  --description <value>       the description of the group, in Markdown
+  --description <value>       the description of the group, in Markdown (- reads standard input)
   --color <value>             the colour as a hex value, such as #3a7bd5
   --icon <value>              an emoji, a named icon, or an icon attachment
   --disable-mentions <value>  true to stop the members being mentioned
@@ -2492,7 +2498,7 @@ ARGUMENTS:
 
 OPTIONS:
   --name <value>              the new name, 1 to 255 characters
-  --description <value>       the new description, in Markdown
+  --description <value>       the new description, in Markdown (- reads standard input)
   --color <value>             the colour as a hex value, such as #3a7bd5
   --icon <value>              an emoji, a named icon, or an icon attachment
   --disable-mentions <value>  true to stop the members being mentioned
@@ -2562,7 +2568,7 @@ change the settings of the Outline team of the API key
 
 OPTIONS:
   --name <value>                                   the new name of the team, 1 to 255 characters
-  --description <value>                            the new description of the team, in Markdown
+  --description <value>                            the new description of the team, in Markdown (- reads standard input)
   --sharing <value>                                true to allow public sharing
   --document-embeds <value>                        true to allow embeds in documents
   --member-collection-create <value>               true to let members create collections
@@ -2861,7 +2867,7 @@ ARGUMENTS:
 OPTIONS:
   --redirect-uris <value>              1 to 10 HTTPS redirect addresses, separated by commas
   --client-type <confidential|public>  confidential or public; the wiki's default is confidential
-  --description <value>                what the client is for
+  --description <value>                what the client is for (- reads standard input)
   --published <value>                  true to list the client to other users; the wiki's default is false
   --source <id>                        configured source ID; required, a change names its source
   -h, --help                           show help
@@ -2916,7 +2922,7 @@ ARGUMENTS:
 
 OPTIONS:
   --name <value>                       the new name of the client
-  --description <value>                the new description of the client
+  --description <value>                the new description of the client (- reads standard input)
   --published <value>                  true to list the client to other users, false to unlist it
   --client-type <confidential|public>  confidential or public
   --source <id>                        configured source ID; required, a change names its source

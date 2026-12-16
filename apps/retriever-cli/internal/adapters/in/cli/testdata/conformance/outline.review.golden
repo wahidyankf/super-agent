@@ -341,7 +341,7 @@ POST reads: 67
 2. outline.collections.info: POST /api/collections.info, body from slots: collectionId
 3. outline.collections.documents: POST /api/collections.documents, body from slots: collectionId
 4. outline.documents.get: POST /api/documents.info, body from slots: documentId
-5. outline.documents.list: POST /api/documents.list, body from slots: collectionId, limit, offset
+5. outline.documents.list: POST /api/documents.list, body from slots: backlinkDocumentId, collectionId, direction, limit, offset, sort
 6. outline.documents.search: POST /api/documents.search, body from slots: limit, offset, query
 7. outline.auth.whoami: POST /api/auth.info, body from slots: none
 8. outline.documents.archived: POST /api/documents.archived, body from slots: collectionId, direction, limit, offset, sort

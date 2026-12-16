@@ -376,5 +376,5 @@ func docReply() domain.Record {
 	return domain.NewRecord(
 		domain.Field{Name: "id", Value: gapDocumentID}, domain.Field{Name: "title", Value: "Synthetic"},
 		domain.Field{Name: "url", Value: "https://docs.example.test/doc"}, domain.Field{Name: "collectionId", Value: gapCollectionID},
-		domain.Field{Name: "revision", Value: 2})
+		domain.Field{Name: "revision", Value: 2}, domain.Field{Name: "createdAt", Value: "2026-01-01T00:00:00Z"}, domain.Field{Name: "updatedAt", Value: "2026-01-02T00:00:00Z"}, domain.Field{Name: "publishedAt", Value: nil})
 }

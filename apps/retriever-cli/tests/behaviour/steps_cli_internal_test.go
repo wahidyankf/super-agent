@@ -113,6 +113,14 @@ func registerCLISteps(ctx *godog.ScenarioContext, cur func() *world) {
 		}
 		return nil
 	})
+	ctx.Step(`^the standard input holds "([^"]*)"$`, func(text string) error {
+		cur().stdin = text
+		return nil
+	})
+	ctx.Step(`^the values file "([^"]*)" holds this text:$`, func(name string, doc *godog.DocString) error {
+		_, err := cur().writeInput(name, doc.Content)
+		return err
+	})
 	ctx.Step(`^the sources catalog file "([^"]*)" holds this text:$`, func(name string, doc *godog.DocString) error {
 		_, err := cur().writeInput(name, doc.Content)
 		return err

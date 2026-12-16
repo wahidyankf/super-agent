@@ -73,6 +73,7 @@ func specParamKinds() []operations.Kind {
 		operations.KindEnum, operations.KindEnumList, operations.KindIDList, operations.KindUUIDList, operations.KindTime,
 		operations.KindURL, operations.KindIndex, operations.KindColor, operations.KindIcon, operations.KindScore,
 		operations.KindReason, operations.KindEmail, operations.KindEventList, operations.KindURLList,
+		operations.KindDirection, operations.KindParentUUID,
 	}
 }
 

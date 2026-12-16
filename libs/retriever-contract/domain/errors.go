@@ -91,6 +91,8 @@ var (
 	ErrInvalidBool = errors.New("value must be true or false")
 	// ErrInvalidEnum reports a value that is not one of the closed list of the operation.
 	ErrInvalidEnum = errors.New("value is not one of the allowed values")
+	// ErrSameDocument refuses a document that is moved under itself, so its parent is its own ID.
+	ErrSameDocument = errors.New("a document cannot be its own parent")
 	// ErrInvalidIDList reports a list that holds more than 50 IDs, or an ID that is not valid.
 	ErrInvalidIDList = errors.New("invalid ID list: at most 50 valid IDs")
 	// ErrInvalidTime reports a time that is not RFC 3339 with a zone.

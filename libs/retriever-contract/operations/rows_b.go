@@ -25,8 +25,9 @@ var writeRows = []Row{
 			{Name: "parentDocumentId", Kind: KindUUID, Help: "the parent document, by its UUID"},
 			{Name: "templateId", Kind: KindUUID, Help: "a template to create the document from, by its UUID"},
 			{Name: "publish", Kind: KindBool, Help: "true to publish at once; false or omitted keeps a draft"},
+			{Name: "fullWidth", Kind: KindBool, Help: "true to show the document at full width; omitted keeps the wiki's default"},
 		},
-		Fields: docRevisionFields,
+		Fields: docDetailFields,
 	},
 	{
 		ID:          domain.OpDocumentsDuplicate,
@@ -57,10 +58,12 @@ var writeRows = []Row{
 		Description: "Moves one document to another collection or under another parent document, at an index when one is given. It answers the documents that moved. This tool changes data in the wiki.",
 		Effect:      domain.EffectUpdate,
 		OpensWorld:  true,
+		// A document cannot be moved under itself, so the two IDs must differ.
+		NotSame: [][2]string{{"documentId", "parentDocumentId"}},
 		Params: []Param{
 			{Name: "documentId", Kind: KindDocumentID, Required: true, Help: "the document to move, from collection_tree"},
 			{Name: "collectionId", Kind: KindCollectionUUID, Help: "the collection to move it to, by its UUID"},
-			{Name: "parentDocumentId", Kind: KindUUID, Help: "the new parent document, by its UUID; it must not be the document itself"},
+			{Name: "parentDocumentId", Kind: KindParentUUID, Help: "the new parent document, by its UUID; empty moves it to the top of its collection; it must not be the document itself"},
 			{Name: "index", Kind: KindInt, Min: 0, Max: math.MaxInt32, Help: "the position among its siblings, from 0"},
 		},
 		Fields:  docRevisionFields,
@@ -122,6 +125,8 @@ var writeRows = []Row{
 		OpensWorld:  true,
 		// An append or a patch repeats a different change, so the hint is not idempotent.
 		NotIdempotent: true,
+		// An update must change at least one of these, so an empty call is refused before any request.
+		AnyOf: []string{"title", "text", "publish", "collectionId", "fullWidth", "insights"},
 		Params: []Param{
 			{Name: "documentId", Kind: KindDocumentID, Required: true, Help: "the document to change, from collection_tree"},
 			{Name: "title", Kind: KindName, Help: "the new title, 1 to 255 characters"},
@@ -131,8 +136,10 @@ var writeRows = []Row{
 			{Name: "lastRevision", Kind: KindInt, Min: 0, Max: math.MaxInt32, Help: "the revision you read, from get_document; the wiki refuses the change if it moved on"},
 			{Name: "publish", Kind: KindBool, Help: "true to publish the document"},
 			{Name: "collectionId", Kind: KindCollectionUUID, Help: "the collection to move it into, by its UUID"},
+			{Name: "fullWidth", Kind: KindBool, Help: "true to show the document at full width"},
+			{Name: "insights", Kind: KindBool, Help: "true to show the viewer insights of the document; false to hide them"},
 		},
-		Fields: docRevisionFields,
+		Fields: docDetailFields,
 	},
 	{
 		ID:          domain.OpCollectionsCreate,
@@ -216,6 +223,8 @@ var writeRows = []Row{
 		Description: "Changes one collection. Changing permission or sharing changes who can read it. This tool changes data in the wiki.",
 		Effect:      domain.EffectUpdate,
 		OpensWorld:  true,
+		// A collection update must change at least one of these, so an empty call is refused before any request.
+		AnyOf: []string{"name", "description", "permission", "sharing", "commenting", "templateManagement"},
 		Params: []Param{
 			{Name: "collectionId", Kind: KindCollectionID, Required: true, Help: "the collection to change, from list_collections"},
 			{Name: "name", Kind: KindName, Help: "the new name, 1 to 255 characters"},
@@ -620,6 +629,10 @@ var writeRows = []Row{
 // docRevisionFields are the fields of a document a write answers with: the document of documents.list, and its revision,
 // which a later documents.update names as last_revision.
 var docRevisionFields = []string{"id", "title", "url", "collectionId", "revision"}
+
+// docDetailFields are the fields of a document a write answers with its times too: when it was created, changed, and
+// published. A draft has no publication time, and the field is then null.
+var docDetailFields = []string{"id", "title", "url", "collectionId", "revision", "createdAt", "updatedAt", "publishedAt"}
 
 // colRecordFields are the fields of a collection a write answers with: its ID and its name, as collections.info answers.
 var colRecordFields = []string{"id", "name"}

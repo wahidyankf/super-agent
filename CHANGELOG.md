@@ -20,6 +20,22 @@ upgrade.
   is not sensitive. With `-o json`, it prints a versioned document with `"dry_run": true`. It works in read-only mode,
   and a read command refuses it with a usage error. See [ADR 005](docs/explanation/decisions/005-outline-write-guards.md).
 
+- `retriever describe` prints the command tree: each command's path, summary, catalog effect, whether it writes, its
+  arguments, and its flags. With `-o json` it prints one document with a `schemaVersion` field. See
+  [the commands reference](docs/reference/retriever-cli-commands.md#describe).
+- `--values <file>` is a global option that reads the flags and the positional arguments of a command from one JSON
+  object. A key is a flag name without its dashes, and `args` holds the positional arguments. A flag given on the
+  command line and in the file is refused, and so are unknown keys, reserved keys, and a file over 1 MiB.
+- A text flag of a write command takes `-` to read its value from standard input, such as `--text -`. The input is read
+  once, up to 1 MiB, and only one text flag may read it.
+- `outline documents list` takes `--backlink-document-id`, `--sort`, and `--direction`, and its JSON rows carry
+  `createdAt`, `updatedAt`, and `publishedAt`. The same three times are in the JSON of `documents get`, `search`,
+  `create`, and `update`.
+- `outline documents create` takes `--full-width`, and `outline documents update` takes `--full-width` and `--insights`.
+  Each is sent only when it is given.
+- `outline documents move` takes an empty `--parent-document-id` to move a document to the top of its collection.
+- `outline collections info` prints the collection description.
+
 ### Breaking
 
 - **Breaking**: a destructive command needs `--confirm <value>`, and the value must equal the command's target: the
@@ -31,6 +47,10 @@ upgrade.
   `--yes` is still an unrecognized argument, and the MCP tools are unchanged. A script that runs one of these commands
   must pass `--confirm`.
 
+- **Breaking**: `outline documents update` and `outline collections update` need at least one field to change. With
+  none, the command exits `2` with `retriever.outline.missing_argument` and sends no request. Before, it sent a request
+  that changed nothing. The MCP update tools refuse the same empty call.
+
 ### Changed
 
 - Contributor tooling: agent adapters are no longer committed. A pull removes the formerly tracked copies, and the new
@@ -41,6 +61,11 @@ upgrade.
   `deps:audit` target that runs `govulncheck`. Every `go.mod` pins `toolchain go1.27.5`.
 - Contributor tooling: `REMOTE_DISPATCH_HOME` is no longer read. Dispatch targets come from the ignored
   `agent-context.local.yml`; copy `agent-context.local.example.yml` to start it.
+
+- `outline documents move` refuses a document as its own parent with `retriever.outline.same_document`, exit `2`, and
+  sends no request.
+- `outline documents create` drafts the document unless `--publish true` is given. Some other Outline command-line
+  tools publish by default; the difference is documented in the commands reference.
 
 ## v0.3.0
 

@@ -37,7 +37,11 @@ type leaf struct {
 	write bool
 	// signals marks a leaf that ends with 130 on an interrupt and 143 on SIGTERM, so its help page lists both.
 	signals bool
-	run     func(*invocation) error
+	// textFlags names the flags of a text kind; one of them may read the standard input when its value is "-".
+	textFlags []string
+	// effect is the catalog effect of the row the leaf runs. A leaf with no row leaves it empty.
+	effect string
+	run    func(*invocation) error
 }
 
 // flag is a long option a leaf accepts. A switch has no meta; a valued flag has a placeholder such as <path> in meta.
@@ -84,9 +88,21 @@ var (
 	errProfileRepeated      = errors.New("the --profile flag takes one value")
 )
 
-// parse reads a leaf's tokens. Long flags may appear anywhere; a bare "--" ends option parsing. Positional counts are
-// checked against the leaf's declaration.
+// parse reads a leaf's tokens and checks their arity against the leaf's declaration.
 func (l *leaf) parse(tokens []string) (*invocation, error) {
+	inv, err := l.parseTokens(tokens)
+	if err != nil {
+		return nil, err
+	}
+	if err := l.checkArity(inv); err != nil {
+		return nil, err
+	}
+	return inv, nil
+}
+
+// parseTokens reads a leaf's tokens without the arity check, so that a values file may still supply a missing argument.
+// Long flags may appear anywhere; a bare "--" ends option parsing.
+func (l *leaf) parseTokens(tokens []string) (*invocation, error) {
 	inv := &invocation{values: map[string]string{}, switches: map[string]bool{}, rt: nil, positional: nil, dryRun: false}
 
 	for idx := 0; idx < len(tokens); idx++ {
@@ -104,9 +120,6 @@ func (l *leaf) parse(tokens []string) (*invocation, error) {
 			return nil, err
 		}
 		idx = last
-	}
-	if err := l.checkArity(inv); err != nil {
-		return nil, err
 	}
 	return inv, nil
 }
@@ -191,6 +204,8 @@ type globals struct {
 	help         bool
 	// dryRun plans a write without sending it. It is a global switch, and a read command refuses it.
 	dryRun bool
+	// values is the path of the values file of the run, or "" for none.
+	values string
 }
 
 // format returns the output format the --output flag selects. Text is the default, and json is the machine-readable mode.
@@ -228,7 +243,7 @@ func splitGlobals(argv []string) (globals, []string, error) {
 // it used, which is after idx when the value came in the next token.
 func (g *globals) take(argv []string, idx int, name, value string, hasValue bool) (bool, int, error) {
 	switch name {
-	case "-o", "--output", "--color", "--catalog", "--env-file", "--connectors-dir", "--profile":
+	case "-o", "--output", "--color", "--catalog", "--env-file", "--connectors-dir", "--profile", "--values":
 		if !hasValue {
 			next, err := nextValue(argv, idx, name)
 			if err != nil {
@@ -264,6 +279,8 @@ func (g *globals) set(name, value string) error {
 		g.envFile = value
 	case "--connectors-dir":
 		g.connectors = value
+	case "--values":
+		g.values = value
 	case "--profile":
 		if g.profileGiven {
 			return errProfileRepeated
@@ -350,6 +367,7 @@ func globalOptionRows() [][2]string {
 		{"--connectors-dir <path>", "folder of connector spec files (default: the connectors folder of the user configuration folder)"},
 		{"--profile <name>", "active profile (default: RETRIEVER_PROFILE); with a profiles folder one profile is required, and explicit paths are refused"},
 		{"--dry-run", "plan a write and send no request: print the change it would make; read commands refuse this option"},
+		{"--values <file>", "read the flags and the arguments of the command from one JSON object in this file; a flag on the line too is refused"},
 		{"-V, --version", "print the retriever version and the alpha notice, then exit"},
 		{helpFlags, helpText},
 	}

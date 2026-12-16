@@ -154,6 +154,8 @@ func checkField(body any, field, want string) error {
 	}
 	var text string
 	switch typed := got.(type) {
+	case nil:
+		text = "null"
 	case json.Number:
 		text = typed.String()
 	case bool:

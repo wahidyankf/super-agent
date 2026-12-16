@@ -302,3 +302,97 @@ Feature: Outline writes
     And the standard output is empty
     And the standard error is a JSON error with the code "retriever.outline.usage_invalid_argument" and retryable false
     And the stub Outline server received no requests
+
+  # Behaviour: CLI-549
+  Scenario: A document create sends the full-width switch when it is given
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever outline documents create --title Synthetic-wide --full-width true --collection-id 1c1c1c1c-0000-4000-8000-000000000001 --source example-outline"
+    Then the exit status is 0
+    And the stub Outline server received 1 request to "documents.create"
+    And the stub Outline server's last request to "documents.create" has the field "fullWidth" equal to true
+
+  # Behaviour: CLI-550
+  Scenario: A document create without the full-width switch sends no full-width field
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever outline documents create --title Synthetic-note --collection-id 1c1c1c1c-0000-4000-8000-000000000001 --source example-outline"
+    Then the exit status is 0
+    And the stub Outline server's last request to "documents.create" has the field "fullWidth" equal to absent
+
+  # Behaviour: CLI-551
+  Scenario: A display-only document update sends no title and no text
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever outline documents update d0c1d0c1-0000-4000-8000-000000000001 --full-width false --source example-outline"
+    Then the exit status is 0
+    And the stub Outline server received 1 request to "documents.update"
+    And the stub Outline server's last request to "documents.update" has the field "fullWidth" equal to false
+    And the stub Outline server's last request to "documents.update" has the field "title" equal to absent
+    And the stub Outline server's last request to "documents.update" has the field "text" equal to absent
+
+  # Behaviour: CLI-552
+  Scenario: A document update sends the insights switch as Outline's insightsEnabled
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever outline documents update d0c1d0c1-0000-4000-8000-000000000001 --insights false --source example-outline"
+    Then the exit status is 0
+    And the stub Outline server received 1 request to "documents.update"
+    And the stub Outline server's last request to "documents.update" has the field "insightsEnabled" equal to false
+
+  # Behaviour: CLI-553
+  Scenario: A document update that changes nothing is refused before any request
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever --output json outline documents update d0c1d0c1-0000-4000-8000-000000000001 --source example-outline"
+    Then the exit status is 2
+    And the standard output is empty
+    And the standard error is a JSON error with the code "retriever.outline.missing_argument" and retryable false
+    And the stub Outline server received no requests
+
+  # Behaviour: CLI-554
+  Scenario: A document move to the top of its collection sends a null parent
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever outline documents move d0c1d0c1-0000-4000-8000-000000000001 --parent-document-id= --source example-outline"
+    Then the exit status is 0
+    And the stub Outline server received 1 request to "documents.move"
+    And the stub Outline server's last request to "documents.move" has the field "parentDocumentId" equal to null
+
+  # Behaviour: CLI-555
+  Scenario: A document move under itself is refused before any request
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever --output json outline documents move d0c1d0c1-0000-4000-8000-000000000001 --parent-document-id d0c1d0c1-0000-4000-8000-000000000001 --source example-outline"
+    Then the exit status is 2
+    And the standard output is empty
+    And the standard error is a JSON error with the code "retriever.outline.same_document" and retryable false
+    And the stub Outline server received no requests
+
+  # Behaviour: CLI-556
+  Scenario: A collection update that changes nothing is refused before any request
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever --output json outline collections update 1c1c1c1c-0000-4000-8000-000000000001 --source example-outline"
+    Then the exit status is 2
+    And the standard output is empty
+    And the standard error is a JSON error with the code "retriever.outline.missing_argument" and retryable false
+    And the stub Outline server received no requests
+
+  # Behaviour: CLI-557
+  Scenario: A collection update with an empty description sends the empty description
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever outline collections update 1c1c1c1c-0000-4000-8000-000000000001 --description= --source example-outline"
+    Then the exit status is 0
+    And the stub Outline server received 1 request to "collections.update"
+    And the stub Outline server's last request to "collections.update" body contains "description"

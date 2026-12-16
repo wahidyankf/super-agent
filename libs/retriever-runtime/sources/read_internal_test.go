@@ -24,6 +24,8 @@ func documentPage() domain.Record {
 		domain.Field{Name: "title", Value: "Getting Started"},
 		domain.Field{Name: "url", Value: "/doc/getting-started"},
 		domain.Field{Name: "collectionId", Value: "123e4567-e89b-12d3-a456-426614174000"},
+		domain.Field{Name: "createdAt", Value: "2026-01-01T00:00:00Z"}, domain.Field{Name: "updatedAt", Value: "2026-01-02T00:00:00Z"},
+		domain.Field{Name: "publishedAt", Value: nil},
 	)})
 }
 
@@ -35,6 +37,7 @@ func docObject() domain.Record {
 		domain.Field{Name: "url", Value: "/doc/getting-started"},
 		domain.Field{Name: "collectionId", Value: "col-1"},
 		domain.Field{Name: "revision", Value: 1},
+		domain.Field{Name: "createdAt", Value: "2026-01-01T00:00:00Z"}, domain.Field{Name: "updatedAt", Value: "2026-01-02T00:00:00Z"}, domain.Field{Name: "publishedAt", Value: nil},
 		domain.Field{Name: "markdown", Value: "text"},
 	)
 }

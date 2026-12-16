@@ -134,6 +134,14 @@ func inputSchema(row operations.Row) map[string]any {
 }
 
 // propertySchema returns the JSON schema of one catalog parameter, from its kind.
+// enumValues returns the values an enum schema lists: the two directions for a Direction, or the parameter's own values.
+func enumValues(param operations.Param) []string {
+	if param.Kind == operations.KindDirection {
+		return []string{"asc", "desc"}
+	}
+	return param.Values
+}
+
 func propertySchema(param operations.Param) map[string]any {
 	switch param.Kind { //nolint:exhaustive // every other kind, an ID kind among them, is a string below.
 	case operations.KindLimit:
@@ -150,8 +158,8 @@ func propertySchema(param operations.Param) map[string]any {
 		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": domain.MaxIDList, "description": param.Help}
 	case operations.KindURLList:
 		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "minItems": 1, "maxItems": domain.MaxURLList, "description": param.Help}
-	case operations.KindEnum:
-		return map[string]any{"type": "string", "enum": param.Values, "description": param.Help}
+	case operations.KindEnum, operations.KindDirection:
+		return map[string]any{"type": "string", "enum": enumValues(param), "description": param.Help}
 	case operations.KindEnumList:
 		return map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": param.Values}, "description": param.Help}
 	}

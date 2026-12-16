@@ -49,7 +49,7 @@ func TestPlanWriteWorksInReadOnlyModeBecauseAPlanIsNotAWrite(t *testing.T) {
 	svc, _ := writeService(t, writer)
 	svc.ReadOnly = true
 	if _, err := PlanWrite(context.Background(), svc, domain.OpDocumentsUpdate, new("outline"),
-		map[string]any{"documentId": "doc-1"}); err != nil {
+		map[string]any{"documentId": "doc-1", "title": "New"}); err != nil {
 		t.Fatalf("PlanWrite in read-only mode: %v, want a plan", err)
 	}
 	if len(writer.ops) != 0 {
@@ -71,7 +71,7 @@ func TestPlanWriteRefusesWhatWriteRefusesWithTheSameError(t *testing.T) {
 	}{
 		{"a read operation", domain.OpDocumentsList, new("outline"), nil, domain.ErrWrongOperationClass},
 		{"an unknown operation", domain.OperationID("nope.nope"), new("outline"), nil, domain.ErrUnsupportedOperation},
-		{"no source named", domain.OpDocumentsUpdate, nil, map[string]any{"documentId": "doc-1"}, domain.ErrSourceRequired},
+		{"no source named", domain.OpDocumentsUpdate, nil, map[string]any{"documentId": "doc-1", "title": "New"}, domain.ErrSourceRequired},
 		{"no document named", domain.OpDocumentsUpdate, new("outline"), map[string]any{}, domain.ErrMissingArgument},
 		{"an argument the row does not declare", domain.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "bogus": 1}, domain.ErrUnknownArgument},
 	}

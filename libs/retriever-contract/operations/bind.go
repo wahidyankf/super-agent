@@ -52,7 +52,23 @@ func Bind(row Row, raw map[string]any) (domain.Args, error) {
 	if err := checkAnyOf(row, values); err != nil {
 		return domain.Args{}, err
 	}
+	if err := checkNotSame(row, values); err != nil {
+		return domain.Args{}, err
+	}
 	return domain.NewArgs(values), nil
+}
+
+// checkNotSame refuses a pair of parameters that name the same ID, such as a document moved under itself. A pair with a
+// value that is not text, such as the top of a collection, is not compared.
+func checkNotSame(row Row, values map[string]any) error {
+	for _, pair := range row.NotSame {
+		first, okFirst := values[pair[0]].(string)
+		second, okSecond := values[pair[1]].(string)
+		if okFirst && okSecond && first == second {
+			return domain.ErrSameDocument
+		}
+	}
+	return nil
 }
 
 // checkDeclared refuses an argument that the row does not declare. The source argument is on every operation, so it
@@ -167,6 +183,8 @@ func converters() map[Kind]converter {
 		KindEmail:          textValidated(domain.ErrInvalidEmail, domain.ValidateEmail),
 		KindIcon:           textValidated(domain.ErrInvalidIcon, domain.ValidateIcon),
 		KindScore:          convertScore,
+		KindDirection:      convertDirection,
+		KindParentUUID:     convertParentUUID,
 	}
 }
 
