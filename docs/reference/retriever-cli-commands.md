@@ -80,7 +80,9 @@ stored texts byte for byte.
 
 A command that changes a source runs the change that it names, unless read-only mode is on. With `RETRIEVER_READ_ONLY`
 set to a value other than empty, `0`, or `false`, each change exits `2` with `retriever.<area>.read_only` before any
-request is sent, and the MCP server offers no write tool. Reads still run.
+request is sent, and the MCP server offers no write tool. Reads still run. That includes `export`: it changes no
+source, so read-only mode does not stop it, but it writes a Markdown file on this machine and replaces a file of the same
+name. A wrapper that must not write local files has to refuse `export` itself.
 
 A destructive command takes `--confirm <value>`, which must equal its target: the positional argument, or the
 `--source` ID when the command takes no positional argument. A missing or different value exits `2` with
