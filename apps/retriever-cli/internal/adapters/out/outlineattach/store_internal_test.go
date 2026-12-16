@@ -22,7 +22,7 @@ func v4(a, b, c, d byte) netip.Addr {
 	return netip.AddrFrom4([4]byte{a, b, c, d})
 }
 
-// docAddr6 returns the IPv6 documentation address 2001:db8::1, built from its bytes.
+// docAddr6 returns an IPv6 address from the documentation range, built from its bytes.
 func docAddr6() netip.Addr {
 	return netip.AddrFrom16([16]byte{0: 0x20, 1: 0x01, 2: 0x0d, 3: 0xb8, 15: 1})
 }
