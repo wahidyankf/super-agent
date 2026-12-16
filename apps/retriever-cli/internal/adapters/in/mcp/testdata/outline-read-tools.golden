@@ -1195,8 +1195,20 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "backlink_document_id": {
+          "description": "only documents that link to this document, by its UUID",
+          "type": "string"
+        },
         "collection_id": {
           "description": "only documents of this collection, by its UUID",
+          "type": "string"
+        },
+        "direction": {
+          "description": "the order of --sort: asc or desc",
+          "enum": [
+            "asc",
+            "desc"
+          ],
           "type": "string"
         },
         "limit": {
@@ -1209,6 +1221,18 @@
           "description": "the first document to return; 0 when omitted",
           "minimum": 0,
           "type": "integer"
+        },
+        "sort": {
+          "description": "the field to sort by; the server's default when omitted",
+          "enum": [
+            "createdAt",
+            "updatedAt",
+            "publishedAt",
+            "index",
+            "title",
+            "popularityScore"
+          ],
+          "type": "string"
         },
         "source": {
           "description": "the source ID; may be omitted when exactly one outline source exists",

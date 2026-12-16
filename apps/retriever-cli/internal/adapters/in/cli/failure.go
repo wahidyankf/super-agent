@@ -207,6 +207,7 @@ var errorReasons = []struct {
 	{domain.ErrInvalidInt, "invalid_number"},
 	{domain.ErrInvalidBool, "invalid_bool"},
 	{domain.ErrInvalidEnum, "invalid_enum"},
+	{domain.ErrSameDocument, "same_document"},
 	{domain.ErrInvalidIDList, "invalid_id_list"},
 	{domain.ErrInvalidTime, "invalid_time"},
 	{domain.ErrInvalidURL, "invalid_url"},

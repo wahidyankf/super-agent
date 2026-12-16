@@ -62,6 +62,9 @@ type Deps struct {
 	// ReadFile reads the bytes of one file. The connector commands check the
 	// spec file it names; every other command leaves it alone.
 	ReadFile func(string) ([]byte, error)
+	// OpenFile opens the values file that --values names. The run reads it up to 1 MiB and no further. Nil means no values
+	// file can be read.
+	OpenFile func(string) (io.ReadCloser, error)
 	Now      func() time.Time
 	// Context is the parent of the context that serve and mcp run under. SIGINT and SIGTERM cancel that context with
 	// SignalCause, so a caller can end either command as a signal would, without sending one. Nil means Background.
@@ -107,6 +110,8 @@ type runtime struct {
 	stderr   io.Writer
 	getenv   func(string) string
 	readFile func(string) ([]byte, error)
+	// tree is the command tree of the run, which the describe command prints.
+	tree     *command
 	loadSpec SpecLoader
 	format   domain.OutputFormat
 	service  sources.Service
@@ -200,7 +205,8 @@ func dispatch(argv []string, deps Deps, command *string) int {
 		glob.help = true
 		rest = rest[1:]
 	}
-	cur, path, idx := walk(commandTreeWith(deps.Specs.Catalog, deps.Specs.Rows), rest)
+	root := commandTreeWith(deps.Specs.Catalog, deps.Specs.Rows)
+	cur, path, idx := walk(root, rest)
 	*command = strings.Join(path, " ")
 	area := areaOf(path)
 	if glob.help {
@@ -216,13 +222,27 @@ func dispatch(argv []string, deps Deps, command *string) int {
 	if refusal := dryRunRefusal(glob, cur.leaf); refusal != nil {
 		return reportUsage(deps.Stderr, glob.format(), *command, area, refusal.Error(), *command+" --help")
 	}
-	inv, err := cur.leaf.parse(rest[idx:])
+	inv, err := parseLeaf(deps, glob, root, cur.leaf, rest[idx:], *command)
 	if err != nil {
 		return reportUsage(deps.Stderr, glob.format(), *command, area, err.Error(), *command+" --help")
 	}
-	inv.dryRun = glob.dryRun
-	inv.rt = runtimeFor(deps, glob.format(), *command)
 	return finish(deps.Stderr, inv.rt.format, *command, area, cur.leaf.run(inv))
+}
+
+// parseLeaf parses the tokens of the leaf that the run dispatched to, and prepares its invocation: the runtime, the command
+// tree the describe command prints, the values file, and the standard input of its text flags.
+func parseLeaf(deps Deps, glob globals, tree *command, leafCmd *leaf, tokens []string, command string) (*invocation, error) {
+	inv, err := leafCmd.parseTokens(tokens)
+	if err != nil {
+		return nil, err
+	}
+	inv.dryRun = glob.dryRun
+	inv.rt = runtimeFor(deps, glob.format(), command)
+	inv.rt.tree = tree
+	if err := prepareInvocation(inv, leafCmd, glob.values, deps.OpenFile); err != nil {
+		return nil, err
+	}
+	return inv, nil
 }
 
 // checkGlobals refuses a --color or --output value the tool does not know, and answers --version. done is true when

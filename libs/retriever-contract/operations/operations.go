@@ -44,6 +44,8 @@ const (
 	KindEventList      Kind = "EventList"      // at most 50 event names, each `*` or a dotted name such as documents.create
 	KindURLList        Kind = "URLList"        // 1 to 10 HTTPS addresses, each at most 1024 characters (the redirect addresses)
 	KindIssueKey       Kind = "IssueKey"       // a Jira issue key, such as EXAMPLE-12; refused as an invalid document ID
+	KindDirection      Kind = "Direction"      // asc or desc, sent as ASC or DESC; ASC and DESC are accepted too
+	KindParentUUID     Kind = "ParentUUID"     // a canonical UUID of a parent document, or "" for the top of its collection (sent as null)
 )
 
 // Param is one parameter of an operation. Name is the catalog name in camelCase, such as collectionId. The CLI flag
@@ -99,6 +101,9 @@ type Row struct {
 	// AnyOf names parameters of which at least one must be set, such as the fields a Kiwi test case update changes. The
 	// binder refuses a call with none of them with ErrMissingArgument, so an empty update fails too.
 	AnyOf []string
+	// NotSame names pairs of parameters whose set values must differ, such as a document and its new parent. The binder
+	// refuses a pair whose two values are equal with ErrSameDocument, before any request.
+	NotSame [][2]string
 	// NotIdempotent marks an update whose repeat is not the same change, such as an append. Its tool says so in its hints
 	// . A create is never idempotent, and it needs no flag.
 	NotIdempotent bool

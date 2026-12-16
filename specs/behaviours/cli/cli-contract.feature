@@ -189,3 +189,89 @@ Feature: Command-line contract of retriever
     Then the exit status is 2
     And the standard output is empty
     And the standard error contains "retriever: sources catalog: not found"
+
+  # Behaviour: CLI-558
+  Scenario: A values file supplies the flags of a command
+    Given the environment variable "EXAMPLE_OUTLINE_API_KEY" is set to "synthetic-outline-key"
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    And the values file "values.json" holds this text:
+      """
+      {"title": "Synthetic-from-file", "collection-id": "1c1c1c1c-0000-4000-8000-000000000001", "source": "example-outline"}
+      """
+    When I run "retriever outline documents create --values values.json"
+    Then the exit status is 0
+    And the stub Outline server received 1 request to "documents.create"
+    And the stub Outline server's last request to "documents.create" body contains "Synthetic-from-file"
+
+  # Behaviour: CLI-559
+  Scenario: A flag given on the command line and in the values file is refused before any request
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    And the values file "values.json" holds this text:
+      """
+      {"title": "Synthetic-from-file", "source": "example-outline"}
+      """
+    When I run "retriever outline documents create --title Synthetic-on-line --values values.json"
+    Then the exit status is 2
+    And the standard error contains "given both on the command line and in the values file"
+    And the stub Outline server received no requests
+
+  # Behaviour: CLI-560
+  Scenario: A values file with a key that no flag takes is refused before any request
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    And the values file "values.json" holds this text:
+      """
+      {"titel": "Synthetic-typo", "source": "example-outline"}
+      """
+    When I run "retriever outline documents create --values values.json"
+    Then the exit status is 2
+    And the standard error contains "unknown key"
+    And the stub Outline server received no requests
+
+  # Behaviour: CLI-561
+  Scenario: A values file cannot set a global option or a confirmation
+    Given the environment variable "EXAMPLE_OUTLINE_API_KEY" is set to "synthetic-outline-key"
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    And the values file "values.json" holds this text:
+      """
+      {"title": "Synthetic-note", "dry-run": true, "source": "example-outline"}
+      """
+    When I run "retriever outline documents create --values values.json"
+    Then the exit status is 2
+    And the standard error contains "reserved"
+    And the stub Outline server received no requests
+
+  # Behaviour: CLI-562
+  Scenario: A text read from standard input is sent as the body of a document
+    Given the environment variable "EXAMPLE_OUTLINE_API_KEY" is set to "synthetic-outline-key"
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    And the standard input holds "Synthetic-from-standard-input"
+    When I run "retriever outline documents create --title Synthetic-note --text - --collection-id 1c1c1c1c-0000-4000-8000-000000000001 --source example-outline"
+    Then the exit status is 0
+    And the stub Outline server received 1 request to "documents.create"
+    And the stub Outline server's last request to "documents.create" body contains "Synthetic-from-standard-input"
+
+  # Behaviour: CLI-563
+  Scenario: The describe command prints the command tree as one versioned JSON document
+    When I run "retriever --output json describe"
+    Then the exit status is 0
+    And the standard output contains "schemaVersion"
+    And the standard output contains "outline documents move"
+    And the standard error is empty
+
+  # Behaviour: CLI-564
+  Scenario: The describe command lists each command with its flags and whether it writes
+    When I run "retriever describe"
+    Then the exit status is 0
+    And the standard output contains "outline documents move"
+    And the standard output contains "--parent-document-id"
+    And the standard output contains "writes: true"

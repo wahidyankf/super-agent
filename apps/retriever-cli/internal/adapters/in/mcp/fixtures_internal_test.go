@@ -68,7 +68,7 @@ func (g *fakeGateway) Read(_ context.Context, opID domain.OperationID, _ domain.
 		return domain.NewRecord(
 			domain.Field{Name: "id", Value: g.doc.ID}, domain.Field{Name: "title", Value: g.doc.Title},
 			domain.Field{Name: "url", Value: g.doc.URL}, domain.Field{Name: "collectionId", Value: g.doc.CollectionID},
-			domain.Field{Name: "revision", Value: 1}, domain.Field{Name: "markdown", Value: g.doc.Markdown}), nil
+			domain.Field{Name: "revision", Value: 1}, domain.Field{Name: "createdAt", Value: "2026-01-01T00:00:00Z"}, domain.Field{Name: "updatedAt", Value: "2026-01-02T00:00:00Z"}, domain.Field{Name: "publishedAt", Value: nil}, domain.Field{Name: "markdown", Value: g.doc.Markdown}), nil
 	case domain.OpCollectionsInfo:
 		c := domain.Collection{ID: "", Name: ""}
 		if len(g.collections) > 0 {

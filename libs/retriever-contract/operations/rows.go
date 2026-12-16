@@ -31,7 +31,7 @@ var rows = []Row{
 		Params: []Param{
 			{Name: "collectionId", Kind: KindCollectionID, Required: true, Help: "the collection ID, from list_collections"},
 		},
-		Fields: []string{"id", "name"},
+		Fields: []string{"id", "name", "description"},
 	},
 	{
 		ID:          domain.OpCollectionsDocuments,
@@ -62,7 +62,7 @@ var rows = []Row{
 			{Name: "documentId", Kind: KindDocumentID, Required: true, Help: "the document ID, from collection_tree"},
 		},
 		// The revision is the number documents.update names as last_revision.
-		Fields: []string{"id", "title", "url", "collectionId", "revision", "markdown"},
+		Fields: []string{"id", "title", "url", "collectionId", "revision", "createdAt", "updatedAt", "publishedAt", "markdown"},
 		Body:   "markdown",
 	},
 	{
@@ -77,8 +77,11 @@ var rows = []Row{
 			{Name: "collectionId", Kind: KindCollectionUUID, Help: "only documents of this collection, by its UUID"},
 			{Name: "offset", Kind: KindOffset, Default: 0, Help: "the first document to return; 0 when omitted"},
 			{Name: "limit", Kind: KindLimit, Default: domain.DefaultPageLimit, Help: "documents per page, from 1 to 100; 25 when omitted"},
+			{Name: "backlinkDocumentId", Kind: KindUUID, Help: "only documents that link to this document, by its UUID"},
+			sortParam(documentSorts...),
+			{Name: "direction", Kind: KindDirection, Help: "the order of --sort: asc or desc"},
 		},
-		Fields:  []string{"id", "title", "url", "collectionId"},
+		Fields:  []string{"id", "title", "url", "collectionId", "createdAt", "updatedAt", "publishedAt"},
 		ListKey: "documents",
 		Noun:    "documents",
 		Columns: []string{"id", "title"},
@@ -96,7 +99,7 @@ var rows = []Row{
 			{Name: "offset", Kind: KindOffset, Default: 0, Help: "the first match to return; 0 when omitted"},
 			{Name: "limit", Kind: KindLimit, Default: domain.DefaultPageLimit, Help: "matches per page, from 1 to 100; 25 when omitted"},
 		},
-		Fields:  []string{"id", "title", "url", "collectionId"},
+		Fields:  []string{"id", "title", "url", "collectionId", "createdAt", "updatedAt", "publishedAt"},
 		ListKey: "documents",
 		Noun:    "documents",
 		Columns: []string{"id", "title"},

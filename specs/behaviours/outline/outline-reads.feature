@@ -478,3 +478,89 @@ Feature: Outline reads
     And the standard output contains "2 comments"
     And the standard output contains "44444444-4444-4444-8444-444444444444"
     And the standard output contains "45454545-4545-4545-8545-454545454545"
+
+  # Behaviour: CLI-542
+  Scenario: A document list sends its backlink, sort, and direction when they are given
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever outline documents list --backlink-document-id 11111111-1111-4111-8111-111111111111 --sort title --direction asc --source example-outline"
+    Then the exit status is 0
+    And the stub Outline server received 1 request to "documents.list"
+    And the stub Outline server's last request to "documents.list" has the field "backlinkDocumentId" equal to 11111111-1111-4111-8111-111111111111
+    And the stub Outline server's last request to "documents.list" has the field "sort" equal to title
+    And the stub Outline server's last request to "documents.list" has the field "direction" equal to ASC
+
+  # Behaviour: CLI-543
+  Scenario: A document list sends none of the new filters when none is given
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever outline documents list --source example-outline"
+    Then the exit status is 0
+    And the stub Outline server received 1 request to "documents.list"
+    And the stub Outline server's last request to "documents.list" has the field "backlinkDocumentId" equal to absent
+    And the stub Outline server's last request to "documents.list" has the field "sort" equal to absent
+    And the stub Outline server's last request to "documents.list" has the field "direction" equal to absent
+
+  # Behaviour: CLI-544
+  Scenario: A document list refuses a backlink that is not a UUID before any request
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever --output json outline documents list --backlink-document-id a-url-id --source example-outline"
+    Then the exit status is 2
+    And the standard output is empty
+    And the standard error is a JSON error with the code "retriever.outline.invalid_uuid" and retryable false
+    And the stub Outline server received no requests
+
+  # Behaviour: CLI-545
+  Scenario: A document list refuses a direction other than asc or desc before any request
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever --output json outline documents list --direction sideways --source example-outline"
+    Then the exit status is 2
+    And the standard output is empty
+    And the standard error is a JSON error with the code "retriever.outline.invalid_enum" and retryable false
+    And the stub Outline server received no requests
+
+  # Behaviour: CLI-546
+  Scenario: A document list in JSON mode carries each document's creation, change, and publication times
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    And the stub Outline server answers "documents.list" with the body:
+      """
+      {"data": [{"id": "d0c1d0c1-0000-4000-8000-000000000001", "title": "Setup", "url": "/doc/setup", "collectionId": "1c1c1c1c-0000-4000-8000-000000000001", "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z", "publishedAt": null}], "pagination": {"offset": 0, "limit": 25}}
+      """
+    When I run "retriever --output json outline documents list --source example-outline"
+    Then the exit status is 0
+    And the standard output contains "2026-01-02T00:00:00Z"
+    And the standard output contains "publishedAt"
+
+  # Behaviour: CLI-547
+  Scenario: A document read in JSON mode carries its creation, change, and publication times
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    And the stub Outline server answers "documents.info" with the body:
+      """
+      {"data": {"document": {"id": "d0c1d0c1-0000-4000-8000-000000000001", "title": "Setup", "url": "/doc/setup", "collectionId": "1c1c1c1c-0000-4000-8000-000000000001", "revision": 1, "text": "Synthetic body", "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z", "publishedAt": "2026-01-03T00:00:00Z"}}}
+      """
+    When I run "retriever --output json outline documents get d0c1d0c1-0000-4000-8000-000000000001 --source example-outline"
+    Then the exit status is 0
+    And the standard output contains "2026-01-03T00:00:00Z"
+
+  # Behaviour: CLI-548
+  Scenario: A collection read prints the description on its Overview tab
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    And the stub Outline server answers "collections.info" with the body:
+      """
+      {"data": {"id": "1c1c1c1c-0000-4000-8000-000000000001", "name": "Synthetic", "description": "Synthetic overview"}}
+      """
+    When I run "retriever outline collections info 1c1c1c1c-0000-4000-8000-000000000001 --source example-outline"
+    Then the exit status is 0
+    And the standard output contains "Synthetic overview"

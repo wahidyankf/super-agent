@@ -303,7 +303,7 @@ func (d *diskBackend) runBinary(state *world, argv []string) error {
 	cmd := exec.CommandContext(context.Background(), d.binary, argv...)
 	cmd.Dir = state.workdir()
 	cmd.Env = state.envList()
-	cmd.Stdin = strings.NewReader("")
+	cmd.Stdin = strings.NewReader(state.stdin)
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
 	if state.stdoutClosed {

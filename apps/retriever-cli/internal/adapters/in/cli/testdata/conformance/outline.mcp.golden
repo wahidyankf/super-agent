@@ -116,8 +116,20 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "backlink_document_id": {
+          "description": "only documents that link to this document, by its UUID",
+          "type": "string"
+        },
         "collection_id": {
           "description": "only documents of this collection, by its UUID",
+          "type": "string"
+        },
+        "direction": {
+          "description": "the order of --sort: asc or desc",
+          "enum": [
+            "asc",
+            "desc"
+          ],
           "type": "string"
         },
         "limit": {
@@ -130,6 +142,18 @@
           "description": "the first document to return; 0 when omitted",
           "minimum": 0,
           "type": "integer"
+        },
+        "sort": {
+          "description": "the field to sort by; the server's default when omitted",
+          "enum": [
+            "createdAt",
+            "updatedAt",
+            "publishedAt",
+            "index",
+            "title",
+            "popularityScore"
+          ],
+          "type": "string"
         },
         "source": {
           "description": "the source ID; may be omitted when exactly one outline source exists",
@@ -2668,6 +2692,10 @@
           "description": "the collection the document goes in, by its UUID",
           "type": "string"
         },
+        "full_width": {
+          "description": "true to show the document at full width; omitted keeps the wiki's default",
+          "type": "boolean"
+        },
         "parent_document_id": {
           "description": "the parent document, by its UUID",
           "type": "string"
@@ -2774,7 +2802,7 @@
           "type": "integer"
         },
         "parent_document_id": {
-          "description": "the new parent document, by its UUID; it must not be the document itself",
+          "description": "the new parent document, by its UUID; empty moves it to the top of its collection; it must not be the document itself",
           "type": "string"
         },
         "source": {
@@ -2927,6 +2955,14 @@
         "find_text": {
           "description": "for patch: the text to find and replace in the document",
           "type": "string"
+        },
+        "full_width": {
+          "description": "true to show the document at full width",
+          "type": "boolean"
+        },
+        "insights": {
+          "description": "true to show the viewer insights of the document; false to hide them",
+          "type": "boolean"
         },
         "last_revision": {
           "description": "the revision you read, from get_document; the wiki refuses the change if it moved on",

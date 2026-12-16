@@ -9,6 +9,7 @@ SUBCOMMANDS:
   serve      serve the GraphQL API for source content on 127.0.0.1 (read only)
   connector  check a connector spec file
   mcp        serve the source catalog to an MCP client over stdio
+  describe   print the command tree: each command's flags, arguments, effect, and whether it writes; writes means it changes the source, so export, which writes local files, reports false
 
 OPTIONS:
   -o, --output <format>    output format: text (default) or json; json prints one document with a schemaVersion field
@@ -18,6 +19,7 @@ OPTIONS:
   --connectors-dir <path>  folder of connector spec files (default: the connectors folder of the user configuration folder)
   --profile <name>         active profile (default: RETRIEVER_PROFILE); with a profiles folder one profile is required, and explicit paths are refused
   --dry-run                plan a write and send no request: print the change it would make; read commands refuse this option
+  --values <file>          read the flags and the arguments of the command from one JSON object in this file; a flag on the line too is refused
   -V, --version            print the retriever version and the alpha notice, then exit
   -h, --help               show help
 

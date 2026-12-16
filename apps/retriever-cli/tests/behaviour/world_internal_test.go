@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -50,6 +51,7 @@ type world struct {
 	cwd    string            // the working directory of the commands, relative to dir; "" is the root itself
 	env    map[string]string // the environment the command sees, and the only one a process receives
 	inputs map[string]bool   // files the scenario wrote as inputs (catalog, env file, CA certificate); never scanned
+	stdin  string            // the standard input of each command, set by a step; "" is an empty input
 	// envFileVars holds the values of the env file the scenario wrote, so the secret scan can look for them.
 	envFileVars map[string]string
 
@@ -156,7 +158,7 @@ func (w *world) getenv(name string) string {
 func (w *world) deps(stdout, stderr *bytes.Buffer) cli.Deps {
 	return cli.Deps{
 		Ports:  ports.Ports{},
-		Stdin:  strings.NewReader(""),
+		Stdin:  strings.NewReader(w.stdin),
 		Stdout: stdout,
 		Stderr: stderr,
 		Getenv: w.getenv,
@@ -165,6 +167,16 @@ func (w *world) deps(stdout, stderr *bytes.Buffer) cli.Deps {
 				name = w.absPath(name)
 			}
 			return w.be.readFile(name)
+		},
+		OpenFile: func(name string) (io.ReadCloser, error) {
+			if !filepath.IsAbs(name) {
+				name = w.absPath(name)
+			}
+			data, err := w.be.readFile(name)
+			if err != nil {
+				return nil, err
+			}
+			return io.NopCloser(bytes.NewReader(data)), nil
 		},
 		LoadSpec: loadSpec,
 		Now:      w.clock.Now,

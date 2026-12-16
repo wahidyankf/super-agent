@@ -344,6 +344,7 @@ func (writeAcking) Write(context.Context, domain.OperationID, domain.Args) (doma
 		domain.Field{Name: "url", Value: "/doc/renamed"},
 		domain.Field{Name: "collectionId", Value: "col-1"},
 		domain.Field{Name: "revision", Value: 2},
+		domain.Field{Name: "createdAt", Value: "2026-01-01T00:00:00Z"}, domain.Field{Name: "updatedAt", Value: "2026-01-02T00:00:00Z"}, domain.Field{Name: "publishedAt", Value: nil},
 	), nil
 }
 

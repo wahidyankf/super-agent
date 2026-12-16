@@ -43,6 +43,7 @@ func writtenDocument() domain.Record {
 		domain.Field{Name: "url", Value: "/doc/getting-started"},
 		domain.Field{Name: "collectionId", Value: "col-1"},
 		domain.Field{Name: "revision", Value: 3},
+		domain.Field{Name: "createdAt", Value: "2026-01-01T00:00:00Z"}, domain.Field{Name: "updatedAt", Value: "2026-01-02T00:00:00Z"}, domain.Field{Name: "publishedAt", Value: nil},
 	)
 }
 
@@ -58,8 +59,8 @@ func TestWriteRefusesEveryBadCallBeforeAnySourceIsAskedOrAnyRequestIsMade(t *tes
 	}{
 		{"a read operation", domain.OpDocumentsList, new("outline"), nil, domain.ErrWrongOperationClass},
 		{"an unknown operation", domain.OperationID("nope.nope"), new("outline"), nil, domain.ErrUnsupportedOperation},
-		{"no source named", domain.OpDocumentsUpdate, nil, map[string]any{"documentId": "doc-1"}, domain.ErrSourceRequired},
-		{"a source ID that is not a slug", domain.OpDocumentsUpdate, new("Outline"), map[string]any{"documentId": "doc-1"}, domain.ErrInvalidSourceID},
+		{"no source named", domain.OpDocumentsUpdate, nil, map[string]any{"documentId": "doc-1", "title": "New"}, domain.ErrSourceRequired},
+		{"a source ID that is not a slug", domain.OpDocumentsUpdate, new("Outline"), map[string]any{"documentId": "doc-1", "title": "New"}, domain.ErrInvalidSourceID},
 		{"a document ID with a dot", domain.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "a.b"}, domain.ErrInvalidDocumentID},
 		{"no document named", domain.OpDocumentsUpdate, new("outline"), map[string]any{}, domain.ErrMissingArgument},
 		{"an argument the row does not declare", domain.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "bogus": 1}, domain.ErrUnknownArgument},
@@ -150,12 +151,16 @@ func TestWriteRefusesAReplyOfTheWrongShape(t *testing.T) {
 			domain.NewList([]domain.Record{domain.NewRecord(domain.Field{Name: "id", Value: "doc-1"})}),
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, caseRow := range cases {
+		t.Run(caseRow.name, func(t *testing.T) {
 			t.Parallel()
 
-			svc, _ := writeService(t, &fakeWriter{reply: tc.reply})
-			if _, err := Write(context.Background(), svc, tc.op, new("outline"), map[string]any{"documentId": "doc-1"}); !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+			svc, _ := writeService(t, &fakeWriter{reply: caseRow.reply})
+			raw := map[string]any{"documentId": "doc-1"}
+			if caseRow.op == domain.OpDocumentsUpdate {
+				raw["title"] = "New"
+			}
+			if _, err := Write(context.Background(), svc, caseRow.op, new("outline"), raw); !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
 				t.Fatalf("error = %v, want ErrWriteOutcomeUnknown", err)
 			}
 		})
@@ -169,7 +174,7 @@ func TestWriteReturnsTheWritersErrors(t *testing.T) {
 
 	for _, want := range []error{domain.ErrWriteOutcomeUnknown, domain.ErrDocumentConflict} {
 		svc, _ := writeService(t, &fakeWriter{err: want})
-		if _, err := Write(context.Background(), svc, domain.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1"}); !errors.Is(err, want) {
+		if _, err := Write(context.Background(), svc, domain.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "title": "New"}); !errors.Is(err, want) {
 			t.Fatalf("error = %v, want %v", err, want)
 		}
 	}
@@ -180,7 +185,7 @@ func TestWriteReportsAMissingWriter(t *testing.T) {
 	t.Parallel()
 
 	svc, _ := writeService(t, nil)
-	if _, err := Write(context.Background(), svc, domain.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1"}); !errors.Is(err, domain.ErrUnsupportedSource) {
+	if _, err := Write(context.Background(), svc, domain.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "title": "New"}); !errors.Is(err, domain.ErrUnsupportedSource) {
 		t.Fatalf("error = %v, want ErrUnsupportedSource", err)
 	}
 }
@@ -197,7 +202,7 @@ func TestWriteRefusesEveryCallInReadOnlyModeBeforeAnyLookup(t *testing.T) {
 		raw    map[string]any
 	}{
 		{"a valid change", domain.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "title": "New"}},
-		{"a change that names no source", domain.OpDocumentsUpdate, nil, map[string]any{"documentId": "doc-1"}},
+		{"a change that names no source", domain.OpDocumentsUpdate, nil, map[string]any{"documentId": "doc-1", "title": "New"}},
 		{"a change with no document named", domain.OpDocumentsUpdate, new("outline"), map[string]any{}},
 		{"a read operation", domain.OpDocumentsList, new("outline"), nil},
 		{"an unknown operation", domain.OperationID("nope.nope"), new("outline"), nil},
