@@ -102,6 +102,22 @@ help of the command's catalog row, and the exact set is the one the source retur
 `location` is the path of the file the export wrote. It is the only field. The file is named by the document ID, so the
 name holds no title.
 
+### outline attachments get
+
+```json
+{ "schemaVersion": 1, "location": "/path/to/folder/notes.bin" }
+```
+
+`location` is the path of the file the download wrote. It is the only field besides `schemaVersion`.
+
+### outline attachments upload
+
+```json
+{ "schemaVersion": 1, "attachmentId": "a7a7a7a7-0000-4000-8000-000000000001" }
+```
+
+`attachmentId` is the ID of the attachment that the create request made.
+
 ### connector validate
 
 A passing run prints the validation report inside one versioned document:
@@ -220,6 +236,10 @@ The list is a summary. The `invalid_*`, `*_required`, and `*_mismatch` entries s
 code defines each one.
 
 The reason list is closed. A new failure adds a reason, and an existing reason keeps its meaning.
+
+The attachment commands add these reasons, under the area `outline`: `invalid_attachment_id`, `invalid_content_type`,
+`attachment_too_large`, `attachment_url_refused`, `attachment_redirect_refused`, `local_path_refused`,
+`local_file_unavailable`, `attachment_write_failed`, and `attachment_upload_failed`.
 
 ## Related
 

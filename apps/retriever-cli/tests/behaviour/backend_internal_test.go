@@ -68,6 +68,8 @@ type backend interface { //nolint:interfacebloat // the one seam between the sce
 	connectorsFolder(dir string) fs.FS
 	// sink returns the export sink that writes into dir.
 	sink(dir string) ports.ExportSink
+	// attachmentFiles returns the attachment disk of this level.
+	attachmentFiles() ports.AttachmentFiles
 	// spawnServe starts retriever serve as the built binary. Only the end-to-end level has a binary.
 	spawnServe(w *world, argv []string) (*serveSession, error)
 	// spawnMCP starts retriever mcp as the built binary.

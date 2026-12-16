@@ -43,6 +43,8 @@ func run(argv []string, getenv func(string) string, hostDeps host) int {
 		LoadSpec: loadSpec,
 		Now:      hostDeps.now,
 		Sink:     hostDeps.exportSink,
+		// The attachment commands read and write the local disk through the host's files.
+		AttachmentFiles: hostDeps.attachments,
 	}
 	deps.SetupErr = attachSourcesFrom(&deps, globals, seams, getenv, hostDeps)
 	return cli.Run(argv, deps)

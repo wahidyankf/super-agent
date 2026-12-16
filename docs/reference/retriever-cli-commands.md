@@ -47,7 +47,7 @@ retriever --version
   which is joined with commas, as well as comma-joined text.
 - `-h, --help`: show help for the command it follows. Help wins over other options.
 
-`--version` prints two lines, for example `retriever 0.3.0` and `ALPHA: expect breaking changes`.
+`--version` prints two lines, for example `retriever 0.4.0` and `ALPHA: expect breaking changes`.
 
 `-v`, `-q`, and `--no-color` do not exist. Passing one is a usage error with exit status `2`.
 
@@ -182,6 +182,33 @@ Writes one Outline document as a Markdown file into the folder named by `--out`.
 missing. The file is named by the document ID, `<documentId>.md`, with no title in the name. The file is plain Markdown
 with no front matter. A file of the same name is always replaced: the write goes through a temporary file and a rename,
 and no check for a collision runs. Text mode prints `Wrote <path>`. JSON mode prints `schemaVersion` and `location`.
+
+### outline attachments get
+
+```text
+retriever outline attachments get <attachmentId> --out <path> [--source <id>]
+```
+
+Downloads one attachment of an Outline source to the file named by `--out`. The folder is created when it is missing.
+An existing regular file at that path is replaced: the write goes through a temporary file and a rename. A download
+larger than 25 MiB is refused. Read-only mode does not stop it, because it changes nothing in the wiki. A dry run is
+refused. Text mode prints `Wrote <path>`. JSON mode prints `schemaVersion` and `location`. A wrapper that must not write local files has to refuse
+`attachments get` itself, as it must for `export`.
+
+### outline attachments upload
+
+```text
+retriever outline attachments upload <file> --document-id <uuid> [--name <name>] [--content-type <type>] --source <id>
+```
+
+Uploads one local file as an attachment of an Outline document. A file larger than 25 MiB is refused before any
+request. The name defaults to the file's base name, and the type defaults to `application/octet-stream`; the type is
+never guessed from the extension. Read-only mode refuses the upload. `--dry-run` checks the file with a stat and plans
+the upload with no request. The command takes no `--confirm`. The file bytes go to the upload address that the create reply names, which may be a
+storage host other than the source's own, such as a presigned upload target. The API key is sent only to the source's own
+host. Text mode prints `changed: outline attachments upload`
+and the attachment ID. JSON mode prints `schemaVersion` and `attachmentId`. See [ADR
+006](../explanation/decisions/006-outline-attachments.md).
 
 ### kiwi export and jira export
 

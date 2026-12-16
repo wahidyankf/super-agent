@@ -38,7 +38,9 @@ type host struct {
 	openCatalog    func(path string, kinds domain.KindSet) (*catalog.Loader, error)
 	openConnectors func(dir string) fs.FS
 	exportSink     func(dir string) ports.ExportSink
-	engine         engineSeam
+	// attachments is the local disk of the Outline attachment commands. Nil means the commands are not configured.
+	attachments ports.AttachmentFiles
+	engine      engineSeam
 	// plugin holds the file, process, and clock calls of one plugin call. realHost leaves it zero, which reads as
 	// production; a unit test passes fakes, so no real file or process is touched.
 	plugin plugin.Seams
@@ -71,5 +73,6 @@ var realHost = host{
 	openCatalog:    oshost.OpenCatalog,
 	openConnectors: oshost.OpenConnectorsFolder,
 	exportSink:     exportSink,
+	attachments:    oshost.NewAttachmentFiles(),
 	engine:         engineSeam{clock: oshost.Clock{}, network: oshost.Network()},
 }

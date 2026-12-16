@@ -25,6 +25,9 @@ type Service struct {
 	// ReadOnly refuses every change before anything else, so no source is looked up and no request is sent. Reads are not
 	// affected. The composition root sets it from RETRIEVER_READ_ONLY, and no other input can.
 	ReadOnly bool
+	// Attachments returns the attachment store of an outline source for the attachment commands. Nil means the run has
+	// none, and the attachment commands then refuse with ErrUnsupportedSource.
+	Attachments ports.AttachmentResolver
 }
 
 // ListCollections returns the collections of the selected source of the kind. A nil source applies the default rule.

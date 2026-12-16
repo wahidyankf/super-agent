@@ -15,6 +15,7 @@ import "testing"
 // @scenario specs/behaviours/jira/jira-operations.feature: *
 // @scenario specs/behaviours/kiwi/kiwi-operations.feature: *
 // @scenario specs/behaviours/mcp/mcp-server.feature: *
+// @scenario specs/behaviours/outline/outline-attachments.feature: *
 // @scenario specs/behaviours/outline/outline-critical-actions.feature: *
 // @scenario specs/behaviours/outline/outline-reads.feature: *
 // @scenario specs/behaviours/outline/outline-redaction.feature: *

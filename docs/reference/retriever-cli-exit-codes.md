@@ -39,6 +39,8 @@ interrupt and `SIGTERM` as explicit statuses. Any other signal that ends the pro
   status is set, so a caller can read it.
 - **`retriever mcp`** returns `0` when the client closes its input, `2` for a usage or setup error, `130` on an
   interrupt, and `143` on `SIGTERM`.
+- **`outline attachments get` and `upload`** add refusals with reasons, listed in the JSON schemas page. They add no
+  status of their own: each uses the statuses of the table above.
 - **`retriever serve`** returns `0` when its server ends without a signal, `130` on an interrupt, `143` on `SIGTERM`,
   and `125` when the loopback port cannot be bound. Its help page lists `0`, `2`, `124`, `125`, `130`, and `143`.
 

@@ -47,6 +47,7 @@ type snapshot struct {
 	ignoreVersion bool
 	editorOnly    bool
 	account       Account
+	attach        attachmentState
 }
 
 // call is one request as the replay reads it: its verb, its Outline method, its body, and the API version it asked for.
@@ -57,6 +58,7 @@ type call struct {
 	bodyErr    error
 	auth       string
 	version    int
+	host       string
 }
 
 // respond answers one request from the snapshot. It returns a fault first, then the
@@ -75,6 +77,9 @@ func (sn snapshot) preempt(item call) (reply, bool) {
 		if rep, ok := faultReply(sn.fault, item.auth); ok {
 			return rep, true
 		}
+	}
+	if rep, ok := sn.attachmentReply(item); ok {
+		return rep, true
 	}
 	if item.httpMethod != http.MethodPost {
 		return errorReply(http.StatusMethodNotAllowed), true

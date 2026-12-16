@@ -13,3 +13,5 @@ show on screen.
   and creating integrations. A destructive one runs only when `--confirm` repeats its target.
 - [outline-redaction.feature](outline-redaction.feature): terminal controls, webhook secrets, and keys that a hostile or
   failing reply might echo.
+- [outline-attachments.feature](outline-attachments.feature): downloading an attachment to a local file, and uploading a
+  local file as an attachment, with the refusals for a bad address, path, size, or file.
