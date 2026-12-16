@@ -9,31 +9,37 @@ upgrade.
 
 ## Unreleased
 
+## v0.4.0
+
+Alpha pre-release. Expect breaking changes: commands, flags, file formats, connector specs, JSON output, and APIs can
+change in any release, including minor and patch releases, until a stable 1.0. Read the [migration
+table](docs/reference/retriever-cli-migration-from-butler.md) before you move from Butler, and the [scenario-gap
+page](docs/reference/retriever-cli-scenario-gap.md) for the behaviours that no scenario covers yet. The breaking changes
+below are the ones made since `v0.3.0`.
+
 ### Added
 
 - `RETRIEVER_READ_ONLY` turns on read-only mode for the process. When it is set to any value other than empty, `0`, or
   `false`, every change of every source is refused before any request, with exit status `2` and the code
   `retriever.<area>.read_only`. The MCP server offers no write tool in that mode, and reads keep working. Only the
   process environment sets it. See [ADR 005](docs/explanation/decisions/005-outline-write-guards.md).
-- `--dry-run` is a global option that plans a write without sending it. It is accepted anywhere on the command line.
-  The plan names the command, the operation, the effect, the source, and the arguments, and shows a value only when it
-  is not sensitive. With `-o json`, it prints a versioned document with `"dry_run": true`. It works in read-only mode,
-  and a read command refuses it with a usage error. See [ADR 005](docs/explanation/decisions/005-outline-write-guards.md).
-
+- `--dry-run` is a global option that plans a write without sending it. It is accepted anywhere on the command line. The
+  plan names the command, the operation, the effect, the source, and the arguments, and shows a value only when it is
+  not sensitive. With `-o json`, it prints a versioned document with `"dry_run": true`. It works in read-only mode, and
+  a read command refuses it with a usage error. See [ADR 005](docs/explanation/decisions/005-outline-write-guards.md).
 - `retriever outline attachments get <attachmentId> --out <path>` downloads one Outline attachment to a local file. It
   writes through a temporary file and a rename, and read-only mode does not stop it. See [ADR
   006](docs/explanation/decisions/006-outline-attachments.md).
 - `retriever outline attachments upload <file> --document-id <uuid>` uploads one local file, up to 25 MiB, as an
   attachment of an Outline document. Read-only mode refuses it, and `--dry-run` plans it with no request. See [ADR
   006](docs/explanation/decisions/006-outline-attachments.md).
-- `retriever describe` prints the command tree: each command's path, summary, catalog effect, whether it changes the source (`writes`; export writes local files and reports `false`), its
-  arguments, and its flags. With `-o json` it prints one document with a `schemaVersion` field. See
-  [the commands reference](docs/reference/retriever-cli-commands.md#describe).
+- `retriever describe` prints the command tree: each command's path, summary, catalog effect, whether it changes the
+  source (`writes`; export writes local files and reports `false`), its arguments, and its flags. With `-o json` it
+  prints one document with a `schemaVersion` field. See [the commands
+  reference](docs/reference/retriever-cli-commands.md#describe).
 - `--values <file>` is a global option that reads the flags and the positional arguments of a command from one JSON
   object. A key is a flag name without its dashes, and `args` holds the positional arguments. A flag given on the
   command line and in the file is refused, and so are unknown keys, reserved keys, and a file over 1 MiB.
-- A text flag of a write command takes `-` to read its value from standard input, such as `--text -`. The input is read
-  once, up to 1 MiB, and only one text flag may read it. The input must be UTF-8 text with no NUL byte.
 - `outline documents list` takes `--backlink-document-id`, `--sort`, and `--direction`, and its JSON rows carry
   `createdAt`, `updatedAt`, and `publishedAt`. The same three times are in the JSON of `documents get`, `search`,
   `create`, and `update`.
@@ -52,24 +58,25 @@ upgrade.
   and read-only mode is checked first. This brings back the `--confirm` option and the two codes that v0.3.0 removed.
   `--yes` is still an unrecognized argument, and the MCP tools are unchanged. A script that runs one of these commands
   must pass `--confirm`.
-
 - **Breaking**: `outline documents update` and `outline collections update` need at least one field to change. With
   none, the command exits `2` with `retriever.outline.missing_argument` and sends no request. Before, it sent a request
   that changed nothing. The MCP update tools refuse the same empty call.
+- **Breaking**: `outline documents move` refuses a document as its own parent with `retriever.outline.same_document`,
+  exit `2`, and sends no request. Before, it sent the request to the wiki.
+- **Breaking**: a text flag of a write command takes `-` to read its value from standard input, such as `--text -`.
+  Before, `--text -` sent the text `-`. The input is read once, up to 1 MiB, and only one text flag may read it. The
+  input must be UTF-8 text with no NUL byte.
+- **Breaking**: contributor tooling: `REMOTE_DISPATCH_HOME` is no longer read. Dispatch targets come from the ignored
+  `agent-context.local.yml`; copy `agent-context.local.example.yml` to start it.
+- **Breaking**: contributor tooling: agent adapters are no longer committed. A pull removes the formerly tracked copies,
+  and the new Git hooks generate them again. If a checkout has no hooks, or the hook warns, run `./rhino
+harness adapters generate`.
 
 ### Changed
 
-- Contributor tooling: agent adapters are no longer committed. A pull removes the formerly tracked copies, and the new
-  Git hooks generate them again. If your checkout has no hooks installed, or the hook warns, run
-  `./rhino harness adapters generate`.
 - Contributor tooling: every Go module's `lint` target now runs `golangci-lint` with the module's own strict
   `.golangci.yml` and NilAway, both at zero findings. The shared root `.golangci.yml` is removed. Every module has a
   `deps:audit` target that runs `govulncheck`. Every `go.mod` pins `toolchain go1.27.5`.
-- Contributor tooling: `REMOTE_DISPATCH_HOME` is no longer read. Dispatch targets come from the ignored
-  `agent-context.local.yml`; copy `agent-context.local.example.yml` to start it.
-
-- `outline documents move` refuses a document as its own parent with `retriever.outline.same_document`, exit `2`, and
-  sends no request.
 - `outline documents create` drafts the document unless `--publish true` is given. Some other Outline command-line
   tools publish by default; the difference is documented in the commands reference.
 

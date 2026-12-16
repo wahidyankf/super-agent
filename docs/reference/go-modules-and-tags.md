@@ -66,7 +66,7 @@ architecture test checks that each list is complete.
 - `ContractVersion` in [contract.go](../../libs/retriever-contract/contract.go) is `0.4.0`. Its comment says that the
   value matches the release tag of the libraries.
 - The app module has no version of its own. The app is released with the repository tag, and the latest tag is
-  `v0.3.0`.
+  `v0.4.0`.
 
 A contract change bumps the minor version in v0.x, because the project is alpha. The [changelog](../../CHANGELOG.md)
 lists each change under the release that makes it.
@@ -75,7 +75,7 @@ lists each change under the release that makes it.
 
 | Module  | Tag form             | Example                          |
 | ------- | -------------------- | -------------------------------- |
-| app     | `vX.Y.Z`             | `v0.3.0`                         |
+| app     | `vX.Y.Z`             | `v0.4.0`                         |
 | library | `libs/<name>/vX.Y.Z` | `libs/retriever-contract/v0.4.0` |
 
 The library tag has the module's folder as its prefix. Go reads a tag with a path prefix as a version of the module in
