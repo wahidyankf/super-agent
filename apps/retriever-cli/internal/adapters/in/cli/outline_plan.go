@@ -25,7 +25,7 @@ func dryRunRefusal(glob globals, lf *leaf) error {
 }
 
 // planArg is one argument of a dry run. Its value is shown only when Shown is true. A URL shows its host alone, with
-// HostOnly set, and every other value that is not an identifier, a switch, or a choice stays hidden.
+// HostOnly set, and every other value that is not an identifier, a switch, a number, or a choice stays hidden.
 type planArg struct {
 	Name     string `json:"name"`
 	Shown    bool   `json:"shown"`
@@ -131,7 +131,7 @@ func planArgs(row operations.Row, args domain.Args) []planArg {
 }
 
 // planArgFor decides what a dry run shows of one argument. A credential-like name shows nothing. A URL shows its host.
-// An identifier, a switch, or a choice shows its value. Free text, names, and every other kind show nothing.
+// An identifier, a switch, a number, or a choice shows its value. Free text, names, and every other kind show nothing.
 func planArgFor(param operations.Param, val any) planArg {
 	arg := planArg{Name: param.Name}
 	if isCredentialName(param.Name) {
