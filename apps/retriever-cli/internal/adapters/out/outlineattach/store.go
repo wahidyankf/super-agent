@@ -386,10 +386,9 @@ func (s *Store) guardedDial(ctx context.Context, network, address string) (net.C
 	return nil, domain.ErrAttachmentURLRefused
 }
 
-// checkURL applies the URL rules to an address that Outline sent: HTTPS, a host, and no user information. A private,
-// loopback, private, link-local, unspecified, or multicast IP address is refused unless it is the trusted host. A host name
-// is checked again when
-// it is dialled.
+// checkURL applies the URL rules to an address that Outline sent: HTTPS, a host, and no user information. A loopback,
+// private, link-local, unspecified, or multicast IP address is refused unless it is the trusted host. A host name is
+// checked again when it is dialled.
 func checkURL(target *url.URL, trusted string) error {
 	if target.Scheme != "https" || target.User != nil || target.Host == "" {
 		return domain.ErrAttachmentURLRefused

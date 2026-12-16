@@ -87,5 +87,5 @@ that folder, so the prefix must match the folder exactly.
   its dependencies. A library tag must exist before an outside build can use it.
 - A tag never moves. A version that has a tag is spent, so the next change takes the next version.
 
-The tags that exist today are `v0.1.0` and `v0.2.0`. No `libs/` tag exists yet. The
+The tags that exist today are `v0.1.0`, `v0.2.0`, and `v0.3.0`. No `libs/` tag exists yet. The
 [cut an alpha pre-release](../how-to/cut-an-alpha-pre-release.md) guide covers the app tag only.
