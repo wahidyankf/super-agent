@@ -25,7 +25,7 @@ automation yet. If automation is added later, it replaces this guide.
 ## 2. Update the changelog
 
 In [CHANGELOG.md](../../CHANGELOG.md), move the entries under `Unreleased` into a heading for the version, such as
-`## v0.4.0`. Do not add a date to the heading. The GitHub release records the date.
+`## v0.4.1`. Do not add a date to the heading. The GitHub release records the date.
 
 List every breaking change under its release with a **Breaking** label. A reader must be able to see every break
 before they upgrade.
@@ -39,8 +39,8 @@ Tag the merged commit on `main` with an annotated tag, and push the tag. The arc
 so the tag comes first.
 
 ```sh
-git tag -a v0.4.0 -m "v0.4.0" <commit>
-git push origin v0.4.0
+git tag -a v0.4.1 -m "v0.4.1" <commit>
+git push origin v0.4.1
 ```
 
 ## 4. Build the archives
@@ -50,16 +50,16 @@ uses the Go release that `go.mod` names, with `CGO_ENABLED=0` and `-trimpath`. T
 must be outside the repository.
 
 ```sh
-RELEASE_VERSION=v0.4.0 RELEASE_OUT=<empty-directory> ./hippo run --class ephemeral --resource-tier heavy --disk-path . \
+RELEASE_VERSION=v0.4.1 RELEASE_OUT=<empty-directory> ./hippo run --class ephemeral --resource-tier heavy --disk-path . \
   -- npx nx run retriever-cli:build:release
 ```
 
 The step writes one archive for each platform, and `SHA256SUMS`:
 
-- `retriever_v0.4.0_darwin_amd64.tar.gz`
-- `retriever_v0.4.0_darwin_arm64.tar.gz`
-- `retriever_v0.4.0_linux_amd64.tar.gz`
-- `retriever_v0.4.0_linux_arm64.tar.gz`
+- `retriever_v0.4.1_darwin_amd64.tar.gz`
+- `retriever_v0.4.1_darwin_arm64.tar.gz`
+- `retriever_v0.4.1_linux_amd64.tar.gz`
+- `retriever_v0.4.1_linux_arm64.tar.gz`
 
 Each archive holds one file, `retriever`, with mode `0755`, owned by root. The archive carries the tagged commit's time,
 so a second build of the same tag on the same host reproduces the same bytes. The step also runs the binary for the host
@@ -95,7 +95,7 @@ unpacked files. They are data for the scanner:
 UNPACK=$(mktemp -d "${TMPDIR:-/tmp}/retriever-unpacked.XXXXXX")
 for platform in darwin_amd64 darwin_arm64 linux_amd64 linux_arm64; do
   mkdir "$UNPACK/$platform"
-  tar -xzf <build-output>/retriever_v0.4.0_${platform}.tar.gz -C "$UNPACK/$platform" retriever
+  tar -xzf <build-output>/retriever_v0.4.1_${platform}.tar.gz -C "$UNPACK/$platform" retriever
 done
 ```
 
@@ -119,6 +119,13 @@ so no finding is expected from a release binary built with the current rule. Any
 blocker: stop the release, report the detector and the file name to the owner, and fix the cause through a reviewed
 change. Do not suppress, edit, or re-screen a file to clear it. Do not publish until every file exits `0`.
 
+A finding can come from two strings that sit next to each other in the binary, not from one string in the source. A
+message that ends in a full stop, followed by a help text that starts with `local`, can read as one name that ends in
+a private host suffix. The fix is to reword the text that starts with the word, such as `file on this machine` for
+`local file`, then build and screen again. Do not suppress the finding. The unit test
+`TestNoHelpTextStartsWithAPrivateHostWord`, in `apps/retriever-cli/internal/adapters/in/cli`, fails when a help text
+starts with `local`, `internal`, `lan`, or `intranet`, so the same cause cannot return unnoticed.
+
 ## 7. Write the release notes
 
 The notes must contain these things:
@@ -131,7 +138,7 @@ The notes must contain these things:
 ## 8. Create the pre-release
 
 ```sh
-gh release create v0.4.0 --prerelease --latest=false --verify-tag --title "v0.4.0 (alpha)" \
+gh release create v0.4.1 --prerelease --latest=false --verify-tag --title "v0.4.1 (alpha)" \
   --notes-file <notes-file> <archive> ... SHA256SUMS
 ```
 
@@ -143,7 +150,7 @@ release. The `--verify-tag` flag aborts the release when the tag is not on `orig
 Download the assets into an empty directory, and check them against the published `SHA256SUMS`:
 
 ```sh
-gh release download v0.4.0 --dir <empty-directory>
+gh release download v0.4.1 --dir <empty-directory>
 ```
 
 Run the check from step 5 in that directory. Run `retriever --version` and `retriever --help` for your host platform.

@@ -27,7 +27,7 @@ func (stubFS) Exists(string) bool { return false }
 func TestVersionPrintsNameVersionAndBanner(t *testing.T) {
 	t.Parallel()
 	code, out, errOut := runRetriever(t, []string{"--version"}, outlineSetup{})
-	if code != 0 || out != "retriever 0.4.0\nALPHA: expect breaking changes\n" || errOut != "" {
+	if code != 0 || out != "retriever 0.4.1\nALPHA: expect breaking changes\n" || errOut != "" {
 		t.Fatalf("--version = %q (exit %d, stderr %q)", out, code, errOut)
 	}
 }

@@ -205,7 +205,7 @@ func TestAMalformedEnvFileLineIsRefusedAndTheErrorGivesItsNumber(t *testing.T) {
 
 			c := credentials(t, nil, "EXAMPLE_OUTLINE_API_KEY=FIRST\n"+testCase.line+"\n")
 			_, err := c.APIKey(outlineKeyRef(t))
-			wantError(t, err, "local env file line 2: "+testCase.reason)
+			wantError(t, err, "env file line 2: "+testCase.reason)
 			if strings.Contains(err.Error(), testCase.line) {
 				t.Fatalf("error %q holds the line text", err.Error())
 			}
@@ -234,7 +234,7 @@ func TestAnEnvFileThatIsASymbolicLinkOrAFolderIsRefused(t *testing.T) {
 				t.Fatalf("NewWithFiles: %v", err)
 			}
 			key, err := c.APIKey(outlineKeyRef(t))
-			wantError(t, err, "local env file must be a regular file, not a symlink or a folder")
+			wantError(t, err, "env file on this machine must be a regular file, not a symlink or a folder")
 			if key.Reveal() != "" {
 				t.Fatalf("key = %q, want no key", key.Reveal())
 			}

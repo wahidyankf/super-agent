@@ -41,8 +41,9 @@ own `go.mod`, and each library has its own tag format, `libs/<name>/vX.Y.Z`. Rea
 
 ## Status
 
-The latest release is `v0.4.0`, an alpha pre-release. It follows `v0.3.0`. The archives and checksum lists are on the
-GitHub Releases page. Each release names its breaking changes in [CHANGELOG.md](./CHANGELOG.md).
+The latest release is `v0.4.1`, an alpha pre-release. It follows `v0.3.0`; `v0.4.0` was tagged but never published.
+The archives and checksum lists are on the GitHub Releases page. Each release names its breaking changes in
+[CHANGELOG.md](./CHANGELOG.md).
 
 ## Repository
 

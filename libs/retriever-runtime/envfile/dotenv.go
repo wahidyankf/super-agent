@@ -94,7 +94,7 @@ var (
 )
 
 // errEnvFileLine starts the error of a malformed line, which goes on with the line number and the reason.
-var errEnvFileLine = errors.New("local env file line")
+var errEnvFileLine = errors.New("env file line")
 
 // lineError reports a malformed line by its number. It never includes the line text.
 func lineError(n int, reason string) error {

@@ -17,7 +17,7 @@ import (
 
 // internalMessage is the only text returned for an error outside the typed set. The raw text of such an
 // error can carry upstream detail, so it is logged by type only and never sent.
-const internalMessage = "internal error"
+const internalMessage = "an internal error"
 
 // errResolverPanicked is the error a recovered resolver panic becomes. The presenter sends it as internalMessage.
 var errResolverPanicked = errors.New("resolver panicked")

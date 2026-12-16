@@ -66,7 +66,7 @@ architecture test checks that each list is complete.
 - `ContractVersion` in [contract.go](../../libs/retriever-contract/contract.go) is `0.4.0`. Its comment says that the
   value matches the release tag of the libraries.
 - The app module has no version of its own. The app is released with the repository tag, and the latest tag is
-  `v0.4.0`.
+  `v0.4.1`.
 
 A contract change bumps the minor version in v0.x, because the project is alpha. The [changelog](../../CHANGELOG.md)
 lists each change under the release that makes it.
@@ -75,7 +75,7 @@ lists each change under the release that makes it.
 
 | Module  | Tag form             | Example                          |
 | ------- | -------------------- | -------------------------------- |
-| app     | `vX.Y.Z`             | `v0.4.0`                         |
+| app     | `vX.Y.Z`             | `v0.4.1`                         |
 | library | `libs/<name>/vX.Y.Z` | `libs/retriever-contract/v0.4.0` |
 
 The library tag has the module's folder as its prefix. Go reads a tag with a path prefix as a version of the module in
@@ -87,5 +87,6 @@ that folder, so the prefix must match the folder exactly.
   its dependencies. A library tag must exist before an outside build can use it.
 - A tag never moves. A version that has a tag is spent, so the next change takes the next version.
 
-The tags that exist today are `v0.1.0`, `v0.2.0`, and `v0.3.0`. No `libs/` tag exists yet. The
+The tags that exist today are `v0.1.0`, `v0.2.0`, `v0.3.0`, and `v0.4.0`. `v0.4.0` has a tag but no release, and
+`v0.4.1` is the next app tag. No `libs/` tag exists yet. The
 [cut an alpha pre-release](../how-to/cut-an-alpha-pre-release.md) guide covers the app tag only.
