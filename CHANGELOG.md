@@ -20,6 +20,12 @@ upgrade.
   is not sensitive. With `-o json`, it prints a versioned document with `"dry_run": true`. It works in read-only mode,
   and a read command refuses it with a usage error. See [ADR 005](docs/explanation/decisions/005-outline-write-guards.md).
 
+- `retriever outline attachments get <attachmentId> --out <path>` downloads one Outline attachment to a local file. It
+  writes through a temporary file and a rename, and read-only mode does not stop it. See [ADR
+  006](docs/explanation/decisions/006-outline-attachments.md).
+- `retriever outline attachments upload <file> --document-id <uuid>` uploads one local file, up to 25 MiB, as an
+  attachment of an Outline document. Read-only mode refuses it, and `--dry-run` plans it with no request. See [ADR
+  006](docs/explanation/decisions/006-outline-attachments.md).
 - `retriever describe` prints the command tree: each command's path, summary, catalog effect, whether it changes the source (`writes`; export writes local files and reports `false`), its
   arguments, and its flags. With `-o json` it prints one document with a `schemaVersion` field. See
   [the commands reference](docs/reference/retriever-cli-commands.md#describe).

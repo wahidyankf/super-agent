@@ -36,6 +36,10 @@ folder existed, the repository kept no decision records, so the first one starts
   statements against a confirmation flag and a dry-run in ADR 001 and ADR 002, and it reverses the v0.3.0 removal of
   those gates.
 
+- [ADR 006: Outline attachments](./006-outline-attachments.md) records two commands that download an Outline
+  attachment to a file and upload a file as an attachment, with URL and local-path rules. It keeps the spec engine
+  closed, and it gives neither command an MCP tool.
+
 ## Form of a record
 
 - A record is named `NNN-<slug>.md`. The number never changes and is never reused.

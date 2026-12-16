@@ -55,7 +55,7 @@ func baseCommandTree() *command {
 			{
 				name:     "outline",
 				summary:  "Outline wiki commands",
-				children: []*command{exportCommand(domain.KindOutline)},
+				children: []*command{exportCommand(domain.KindOutline), attachmentsGroup()},
 			},
 			{
 				name:     "kiwi",
@@ -165,10 +165,10 @@ func exportCommand(kind domain.SourceKind) *command {
 			usage:      "retriever " + kind.String() + " export <documentId> --out <dir> [--source <id>]",
 			positional: []string{"documentId"},
 			flags: []flag{
-				{name: "--out", meta: "<dir>", help: "folder to write the Markdown file into; created when missing"},
+				{name: flagOut, meta: "<dir>", help: "folder to write the Markdown file into; created when missing"},
 				sourceFlagFor(kind),
 			},
-			required: []string{"--out"},
+			required: []string{flagOut},
 			run:      func(inv *invocation) error { return exportDocument(inv, kind) },
 		},
 	}

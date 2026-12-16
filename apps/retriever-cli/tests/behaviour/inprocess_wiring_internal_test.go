@@ -224,7 +224,14 @@ func (w *world) wireSources(paths configpaths.Paths, seams seamSet, set connecto
 		}
 	}
 	ops := set.Operations
-	return sources.Service{Catalog: cat, Gateways: registry.New(builders), Operations: &ops, Profile: paths.Profile, ReadOnly: mirrorReadOnly(w.getenv)}, nil
+	return sources.Service{
+		Catalog:     cat,
+		Gateways:    registry.New(builders),
+		Operations:  &ops,
+		Profile:     paths.Profile,
+		ReadOnly:    mirrorReadOnly(w.getenv),
+		Attachments: harnessAttachments{creds: creds, seam: seams[domain.KindOutline]},
+	}, nil
 }
 
 // buildPluginGateway returns the gateway of one plugin source, mirroring buildPlugin in the composition root: the pinned

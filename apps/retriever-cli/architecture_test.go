@@ -87,16 +87,17 @@ func effectPackages() []string {
 
 // App package folders, relative to the module root.
 const (
-	mainDir        = "cmd/retriever"
-	wiringDir      = "internal/wiring"
-	cliDir         = "internal/adapters/in/cli"
-	mcpDir         = "internal/adapters/in/mcp"
-	graphqlDir     = "internal/adapters/in/graphql"
-	hostDir        = "internal/adapters/out/host"
-	specsDir       = "internal/connectorspec"
-	jiraSeamDir    = "internal/jiraseam"
-	outlineSeamDir = "internal/outlineseam"
-	conformanceDir = "internal/conformance"
+	mainDir          = "cmd/retriever"
+	wiringDir        = "internal/wiring"
+	cliDir           = "internal/adapters/in/cli"
+	mcpDir           = "internal/adapters/in/mcp"
+	graphqlDir       = "internal/adapters/in/graphql"
+	hostDir          = "internal/adapters/out/host"
+	specsDir         = "internal/connectorspec"
+	jiraSeamDir      = "internal/jiraseam"
+	outlineSeamDir   = "internal/outlineseam"
+	conformanceDir   = "internal/conformance"
+	outlineAttachDir = "internal/adapters/out/outlineattach"
 )
 
 // Library modules of the repository, relative to the repository root.
@@ -129,7 +130,7 @@ func moduleRules() ruleSet {
 			},
 			wiringDir: {
 				role:        "composition root",
-				ownPackages: []string{cliDir, mcpDir, graphqlDir, hostDir, specsDir, jiraSeamDir, outlineSeamDir},
+				ownPackages: []string{cliDir, mcpDir, graphqlDir, hostDir, specsDir, jiraSeamDir, outlineSeamDir, outlineAttachDir},
 				siblings:    []string{contractLib, runtimeLib, engineLib, specLib, pluginLib, kiwiLib},
 				effects:     append(network, "os", "io/fs"),
 				clock:       true,
@@ -173,6 +174,10 @@ func moduleRules() ruleSet {
 			},
 			outlineSeamDir: {
 				role: "outbound Outline test seam", siblings: []string{contractLib},
+				effects: network,
+			},
+			outlineAttachDir: {
+				role: "outbound Outline attachment adapter", siblings: []string{contractLib},
 				effects: network,
 			},
 			conformanceDir: {

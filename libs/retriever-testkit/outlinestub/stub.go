@@ -210,6 +210,8 @@ type Stub struct {
 	refused int
 	// holdHook runs once for each held request, before the wait. Nil means no hook.
 	holdHook func()
+	// attach holds what the attachment flows answer with, as the SetAttachment setters change it.
+	attach attachmentState
 }
 
 // Refused returns how many in-process requests the stub refused because their host was not a loopback address or a
@@ -502,11 +504,8 @@ func (s *Stub) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
 // request arrived over TLS. It holds the lock only to read or write state, so overlapping
 // requests remain visible to PeakInFlight.
 func (s *Stub) handle(req *http.Request, secure bool) reply {
-	method := strings.TrimPrefix(req.URL.Path, apiPrefix)
-	if !strings.HasPrefix(req.URL.Path, apiPrefix) {
-		method = ""
-	}
-	decoded, raw, bodyErr := readBody(req)
+	method := methodOf(req.URL.Path)
+	decoded, raw, bodyErr := requestInput(req, method)
 	auth := req.Header.Get("Authorization")
 	version := apiVersionOf(req.Header.Get("X-Api-Version"))
 
@@ -539,6 +538,7 @@ func (s *Stub) handle(req *http.Request, secure bool) reply {
 	rep := snap.respond(call{
 		httpMethod: req.Method,
 		method:     method,
+		host:       req.Host,
 		in:         decoded,
 		bodyErr:    bodyErr,
 		auth:       auth,
@@ -563,6 +563,7 @@ func (s *Stub) snapshot() snapshot {
 		ignoreVersion: s.ignoreVersion,
 		editorOnly:    s.editorOnly,
 		account:       s.accountOrDefault(),
+		attach:        s.attach,
 	}
 	if s.faultLeft != 0 {
 		if s.faultLeft > 0 {

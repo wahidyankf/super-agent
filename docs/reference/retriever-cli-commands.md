@@ -183,6 +183,30 @@ missing. The file is named by the document ID, `<documentId>.md`, with no title 
 with no front matter. A file of the same name is always replaced: the write goes through a temporary file and a rename,
 and no check for a collision runs. Text mode prints `Wrote <path>`. JSON mode prints `schemaVersion` and `location`.
 
+### outline attachments get
+
+```text
+retriever outline attachments get <attachmentId> --out <path> [--source <id>]
+```
+
+Downloads one attachment of an Outline source to the file named by `--out`. The folder is created when it is missing.
+An existing regular file at that path is replaced: the write goes through a temporary file and a rename. A download
+larger than 25 MiB is refused. Read-only mode does not stop it, because it changes nothing in the wiki. A dry run is
+refused. Text mode prints `Wrote <path>`. JSON mode prints `schemaVersion` and `location`.
+
+### outline attachments upload
+
+```text
+retriever outline attachments upload <file> --document-id <uuid> [--name <name>] [--content-type <type>] --source <id>
+```
+
+Uploads one local file as an attachment of an Outline document. A file larger than 25 MiB is refused before any
+request. The name defaults to the file's base name, and the type defaults to `application/octet-stream`; the type is
+never guessed from the extension. Read-only mode refuses the upload. `--dry-run` checks the file with a stat and plans
+the upload with no request. The command takes no `--confirm`. Text mode prints `changed: outline attachments upload`
+and the attachment ID. JSON mode prints `schemaVersion` and `attachmentId`. See [ADR
+006](../explanation/decisions/006-outline-attachments.md).
+
 ### kiwi export and jira export
 
 ```text

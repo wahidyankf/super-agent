@@ -75,11 +75,14 @@ type Deps struct {
 	Stop   func(c chan<- os.Signal)
 	// Service serves the sources, outline, kiwi, jira, and document commands. Serve runs the GraphQL server, MCP runs the
 	// MCP server, and Sink builds the export sink. SetupErr says why the wiring is missing, when it is.
-	Service  sources.Service
-	Serve    ServeFunc
-	MCP      MCPFunc
-	Sink     SinkFactory
-	SetupErr error
+	Service sources.Service
+	Serve   ServeFunc
+	MCP     MCPFunc
+	Sink    SinkFactory
+	// AttachmentFiles is the local disk of the attachment commands. The composition root passes the real files, and a
+	// unit test passes a fake. Nil means the commands are not configured.
+	AttachmentFiles ports.AttachmentFiles
+	SetupErr        error
 	// LoadSpec checks one connector spec file and returns what it registers. The connector test command derives the
 	// CLI and MCP texts of the spec from it. The composition root passes the connector spec loader. Nil means no loader,
 	// and the connector test command then reports that the tool is not configured for it.
@@ -118,6 +121,7 @@ type runtime struct {
 	serve    ServeFunc
 	mcp      MCPFunc
 	sink     SinkFactory
+	files    ports.AttachmentFiles
 	notify   func(c chan<- os.Signal, sig ...os.Signal)
 	stop     func(c chan<- os.Signal)
 	setupErr error
@@ -292,6 +296,7 @@ func runtimeFor(deps Deps, format domain.OutputFormat, command string) *runtime 
 		serve:    deps.Serve,
 		mcp:      deps.MCP,
 		sink:     deps.Sink,
+		files:    deps.AttachmentFiles,
 		notify:   deps.Notify,
 		stop:     deps.Stop,
 		setupErr: deps.SetupErr,

@@ -4,6 +4,7 @@ Outline wiki commands
 
 SUBCOMMANDS:
   export                    export one Outline document as a Markdown file in the --out folder
+  attachments               Outline attachments commands
   collections               list the collections of the Outline wiki
   documents                 Outline documents commands
   auth                      Outline auth commands
@@ -17,7 +18,6 @@ SUBCOMMANDS:
   stars                     Outline stars commands
   subscriptions             Outline subscriptions commands
   access-requests           Outline access-requests commands
-  attachments               Outline attachments commands
   emojis                    Outline emojis commands
   events                    Outline events commands
   file-operations           Outline file-operations commands

@@ -206,7 +206,14 @@ func wireSourcesWith(paths configpaths.Paths, seams seamSet, hostDeps host, set 
 	}
 	resolver := registry.New(builders)
 	ops := set.Operations
-	svc := sources.Service{Catalog: cat, Gateways: resolver, Operations: &ops, Profile: paths.Profile, ReadOnly: readOnly}
+	svc := sources.Service{
+		Catalog:     cat,
+		Gateways:    resolver,
+		Operations:  &ops,
+		Profile:     paths.Profile,
+		ReadOnly:    readOnly,
+		Attachments: attachmentResolver{creds: creds, seam: seams[domain.KindOutline], eng: hostDeps.engine},
+	}
 	// The GraphQL server serves the reads of the catalog only: its schema has no mutation.
 	return sourceWiring{
 		service: svc,

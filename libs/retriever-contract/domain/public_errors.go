@@ -67,5 +67,10 @@ func PublicErrors() []error {
 
 // publicErrorsTail returns the last public sentinels, kept apart so that PublicErrors stays within the function length limit.
 func publicErrorsTail() []error {
-	return []error{ErrInvalidReason, ErrInvalidEmail, ErrReadOnly}
+	return []error{
+		ErrInvalidReason, ErrInvalidEmail, ErrReadOnly,
+		ErrInvalidAttachmentID, ErrInvalidContentType, ErrAttachmentTooLarge, ErrAttachmentURLRefused,
+		ErrAttachmentRedirectRefused, ErrLocalPathRefused, ErrLocalFileUnavailable, ErrAttachmentWriteFailed,
+		ErrAttachmentUploadFailed,
+	}
 }

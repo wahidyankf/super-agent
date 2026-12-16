@@ -181,6 +181,8 @@ func (w *world) deps(stdout, stderr *bytes.Buffer) cli.Deps {
 		LoadSpec: loadSpec,
 		Now:      w.clock.Now,
 		Sink:     w.be.sink,
+		// The attachment commands read and write the level's disk.
+		AttachmentFiles: w.be.attachmentFiles(),
 	}
 }
 

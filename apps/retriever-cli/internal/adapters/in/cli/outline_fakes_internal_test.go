@@ -86,6 +86,7 @@ func (g failingGateway) Read(context.Context, domain.OperationID, domain.Args) (
 type outlineSetup struct {
 	service  sources.Service
 	sink     *memSink
+	files    ports.AttachmentFiles
 	setupErr error
 	serve    ServeFunc
 	// ctx is the parent context of serve and mcp. A test ends a serve command as a signal would, by cancelling it with
@@ -112,17 +113,18 @@ func runRetriever(t *testing.T, argv []string, setup outlineSetup) (int, string,
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
-		Ports:    ports.Ports{FS: stubFS{}},
-		Stdout:   &stdout,
-		Stderr:   &stderr,
-		Getenv:   func(string) string { return "" },
-		Now:      func() time.Time { return fixedNow },
-		Notify:   noSignals,
-		Stop:     noStop,
-		Service:  setup.service,
-		Serve:    setup.serve,
-		SetupErr: setup.setupErr,
-		Context:  setup.ctx,
+		Ports:           ports.Ports{FS: stubFS{}},
+		Stdout:          &stdout,
+		Stderr:          &stderr,
+		Getenv:          func(string) string { return "" },
+		Now:             func() time.Time { return fixedNow },
+		Notify:          noSignals,
+		Stop:            noStop,
+		Service:         setup.service,
+		Serve:           setup.serve,
+		SetupErr:        setup.setupErr,
+		Context:         setup.ctx,
+		AttachmentFiles: setup.files,
 	}
 	if setup.notify != nil {
 		deps.Notify, deps.Stop = setup.notify, setup.stop

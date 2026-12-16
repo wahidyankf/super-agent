@@ -1,0 +1,34 @@
+package wiring
+
+import (
+	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
+	"github.com/wahidyankf/super-agent/libs/retriever-runtime/envfile"
+
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/outlineattach"
+)
+
+// attachmentResolver gives the attachment store of each Outline source. It takes the seam and the network of the Outline
+// gateway: with the seam on, the store sends to the seam base with the seam client; otherwise it reaches the source endpoint
+// through the real network. Only an Outline source has attachments.
+type attachmentResolver struct {
+	creds *envfile.Credentials
+	seam  seamConfig
+	eng   engineSeam
+}
+
+// Store returns the attachment store of one source. A source of another kind is domain.ErrUnsupportedSource.
+func (r attachmentResolver) Store(src domain.Source) (ports.AttachmentStore, error) {
+	if src.Kind() != domain.KindOutline {
+		return nil, domain.ErrUnsupportedSource
+	}
+	opts := outlineattach.Options{Lookup: r.eng.network.Lookup, Dial: r.eng.network.Dial}
+	if r.seam.on && r.seam.client != nil {
+		opts.Base, opts.Client, opts.Timeout = r.seam.base, r.seam.client, r.seam.timeout
+	}
+	store, err := outlineattach.New(src, r.creds, opts)
+	if err != nil {
+		return nil, err
+	}
+	return store, nil
+}

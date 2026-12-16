@@ -39,7 +39,7 @@ func exportDocument(inv *invocation, kind domain.SourceKind) error {
 	if rtm.sink == nil {
 		return withKind(kind, errNotConfigured)
 	}
-	location, err := sources.ExportDocument(context.Background(), service, rtm.sink(inv.values["--out"]), kind,
+	location, err := sources.ExportDocument(context.Background(), service, rtm.sink(inv.values[flagOut]), kind,
 		sourceArg(inv), inv.positional[0])
 	if err != nil {
 		return withKind(kind, err)
