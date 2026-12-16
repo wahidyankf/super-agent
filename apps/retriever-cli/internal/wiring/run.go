@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/retriever-runtime/configpaths"
@@ -51,6 +52,21 @@ func exportSink(dir string) ports.ExportSink {
 	return oshost.ExportFolder(dir)
 }
 
+// readOnlyEnvVar names the environment variable that turns read-only mode on. Only the process environment sets it.
+const readOnlyEnvVar = "RETRIEVER_READ_ONLY"
+
+// readOnlyEnabled reports whether the process environment turns read-only mode on. A value that is empty, 0, or false in
+// any letter case leaves writes on, and every other value turns them off. The env file cannot set it, because the file
+// answers only credential names.
+func readOnlyEnabled(getenv func(string) string) bool {
+	switch v := getenv(readOnlyEnvVar); {
+	case v == "", v == "0", strings.EqualFold(v, "false"):
+		return false
+	default:
+		return true
+	}
+}
+
 // startupFailure reports a failure that stops the process before the CLI runs, and returns its exit status. The message
 // goes to stderr only. Every failure of the tool that is not a result exits 2 (CLI convention 001).
 func startupFailure(stderr io.Writer, argv []string, err error) int {
@@ -83,7 +99,7 @@ func attachSourcesFrom(deps *cli.Deps, globals cli.Globals, seams seamSet, geten
 	// The spec commands are registered before the wiring, so a catalog that fails to load still reports its failure
 	// through the command that names the spec kind, and not as an unknown command.
 	deps.Specs = cli.Specs{Catalog: set.Operations, Rows: set.CLIRows}
-	w, err := wireSourcesWith(paths, seams, hostDeps, set)
+	w, err := wireSourcesWith(paths, seams, hostDeps, set, readOnlyEnabled(getenv))
 	if err != nil {
 		return err
 	}

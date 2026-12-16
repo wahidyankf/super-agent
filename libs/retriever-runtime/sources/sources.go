@@ -22,6 +22,9 @@ type Service struct {
 	// Profile is the active profile name, or "" when the run has no profiles folder. Inbound adapters name it in the
 	// sources list, so a caller sees which profile answered.
 	Profile string
+	// ReadOnly refuses every change before anything else, so no source is looked up and no request is sent. Reads are not
+	// affected. The composition root sets it from RETRIEVER_READ_ONLY, and no other input can.
+	ReadOnly bool
 }
 
 // ListCollections returns the collections of the selected source of the kind. A nil source applies the default rule.

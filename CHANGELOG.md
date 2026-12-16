@@ -9,6 +9,28 @@ upgrade.
 
 ## Unreleased
 
+### Added
+
+- `RETRIEVER_READ_ONLY` turns on read-only mode for the process. When it is set to any value other than empty, `0`, or
+  `false`, every change of every source is refused before any request, with exit status `2` and the code
+  `retriever.<area>.read_only`. The MCP server offers no write tool in that mode, and reads keep working. Only the
+  process environment sets it. See [ADR 005](docs/explanation/decisions/005-outline-write-guards.md).
+- `--dry-run` is a global option that plans a write without sending it. It is accepted anywhere on the command line.
+  The plan names the command, the operation, the effect, the source, and the arguments, and shows a value only when it
+  is not sensitive. With `-o json`, it prints a versioned document with `"dry_run": true`. It works in read-only mode,
+  and a read command refuses it with a usage error. See [ADR 005](docs/explanation/decisions/005-outline-write-guards.md).
+
+### Breaking
+
+- **Breaking**: a destructive command needs `--confirm <value>`, and the value must equal the command's target: the
+  positional argument, or the `--source` ID for `outline documents empty-trash`. For `outline teams delete` the target
+  is the delete code, and for `outline groups delete-all` it is the sign-in provider ID. Without `--confirm`, or with a
+  different value, the command exits `2` with `retriever.outline.confirm_required` or
+  `retriever.outline.confirm_mismatch`, before any request is sent. The 29 destructive Outline commands are affected,
+  and read-only mode is checked first. This brings back the `--confirm` option and the two codes that v0.3.0 removed.
+  `--yes` is still an unrecognized argument, and the MCP tools are unchanged. A script that runs one of these commands
+  must pass `--confirm`.
+
 ### Changed
 
 - Contributor tooling: agent adapters are no longer committed. A pull removes the formerly tracked copies, and the new

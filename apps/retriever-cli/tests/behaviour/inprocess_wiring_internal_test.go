@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi/kiwi"
@@ -223,7 +224,7 @@ func (w *world) wireSources(paths configpaths.Paths, seams seamSet, set connecto
 		}
 	}
 	ops := set.Operations
-	return sources.Service{Catalog: cat, Gateways: registry.New(builders), Operations: &ops, Profile: paths.Profile}, nil
+	return sources.Service{Catalog: cat, Gateways: registry.New(builders), Operations: &ops, Profile: paths.Profile, ReadOnly: mirrorReadOnly(w.getenv)}, nil
 }
 
 // buildPluginGateway returns the gateway of one plugin source, mirroring buildPlugin in the composition root: the pinned
@@ -822,4 +823,15 @@ func (w *world) readSeamSet() (seamSet, error) {
 		}
 	}
 	return seams, nil
+}
+
+// mirrorReadOnly reads the read-only switch of the scenario environment as the composition root reads it from the process
+// environment: a value that is empty, 0, or false in any letter case leaves writes on.
+func mirrorReadOnly(getenv func(string) string) bool {
+	switch v := getenv("RETRIEVER_READ_ONLY"); {
+	case v == "", v == "0", strings.EqualFold(v, "false"):
+		return false
+	default:
+		return true
+	}
 }

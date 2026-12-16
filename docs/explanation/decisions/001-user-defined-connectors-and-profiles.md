@@ -13,6 +13,9 @@ tags:
 **Status:** accepted on 2026-11-14. Pull requests 1 to 5 are built. [ADR 002](./002-spec-language-extensions.md)
 replaces the migration order and pull requests 6 to 12.
 
+**Superseded in part:** the statements on confirmation and dry-run in decision D1 and decision D3 are superseded by
+[ADR 005](./005-outline-write-guards.md). The rest of this record stands.
+
 ## Context
 
 A connector is Go code today. [Add a connector](../../how-to/add-a-connector.md) lists twelve steps, so a user who needs
@@ -22,16 +25,20 @@ One catalog can also hold every context, so one run can reach all their credenti
 
 ## Decision
 
-- **D1. retriever stays pure.** It never calls an LLM and holds no clever logic. It does not guard actions on a source.
-  The role-based access of the API token is the guard ([who guards what](../who-guards-what.md)).
+- **D1. retriever stays pure.** It never calls an LLM and holds no clever logic. It does not guard actions on a
+  source. The role-based access of the API token is the guard ([who guards what](../who-guards-what.md)). Superseded
+  in part by [ADR 005](./005-outline-write-guards.md): retriever now refuses changes in read-only mode, and a dry-run
+  and a confirmation are planned.
 - **D2. A connector is data.** A YAML spec with `version: 1`, checked by a JSON Schema, declares the kind, the endpoint
   rule, the authentication by variable name only, the operations, the CLI and MCP flags, and examples per operation.
   [Connector spec fields](../../reference/connector-spec-fields.md) drafts it.
-- **D3. One generic engine runs every spec.** It applies the safeguards of the built-in connectors to all of them: HTTPS
-  and host-only endpoints, a key bound to its own host, no redirects, size and time limits, redaction, stable error
-  codes `retriever.<area>.<reason>`, the exit-status contract, and no retry of a write with an unknown outcome. A write
-  simply runs: release `v0.2.0` removed `--dry-run`, `--yes`, and `--confirm` on purpose, and the engine adds none.
-  The `access` of an operation (read, write, admin) labels MCP hints and is no ceiling.
+- **D3. One generic engine runs every spec.** It applies the safeguards of the built-in connectors to all of them:
+  HTTPS and host-only endpoints, a key bound to its own host, no redirects, size and time limits, redaction, stable
+  error codes `retriever.<area>.<reason>`, the exit-status contract, and no retry of a write with an unknown outcome.
+  A write simply runs: release `v0.2.0` removed `--dry-run`, `--yes`, and `--confirm` on purpose, and the engine adds
+  none. The `access` of an operation (read, write, admin) labels MCP hints and is no ceiling. Superseded in part by
+  [ADR 005](./005-outline-write-guards.md): the dry-run and the confirmation of a destructive row return as planned
+  guards.
 - **D4. A plugin is the escape hatch.** A catalog source may name an out-of-process plugin that speaks JSON-RPC 2.0 over
   standard input and output. It is off by default and opt-in for each source. It needs a path and a SHA-256 pin, and it
   runs with a scrubbed environment and only its own credential.

@@ -97,8 +97,10 @@ default folder that does not exist is not an error.
 - Two operations never share a command path or an MCP tool name.
 - A spec never sets `Authorization`, `Cookie`, `Host`, or `Content-Length` headers, and it never names a credential
   value. It names a variable only.
-- A write has no confirmation step. The API token's own access limits what the source allows, so give a spec's token
-  only the access that the spec needs.
+- A destructive operation (a `DELETE` method, or an `admin` access) takes `--confirm` with its target, and the check
+  runs before any request. The API token's own access limits what the source allows, so give a spec's token only the
+  access that the spec needs. Read-only mode (`RETRIEVER_READ_ONLY`) refuses a write of a spec source before
+  any request, as it does for every source.
 - A read that a source expects over `POST` sets `read_over_post: true`, and its body holds only declared body
   parameters. The rules are in [POST reads](../reference/connector-spec-fields.md#post-reads). Such a read shows a
   write's MCP hints until its catalog source pins the spec with `spec_sha256`.

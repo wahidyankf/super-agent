@@ -184,3 +184,53 @@ func TestWriteReportsAMissingWriter(t *testing.T) {
 		t.Fatalf("error = %v, want ErrUnsupportedSource", err)
 	}
 }
+
+// TestWriteRefusesEveryCallInReadOnlyModeBeforeAnyLookup checks the read-only switch: a write is refused as read-only
+// before the row is looked up, before a source is named or selected, and before any gateway call, whatever the call.
+func TestWriteRefusesEveryCallInReadOnlyModeBeforeAnyLookup(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name   string
+		op     domain.OperationID
+		source *string
+		raw    map[string]any
+	}{
+		{"a valid change", domain.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "title": "New"}},
+		{"a change that names no source", domain.OpDocumentsUpdate, nil, map[string]any{"documentId": "doc-1"}},
+		{"a change with no document named", domain.OpDocumentsUpdate, new("outline"), map[string]any{}},
+		{"a read operation", domain.OpDocumentsList, new("outline"), nil},
+		{"an unknown operation", domain.OperationID("nope.nope"), new("outline"), nil},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			writer := &fakeWriter{reply: writtenDocument()}
+			svc, res := writeService(t, writer)
+			svc.ReadOnly = true
+			if _, err := Write(context.Background(), svc, testCase.op, testCase.source, testCase.raw); !errors.Is(err, domain.ErrReadOnly) {
+				t.Fatalf("error = %v, want ErrReadOnly", err)
+			}
+			if len(res.asked) != 0 || len(writer.ops) != 0 {
+				t.Fatalf("a read-only call reached the source: asked %v, writer ran %v", res.asked, writer.ops)
+			}
+		})
+	}
+}
+
+// TestReadOnlyLeavesTheReadsOpen checks that read-only mode refuses writes only: a read of the same service still
+// reaches its gateway and returns its answer.
+func TestReadOnlyLeavesTheReadsOpen(t *testing.T) {
+	t.Parallel()
+
+	gateway := &fakeGateway{}
+	svc, _ := outlineService(t, gateway)
+	svc.ReadOnly = true
+	if _, err := ListCollections(context.Background(), svc, domain.KindOutline, new("outline")); err != nil {
+		t.Fatalf("ListCollections in read-only mode = %v, want nil", err)
+	}
+	if !reflect.DeepEqual(gateway.calls, []string{"collections"}) {
+		t.Fatalf("gateway calls = %v, want one collections call", gateway.calls)
+	}
+}

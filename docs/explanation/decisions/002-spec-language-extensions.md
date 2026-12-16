@@ -17,6 +17,9 @@ are built. The rest is planned, and the owner can still veto its design details 
 **Forward:** [ADR 003](./003-kiwi-gaps.md) overrules the Kiwi stop rule of D9 on 2026-11-15; [ADR 004](./004-jira-gaps.md)
 decides Jira.
 
+**Superseded in part:** decision D11 is superseded by [ADR 005](./005-outline-write-guards.md) on its guard sentence.
+Its sentence on the LLM stands.
+
 ## Context
 
 ADR 001 planned to port the Outline, Kiwi, and Jira connectors onto the spec engine. A probe of Outline found that the
@@ -39,7 +42,9 @@ also cannot use the built-in kind `outline` (S10) or the catalog IDs such as `do
   author writes. Each feature is closed and listed, has a fixed limit, and has a named test. A tenth feature needs a
   new ADR.
 - **D11. retriever stays pure.** It never calls an LLM, and it never guards an action. The token's own access is the
-  guard, so no `--dry-run`, `--yes`, or `--confirm` returns.
+  guard, so no `--dry-run`, `--yes`, or `--confirm` returns. Superseded in part by [ADR
+  005](./005-outline-write-guards.md): the guard sentence no longer holds. Read-only mode, a dry-run, and a
+  confirmation are decided there.
 
 ## The tension with ADR 001
 

@@ -33,6 +33,8 @@ type leaf struct {
 	protocol bool
 	// noMatch marks a catalog read whose empty result exits 1, as its row's NoMatch says.
 	noMatch bool
+	// write marks a leaf that changes the wiki, so a dry run of it is allowed.
+	write bool
 	// signals marks a leaf that ends with 130 on an interrupt and 143 on SIGTERM, so its help page lists both.
 	signals bool
 	run     func(*invocation) error
@@ -51,6 +53,8 @@ type invocation struct {
 	positional []string
 	values     map[string]string
 	switches   map[string]bool
+	// dryRun is set when --dry-run was given: a write then plans its change and sends nothing.
+	dryRun bool
 }
 
 func (c *command) child(name string) *command {
@@ -83,7 +87,7 @@ var (
 // parse reads a leaf's tokens. Long flags may appear anywhere; a bare "--" ends option parsing. Positional counts are
 // checked against the leaf's declaration.
 func (l *leaf) parse(tokens []string) (*invocation, error) {
-	inv := &invocation{values: map[string]string{}, switches: map[string]bool{}, rt: nil, positional: nil}
+	inv := &invocation{values: map[string]string{}, switches: map[string]bool{}, rt: nil, positional: nil, dryRun: false}
 
 	for idx := 0; idx < len(tokens); idx++ {
 		tok := tokens[idx]
@@ -185,6 +189,8 @@ type globals struct {
 	profileGiven bool
 	version      bool
 	help         bool
+	// dryRun plans a write without sending it. It is a global switch, and a read command refuses it.
+	dryRun bool
 }
 
 // format returns the output format the --output flag selects. Text is the default, and json is the machine-readable mode.
@@ -205,28 +211,46 @@ func splitGlobals(argv []string) (globals, []string, error) {
 		}
 
 		name, value, hasValue := strings.Cut(tok, "=")
-		switch name {
-		case "-o", "--output", "--color", "--catalog", "--env-file", "--connectors-dir", "--profile":
-			if !hasValue {
-				next, err := nextValue(argv, idx, name)
-				if err != nil {
-					return glob, nil, err
-				}
-				idx++
-				value = next
-			}
-			if err := glob.set(name, value); err != nil {
-				return glob, nil, err
-			}
-		case "-V", "--version":
-			glob.version = true
-		case "-h", "--help":
-			glob.help = true
-		default:
-			rest = append(rest, tok)
+		handled, next, err := glob.take(argv, idx, name, value, hasValue)
+		if err != nil {
+			return glob, nil, err
 		}
+		if !handled {
+			rest = append(rest, tok)
+			continue
+		}
+		idx = next
 	}
 	return glob, rest, nil
+}
+
+// take reads the global option at argv[idx] when name is one. It reports whether it did, and the index of the last token
+// it used, which is after idx when the value came in the next token.
+func (g *globals) take(argv []string, idx int, name, value string, hasValue bool) (bool, int, error) {
+	switch name {
+	case "-o", "--output", "--color", "--catalog", "--env-file", "--connectors-dir", "--profile":
+		if !hasValue {
+			next, err := nextValue(argv, idx, name)
+			if err != nil {
+				return true, idx, err
+			}
+			idx++
+			value = next
+		}
+		return true, idx, g.set(name, value)
+	case "-V", "--version":
+		g.version = true
+	case "-h", "--help":
+		g.help = true
+	case "--dry-run":
+		if hasValue {
+			return true, idx, fmt.Errorf("%s %w", name, errTakesNoValue)
+		}
+		g.dryRun = true
+	default:
+		return false, idx, nil
+	}
+	return true, idx, nil
 }
 
 // set stores the value of one valued global option. A second --profile is an error, even with the same value.

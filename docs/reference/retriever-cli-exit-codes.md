@@ -69,6 +69,13 @@ an unknown source kind, a port outside `0` to `65535`, and a catalog that does n
 error, and standard output stays empty. A missing catalog is the same case. It exits `2` and names the three ways to
 point at a catalog.
 
+A change that read-only mode refuses exits `2` with `retriever.<area>.read_only`, before any request is sent. The
+variable is described in [environment variables](./environment-variables.md).
+
+A destructive command with no `--confirm`, or with a `--confirm` that is not its target, exits `2` with
+`retriever.<area>.confirm_required` or `retriever.<area>.confirm_mismatch`, before any request is sent. Its text names no
+value. Read-only mode is checked first.
+
 ## Panics
 
 An internal panic exits `2` through a top-level handler. The handler prints no stack trace. In JSON mode it writes a

@@ -213,10 +213,14 @@ func dispatch(argv []string, deps Deps, command *string) int {
 		}
 		return reportUsage(deps.Stderr, glob.format(), *command, area, "no valid subcommand has been specified", *command+" --help")
 	}
+	if refusal := dryRunRefusal(glob, cur.leaf); refusal != nil {
+		return reportUsage(deps.Stderr, glob.format(), *command, area, refusal.Error(), *command+" --help")
+	}
 	inv, err := cur.leaf.parse(rest[idx:])
 	if err != nil {
 		return reportUsage(deps.Stderr, glob.format(), *command, area, err.Error(), *command+" --help")
 	}
+	inv.dryRun = glob.dryRun
 	inv.rt = runtimeFor(deps, glob.format(), *command)
 	return finish(deps.Stderr, inv.rt.format, *command, area, cur.leaf.run(inv))
 }

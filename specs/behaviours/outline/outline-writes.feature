@@ -94,3 +94,194 @@ Feature: Outline writes
     Then the exit status is 2
     And the standard error is a JSON error with the code "retriever.outline.access_denied" and retryable false
     And the stub Outline server received 1 request to "documents.update"
+
+  # Behaviour: CLI-518
+  Scenario Outline: With RETRIEVER_READ_ONLY set to a truthy value, a change is refused before any request
+    Given the environment variable "RETRIEVER_READ_ONLY" is set to "<value>"
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever --output json outline documents create --title Synthetic-note --text Synthetic --collection-id 1c1c1c1c-0000-4000-8000-000000000001 --source example-outline"
+    Then the exit status is 2
+    And the standard error is a JSON error with the code "retriever.outline.read_only" and retryable false
+    And the stub Outline server received no requests
+
+    Examples:
+      | value |
+      | 1     |
+      | true  |
+      | yes   |
+      | TRUE  |
+
+  # Behaviour: CLI-519
+  Scenario Outline: With RETRIEVER_READ_ONLY set, each kind of change is refused before any request
+    Given the environment variable "RETRIEVER_READ_ONLY" is set to "1"
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever --output json outline <command> --source example-outline"
+    Then the exit status is 2
+    And the standard error is a JSON error with the code "retriever.outline.read_only" and retryable false
+    And the stub Outline server received no requests
+
+    Examples:
+      | command                                                                                                |
+      | documents update d0c1d0c1-0000-4000-8000-000000000001 --title Renamed                                  |
+      | documents unpublish d0c1d0c1-0000-4000-8000-000000000001                                               |
+      | collections create Synthetic-collection                                                                |
+      | pins delete c1000000-0000-4000-8000-000000000001                                                       |
+      | users update-role 5e52e52e-0000-4000-8000-000000000002 --role admin                                    |
+
+  # Behaviour: CLI-520
+  Scenario: With RETRIEVER_READ_ONLY set, a change that names no source is refused as read-only
+    Given the environment variable "RETRIEVER_READ_ONLY" is set to "1"
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever --output json outline documents update d0c1d0c1-0000-4000-8000-000000000001 --title Renamed"
+    Then the exit status is 2
+    And the standard error is a JSON error with the code "retriever.outline.read_only" and retryable false
+    And the stub Outline server received no requests
+
+  # Behaviour: CLI-521
+  Scenario: With RETRIEVER_READ_ONLY set, a read still runs
+    Given the environment variable "RETRIEVER_READ_ONLY" is set to "1"
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever outline collections list --source example-outline"
+    Then the exit status is 0
+    And the stub Outline server received 1 request to "collections.list"
+
+  # Behaviour: CLI-522
+  Scenario Outline: A value that is not truthy leaves writes on
+    Given the environment variable "RETRIEVER_READ_ONLY" is set to "<value>"
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever outline documents create --title Synthetic-note --text Synthetic --collection-id 1c1c1c1c-0000-4000-8000-000000000001 --source example-outline"
+    Then the exit status is 0
+    And the stub Outline server received 1 request to "documents.create"
+
+    Examples:
+      | value |
+      |       |
+      | 0     |
+      | false |
+      | FALSE |
+
+  # Behaviour: CLI-523
+  Scenario: An env file cannot turn on read-only mode
+    Given the env file ".env.local" holds these lines:
+      """
+      EXAMPLE_OUTLINE_API_KEY=synthetic-outline-key
+      RETRIEVER_READ_ONLY=1
+      """
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever outline documents create --title Synthetic-note --text Synthetic --collection-id 1c1c1c1c-0000-4000-8000-000000000001 --source example-outline"
+    Then the exit status is 0
+    And the stub Outline server received 1 request to "documents.create"
+
+  # Behaviour: CLI-524
+  Scenario: With RETRIEVER_READ_ONLY set, the MCP server offers no write tool and still offers the reads
+    Given the environment variable "RETRIEVER_READ_ONLY" is set to "1"
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    And an MCP client starts "retriever mcp"
+    When the client lists the tools
+    Then the tool list has the tool "list_documents"
+    And the tool list has no tool named "create_document"
+    And the tool list has no tool named "delete_document"
+
+  # Behaviour: CLI-525
+  Scenario: A dry run of a delete prints its plan and sends no request
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever outline documents delete d0c1d0c1-0000-4000-8000-000000000001 --source example-outline --dry-run"
+    Then the exit status is 0
+    And the standard output contains "dry run: no request was sent"
+    And the standard output contains "operation: documents.delete"
+    And the standard output contains "documentId: d0c1d0c1-0000-4000-8000-000000000001"
+    And the stub Outline server received no requests
+
+  # Behaviour: CLI-526
+  Scenario: A dry run still plans with RETRIEVER_READ_ONLY set, because a plan changes nothing
+    Given the environment variable "RETRIEVER_READ_ONLY" is set to "1"
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever outline documents update d0c1d0c1-0000-4000-8000-000000000001 --title Renamed --source example-outline --dry-run"
+    Then the exit status is 0
+    And the standard output contains "operation: documents.update"
+    And the stub Outline server received no requests
+
+  # Behaviour: CLI-527
+  Scenario: A dry run in JSON mode is a versioned document that says it is a dry run
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever --output json outline documents archive d0c1d0c1-0000-4000-8000-000000000001 --source example-outline --dry-run"
+    Then the exit status is 0
+    And the standard output contains "dry_run"
+    And the standard output contains "schemaVersion"
+    And the standard output contains "destructive"
+    And the standard error is empty
+    And the stub Outline server received no requests
+
+  # Behaviour: CLI-528
+  Scenario: A dry run of an integration shows the host of its URL and never the path
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever outline integrations create https://hooks.example.test/synthetic/path --type post --service matomo --source example-outline --dry-run"
+    Then the exit status is 0
+    And the standard output contains "host hooks.example.test"
+    And the standard output does not contain "/synthetic/path"
+    And the stub Outline server received no requests
+
+  # Behaviour: CLI-529
+  Scenario: A dry run of a delete with a secret code does not show the code
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever outline teams delete SyntheticDeleteCode --source example-outline --dry-run"
+    Then the exit status is 0
+    And the standard output contains "code: (value not shown)"
+    And the standard output does not contain "SyntheticDeleteCode"
+    And the stub Outline server received no requests
+
+  # Behaviour: CLI-530
+  Scenario: A dry run with no source is refused as the change would be
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever --output json outline documents delete d0c1d0c1-0000-4000-8000-000000000001 --dry-run"
+    Then the exit status is 2
+    And the standard output is empty
+    And the standard error is a JSON error with the code "retriever.outline.source_required" and retryable false
+
+  # Behaviour: CLI-531
+  Scenario: A dry run with a bad argument is refused with the change's own code
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever --output json outline documents delete a.b --source example-outline --dry-run"
+    Then the exit status is 2
+    And the standard output is empty
+    And the standard error is a JSON error with the code "retriever.outline.invalid_document_id" and retryable false
+    And the stub Outline server received no requests
+
+  # Behaviour: CLI-532
+  Scenario: A dry run of a read is a usage error and sends no request
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever --output json outline collections list --source example-outline --dry-run"
+    Then the exit status is 2
+    And the standard output is empty
+    And the standard error is a JSON error with the code "retriever.outline.usage_invalid_argument" and retryable false
+    And the stub Outline server received no requests

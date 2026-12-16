@@ -114,7 +114,7 @@ Feature: Command-line contract of retriever
     And the standard error is a JSON error with the code "retriever.usage.usage_unrecognized_argument" and retryable false
 
   # Behaviour: CLI-070
-  Scenario Outline: A confirmation or preview flag that no command takes is an unrecognized argument
+  Scenario Outline: A flag that the command does not take is an unrecognized argument
     When I run "<command>"
     Then the exit status is 2
     And the standard output is empty
@@ -123,8 +123,7 @@ Feature: Command-line contract of retriever
     Examples:
       | command                                                                                                    |
       | retriever --output json outline documents empty-trash --yes                                                |
-      | retriever --output json outline documents empty-trash --confirm example-outline                            |
-      | retriever --output json outline documents update d0c1d0c1-0000-4000-8000-000000000001 --title Renamed --dry-run |
+      | retriever --output json outline documents update d0c1d0c1-0000-4000-8000-000000000001 --title Renamed --confirm d0c1d0c1-0000-4000-8000-000000000001 |
 
   # Behaviour: CLI-071
   Scenario: The version flag ignores the output option and still prints plain text

@@ -2025,7 +2025,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline documents archive <documentId> [--reason <value>] [--source <id>]
+USAGE: retriever outline documents archive <documentId> [--reason <value>] --confirm <value> [--source <id>]
 
 archive one Outline document
 
@@ -2033,58 +2033,8 @@ ARGUMENTS:
   <documentId>
 
 OPTIONS:
-  --reason <value>  why it is archived, at most 2000 characters
-  --source <id>     configured source ID; required, a change names its source
-  -h, --help        show help
-
-EXIT STATUS:
-  0    the command completed
-  2    the command did not complete: a usage mistake, a configuration error, or a failed request
-  124  a bounded wait elapsed before the command finished; the failure is retryable
-  125  the environment refused before the command started, such as a port already in use
-
-USAGE: retriever outline documents delete <documentId> [--permanent <value>] [--reason <value>] [--source <id>]
-
-move one Outline document to the trash; --permanent deletes it for good
-
-ARGUMENTS:
-  <documentId>
-
-OPTIONS:
-  --permanent <value>  true to delete the document for good, without a trash step
-  --reason <value>     why it is deleted, at most 2000 characters
-  --source <id>        configured source ID; required, a change names its source
-  -h, --help           show help
-
-EXIT STATUS:
-  0    the command completed
-  2    the command did not complete: a usage mistake, a configuration error, or a failed request
-  124  a bounded wait elapsed before the command finished; the failure is retryable
-  125  the environment refused before the command started, such as a port already in use
-
-USAGE: retriever outline documents empty-trash [--source <id>]
-
-delete every document in the trash of the source for good
-
-OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
-
-EXIT STATUS:
-  0    the command completed
-  2    the command did not complete: a usage mistake, a configuration error, or a failed request
-  124  a bounded wait elapsed before the command finished; the failure is retryable
-  125  the environment refused before the command started, such as a port already in use
-
-USAGE: retriever outline documents remove-group <documentId> --group-id <uuid> [--source <id>]
-
-remove one group's access to one Outline document
-
-ARGUMENTS:
-  <documentId>
-
-OPTIONS:
-  --group-id <uuid>  the group, by its UUID
+  --reason <value>   why it is archived, at most 2000 characters
+  --confirm <value>  required; must equal the documentId argument
   --source <id>      configured source ID; required, a change names its source
   -h, --help         show help
 
@@ -2094,7 +2044,61 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline documents remove-user <documentId> --user-id <uuid> [--source <id>]
+USAGE: retriever outline documents delete <documentId> [--permanent <value>] [--reason <value>] --confirm <value> [--source <id>]
+
+move one Outline document to the trash; --permanent deletes it for good
+
+ARGUMENTS:
+  <documentId>
+
+OPTIONS:
+  --permanent <value>  true to delete the document for good, without a trash step
+  --reason <value>     why it is deleted, at most 2000 characters
+  --confirm <value>    required; must equal the documentId argument
+  --source <id>        configured source ID; required, a change names its source
+  -h, --help           show help
+
+EXIT STATUS:
+  0    the command completed
+  2    the command did not complete: a usage mistake, a configuration error, or a failed request
+  124  a bounded wait elapsed before the command finished; the failure is retryable
+  125  the environment refused before the command started, such as a port already in use
+
+USAGE: retriever outline documents empty-trash --confirm <value> [--source <id>]
+
+delete every document in the trash of the source for good
+
+OPTIONS:
+  --confirm <value>  required; must equal the --source value
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
+
+EXIT STATUS:
+  0    the command completed
+  2    the command did not complete: a usage mistake, a configuration error, or a failed request
+  124  a bounded wait elapsed before the command finished; the failure is retryable
+  125  the environment refused before the command started, such as a port already in use
+
+USAGE: retriever outline documents remove-group <documentId> --group-id <uuid> --confirm <value> [--source <id>]
+
+remove one group's access to one Outline document
+
+ARGUMENTS:
+  <documentId>
+
+OPTIONS:
+  --group-id <uuid>  the group, by its UUID
+  --confirm <value>  required; must equal the documentId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
+
+EXIT STATUS:
+  0    the command completed
+  2    the command did not complete: a usage mistake, a configuration error, or a failed request
+  124  a bounded wait elapsed before the command finished; the failure is retryable
+  125  the environment refused before the command started, such as a port already in use
+
+USAGE: retriever outline documents remove-user <documentId> --user-id <uuid> --confirm <value> [--source <id>]
 
 remove one user's access to one Outline document
 
@@ -2102,9 +2106,10 @@ ARGUMENTS:
   <documentId>
 
 OPTIONS:
-  --user-id <uuid>  the user, by its UUID
-  --source <id>     configured source ID; required, a change names its source
-  -h, --help        show help
+  --user-id <uuid>   the user, by its UUID
+  --confirm <value>  required; must equal the documentId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2150,7 +2155,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline collections archive <collectionId> [--reason <value>] [--source <id>]
+USAGE: retriever outline collections archive <collectionId> [--reason <value>] --confirm <value> [--source <id>]
 
 archive one Outline collection
 
@@ -2158,9 +2163,10 @@ ARGUMENTS:
   <collectionId>
 
 OPTIONS:
-  --reason <value>  why it is archived, at most 2000 characters
-  --source <id>     configured source ID; required, a change names its source
-  -h, --help        show help
+  --reason <value>   why it is archived, at most 2000 characters
+  --confirm <value>  required; must equal the collectionId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2168,7 +2174,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline collections delete <collectionId> [--reason <value>] [--source <id>]
+USAGE: retriever outline collections delete <collectionId> [--reason <value>] --confirm <value> [--source <id>]
 
 delete one Outline collection and its documents
 
@@ -2176,9 +2182,10 @@ ARGUMENTS:
   <collectionId>
 
 OPTIONS:
-  --reason <value>  why it is deleted, at most 2000 characters
-  --source <id>     configured source ID; required, a change names its source
-  -h, --help        show help
+  --reason <value>   why it is deleted, at most 2000 characters
+  --confirm <value>  required; must equal the collectionId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2203,7 +2210,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline collections remove-group <collectionId> --group-id <uuid> [--source <id>]
+USAGE: retriever outline collections remove-group <collectionId> --group-id <uuid> --confirm <value> [--source <id>]
 
 remove one group's access to one Outline collection
 
@@ -2212,6 +2219,7 @@ ARGUMENTS:
 
 OPTIONS:
   --group-id <uuid>  the group, by its UUID
+  --confirm <value>  required; must equal the collectionId argument
   --source <id>      configured source ID; required, a change names its source
   -h, --help         show help
 
@@ -2221,7 +2229,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline collections remove-user <collectionId> --user-id <uuid> [--source <id>]
+USAGE: retriever outline collections remove-user <collectionId> --user-id <uuid> --confirm <value> [--source <id>]
 
 remove one user's access to one Outline collection
 
@@ -2229,9 +2237,10 @@ ARGUMENTS:
   <collectionId>
 
 OPTIONS:
-  --user-id <uuid>  the user, by its UUID
-  --source <id>     configured source ID; required, a change names its source
-  -h, --help        show help
+  --user-id <uuid>   the user, by its UUID
+  --confirm <value>  required; must equal the collectionId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2256,7 +2265,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline users delete <userId> [--source <id>]
+USAGE: retriever outline users delete <userId> --confirm <value> [--source <id>]
 
 delete one Outline user for good
 
@@ -2264,8 +2273,9 @@ ARGUMENTS:
   <userId>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the userId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2324,7 +2334,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline users suspend <userId> [--source <id>]
+USAGE: retriever outline users suspend <userId> --confirm <value> [--source <id>]
 
 suspend one Outline user, so the user cannot sign in
 
@@ -2332,8 +2342,9 @@ ARGUMENTS:
   <userId>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the userId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2417,7 +2428,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline groups delete <groupId> [--source <id>]
+USAGE: retriever outline groups delete <groupId> --confirm <value> [--source <id>]
 
 delete one Outline group
 
@@ -2425,8 +2436,9 @@ ARGUMENTS:
   <groupId>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the groupId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2434,7 +2446,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline groups delete-all <authenticationProviderId> [--source <id>]
+USAGE: retriever outline groups delete-all <authenticationProviderId> --confirm <value> [--source <id>]
 
 delete every group synced from one sign-in provider
 
@@ -2442,8 +2454,9 @@ ARGUMENTS:
   <authenticationProviderId>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the authenticationProviderId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2451,7 +2464,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline groups remove-user <groupId> --user-id <uuid> [--source <id>]
+USAGE: retriever outline groups remove-user <groupId> --user-id <uuid> --confirm <value> [--source <id>]
 
 remove one user from one Outline group
 
@@ -2459,9 +2472,10 @@ ARGUMENTS:
   <groupId>
 
 OPTIONS:
-  --user-id <uuid>  the user ID, from list_users
-  --source <id>     configured source ID; required, a change names its source
-  -h, --help        show help
+  --user-id <uuid>   the user ID, from list_users
+  --confirm <value>  required; must equal the groupId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2510,7 +2524,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline teams delete <code> [--source <id>]
+USAGE: retriever outline teams delete <code> --confirm <value> [--source <id>]
 
 delete the whole Outline team of the API key
 
@@ -2518,8 +2532,9 @@ ARGUMENTS:
   <code>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the code argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2579,7 +2594,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline access-requests dismiss <accessRequestId> [--source <id>]
+USAGE: retriever outline access-requests dismiss <accessRequestId> --confirm <value> [--source <id>]
 
 dismiss one access request to an Outline document
 
@@ -2587,8 +2602,9 @@ ARGUMENTS:
   <accessRequestId>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the accessRequestId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2596,7 +2612,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline attachments delete <attachmentId> [--source <id>]
+USAGE: retriever outline attachments delete <attachmentId> --confirm <value> [--source <id>]
 
 delete one attachment of the Outline wiki
 
@@ -2604,8 +2620,9 @@ ARGUMENTS:
   <attachmentId>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the attachmentId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2613,7 +2630,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline authentication-providers delete <authenticationProviderId> [--source <id>]
+USAGE: retriever outline authentication-providers delete <authenticationProviderId> --confirm <value> [--source <id>]
 
 delete one sign-in provider of the Outline wiki
 
@@ -2621,8 +2638,9 @@ ARGUMENTS:
   <authenticationProviderId>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the authenticationProviderId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2667,7 +2685,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline comments delete <commentId> [--source <id>]
+USAGE: retriever outline comments delete <commentId> --confirm <value> [--source <id>]
 
 delete one comment on an Outline document
 
@@ -2675,8 +2693,9 @@ ARGUMENTS:
   <commentId>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the commentId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2684,7 +2703,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline emojis delete <emojiId> [--source <id>]
+USAGE: retriever outline emojis delete <emojiId> --confirm <value> [--source <id>]
 
 delete one custom emoji of the Outline wiki
 
@@ -2692,8 +2711,9 @@ ARGUMENTS:
   <emojiId>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the emojiId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2701,7 +2721,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline file-operations delete <fileOperationId> [--source <id>]
+USAGE: retriever outline file-operations delete <fileOperationId> --confirm <value> [--source <id>]
 
 delete one import or export file operation of the Outline wiki
 
@@ -2709,8 +2729,9 @@ ARGUMENTS:
   <fileOperationId>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the fileOperationId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2735,7 +2756,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline imports delete <importId> [--source <id>]
+USAGE: retriever outline imports delete <importId> --confirm <value> [--source <id>]
 
 delete one Outline import record
 
@@ -2743,8 +2764,9 @@ ARGUMENTS:
   <importId>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the importId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2773,7 +2795,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline integrations delete <integrationId> [--source <id>]
+USAGE: retriever outline integrations delete <integrationId> --confirm <value> [--source <id>]
 
 delete one Outline integration
 
@@ -2781,8 +2803,9 @@ ARGUMENTS:
   <integrationId>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the integrationId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2810,7 +2833,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline oauth-authentications delete <oauthClientId> [--source <id>]
+USAGE: retriever outline oauth-authentications delete <oauthClientId> --confirm <value> [--source <id>]
 
 revoke the authorization of one OAuth client for the Outline user of the key
 
@@ -2818,8 +2841,9 @@ ARGUMENTS:
   <oauthClientId>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the oauthClientId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2848,7 +2872,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline oauth-clients delete <oauthClientId> [--source <id>]
+USAGE: retriever outline oauth-clients delete <oauthClientId> --confirm <value> [--source <id>]
 
 delete one OAuth client of the Outline wiki
 
@@ -2856,8 +2880,9 @@ ARGUMENTS:
   <oauthClientId>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the oauthClientId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2903,7 +2928,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline revisions delete <revisionId> [--source <id>]
+USAGE: retriever outline revisions delete <revisionId> --confirm <value> [--source <id>]
 
 delete one revision of an Outline document
 
@@ -2911,8 +2936,9 @@ ARGUMENTS:
   <revisionId>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the revisionId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2942,7 +2968,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline shares revoke <shareId> [--source <id>]
+USAGE: retriever outline shares revoke <shareId> --confirm <value> [--source <id>]
 
 revoke one Outline share, so its public link stops working
 
@@ -2950,8 +2976,9 @@ ARGUMENTS:
   <shareId>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the shareId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -2983,7 +3010,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline templates delete <templateId> [--source <id>]
+USAGE: retriever outline templates delete <templateId> --confirm <value> [--source <id>]
 
 delete one Outline template
 
@@ -2991,8 +3018,9 @@ ARGUMENTS:
   <templateId>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the templateId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
@@ -3019,7 +3047,7 @@ EXIT STATUS:
   124  a bounded wait elapsed before the command finished; the failure is retryable
   125  the environment refused before the command started, such as a port already in use
 
-USAGE: retriever outline webhook-subscriptions delete <webhookSubscriptionId> [--source <id>]
+USAGE: retriever outline webhook-subscriptions delete <webhookSubscriptionId> --confirm <value> [--source <id>]
 
 delete one Outline webhook subscription
 
@@ -3027,8 +3055,9 @@ ARGUMENTS:
   <webhookSubscriptionId>
 
 OPTIONS:
-  --source <id>  configured source ID; required, a change names its source
-  -h, --help     show help
+  --confirm <value>  required; must equal the webhookSubscriptionId argument
+  --source <id>      configured source ID; required, a change names its source
+  -h, --help         show help
 
 EXIT STATUS:
   0    the command completed
