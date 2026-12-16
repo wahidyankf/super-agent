@@ -1,0 +1,30 @@
+USAGE: retriever <subcommand> [options]
+
+SUBCOMMANDS:
+  sources    list the configured sources
+  document   document commands that work across source kinds
+  outline    Outline wiki commands
+  kiwi       Kiwi TCMS commands
+  jira       Jira Cloud commands
+  serve      serve the GraphQL API for source content on 127.0.0.1 (read only)
+  connector  check a connector spec file
+  mcp        serve the source catalog to an MCP client over stdio
+
+OPTIONS:
+  -o, --output <format>    output format: text (default) or json; json prints one document with a schemaVersion field
+  --color <when>           colour control: auto (default), always, or never; the output carries no escape sequences either way
+  --catalog <path>         sources catalog file (default: RETRIEVER_CATALOG, ./sources.yml, or the user configuration folder)
+  --env-file <path>        local env file holding source keys (default: RETRIEVER_ENV_FILE, ./.env.local, or the user configuration folder)
+  --connectors-dir <path>  folder of connector spec files (default: the connectors folder of the user configuration folder)
+  --profile <name>         active profile (default: RETRIEVER_PROFILE); with a profiles folder one profile is required, and explicit paths are refused
+  --dry-run                plan a write and send no request: print the change it would make; read commands refuse this option
+  -V, --version            print the retriever version and the alpha notice, then exit
+  -h, --help               show help
+
+EXIT STATUS:
+  0    the command completed
+  2    the command did not complete: a usage mistake, a configuration error, or a failed request
+  124  a bounded wait elapsed before the command finished; the failure is retryable
+  125  the environment refused before the command started, such as a port already in use
+
+Use 'retriever <subcommand> --help' for more information on a subcommand.

@@ -31,7 +31,7 @@ change, and `retriever` reports that refusal with exit status `2`.
 ## A dry run plans a write without sending it
 
 `--dry-run` on a write prints the change it would make: the command, the operation, the effect, the source, and the
-arguments. A value shows only when it is an identifier, a switch, or a choice. A credential-like argument, free text,
+arguments. A value shows only when it is an identifier, a switch, a number, or a choice. A credential-like argument, free text,
 and the path of a URL never show. A dry run sends no request, and it works in read-only mode, because a plan changes
 nothing.
 

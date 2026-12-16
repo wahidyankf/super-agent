@@ -57,18 +57,24 @@ func TestReadOnlyReachesTheServiceFromTheProcessEnvironment(t *testing.T) {
 	}
 }
 
-// TestAnEnvFileLineCannotTurnOnReadOnlyMode checks that the env file cannot set the switch: a line named
-// RETRIEVER_READ_ONLY in the file leaves the service writable, because the file answers only credential names.
-func TestAnEnvFileLineCannotTurnOnReadOnlyMode(t *testing.T) {
-	t.Parallel()
-
+// envFileHost returns a host whose env file holds the lines in data, and reads no other file.
+func envFileHost(data string) host {
 	files := fstest.MapFS{
-		".env.local": &fstest.MapFile{Data: []byte("EXAMPLE_OUTLINE_API_KEY=synthetic-outline-key\nRETRIEVER_READ_ONLY=1\n")},
+		".env.local": &fstest.MapFile{Data: []byte(data)},
 	}
 	memHost := memoryHost()
 	memHost.openEnvFile = func(path string) (*envfile.Credentials, error) {
 		return envfile.NewWithFiles(path, emptyEnv, envfile.Files{FS: files, SameFile: sameName})
 	}
+	return memHost
+}
+
+// TestAnEnvFileLineCannotTurnOnReadOnlyMode checks that the env file cannot set the switch: a line named
+// RETRIEVER_READ_ONLY in the file leaves the service writable, because the file answers only credential names.
+func TestAnEnvFileLineCannotTurnOnReadOnlyMode(t *testing.T) {
+	t.Parallel()
+
+	memHost := envFileHost("EXAMPLE_OUTLINE_API_KEY=synthetic-outline-key\nRETRIEVER_READ_ONLY=1\n")
 	var deps cli.Deps
 	globals := cli.Globals{Catalog: examplePaths.Catalog, EnvFile: examplePaths.EnvFile, ConnectorsDir: "", Profile: ""}
 	if err := attachSourcesFrom(&deps, globals, seamSet{}, emptyEnv, memHost); err != nil {
@@ -76,6 +82,22 @@ func TestAnEnvFileLineCannotTurnOnReadOnlyMode(t *testing.T) {
 	}
 	if deps.Service.ReadOnly {
 		t.Fatal("an env file line turned read-only mode on, want the process environment alone to decide")
+	}
+}
+
+// TestAnEnvFileLineCannotTurnOffReadOnlyMode checks the other direction: with the process environment setting the switch
+// on, a line of RETRIEVER_READ_ONLY=false in the env file leaves the service read-only.
+func TestAnEnvFileLineCannotTurnOffReadOnlyMode(t *testing.T) {
+	t.Parallel()
+
+	memHost := envFileHost("EXAMPLE_OUTLINE_API_KEY=synthetic-outline-key\nRETRIEVER_READ_ONLY=false\n")
+	var deps cli.Deps
+	globals := cli.Globals{Catalog: examplePaths.Catalog, EnvFile: examplePaths.EnvFile, ConnectorsDir: "", Profile: ""}
+	if err := attachSourcesFrom(&deps, globals, seamSet{}, readOnlyEnv("1"), memHost); err != nil {
+		t.Fatalf("attachSourcesFrom error = %v, want nil", err)
+	}
+	if !deps.Service.ReadOnly {
+		t.Fatal("an env file line of RETRIEVER_READ_ONLY=false turned read-only mode off, want the process environment to decide")
 	}
 }
 

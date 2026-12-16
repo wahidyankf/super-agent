@@ -51,6 +51,12 @@ Feature: Outline critical actions
       | webhook-subscriptions delete b6000000-0000-4000-8000-000000000021 --confirm b6000000-0000-4000-8000-000000000021                                            | webhookSubscriptions.delete    |
       | authentication-providers delete 9b9b9b9b-0000-4000-8000-000000000001 --confirm 9b9b9b9b-0000-4000-8000-000000000001                                         | authenticationProviders.delete |
       | access-requests dismiss a1000000-0000-4000-8000-000000000001 --confirm a1000000-0000-4000-8000-000000000001                                                 | accessRequests.dismiss         |
+      | documents remove-group d0c1d0c1-0000-4000-8000-000000000001 --group-id 6a6a6a6a-0000-4000-8000-000000000001 --confirm d0c1d0c1-0000-4000-8000-000000000001  | documents.remove_group        |
+      | collections archive 1c1c1c1c-0000-4000-8000-000000000001 --confirm 1c1c1c1c-0000-4000-8000-000000000001                                                     | collections.archive           |
+      | collections remove-group 1c1c1c1c-0000-4000-8000-000000000001 --group-id 6a6a6a6a-0000-4000-8000-000000000001 --confirm 1c1c1c1c-0000-4000-8000-000000000001| collections.remove_group      |
+      | groups delete-all 9b9b9b9b-0000-4000-8000-000000000001 --confirm 9b9b9b9b-0000-4000-8000-000000000001                                                       | groups.deleteAll              |
+      | groups remove-user 6a6a6a6a-0000-4000-8000-000000000001 --user-id 5e52e52e-0000-4000-8000-000000000002 --confirm 6a6a6a6a-0000-4000-8000-000000000001       | groups.remove_user            |
+      | teams delete SyntheticDeleteCode --confirm SyntheticDeleteCode                                                                                              | teams.delete                  |
 
   # Behaviour: CLI-492
   Scenario: Creating an integration shows the host and never the path

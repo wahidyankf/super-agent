@@ -349,6 +349,7 @@ func globalOptionRows() [][2]string {
 		{"--env-file <path>", "local env file holding source keys (default: RETRIEVER_ENV_FILE, ./.env.local, or the user configuration folder)"},
 		{"--connectors-dir <path>", "folder of connector spec files (default: the connectors folder of the user configuration folder)"},
 		{"--profile <name>", "active profile (default: RETRIEVER_PROFILE); with a profiles folder one profile is required, and explicit paths are refused"},
+		{"--dry-run", "plan a write and send no request: print the change it would make; read commands refuse this option"},
 		{"-V, --version", "print the retriever version and the alpha notice, then exit"},
 		{helpFlags, helpText},
 	}

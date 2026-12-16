@@ -184,6 +184,23 @@ Feature: Outline writes
     Then the exit status is 0
     And the stub Outline server received 1 request to "documents.create"
 
+  # Behaviour: CLI-541
+  Scenario: With RETRIEVER_READ_ONLY set in the process, an env file line of false leaves writes refused
+    Given the environment variable "RETRIEVER_READ_ONLY" is set to "1"
+    Given the env file ".env.local" holds these lines:
+      """
+      EXAMPLE_OUTLINE_API_KEY=synthetic-outline-key
+      RETRIEVER_READ_ONLY=false
+      """
+    Given the sources catalog holds these sources:
+      | id              | kind    | tags | endpoint                  | credential_env          | identity_env |
+      | example-outline | outline | wiki | https://docs.example.test | EXAMPLE_OUTLINE_API_KEY |              |
+    When I run "retriever --output json outline documents create --title Synthetic-note --text Synthetic --collection-id 1c1c1c1c-0000-4000-8000-000000000001 --source example-outline"
+    Then the exit status is 2
+    And the standard output is empty
+    And the standard error is a JSON error with the code "retriever.outline.read_only" and retryable false
+    And the stub Outline server received no requests
+
   # Behaviour: CLI-524
   Scenario: With RETRIEVER_READ_ONLY set, the MCP server offers no write tool and still offers the reads
     Given the environment variable "RETRIEVER_READ_ONLY" is set to "1"
