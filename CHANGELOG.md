@@ -23,8 +23,12 @@ of `v0.4.0` apply to this release too, so they are repeated under Breaking below
 
 - The `--out` help of `retriever outline attachments get` starts with "file on this machine" instead of "local file".
 - The `--env-file` help and the env file errors say "env file on this machine" or "env file line" instead of "local env
-  file". The GraphQL adapter's internal error message is now "an internal error". Help and message text no longer starts
-  with `local`, `internal`, or `lan`, so the release screen does not read a host name from two adjacent strings.
+  file". The GraphQL adapter's internal error message is now "an internal error". No text that the guard tests cover
+  starts with `local`, `internal`, `lan`, or `intranet`, so the release screen does not read a host name from two
+  adjacent strings. The guards cover the command help (summaries, usage lines, option help, and exit-status text), the
+  global options, the catalog descriptions, notices, and parameter help of the built-in and bundled connector
+  operations, the hand-written MCP tool descriptions, the env-file errors, and the GraphQL internal message. Other
+  string sources are covered only by the release screen.
 
 ### Breaking
 

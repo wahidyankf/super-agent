@@ -1,40 +1,37 @@
 package cli
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
+
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/tests/hostword"
 )
 
-// isPrivateHostWord reports whether word is one of the words the public-safety release screen reads as a private host
-// suffix. A binary joins one string to the next, so a help text that starts with one of them can follow a message that ends
-// in a full stop, and the two form a host-like name that the screen blocks.
-func isPrivateHostWord(word string) bool {
-	switch word {
-	case "local", "internal", "lan", "intranet":
-		return true
-	}
-	return false
-}
-
-// TestNoHelpTextStartsWithAPrivateHostWord checks every help text the CLI prints, and every catalog description, so that
-// none begins with one of the private host words. Each text is compared by its first word, in any letter case.
+// TestNoHelpTextStartsWithAPrivateHostWord checks the strings of the command-line surface that this guard covers.
+// They are the summary, usage line, option help, and exit-status text of every command; the global options; and, for
+// the operation catalog of the built-in and the bundled spec rows, the summary, description, notice, and parameter help
+// of each row. Each text is compared by its first word, in any letter case, so none begins with local, internal, lan,
+// or intranet. The GraphQL message, the env-file errors, and the hand-written MCP descriptions are checked by their
+// owning packages. Other strings are covered only by the public-safety release screen.
 func TestNoHelpTextStartsWithAPrivateHostWord(t *testing.T) {
 	t.Parallel()
 
-	texts := helpTextsOf(commandTree(), nil)
+	set, err := connectorspec.LoadBundled()
+	if err != nil {
+		t.Fatalf("LoadBundled: %v", err)
+	}
+	texts := helpTextsOf(commandTreeWith(set.Operations, set.CLIRows), nil)
 	for _, row := range globalOptionRows() {
 		texts = append(texts, row[1])
 	}
-	for _, row := range operations.Rows() {
-		texts = append(texts, row.Description)
-	}
+	texts = operationTextsOf(set.Operations.Rows(), texts)
 	if len(texts) == 0 {
 		t.Fatal("no help text is registered, so the test checks nothing")
 	}
 	for _, text := range texts {
-		if word := leadingWord(text); isPrivateHostWord(word) {
+		if word := hostword.LeadingWord(text); hostword.IsPrivateHostWord(word) {
 			t.Errorf("help text starts with the private host word %q: %q", word, text)
 		}
 	}
@@ -58,12 +55,13 @@ func helpTextsOf(cmd *command, texts []string) []string {
 	return texts
 }
 
-// leadingWord returns the ASCII letters that text begins with, in lower case.
-func leadingWord(text string) string {
-	text = strings.TrimLeft(text, " ")
-	end := 0
-	for end < len(text) && (text[end] >= 'a' && text[end] <= 'z' || text[end] >= 'A' && text[end] <= 'Z') {
-		end++
+// operationTextsOf appends the summary, description, notice, and parameter help of each row to texts.
+func operationTextsOf(rows []operations.Row, texts []string) []string {
+	for _, row := range rows {
+		texts = append(texts, row.Summary, row.Description, row.Notice)
+		for _, param := range row.Params {
+			texts = append(texts, param.Help)
+		}
 	}
-	return strings.ToLower(text[:end])
+	return texts
 }

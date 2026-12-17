@@ -120,11 +120,18 @@ blocker: stop the release, report the detector and the file name to the owner, a
 change. Do not suppress, edit, or re-screen a file to clear it. Do not publish until every file exits `0`.
 
 A finding can come from two strings that sit next to each other in the binary, not from one string in the source. A
-message that ends in a full stop, followed by a help text that starts with `local`, can read as one name that ends in
-a private host suffix. The fix is to reword the text that starts with the word, such as `file on this machine` for
-`local file`, then build and screen again. Do not suppress the finding. The unit test
-`TestNoHelpTextStartsWithAPrivateHostWord`, in `apps/retriever-cli/internal/adapters/in/cli`, fails when a help text
-starts with `local`, `internal`, `lan`, or `intranet`, so the same cause cannot return unnoticed.
+message that ends in a full stop, followed by a help text that starts with `local`, can read as one name that ends in a
+private host suffix. The fix is to reword the text that starts with the word, such as `file on this machine` for `local
+file`, then build and screen again. Do not suppress the finding. The guard tests fail when a text they cover starts with
+`local`, `internal`, `lan`, or `intranet`, so the same cause cannot return unnoticed.
+`TestNoHelpTextStartsWithAPrivateHostWord`, in `apps/retriever-cli/internal/adapters/in/cli`, covers the command help
+(summaries, usage lines, option help, and exit-status text), the global options, and the catalog descriptions, notices,
+and parameter help of the built-in and bundled connector operations.
+`TestNoHandWrittenToolDescriptionStartsWithAPrivateHostWord`, in `apps/retriever-cli/internal/adapters/in/mcp`, covers
+the hand-written MCP tool descriptions. `TestInternalMessageDoesNotStartWithAPrivateHostWord`, in
+`apps/retriever-cli/internal/adapters/in/graphql`, covers the GraphQL internal message.
+`TestEnvFileErrorsDoNotStartWithAPrivateHostWord`, in `libs/retriever-runtime/envfile`, covers the env-file errors. Any
+other string, such as a connector spec loaded from your own folder, is covered only by this release screen.
 
 ## 7. Write the release notes
 
