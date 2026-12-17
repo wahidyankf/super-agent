@@ -14,7 +14,7 @@ import (
 // TestInternalMessageDoesNotStartWithAPrivateHostWord checks the text that an unknown resolver error sends to the
 // client. The error is presented both bare and wrapped in a GraphQL error, so both paths of the presenter are
 // exercised, and the message is checked by its first word in any letter case.
-func TestInternalMessageDoesNotStartWithAPrivateHostWordDoesNotStartWithAPrivateHostWord(t *testing.T) {
+func TestInternalMessageDoesNotStartWithAPrivateHostWord(t *testing.T) {
 	t.Parallel()
 
 	present := newErrorPresenter(slog.New(slog.DiscardHandler))
