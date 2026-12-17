@@ -9,6 +9,12 @@ upgrade.
 
 ## Unreleased
 
+## v0.4.2
+
+Alpha pre-release. Expect breaking changes: commands, flags, file formats, connector specs, JSON output, and APIs can
+change in any release, including minor and patch releases, until a stable 1.0. Read the [migration
+table](docs/reference/retriever-cli-migration-from-butler.md) before you move from Butler.
+
 ### Changed
 
 - `retriever outline attachments get` follows one redirect to another host, such as the signed storage address that a

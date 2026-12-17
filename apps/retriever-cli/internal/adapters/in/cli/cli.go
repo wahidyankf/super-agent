@@ -21,7 +21,7 @@ import (
 )
 
 // Version is the retriever release printed by --version.
-const Version = "0.4.1"
+const Version = "0.4.2"
 
 // alphaBanner follows the version on --version. The tool is pre-release, so its interface may still change.
 const alphaBanner = "ALPHA: expect breaking changes"
