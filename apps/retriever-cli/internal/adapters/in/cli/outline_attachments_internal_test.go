@@ -189,8 +189,22 @@ func TestOutlineAttachmentsGetReportsAFailedDownload(t *testing.T) {
 
 	code, _, errOut := runRetriever(t, []string{"outline", "attachments", "get", cliAttachmentID, "--out", "out/x.bin"}, setup)
 
-	if code != 2 || !strings.Contains(errOut, "redirected the attachment to another host") || files.writtenTo != "" {
+	if code != 2 || !strings.Contains(errOut, "redirected the attachment in a way that is not followed") || files.writtenTo != "" {
 		t.Fatalf("exit %d, stderr %q, written to %q; want the refusal and no file", code, errOut, files.writtenTo)
+	}
+}
+
+// TestOutlineAttachmentsGetReportsAFailedStorageDownload checks that a download whose storage address failed keeps its own code,
+// writes no file, and prints no address.
+func TestOutlineAttachmentsGetReportsAFailedStorageDownload(t *testing.T) {
+	t.Parallel()
+	setup, _, files := attachSetup(t)
+	setup.service.Attachments = attachResolverFake{store: &attachStoreFake{downErr: domain.ErrAttachmentRedirectFailed}}
+
+	code, _, errOut := runRetriever(t, []string{"outline", "attachments", "get", cliAttachmentID, "--out", "out/x.bin"}, setup)
+
+	if code != 2 || !strings.Contains(errOut, "could not be read from the address that Outline redirected to") || files.writtenTo != "" {
+		t.Fatalf("exit %d, stderr %q, written to %q; want the redirect failure text, exit 2, and no file", code, errOut, files.writtenTo)
 	}
 }
 

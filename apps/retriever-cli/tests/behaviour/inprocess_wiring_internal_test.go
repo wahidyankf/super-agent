@@ -28,6 +28,7 @@ import (
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/graphql"
 	mcpadapter "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/mcp"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/outlineattach"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/jiraseam"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/outlineseam"
@@ -50,10 +51,11 @@ func loadSpec(file specfolder.File) (cli.Specs, error) {
 
 // seamConfig is the loopback test seam of one source kind, as the composition root holds it.
 type seamConfig struct {
-	base    string
-	client  *http.Client
-	on      bool
-	timeout time.Duration
+	base     string
+	client   *http.Client
+	on       bool
+	timeout  time.Duration
+	redirect *outlineattach.RedirectSeam
 }
 
 // seamSet holds the seam of every kind. A kind's variables never reach another kind's gateway.
@@ -829,6 +831,7 @@ func (w *world) readSeamSet() (seamSet, error) {
 			seams[kind] = seam
 		}
 	}
+	w.attachStorage(seams)
 	return seams, nil
 }
 

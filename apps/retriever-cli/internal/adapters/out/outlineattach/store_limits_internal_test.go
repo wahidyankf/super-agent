@@ -65,7 +65,7 @@ func TestRedirectTargetFollowsARelativeLocationOnTheSourceHostOnly(t *testing.T)
 	if err != nil || next.String() != "https://"+testHost+"/files/synthetic.txt" {
 		t.Fatalf("relative path: url %v, error %v; want the path on the source host", next, err)
 	}
-	if _, err := store.redirectTarget(from, "//"+thirdPartyHost+"/files/synthetic.txt"); !errors.Is(err, domain.ErrAttachmentRedirectRefused) {
-		t.Fatalf("scheme-relative: error = %v; want ErrAttachmentRedirectRefused", err)
+	if next, err := store.redirectTarget(from, "//"+thirdPartyHost+"/files/synthetic.txt"); err != nil || next.Hostname() != thirdPartyHost {
+		t.Fatalf("scheme-relative: url %v, error %v; want another host over https", next, err)
 	}
 }

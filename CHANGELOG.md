@@ -9,6 +9,22 @@ upgrade.
 
 ## Unreleased
 
+### Changed
+
+- `retriever outline attachments get` follows one redirect to another host, such as the signed storage address that a
+  hosted Outline wiki sends. The redirect must be HTTPS and must name a host rather than an IP address or `localhost`.
+  Every address that the name resolves to must pass the address check, and one refused address refuses the whole name.
+  The request to that host carries no credential. A failed reply from that host exits `2` with the new reason
+  `retriever.outline.attachment_redirect_failed`. The other refusals of a redirect keep their reasons. See
+  [ADR 006](docs/explanation/decisions/006-outline-attachments.md).
+- The address check refuses the "this network" block, shared address space (RFC 6598), the benchmarking range (RFC
+  2544), the IETF protocol assignments block (RFC 6890), the reserved block that holds the broadcast address, the
+  deprecated IPv6 site-local prefix (RFC 3879), and the NAT64 and 6to4 addresses whose embedded IPv4 address is refused.
+- A same-host URL on another port is another origin. A download redirect to the same host name on another port gets the
+  anonymous request, and the upload path sends no key to a same-host URL on another port. Before this change, an upload
+  to the source's host on another port skipped the address check. Now the check applies to every host and port except
+  the source's own host and port, and the host name comparison ignores case and a trailing dot.
+
 ## v0.4.1
 
 Alpha pre-release. Expect breaking changes: commands, flags, file formats, connector specs, JSON output, and APIs can

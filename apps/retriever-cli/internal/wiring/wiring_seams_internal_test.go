@@ -168,3 +168,20 @@ func TestReadSeamRefusesAJiraSeamWithoutItsCAFile(t *testing.T) {
 		t.Fatal("readSeam accepted a Jira seam without its CA file")
 	}
 }
+
+// TestSeamFromTheEnvironmentLeavesTheRedirectSeamNil checks that the environment does not set the download redirect seam. The
+// production wiring reads the seam only from the environment, so the store it builds gets a nil redirect seam. The environment
+// that enables a seam needs files, so this test checks the case with no variable set, for each kind.
+func TestSeamFromTheEnvironmentLeavesTheRedirectSeamNil(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range seamKinds {
+		seam, err := readSeam(kind, func(string) string { return "" })
+		if err != nil {
+			t.Fatalf("readSeam(%s): %v", kind, err)
+		}
+		if seam.redirect != nil {
+			t.Fatalf("readSeam(%s) set the redirect seam; want nil", kind)
+		}
+	}
+}

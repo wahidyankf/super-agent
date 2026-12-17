@@ -22,7 +22,7 @@ func (r attachmentResolver) Store(src domain.Source) (ports.AttachmentStore, err
 	if src.Kind() != domain.KindOutline {
 		return nil, domain.ErrUnsupportedSource
 	}
-	opts := outlineattach.Options{Lookup: r.eng.network.Lookup, Dial: r.eng.network.Dial}
+	opts := outlineattach.Options{Lookup: r.eng.network.Lookup, Dial: r.eng.network.Dial, Redirect: r.seam.redirect}
 	if r.seam.on && r.seam.client != nil {
 		opts.Base, opts.Client, opts.Timeout = r.seam.base, r.seam.client, r.seam.timeout
 	}

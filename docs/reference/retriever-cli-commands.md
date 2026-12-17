@@ -191,7 +191,9 @@ retriever outline attachments get <attachmentId> --out <path> [--source <id>]
 
 Downloads one attachment of an Outline source to the file named by `--out`. The folder is created when it is missing.
 An existing regular file at that path is replaced: the write goes through a temporary file and a rename. A download
-larger than 25 MiB is refused. Read-only mode does not stop it, because it changes nothing in the wiki. A dry run is
+larger than 25 MiB is refused. A redirect to another host is followed once, with no credential, under the rules of [ADR
+006](../explanation/decisions/006-outline-attachments.md). A failed reply from that host exits `2` with the reason
+`attachment_redirect_failed`. Read-only mode does not stop it, because it changes nothing in the wiki. A dry run is
 refused. Text mode prints `Wrote <path>`. JSON mode prints `schemaVersion` and `location`. A wrapper that must not write local files has to refuse
 `attachments get` itself, as it must for `export`.
 

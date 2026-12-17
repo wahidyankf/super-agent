@@ -11,6 +11,7 @@ import (
 
 // registerAttachmentSteps registers the steps of the Outline attachment scenarios that no other step file covers.
 func registerAttachmentSteps(ctx *godog.ScenarioContext, cur func() *world) {
+	registerStorageSteps(ctx, cur)
 	ctx.Step(`^the output folder "([^"]*)" already holds a file named "([^"]*)" of (\d+) bytes$`,
 		func(folder, file, want string) error {
 			n, err := strconv.Atoi(want)

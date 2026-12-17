@@ -56,15 +56,17 @@ answers the shapes that the implementation reads, so a live check is still neede
   whose declared length is larger is refused before the body is read, and the body is read no further than the cap
   plus one byte. A create reply is capped at 10 MiB.
 - **D26. No confirmation.** An upload adds an attachment. It is not destructive, so it takes no `--confirm`.
-- **D27. URL rules.** Each address must be HTTPS, with a host and no user information. Only the source's own host
-  receives the API key. The Location of a download redirect must name that host, and any other Location is refused and
-  never followed. The file request refuses every redirect. A loopback, private, link-local, unspecified, or multicast address is
-  refused unless it is the source's own host. Reserved and documentation ranges are not listed; they are not routed, and
-  this record adds no routability allowlist. Each resolved address is checked again before the dial, and the dial
-  uses the checked address. A request has a time limit of 2 minutes by default. The upload address may name a host other than the source's own,
-  such as a presigned storage target, because the file goes to the address that the create reply names. The key never goes
-  to such a host. This is a design rule: the stub and the specs exercise only the source's own host, so the live behaviour
-  of a third-party address is unverified.
+- **D27. URL rules.** Each address must be HTTPS, with a host and no user information. Only the source's own origin,
+  meaning its scheme, host, and port, receives the API key. The Location of a download redirect must name that host, and
+  any other Location is refused and never followed. The file request refuses every redirect. The decision update of
+  2026-12-17 replaces the refusal of another host in this rule. A loopback, private, link-local, unspecified, or
+  multicast IP address is refused unless it is the source's own host. For every other host, each resolved address must
+  pass the check before the dial: one refused address refuses the whole name, and the dial uses the first address of the
+  answer. The source's own host and port are dialled by name, with no check. Documentation ranges are not listed; they
+  are not routed, so a dial to one fails. A request has a time limit of 2 minutes by default. The upload address may
+  name a host other than the source's own, such as a presigned storage target, because the file goes to the address that
+  the create reply names. The key never goes to such a host. This is a design rule: the stub and the specs exercise only
+  the source's own host, so the live behaviour of a third-party address is unverified.
 - **D28. Credentials and text.** The API key is never written to output, plans, errors, or logs. An error carries a
   reason code and never a URL or a key.
 - **D29. Local paths.** `--out` names one file. A path that is not a regular file is refused, and a symbolic link is
@@ -81,11 +83,44 @@ answers the shapes that the implementation reads, so a live check is still neede
 
 - The spec engine and ADR 002 are unchanged. The architecture guard lists one more outbound adapter, which may use the
   network, and the contract gains attachment ports.
-- The stub of the test kit answers the attachment routes and the file route. Scenarios CLI-565 to CLI-575 run at the
-  unit, integration, and end-to-end levels.
+- The stub of the test kit answers the attachment routes and the file route. The unit and integration suites run every
+  scenario of CLI-565 to CLI-581. The end-to-end suite runs all of them except CLI-576 and CLI-578 to CLI-581, which
+  carry an end-to-end exemption, because the built binary cannot reach the in-process storage host.
 - The Outline request and reply shapes of the attachment routes are unverified against a live server. This record does
   not claim that the first live run will succeed.
 - The 25 MiB cap is retriever's own limit. The server may refuse a smaller file sooner, and that refusal is reported
   as it is.
 - The new reasons reuse the existing exit statuses. As [ADR 005](./005-outline-write-guards.md) D21 requires, no
   status is added.
+
+## Decision update, 2026-12-17: one anonymous redirect to another host
+
+A hosted Outline wiki answers `attachments.redirect` with a redirect to a signed storage address on another host. D27
+refused every such redirect, so a download from a hosted wiki failed. This update replaces that refusal. The other parts
+of D27 stand.
+
+- **D27a. One redirect to another origin.** A download follows one 302, 303, or 307 to a target with another origin,
+  meaning another scheme, host, or port. A redirect to the source's own origin keeps its rules. The URL rules of D27b
+  are checked before the status. So a redirect whose target breaks them is `attachment_url_refused` whatever its status,
+  such as a 301 to a plain HTTP target or to an IP literal. Any other status to a target that passes is
+  `attachment_redirect_refused`, such as a 300, 301, or 308.
+- **D27b. Target rules.** The target must be HTTPS. It must name a host that is not an IP literal, not `localhost`, and
+  not a name under `.localhost`, and it must carry no user information. The host comparison ignores case and a trailing
+  dot. Each address that the name resolves to is checked when it is dialled. One refused address refuses the whole name,
+  so a mixed answer is never dialled. Otherwise the connection uses the first address, by that address. A loopback,
+  private, link-local, unspecified, or multicast address is refused. So is an address in the "this network" block, the
+  shared address space (RFC 6598), the benchmarking range (RFC 2544), the IETF protocol assignments block (RFC 6890), or
+  the reserved block that holds the broadcast address. An IPv6 NAT64 address (RFC 6052) or 6to4 address (RFC 3056) is
+  refused when its embedded IPv4 address is refused. The deprecated IPv6 site-local prefix (RFC 3879) is refused. Each
+  refusal is `attachment_url_refused`.
+- **D27c. Anonymous request.** The second request is built fresh and has no header. It carries no key, cookie, or
+  Outline header. It uses a client with no proxy, no cookie jar, and no redirect. The signed address is not put in any
+  output or error text.
+- **D27d. Failures.** A second redirect, a status that is not 2xx, and a file over 25 MiB are
+  `attachment_redirect_failed`. A timeout or an unreachable host keeps its existing code.
+- **D27e. Test seam only.** Plain HTTP, a replaced transport, and a replaced address check are set by Go test code only,
+  through `RedirectSeam`. No environment variable, config key, or flag reaches them. A wiring test checks this.
+
+The threat model and the residual risks are in the [companion
+page](./006-outline-attachments/001-redirect-threat-model.md). A live check against a hosted wiki is still needed before
+release.

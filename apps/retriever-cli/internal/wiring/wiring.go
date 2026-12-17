@@ -24,6 +24,7 @@ import (
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/graphql"
 	mcpadapter "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/mcp"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/outlineattach"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/jiraseam"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/outlineseam"
@@ -36,6 +37,8 @@ type seamConfig struct {
 	client  *http.Client
 	on      bool
 	timeout time.Duration
+	// redirect is the test-only seam of the download redirect. readSeam never sets it: only a test does.
+	redirect *outlineattach.RedirectSeam
 }
 
 // seamSet holds the test seam of each source kind: one seamConfig per kind. A kind with no entry has
