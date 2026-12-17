@@ -83,7 +83,7 @@ Feature: Source keys from the environment and the local env file
   Scenario Outline: A malformed env file line is refused and the error gives its number
     Given an env file whose line 2 "<line>"
     When the caller reads the key of the variable "EXAMPLE_OUTLINE_API_KEY"
-    Then the call returns the error "local env file line 2: <reason>" and the line text is not in the error
+    Then the call returns the error "env file line 2: <reason>" and the line text is not in the error
 
     Examples:
       | line                       | reason                       |
@@ -97,7 +97,7 @@ Feature: Source keys from the environment and the local env file
   Scenario: An env file that is a symbolic link or a folder is refused
     Given an env file path that is a "<kind>"
     When the caller reads the key of the variable "EXAMPLE_OUTLINE_API_KEY"
-    Then the call returns the error "local env file must be a regular file, not a symlink or a folder" and no key
+    Then the call returns the error "env file on this machine must be a regular file, not a symlink or a folder" and no key
 
     Examples:
       | kind          |

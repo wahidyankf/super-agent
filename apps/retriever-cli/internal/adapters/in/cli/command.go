@@ -371,7 +371,7 @@ func globalOptionRows() [][2]string {
 		{"-o, --output <format>", "output format: text (default) or json; json prints one document with a schemaVersion field"},
 		{"--color <when>", "colour control: auto (default), always, or never; the output carries no escape sequences either way"},
 		{"--catalog <path>", "sources catalog file (default: RETRIEVER_CATALOG, ./sources.yml, or the user configuration folder)"},
-		{"--env-file <path>", "local env file holding source keys (default: RETRIEVER_ENV_FILE, ./.env.local, or the user configuration folder)"},
+		{"--env-file <path>", "env file on this machine holding source keys (default: RETRIEVER_ENV_FILE, ./.env.local, or the user configuration folder)"},
 		{"--connectors-dir <path>", "folder of connector spec files (default: the connectors folder of the user configuration folder)"},
 		{"--profile <name>", "active profile (default: RETRIEVER_PROFILE); with a profiles folder one profile is required, and explicit paths are refused"},
 		{"--dry-run", "plan a write and send no request: print the change it would make; read commands refuse this option"},

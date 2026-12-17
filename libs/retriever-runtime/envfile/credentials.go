@@ -44,8 +44,8 @@ var (
 // The faults of the env file path and of the file itself. Each names the broken rule and never a value.
 var (
 	errRelativeEnvPath = errors.New("the env file path must be absolute")
-	errEnvNotRegular   = errors.New("local env file must be a regular file, not a symlink or a folder")
-	errEnvChanged      = errors.New("local env file changed while it was being opened")
+	errEnvNotRegular   = errors.New("env file on this machine must be a regular file, not a symlink or a folder")
+	errEnvChanged      = errors.New("env file on this machine changed while it was being opened")
 )
 
 // NewWithFiles returns Credentials that read the environment through getenv and the env file at envPath through files.

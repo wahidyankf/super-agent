@@ -150,7 +150,7 @@ func TestAMalformedEnvFileLineIsRefusedAndTheErrorGivesItsNumber(t *testing.T) {
 			writeFiles(t, dir, map[string]string{".env.local": "EXAMPLE_OUTLINE_API_KEY=FIRST\n" + testCase.line + "\n"})
 			unsetEnv(t, "EXAMPLE_OUTLINE_API_KEY")
 			_, err := envFolder(t, dir).APIKey(outlineKeyRef(t))
-			wantError(t, err, "local env file line 2: "+testCase.reason)
+			wantError(t, err, "env file line 2: "+testCase.reason)
 			if strings.Contains(err.Error(), testCase.line) {
 				t.Fatalf("error %q holds the line text", err.Error())
 			}
@@ -188,7 +188,7 @@ func TestAnEnvFileThatIsASymbolicLinkOrAFolderIsRefused(t *testing.T) {
 			tc.setup(t, dir)
 			unsetEnv(t, "EXAMPLE_OUTLINE_API_KEY")
 			_, err := envFolder(t, dir).APIKey(outlineKeyRef(t))
-			wantError(t, err, "local env file must be a regular file, not a symlink or a folder")
+			wantError(t, err, "env file on this machine must be a regular file, not a symlink or a folder")
 		})
 	}
 }

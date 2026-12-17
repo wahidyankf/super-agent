@@ -41,7 +41,7 @@ func attachmentGetCommand() *command {
 			usage:      "retriever outline attachments get <attachmentId> --out <path> [--source <id>]",
 			positional: []string{"attachmentId"},
 			flags: []flag{
-				{name: flagOut, meta: "<path>", help: "local file to write the attachment to; its folder is created when missing, and an existing regular file is replaced"},
+				{name: flagOut, meta: "<path>", help: "file on this machine to write the attachment to; its folder is created when missing, and an existing regular file is replaced"},
 				sourceFlagFor(domain.KindOutline),
 			},
 			required: []string{flagOut},

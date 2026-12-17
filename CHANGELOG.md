@@ -9,6 +9,51 @@ upgrade.
 
 ## Unreleased
 
+## v0.4.1
+
+Alpha pre-release. Expect breaking changes: commands, flags, file formats, connector specs, JSON output, and APIs can
+change in any release, including minor and patch releases, until a stable 1.0. Read the [migration
+table](docs/reference/retriever-cli-migration-from-butler.md) before you move from Butler.
+
+`v0.4.0` was tagged but never published, because its release binaries failed the public-safety release screen. `v0.4.1`
+ships the `v0.4.0` changes unchanged, except for the reworded help and message text under Changed. The breaking changes
+of `v0.4.0` apply to this release too, so they are repeated under Breaking below.
+
+### Changed
+
+- The `--out` help of `retriever outline attachments get` starts with "file on this machine" instead of "local file".
+- The `--env-file` help and the env file errors say "env file on this machine" or "env file line" instead of "local env
+  file". The GraphQL adapter's internal error message is now "an internal error". No text that the guard tests cover
+  starts with `local`, `internal`, `lan`, or `intranet`, so the release screen does not read a host name from two
+  adjacent strings. The guards cover the command help (summaries, usage lines, option help, and exit-status text), the
+  global options, the catalog descriptions, notices, and parameter help of the built-in and bundled connector
+  operations, the hand-written MCP tool descriptions, the env-file errors, and the GraphQL internal message. Other
+  string sources are covered only by the release screen.
+
+### Breaking
+
+- **Breaking**: a destructive command needs `--confirm <value>`, and the value must equal the command's target: the
+  positional argument, or the `--source` ID for `outline documents empty-trash`. For `outline teams delete` the target
+  is the delete code, and for `outline groups delete-all` it is the sign-in provider ID. Without `--confirm`, or with a
+  different value, the command exits `2` with `retriever.outline.confirm_required` or
+  `retriever.outline.confirm_mismatch`, before any request is sent. The 29 destructive Outline commands are affected,
+  and read-only mode is checked first. This brings back the `--confirm` option and the two codes that v0.3.0 removed.
+  `--yes` is still an unrecognized argument, and the MCP tools are unchanged. A script that runs one of these commands
+  must pass `--confirm`.
+- **Breaking**: `outline documents update` and `outline collections update` need at least one field to change. With
+  none, the command exits `2` with `retriever.outline.missing_argument` and sends no request. Before, it sent a request
+  that changed nothing. The MCP update tools refuse the same empty call.
+- **Breaking**: `outline documents move` refuses a document as its own parent with `retriever.outline.same_document`,
+  exit `2`, and sends no request. Before, it sent the request to the wiki.
+- **Breaking**: a text flag of a write command takes `-` to read its value from standard input, such as `--text -`.
+  Before, `--text -` sent the text `-`. The input is read once, up to 1 MiB, and only one text flag may read it. The
+  input must be UTF-8 text with no NUL byte.
+- **Breaking**: contributor tooling: `REMOTE_DISPATCH_HOME` is no longer read. Dispatch targets come from the ignored
+  `agent-context.local.yml`; copy `agent-context.local.example.yml` to start it.
+- **Breaking**: contributor tooling: agent adapters are no longer committed. A pull removes the formerly tracked copies,
+  and the new Git hooks generate them again. If a checkout has no hooks, or the hook warns, run `./rhino
+harness adapters generate`.
+
 ## v0.4.0
 
 Alpha pre-release. Expect breaking changes: commands, flags, file formats, connector specs, JSON output, and APIs can
@@ -16,6 +61,9 @@ change in any release, including minor and patch releases, until a stable 1.0. R
 table](docs/reference/retriever-cli-migration-from-butler.md) before you move from Butler, and the [scenario-gap
 page](docs/reference/retriever-cli-scenario-gap.md) for the behaviours that no scenario covers yet. The breaking changes
 below are the ones made since `v0.3.0`.
+
+This version was tagged but never published, because its release binaries failed the public-safety release screen.
+Use `v0.4.1`, which ships the same changes.
 
 ### Added
 
