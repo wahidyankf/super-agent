@@ -9,9 +9,11 @@ tags:
 
 # ADR 006: Outline attachments
 
-**Status:** proposed, on the branch `feat/outline-attachments`. The owner has not accepted this record yet. It adds
-two commands, `outline attachments get` and `outline attachments upload`, and it keeps the spec engine closed, as [ADR
-002](./002-spec-language-extensions.md) requires.
+**Status:** accepted on 2026-12-17, after a live check. It adds two commands, `outline attachments get` and
+`outline attachments upload`, and it keeps the spec engine closed, as [ADR 002](./002-spec-language-extensions.md)
+requires. The live check ran against a hosted Outline with release v0.4.2: a file was uploaded to a draft, listed,
+downloaded through the guarded storage redirect and compared byte for byte, and then the attachment and the draft were
+deleted.
 
 ## Context
 
