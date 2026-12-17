@@ -18,8 +18,9 @@ one redirect to another origin. The assets are the API key, the signed storage a
 - **T1. The key goes to another host on the redirect.** The key goes only to the source's own origin, which is its
   scheme, host, and port. The second request is built fresh and has no header.
 - **T2. Server-side request forgery to an internal address.** HTTPS only, a host name only, and a dial-time check of
-  every resolved address. The check refuses loopback, private, link-local, shared, reserved, and transition addresses
-  whose embedded IPv4 address is refused. One refused address refuses the whole name.
+  every resolved address. The check refuses loopback, private, link-local, shared, benchmarking, protocol-assignment,
+  reserved, deprecated site-local, and transition addresses whose embedded IPv4 address is refused. One refused address
+  refuses the whole name.
 - **T3. DNS rebinding between the check and the connection.** The check runs on each address at dial time, and the
   connection uses the checked address, not the name.
 - **T4. The signed address leaks into output or errors.** Error texts are fixed sentinels that name no address, and JSON

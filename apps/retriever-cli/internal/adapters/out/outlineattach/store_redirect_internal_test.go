@@ -98,18 +98,20 @@ func TestDownloadRefusesAnotherHostAddressThatBreaksTheRules(t *testing.T) {
 	t.Parallel()
 
 	cases := map[string]string{
-		"user information":               withUserInfo(storageHost, "/files/synthetic.txt"),
-		"public IP literal":              "https://" + v4(203, 0, 113, 7).String() + "/files/synthetic.txt",
-		"private IP literal":             "https://" + v4(10, 0, 0, 5).String() + "/files/synthetic.txt",
-		"loopback IP literal":            "https://" + v4(127, 0, 0, 1).String() + "/files/synthetic.txt",
-		"IPv6 loopback literal":          "https://[" + netip.IPv6Loopback().String() + "]/files/synthetic.txt",
-		"localhost":                      "https://localhost/files/synthetic.txt",
-		"localhost with a dot":           "https://localhost./files/synthetic.txt",
-		"a subdomain of .localhost":      "https://files.localhost/files/synthetic.txt",
-		"IPv6 literal with a zone":       "https://[fe80::1%25en0]/files/synthetic.txt",
-		"IPv4-mapped IPv6 literal":       "https://[::ffff:" + v4(203, 0, 113, 7).String() + "]/files/synthetic.txt",
-		"upper case localhost":           "https://LOCALHOST/files/synthetic.txt",
-		"IP literal with a trailing dot": "https://" + v4(203, 0, 113, 7).String() + "./files/synthetic.txt",
+		"user information":                  withUserInfo(storageHost, "/files/synthetic.txt"),
+		"public IP literal":                 "https://" + v4(203, 0, 113, 7).String() + "/files/synthetic.txt",
+		"private IP literal":                "https://" + v4(10, 0, 0, 5).String() + "/files/synthetic.txt",
+		"loopback IP literal":               "https://" + v4(127, 0, 0, 1).String() + "/files/synthetic.txt",
+		"IPv6 loopback literal":             "https://[" + netip.IPv6Loopback().String() + "]/files/synthetic.txt",
+		"localhost":                         "https://localhost/files/synthetic.txt",
+		"localhost with a dot":              "https://localhost./files/synthetic.txt",
+		"a subdomain of .localhost":         "https://files.localhost/files/synthetic.txt",
+		"IPv6 literal with a zone":          "https://[fe80::1%25en0]/files/synthetic.txt",
+		"IPv4-mapped IPv6 literal":          "https://[::ffff:" + v4(203, 0, 113, 7).String() + "]/files/synthetic.txt",
+		"upper case localhost":              "https://LOCALHOST/files/synthetic.txt",
+		"IP literal with a trailing dot":    "https://" + v4(203, 0, 113, 7).String() + "./files/synthetic.txt",
+		"localhost with two trailing dots":  "https://localhost../files/synthetic.txt",
+		"IP literal with two trailing dots": "https://" + v4(203, 0, 113, 7).String() + "../files/synthetic.txt",
 	}
 	for name, location := range cases {
 		t.Run(name, func(t *testing.T) {

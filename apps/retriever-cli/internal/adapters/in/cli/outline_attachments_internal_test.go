@@ -189,7 +189,7 @@ func TestOutlineAttachmentsGetReportsAFailedDownload(t *testing.T) {
 
 	code, _, errOut := runRetriever(t, []string{"outline", "attachments", "get", cliAttachmentID, "--out", "out/x.bin"}, setup)
 
-	if code != 2 || !strings.Contains(errOut, "redirected the attachment to another host") || files.writtenTo != "" {
+	if code != 2 || !strings.Contains(errOut, "redirected the attachment in a way that is not followed") || files.writtenTo != "" {
 		t.Fatalf("exit %d, stderr %q, written to %q; want the refusal and no file", code, errOut, files.writtenTo)
 	}
 }

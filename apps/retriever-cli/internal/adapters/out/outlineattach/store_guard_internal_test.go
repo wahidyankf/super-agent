@@ -74,8 +74,9 @@ func TestGuardedDialUsesTheSourceHostInAnyFormWithoutLookup(t *testing.T) {
 	t.Parallel()
 
 	forms := map[string]string{
-		"upper case":   strings.ToUpper(testHost) + ":443",
-		"trailing dot": testHost + ".:443",
+		"upper case":        strings.ToUpper(testHost) + ":443",
+		"trailing dot":      testHost + ".:443",
+		"two trailing dots": testHost + "..:443",
 	}
 	for name, address := range forms {
 		t.Run(name, func(t *testing.T) {
@@ -192,5 +193,23 @@ func TestFileRequestCarriesNoCookieEvenWhenTheAPIClientHasAJar(t *testing.T) {
 	}
 	if len(storage.seen) != 1 || storage.seen[0].header.Get("Cookie") != "" {
 		t.Fatalf("storage requests = %d, cookie = %q; want one request with no cookie", len(storage.seen), storage.seen[0].header.Get("Cookie"))
+	}
+}
+
+// TestHostKeyTrimsEveryTrailingDot checks the form that the guard and the origin compare: lower case, with every trailing dot
+// removed, so a name with two trailing dots is the same host as the name with none.
+func TestHostKeyTrimsEveryTrailingDot(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]string{
+		"Docs.Example.Test":   "docs.example.test",
+		"docs.example.test.":  "docs.example.test",
+		"docs.example.test..": "docs.example.test",
+		"LOCALHOST..":         "localhost",
+	}
+	for host, want := range cases {
+		if got := hostKey(host); got != want {
+			t.Fatalf("hostKey(%q) = %q; want %q", host, got, want)
+		}
 	}
 }

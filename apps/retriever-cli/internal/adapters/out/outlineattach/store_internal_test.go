@@ -740,6 +740,8 @@ func TestAllowedAddressRefusesEveryNonPublicRange(t *testing.T) {
 		v4(0, 1, 2, 3), v4(100, 64, 0, 1), v4(100, 127, 255, 254), v4(240, 0, 0, 1), v4(255, 255, 255, 255),
 		nat64Of(v4(10, 0, 0, 1)), nat64Of(v4(127, 0, 0, 1)), nat64Of(v4(100, 64, 0, 1)),
 		sixToFourOf(v4(127, 0, 0, 1)), sixToFourOf(v4(10, 0, 0, 1)), sixToFourOf(v4(100, 64, 0, 1)), sixToFourOf(v4(169, 254, 1, 1)),
+		v4(198, 18, 0, 1), v4(198, 19, 255, 254), v4(192, 0, 0, 1), v4(192, 0, 0, 255), netip.AddrFrom16([16]byte{0: 0xfe, 1: 0xc0, 15: 1}),
+		sixToFourOf(v4(198, 18, 0, 1)),
 	}
 	for _, addr := range refused {
 		if allowedAddr(addr) {
@@ -747,7 +749,8 @@ func TestAllowedAddressRefusesEveryNonPublicRange(t *testing.T) {
 		}
 	}
 	if !allowedAddr(v4(198, 51, 100, 34)) || !allowedAddr(docAddr6()) ||
-		!allowedAddr(nat64Of(v4(198, 51, 100, 34))) || !allowedAddr(sixToFourOf(v4(198, 51, 100, 34))) {
+		!allowedAddr(nat64Of(v4(198, 51, 100, 34))) || !allowedAddr(sixToFourOf(v4(198, 51, 100, 34))) ||
+		!allowedAddr(v4(198, 20, 0, 1)) || !allowedAddr(v4(192, 0, 1, 1)) {
 		t.Fatal("a public address is refused")
 	}
 }

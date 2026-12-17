@@ -29,9 +29,9 @@ type RedirectSeam struct {
 	AllowAddr func(netip.Addr) bool
 }
 
-// hostKey returns a host name in the form that the guard compares: lower case, with no trailing dot.
+// hostKey returns a host name in the form that the guard compares: lower case, with every trailing dot removed.
 func hostKey(host string) string {
-	return strings.TrimSuffix(strings.ToLower(host), ".")
+	return strings.TrimRight(strings.ToLower(host), ".")
 }
 
 // portOf returns the port of a URL, with the default port of its scheme filled in.
@@ -134,24 +134,31 @@ func (s *Store) checkedDial(ctx context.Context, network, address string) (net.C
 	return s.dial(ctx, network, net.JoinHostPort(addrs[0].String(), port))
 }
 
-// The prefix lengths of the address check: the "this network" block, shared address space (RFC 6598), the reserved block, and
-// the IPv6 transition prefixes that carry an IPv4 address, the NAT64 well-known prefix (RFC 6052) and the 6to4 prefix (RFC 3056).
+// The prefix lengths of the address check: the "this network" block, shared address space (RFC 6598), benchmarking (RFC 2544),
+// the IETF protocol assignments block (RFC 6890), the reserved block, the deprecated IPv6 site-local prefix (RFC 3879), and the
+// IPv6 transition prefixes that carry an IPv4 address: the NAT64 well-known prefix (RFC 6052) and the 6to4 prefix (RFC 3056).
 const (
 	thisNetworkBits = 8
 	sharedBits      = 10
+	benchmarkBits   = 15
+	protocolBits    = 24
 	reservedBits    = 4
+	siteLocalBits   = 10
 	nat64Bits       = 96
 	sixToFourBits   = 16
 )
 
 // inRefusedRange reports whether addr is in a range that the check refuses beyond the standard classes: "this network", shared
-// address space, and the reserved range that holds the broadcast address. The prefixes are built from bytes, so the source
-// holds no literal address.
+// address space, benchmarking, the IETF protocol assignments block, the reserved range that holds the broadcast address, and the
+// deprecated IPv6 site-local prefix. The prefixes are built from bytes, so the source holds no literal address.
 func inRefusedRange(addr netip.Addr) bool {
 	for _, prefix := range []netip.Prefix{
 		netip.PrefixFrom(netip.AddrFrom4([4]byte{0, 0, 0, 0}), thisNetworkBits),
 		netip.PrefixFrom(netip.AddrFrom4([4]byte{100, 64, 0, 0}), sharedBits),
+		netip.PrefixFrom(netip.AddrFrom4([4]byte{198, 18, 0, 0}), benchmarkBits),
+		netip.PrefixFrom(netip.AddrFrom4([4]byte{192, 0, 0, 0}), protocolBits),
 		netip.PrefixFrom(netip.AddrFrom4([4]byte{240, 0, 0, 0}), reservedBits),
+		netip.PrefixFrom(netip.AddrFrom16([16]byte{0: 0xfe, 1: 0xc0}), siteLocalBits), //nolint:mnd // the bytes of fec0::/10
 	} {
 		if prefix.Contains(addr) {
 			return true

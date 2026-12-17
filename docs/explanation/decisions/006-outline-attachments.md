@@ -108,9 +108,11 @@ of D27 stand.
   not a name under `.localhost`, and it must carry no user information. The host comparison ignores case and a trailing
   dot. Each address that the name resolves to is checked when it is dialled. One refused address refuses the whole name,
   so a mixed answer is never dialled. Otherwise the connection uses the first address, by that address. A loopback,
-  private, link-local, unspecified, or multicast address is refused. So is an address in the shared address space (RFC
-  6598), the "this network" block, or the reserved block that holds the broadcast address. An IPv6 NAT64 address (RFC 6052) or 6to4 address (RFC 3056) is refused when its embedded IPv4 address is refused. Each refusal is
-  `attachment_url_refused`.
+  private, link-local, unspecified, or multicast address is refused. So is an address in the "this network" block, the
+  shared address space (RFC 6598), the benchmarking range (RFC 2544), the IETF protocol assignments block (RFC 6890), or
+  the reserved block that holds the broadcast address. An IPv6 NAT64 address (RFC 6052) or 6to4 address (RFC 3056) is
+  refused when its embedded IPv4 address is refused. The deprecated IPv6 site-local prefix (RFC 3879) is refused. Each
+  refusal is `attachment_url_refused`.
 - **D27c. Anonymous request.** The second request is built fresh and has no header. It carries no key, cookie, or
   Outline header. It uses a client with no proxy, no cookie jar, and no redirect. The signed address is not put in any
   output or error text.

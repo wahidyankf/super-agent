@@ -17,8 +17,9 @@ upgrade.
   The request to that host carries no credential. A failed reply from that host exits `2` with the new reason
   `retriever.outline.attachment_redirect_failed`. The other refusals of a redirect keep their reasons. See
   [ADR 006](docs/explanation/decisions/006-outline-attachments.md).
-- The address check refuses shared address space (RFC 6598), the "this network" block, the reserved block that holds the
-  broadcast address, and the NAT64 and 6to4 addresses whose embedded IPv4 address is refused.
+- The address check refuses the "this network" block, shared address space (RFC 6598), the benchmarking range (RFC
+  2544), the IETF protocol assignments block (RFC 6890), the reserved block that holds the broadcast address, the
+  deprecated IPv6 site-local prefix (RFC 3879), and the NAT64 and 6to4 addresses whose embedded IPv4 address is refused.
 - A same-host URL on another port is another origin. A download redirect to the same host name on another port gets the
   anonymous request, and the upload path sends no key to a same-host URL on another port. Before this change, an upload
   to the source's host on another port skipped the address check. Now the check applies to every host and port except

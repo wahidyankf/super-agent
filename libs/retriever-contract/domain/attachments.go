@@ -55,7 +55,7 @@ var (
 	// ErrAttachmentRedirectRefused reports a download redirect that the client does not follow: a status other than 302, 303, or
 	// 307 to another origin, and every redirect of the file request. A target that breaks the URL rules is refused first, as
 	// ErrAttachmentURLRefused.
-	ErrAttachmentRedirectRefused = errors.New("Outline redirected the attachment to another host, which is not followed") //nolint:staticcheck // ST1005: the text starts with the product name, and the CLI prints it as it is.
+	ErrAttachmentRedirectRefused = errors.New("Outline redirected the attachment in a way that is not followed") //nolint:staticcheck // ST1005: the text starts with the product name, and the CLI prints it as it is.
 	// ErrAttachmentRedirectFailed reports that the file at the address that Outline redirected a download to could not be
 	// read: a second redirect, a status that is not 2xx, or a file over the attachment limit. Its text names no address.
 	ErrAttachmentRedirectFailed = errors.New("the attachment could not be read from the address that Outline redirected to")
