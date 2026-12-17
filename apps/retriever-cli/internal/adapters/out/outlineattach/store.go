@@ -1,7 +1,8 @@
 // Package outlineattach is the outbound adapter of the Outline attachments. It sends the three requests of an attachment
 // over HTTPS: the create request that asks for an upload address, the send of the file to that address, and the download
 // redirect that names the bytes. The API key goes only to the source's own host. Every address that Outline sends is
-// checked before a request is made to it, and a redirect to another host is never followed.
+// checked before a request is made to it. A download may follow one redirect to another host, anonymously, under the rules
+// of redirect.go.
 package outlineattach
 
 import (
@@ -52,17 +53,24 @@ type Options struct {
 	Timeout time.Duration
 	Lookup  LookupFunc
 	Dial    DialFunc
+	// Redirect is the test-only seam of the download redirect. Production code leaves it nil: no environment variable sets it,
+	// and a wiring test checks that.
+	Redirect *RedirectSeam
 }
 
 // Store is the attachment store of one Outline source. It implements ports.AttachmentStore.
 type Store struct {
-	src     domain.Source
-	creds   ports.Credentials
-	base    *url.URL
-	trusted string
-	client  *http.Client
-	lookup  LookupFunc
-	dial    DialFunc
+	src         domain.Source
+	creds       ports.Credentials
+	base        *url.URL
+	trusted     string
+	trustedAddr string
+	origin      string
+	client      *http.Client
+	file        *http.Client
+	lookup      LookupFunc
+	dial        DialFunc
+	redirect    *RedirectSeam
 }
 
 var _ ports.AttachmentStore = (*Store)(nil)
@@ -77,8 +85,13 @@ func New(src domain.Source, creds ports.Credentials, opts Options) (*Store, erro
 	if opts.Client == nil && (opts.Lookup == nil || opts.Dial == nil) {
 		return nil, errNoNetwork
 	}
-	store := &Store{src: src, creds: creds, base: base, trusted: base.Hostname(), lookup: opts.Lookup, dial: opts.Dial}
+	store := &Store{
+		src: src, creds: creds, base: base, trusted: hostKey(base.Hostname()),
+		trustedAddr: net.JoinHostPort(hostKey(base.Hostname()), portOf(base)), origin: originOf(base), lookup: opts.Lookup,
+		dial: opts.Dial, redirect: opts.Redirect,
+	}
 	store.client = clientFor(opts, store.guardedDial)
+	store.file = fileClientFor(opts.Redirect, store.checkedDial, store.client.Timeout)
 	return store, nil
 }
 
@@ -93,7 +106,7 @@ func trustedBase(src domain.Source, seamBase string) (*url.URL, error) {
 	switch {
 	case err != nil:
 		return nil, domain.ErrInvalidEndpoint
-	case base.Scheme != "https":
+	case base.Scheme != schemeHTTPS:
 		return nil, domain.ErrHTTPSRequired
 	case base.Host == "" || base.User != nil:
 		return nil, domain.ErrInvalidEndpoint
@@ -251,8 +264,8 @@ func quoteField(s string) string {
 	return strings.NewReplacer("\\", "\\\\", "\"", "\\\"").Replace(s)
 }
 
-// DownloadAttachment fetches the bytes of one attachment. The API answers with a redirect to the file. The redirect is
-// followed only to the source's own host, and that file is read up to the attachment limit.
+// DownloadAttachment fetches the bytes of one attachment. The API answers with a redirect to the file. A redirect to the
+// source's own origin is followed to the file with the key. A redirect to another host is followed once, anonymously.
 func (s *Store) DownloadAttachment(ctx context.Context, id domain.AttachmentID) ([]byte, error) {
 	target := s.apiURL("attachments.redirect", url.Values{"id": {id.String()}})
 	resp, err := s.send(ctx, http.MethodGet, target, nil, "")
@@ -271,28 +284,34 @@ func (s *Store) DownloadAttachment(ctx context.Context, id domain.AttachmentID) 
 	if err != nil {
 		return nil, err
 	}
-	return s.fetchFile(ctx, next)
+	if s.isOwn(next) {
+		return s.fetchFile(ctx, next)
+	}
+	return s.fetchRedirect(ctx, resp.StatusCode, next)
 }
 
-// redirectTarget resolves the redirect address against the request that answered it. The address must pass the URL
-// rules, and it must name the source's own host.
+// redirectTarget resolves the redirect address against the request that answered it. An address with the source's own
+// origin must pass the URL rules. Any other address must pass the rules of a redirect to another host.
 func (s *Store) redirectTarget(from *url.URL, location string) (*url.URL, error) {
 	ref, err := url.Parse(location)
 	if err != nil {
 		return nil, domain.ErrAttachmentURLRefused
 	}
 	next := from.ResolveReference(ref)
-	if err := checkURL(next, s.trusted); err != nil {
-		return nil, err
+	if s.isOwn(next) {
+		if err := checkURL(next, s.trusted); err != nil {
+			return nil, err
+		}
+		return next, nil
 	}
-	if next.Hostname() != s.trusted {
-		return nil, domain.ErrAttachmentRedirectRefused
+	if err := s.checkRedirectTarget(next); err != nil {
+		return nil, err
 	}
 	return next, nil
 }
 
-// fetchFile reads the file at the address. A redirect is refused, a declared length over the limit is refused before the
-// body is read, and the body is read no further than the limit plus one byte.
+// fetchFile reads the file at the source's own origin. A redirect is refused, a declared length over the limit is refused
+// before the body is read, and the body is read no further than the limit plus one byte.
 func (s *Store) fetchFile(ctx context.Context, target *url.URL) ([]byte, error) {
 	resp, err := s.send(ctx, http.MethodGet, target, nil, "")
 	if err != nil {
@@ -329,7 +348,7 @@ func (s *Store) send(ctx context.Context, method string, target *url.URL, body i
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	if target.Hostname() == s.trusted {
+	if s.isOwn(target) {
 		key, keyErr := s.creds.APIKey(s.src.Credential())
 		if keyErr != nil {
 			return nil, keyErr
@@ -364,36 +383,27 @@ func (s *Store) apiURL(method string, query url.Values) *url.URL {
 	return &target
 }
 
-// guardedDial dials one host name of a request. The source's own host is dialled by name. Any other host name is resolved,
-// and each address that passes allowedAddr is dialled by that address, so a name cannot be rebound to a refused one.
+// guardedDial dials one host name of an API request. The source's own host and port are dialled by name, because the source
+// may be a host on a private network that the operator chose. Any other host or port goes through checkedDial.
 func (s *Store) guardedDial(ctx context.Context, network, address string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, domain.ErrUnreachable
 	}
-	if host == s.trusted {
+	if net.JoinHostPort(hostKey(host), port) == s.trustedAddr {
 		return s.dial(ctx, network, address)
 	}
-	addrs, err := s.lookup(ctx, host)
-	if err != nil {
-		return nil, domain.ErrUnreachable
-	}
-	for _, addr := range addrs {
-		if allowedAddr(addr) {
-			return s.dial(ctx, network, net.JoinHostPort(addr.String(), port))
-		}
-	}
-	return nil, domain.ErrAttachmentURLRefused
+	return s.checkedDial(ctx, network, address)
 }
 
 // checkURL applies the URL rules to an address that Outline sent: HTTPS, a host, and no user information. A loopback,
 // private, link-local, unspecified, or multicast IP address is refused unless it is the trusted host. A host name is
 // checked again when it is dialled.
 func checkURL(target *url.URL, trusted string) error {
-	if target.Scheme != "https" || target.User != nil || target.Host == "" {
+	if target.Scheme != schemeHTTPS || target.User != nil || target.Host == "" {
 		return domain.ErrAttachmentURLRefused
 	}
-	host := target.Hostname()
+	host := hostKey(target.Hostname())
 	if host == trusted {
 		return nil
 	}
@@ -401,15 +411,6 @@ func checkURL(target *url.URL, trusted string) error {
 		return domain.ErrAttachmentURLRefused
 	}
 	return nil
-}
-
-// allowedAddr is the dial-time address check. It refuses a loopback, private, unspecified, link-local, or multicast address
-// and passes every other address. Reserved and documentation ranges are not listed, so they pass; they are not routed, so a
-// dial to one fails. The check is a refusal list, not an allowlist of routable addresses.
-func allowedAddr(addr netip.Addr) bool {
-	addr = addr.Unmap()
-	return !addr.IsLoopback() && !addr.IsPrivate() && !addr.IsUnspecified() && !addr.IsMulticast() &&
-		!addr.IsLinkLocalUnicast() && !addr.IsLinkLocalMulticast() && !addr.IsInterfaceLocalMulticast()
 }
 
 // readCapped reads at most limit bytes, and a longer reply is ErrReplyTooLarge.

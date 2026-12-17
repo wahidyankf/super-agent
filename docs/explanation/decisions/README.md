@@ -39,6 +39,8 @@ folder existed, the repository kept no decision records, so the first one starts
 - [ADR 006: Outline attachments](./006-outline-attachments.md) records two commands that download an Outline
   attachment to a file and upload a file as an attachment, with URL and local-path rules. It keeps the spec engine
   closed, and it gives neither command an MCP tool.
+- [Companion pages of ADR 006](./006-outline-attachments/) hold the threat model of the redirect that the decision
+  update of 2026-12-17 allows.
 
 ## Form of a record
 

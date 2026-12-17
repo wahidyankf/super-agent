@@ -28,8 +28,8 @@ func docAddr6() netip.Addr {
 }
 
 // withUserInfo returns a URL that carries user information, assembled from its parts.
-func withUserInfo(scheme, host, path string) string {
-	return scheme + "://" + "user" + ":" + "pass" + "@" + host + path
+func withUserInfo(host, path string) string {
+	return schemeHTTPS + "://" + "user" + ":" + "pass" + "@" + host + path
 }
 
 const (
@@ -172,25 +172,6 @@ func TestDownloadFetchesTheRedirectThenTheSameHostOnce(t *testing.T) {
 	}
 }
 
-// TestDownloadRefusesARedirectToAnotherHost checks that a redirect to another host is not followed, and that no request
-// reaches that host.
-func TestDownloadRefusesARedirectToAnotherHost(t *testing.T) {
-	t.Parallel()
-
-	transport := &fakeTransport{handle: func(int, *http.Request) (*http.Response, error) {
-		return reply(http.StatusFound, map[string]string{"Location": "https://files.example.test/synthetic.txt"}, ""), nil
-	}}
-	store := newStore(t, transport, fakeCreds{})
-
-	_, err := store.DownloadAttachment(context.Background(), mustAttachmentID(t))
-	if !errors.Is(err, domain.ErrAttachmentRedirectRefused) {
-		t.Fatalf("error = %v; want ErrAttachmentRedirectRefused", err)
-	}
-	if len(transport.seen) != 1 {
-		t.Fatalf("requests = %d; want only the redirect request", len(transport.seen))
-	}
-}
-
 // TestDownloadRefusesABadRedirectAddress checks the URL rules on a redirect: plain HTTP, user information, a private
 // address, and an address that does not parse are refused before any request is sent to them.
 func TestDownloadRefusesABadRedirectAddress(t *testing.T) {
@@ -198,7 +179,7 @@ func TestDownloadRefusesABadRedirectAddress(t *testing.T) {
 
 	cases := map[string]string{
 		"plain http":       "http://" + testHost + "/files/x",
-		"user information": withUserInfo("https", testHost, "/files/x"),
+		"user information": withUserInfo(testHost, "/files/x"),
 		"private address":  "https://" + v4(10, 0, 0, 5).String() + "/files/x",
 		"loopback address": "https://" + v4(127, 0, 0, 1).String() + "/files/x",
 	}
@@ -539,7 +520,7 @@ func TestUploadRefusesABadAddressBeforeAnyRequest(t *testing.T) {
 
 	cases := map[string]string{
 		"plain http":       "http://uploads.example.test/bucket",
-		"user information": withUserInfo("https", "uploads.example.test", "/bucket"),
+		"user information": withUserInfo("uploads.example.test", "/bucket"),
 		"private address":  "https://" + v4(192, 168, 1, 10).String() + "/bucket",
 		"link local":       "https://" + v4(169, 254, 10, 10).String() + "/bucket",
 		"empty host":       "https:///bucket",
@@ -699,7 +680,7 @@ func TestGuardedDialRefusesAPrivateResolvedAddress(t *testing.T) {
 func TestGuardedDialDialsThePublicAddressItChecked(t *testing.T) {
 	t.Parallel()
 
-	lookup := &fakeLookup{addrs: []netip.Addr{v4(10, 0, 0, 7), v4(198, 51, 100, 34)}}
+	lookup := &fakeLookup{addrs: []netip.Addr{v4(198, 51, 100, 34)}}
 	dial := &fakeDial{err: errors.New("stop")}
 	_, _ = guardedStore(t, lookup, dial).guardedDial(context.Background(), "tcp", "uploads.example.test:443") //nolint:errcheck // the dial is the failure the test expects; the test checks the address it dialled
 	if dial.addr != v4(198, 51, 100, 34).String()+":443" {
@@ -756,13 +737,17 @@ func TestAllowedAddressRefusesEveryNonPublicRange(t *testing.T) {
 		netip.IPv6Loopback(), netip.AddrFrom16([16]byte{0: 0xfc, 15: 1}), netip.AddrFrom16([16]byte{0: 0xfe, 1: 0x80, 15: 1}),
 		netip.IPv6Unspecified(), netip.AddrFrom16([16]byte{0: 0xff, 1: 0x02, 15: 1}),
 		netip.AddrFrom16([16]byte{10: 0xff, 11: 0xff, 12: 10, 15: 1}),
+		v4(0, 1, 2, 3), v4(100, 64, 0, 1), v4(100, 127, 255, 254), v4(240, 0, 0, 1), v4(255, 255, 255, 255),
+		nat64Of(v4(10, 0, 0, 1)), nat64Of(v4(127, 0, 0, 1)), nat64Of(v4(100, 64, 0, 1)),
+		sixToFourOf(v4(127, 0, 0, 1)), sixToFourOf(v4(10, 0, 0, 1)), sixToFourOf(v4(100, 64, 0, 1)), sixToFourOf(v4(169, 254, 1, 1)),
 	}
 	for _, addr := range refused {
 		if allowedAddr(addr) {
 			t.Fatalf("%s is allowed; want refused", addr)
 		}
 	}
-	if !allowedAddr(v4(198, 51, 100, 34)) || !allowedAddr(docAddr6()) {
+	if !allowedAddr(v4(198, 51, 100, 34)) || !allowedAddr(docAddr6()) ||
+		!allowedAddr(nat64Of(v4(198, 51, 100, 34))) || !allowedAddr(sixToFourOf(v4(198, 51, 100, 34))) {
 		t.Fatal("a public address is refused")
 	}
 }

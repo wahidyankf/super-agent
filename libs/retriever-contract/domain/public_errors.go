@@ -70,7 +70,7 @@ func publicErrorsTail() []error {
 	return []error{
 		ErrInvalidReason, ErrInvalidEmail, ErrReadOnly,
 		ErrInvalidAttachmentID, ErrInvalidContentType, ErrAttachmentTooLarge, ErrAttachmentURLRefused,
-		ErrAttachmentRedirectRefused, ErrLocalPathRefused, ErrLocalFileUnavailable, ErrAttachmentWriteFailed,
+		ErrAttachmentRedirectRefused, ErrAttachmentRedirectFailed, ErrLocalPathRefused, ErrLocalFileUnavailable, ErrAttachmentWriteFailed,
 		ErrAttachmentUploadFailed,
 	}
 }

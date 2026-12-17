@@ -11,8 +11,8 @@ import (
 	"testing"
 )
 
-// The end-to-end level runs the feature files against the built binary. spec-connectors.feature carries two end-to-end
-// exemptions, so its non-exempt scenarios are named below one by one; a `*` there would also cover the exempt ones (B06).
+// The end-to-end level runs the feature files against the built binary. spec-connectors.feature and outline-attachments.feature
+// carry end-to-end exemptions, so their non-exempt scenarios are named below one by one; a `*` there would also cover the exempt ones (B06).
 // Every other feature runs in full at this level.
 //
 // @scenario specs/behaviours/catalog/config-discovery.feature: *
@@ -37,7 +37,18 @@ import (
 // @scenario specs/behaviours/jira/jira-operations.feature: *
 // @scenario specs/behaviours/kiwi/kiwi-operations.feature: *
 // @scenario specs/behaviours/mcp/mcp-server.feature: *
-// @scenario specs/behaviours/outline/outline-attachments.feature: *
+// @scenario specs/behaviours/outline/outline-attachments.feature: Downloading an attachment writes its bytes to the file named by --out
+// @scenario specs/behaviours/outline/outline-attachments.feature: A read-only run still downloads an attachment, because a download changes nothing in the wiki
+// @scenario specs/behaviours/outline/outline-attachments.feature: A download refuses an --out path that names an existing folder, before any request
+// @scenario specs/behaviours/outline/outline-attachments.feature: A download refuses a redirect to a private network address and never shows the signed address
+// @scenario specs/behaviours/outline/outline-attachments.feature: An upload creates the attachment and sends the file once to its upload address
+// @scenario specs/behaviours/outline/outline-attachments.feature: A read-only run refuses an upload before any request
+// @scenario specs/behaviours/outline/outline-attachments.feature: A dry run of an upload plans the change and sends no request
+// @scenario specs/behaviours/outline/outline-attachments.feature: An upload over the attachment size limit is refused before any request
+// @scenario specs/behaviours/outline/outline-attachments.feature: An upload whose upload address names a private address is refused before the file is sent
+// @scenario specs/behaviours/outline/outline-attachments.feature: An upload of a file that does not exist is refused before any request
+// @scenario specs/behaviours/outline/outline-attachments.feature: The API key never appears in the output of a download or an upload
+// @scenario specs/behaviours/outline/outline-attachments.feature: A redirect to plain HTTP on another host is refused before any request is sent to that host
 // @scenario specs/behaviours/outline/outline-critical-actions.feature: *
 // @scenario specs/behaviours/outline/outline-reads.feature: *
 // @scenario specs/behaviours/outline/outline-redaction.feature: *

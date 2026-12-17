@@ -238,8 +238,8 @@ code defines each one.
 The reason list is closed. A new failure adds a reason, and an existing reason keeps its meaning.
 
 The attachment commands add these reasons, under the area `outline`: `invalid_attachment_id`, `invalid_content_type`,
-`attachment_too_large`, `attachment_url_refused`, `attachment_redirect_refused`, `local_path_refused`,
-`local_file_unavailable`, `attachment_write_failed`, and `attachment_upload_failed`.
+`attachment_too_large`, `attachment_url_refused`, `attachment_redirect_refused`, `attachment_redirect_failed`,
+`local_path_refused`, `local_file_unavailable`, `attachment_write_failed`, and `attachment_upload_failed`.
 
 ## Related
 

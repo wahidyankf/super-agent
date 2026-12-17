@@ -14,7 +14,7 @@ import (
 // any request, because only a plain HTTPS host can receive the key.
 func TestNewRefusesABaseWithUserInfoOrNoHost(t *testing.T) {
 	t.Parallel()
-	for _, base := range []string{withUserInfo("https", v4(127, 0, 0, 1).String(), ""), "https:///files"} {
+	for _, base := range []string{withUserInfo(v4(127, 0, 0, 1).String(), ""), "https:///files"} {
 		_, err := New(testSource(t), fakeCreds{}, Options{Base: base, Client: &http.Client{}})
 		if !errors.Is(err, domain.ErrInvalidEndpoint) {
 			t.Fatalf("New(%q) error = %v; want ErrInvalidEndpoint", base, err)

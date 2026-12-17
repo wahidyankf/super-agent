@@ -173,6 +173,7 @@ var errorReasons = []struct {
 	{domain.ErrAttachmentTooLarge, "attachment_too_large"},
 	{domain.ErrAttachmentURLRefused, "attachment_url_refused"},
 	{domain.ErrAttachmentRedirectRefused, "attachment_redirect_refused"},
+	{domain.ErrAttachmentRedirectFailed, "attachment_redirect_failed"},
 	{domain.ErrLocalPathRefused, "local_path_refused"},
 	{domain.ErrLocalFileUnavailable, "local_file_unavailable"},
 	{domain.ErrAttachmentWriteFailed, "attachment_write_failed"},

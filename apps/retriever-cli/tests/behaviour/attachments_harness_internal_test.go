@@ -29,7 +29,7 @@ func (h harnessAttachments) Store(src domain.Source) (ports.AttachmentStore, err
 		return nil, errNoAttachmentNetwork
 	}
 	store, err := outlineattach.New(src, h.creds, outlineattach.Options{
-		Base: h.seam.base, Client: h.seam.client, Timeout: h.seam.timeout,
+		Base: h.seam.base, Client: h.seam.client, Timeout: h.seam.timeout, Redirect: h.seam.redirect,
 	})
 	if err != nil {
 		return nil, err

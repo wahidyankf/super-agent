@@ -42,8 +42,10 @@ type runResult struct {
 
 // world is the state of one scenario. It is created fresh for every scenario, so no state leaks between scenarios.
 type world struct {
-	level level
-	outer *testing.T
+	// storage is the storage host of a download, created by the first step that names it.
+	storage *storageStub
+	level   level
+	outer   *testing.T
 	// be keeps the scenario's files, working directory, and environment, and runs its production adapters.
 	be backend
 
