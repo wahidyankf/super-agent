@@ -41,7 +41,7 @@ surface, so a commit or a push never waits on it.
 
 ## Registry gates
 
-These gates are declared in the `gates` section of `repo-config.yml`. None of them runs a test.
+These gates are declared in the `gates` section of `repo-config.yml`, including the regression tests for the checkers.
 
 | Gate                           | Surface      | Scope         | Command                                              |
 | ------------------------------ | ------------ | ------------- | ---------------------------------------------------- |
@@ -66,7 +66,14 @@ These gates are declared in the `gates` section of `repo-config.yml`. None of th
 | `governance-vendor`            | pull-request | whole tree    | `./rhino governance vendor validate`                 |
 | `env-validate`                 | pull-request | whole tree    | `./rhino env validate`                               |
 | `convention-emoji`             | pull-request | whole tree    | `./rhino convention emoji validate`                  |
-| `markdownlint`                 | pull-request | whole tree    | `npx --no markdownlint-cli2 "**/*.md"`               |
+| `markdownlint`                 | pull-request | whole tree    | `pnpm exec markdownlint-cli2 "**/*.md"`              |
+| `js-toolchain`                 | pull-request | whole tree    | `node scripts/check-js-toolchain.mjs`                |
+| `js-toolchain-tests`           | pull-request | fixtures      | `node --test scripts/check-js-toolchain.test.mjs`    |
+| `format-staged-tests`          | pull-request | fixtures      | `bash scripts/format-staged.test.sh`                 |
+| `js-lint`                      | pull-request | whole tree    | Strict type-aware Oxlint command below               |
+| `js-typecheck`                 | pull-request | whole tree    | `pnpm exec tsc -p tsconfig.json`                     |
+| `js-audit`                     | pull-request | locked graph  | `pnpm audit --audit-level=low`                       |
+| `format-check`                 | pull-request | whole tree    | `./scripts/format-safe --check .`                    |
 | `md-readme-index`              | pull-request | whole tree    | `./rhino md readme-index validate`                   |
 | `md-internal-link`             | pull-request | whole tree    | `./rhino md internal-link validate`                  |
 | `md-heading-hierarchy`         | pull-request | whole tree    | `./rhino md heading-hierarchy validate`              |
@@ -81,6 +88,7 @@ These gates are declared in the `gates` section of `repo-config.yml`. None of th
   verifies that the tree is clean.
 - `public-safety-range` on `pre-push` screens the commits that the push publishes. On `pull-request` it screens the
   commit range from `--base` to `--head`.
+- `js-lint` runs Oxlint with `-c .oxlintrc.json --deny-warnings --type-aware --report-unused-disable-directives .`.
 - `commit-history` lints each commit of the range on its own. `commit-message` on `pull-request` runs once for each
   message in the range.
 - `shellcheck` and `actionlint` lint the changed shell scripts and workflows.

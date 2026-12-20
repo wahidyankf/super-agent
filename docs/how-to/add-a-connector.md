@@ -115,10 +115,10 @@ binds, and `./rhino behaviour coverage validate` checks the bindings. The
 Run the new module's targets from the repository root:
 
 ```sh
-npx nx run retriever-connector-<name>:lint
-npx nx run retriever-connector-<name>:typecheck
-npx nx run retriever-connector-<name>:test:unit
-npx nx run retriever-connector-<name>:test:integration
+pnpm exec nx run retriever-connector-<name>:lint
+pnpm exec nx run retriever-connector-<name>:typecheck
+pnpm exec nx run retriever-connector-<name>:test:unit
+pnpm exec nx run retriever-connector-<name>:test:integration
 ```
 
 Then run the app's `test:unit`, `test:conformance`, and `test:behaviour:coverage` targets, and the pull-request gate, as

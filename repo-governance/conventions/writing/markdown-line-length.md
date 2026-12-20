@@ -24,4 +24,4 @@ Keep each markdown line within 120 columns. The limit covers prose, list items, 
 ## Enforcement
 
 The markdown linter disables its own line-length rule, so this convention is checked by review and by the formatter. The
-formatter settings live in `.prettierrc.json`. Keep the width there in step with this page.
+formatter settings live in `.oxfmtrc.json`. Keep the width there in step with this page.

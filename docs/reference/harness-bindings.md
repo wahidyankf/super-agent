@@ -33,7 +33,7 @@ Binding](../../repo-governance/conventions/structure/multi-harness-binding.md). 
 ## Generation hooks
 
 [`scripts/generate-local-adapters.sh`](../../scripts/generate-local-adapters.sh) runs after a merge and a branch
-checkout (the Git hooks), after `npm install` (the `prepare` script), and at the session start of the harnesses above.
+checkout (the Git hooks), after `pnpm install --frozen-lockfile` (the `prepare` script), and at the session start of the harnesses above.
 It writes only the machine-local families, does nothing in CI, and never fails its caller: on a failure it prints one
 warning with the command to run by hand.
 

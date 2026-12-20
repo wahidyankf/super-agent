@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Use a fixed data-only configuration for both snapshot and whole-tree formatting.
+set -euo pipefail
+source ./scripts/format-path-check.sh
+for argument in "$@"; do
+	case "$argument" in
+	--check | --write | --list-different) ;;
+	-*)
+		printf 'Unsupported formatter option\n' >&2
+		exit 1
+		;;
+	*) validate_format_path "$argument" || {
+		printf 'Unsafe formatter path\n' >&2
+		exit 1
+	} ;;
+	esac
+done
+format_dir=$(mktemp -d "${TMPDIR:-/tmp}/super-oxfmt.XXXXXX")
+format_config="$format_dir/config.json"
+trap 'rm -f -- "$format_config"; rmdir -- "$format_dir"' EXIT
+node -e '
+const fs = require("node:fs");
+const input = ".oxfmtrc.json";
+const fd = fs.openSync(input, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+const stat = fs.fstatSync(fd);
+if (!stat.isFile()) throw new Error("Unsafe formatter configuration");
+const config = JSON.parse(fs.readFileSync(fd, "utf8"));
+fs.closeSync(fd);
+if (!config || Array.isArray(config) || typeof config !== "object" ||
+    Object.keys(config).some((key) => !["printWidth", "proseWrap"].includes(key)) ||
+    !Number.isInteger(config.printWidth) || config.printWidth < 1 || config.printWidth > 320 ||
+    !["always", "never", "preserve"].includes(config.proseWrap)) {
+  throw new Error("Unsafe formatter configuration");
+}
+process.stdout.write(JSON.stringify(config));
+' >"$format_config"
+ignore_args=()
+for ignore_file in .gitignore .oxfmtignore; do
+	[[ ! -L "$ignore_file" ]] || {
+		printf 'Unsafe formatter ignore file\n' >&2
+		exit 1
+	}
+	if [[ -e "$ignore_file" ]]; then
+		[[ -f "$ignore_file" ]] || {
+			printf 'Unsafe formatter ignore file\n' >&2
+			exit 1
+		}
+		ignore_args+=(--ignore-path "$ignore_file")
+	fi
+done
+oxfmt --config "$format_config" --disable-nested-config --no-error-on-unmatched-pattern \
+	"${ignore_args[@]}" "$@"

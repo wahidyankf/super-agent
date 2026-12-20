@@ -67,6 +67,16 @@ await expect("block", "grep", { pattern: "x", path: ".env" });
 // The written policy protects every folder named credentials, the public behaviour specs included.
 await expect("block", "read", { path: "specs/behaviours/credentials/credentials.feature" });
 
+// The existing glob language uses legacy case folding and UTF-16 code units. The Unicode regexp flag would change
+// both the long-s case and the meaning of a single-character wildcard on a supplementary code point.
+await expect("allow", "read", { path: "\u017Fecrets/token" }, "literal long-s directory, not the ASCII name");
+const { decide } = await import(pathToFileURL(join(root, "scripts/agent-secret-guard.mjs")).href);
+const wildcardPolicy = { protected_paths: ["**/x?y"], allowed_paths: [] };
+if (decide({ tool_name: "read", tool_input: { path: "x\u{1F600}y" } }, wildcardPolicy, root))
+  fail("a single UTF-16 wildcard matches a supplementary character");
+if (!decide({ tool_name: "read", tool_input: { path: "xay" } }, wildcardPolicy, root))
+  fail("a single UTF-16 wildcard does not match one ASCII character");
+
 // grep runs only without an including glob. A glob that starts with ! only excludes.
 async function globs(want, list) {
   for (const glob of list) await expect(want, "grep", { pattern: "x", glob });
@@ -121,7 +131,7 @@ await expect("block", "powershell", { command: "cat .env" });
 await expect("block", "custom_reader", { path: ".env" });
 await expect("block", "custom_reader", { file_path: "secrets/token" });
 // This repository tracks no compute guard hook, so the extension judges paths only.
-await expect("allow", "bash", { command: "npm ci" });
+await expect("allow", "bash", { command: "pnpm install --frozen-lockfile" });
 
 // A policy or classifier that cannot be loaded refuses every call.
 const policyPath = join(root, ".agents/agent-policy.json");

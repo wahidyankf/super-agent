@@ -27,7 +27,7 @@ the go command accepts the pairing.
 ## Tools
 
 - Linters and generators are pinned as Go tool dependencies with the `tool` directive in `go.mod`. Run them with `go
-tool <name>`. Nothing is installed globally.
+  tool <name>`. Nothing is installed globally.
 - Adding a dependency follows the [dependency bump policy](../../workflow/dependency-bump-policy.md). The lock file is
   committed with the change.
 - Each module's `lint` target runs `golangci-lint` with the module's strict `.golangci.yml` at zero findings, then

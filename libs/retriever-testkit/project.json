@@ -118,10 +118,10 @@
       "executor": "nx:run-commands",
       "options": {
         "commands": [
-          { "command": "npm exec -- nx run retriever-testkit:typecheck", "forwardAllArgs": false },
-          { "command": "npm exec -- nx run retriever-testkit:lint", "forwardAllArgs": false },
-          { "command": "npm exec -- nx run retriever-testkit:test:unit", "forwardAllArgs": false },
-          { "command": "npm exec -- nx run retriever-testkit:test:behaviour:coverage", "forwardAllArgs": false }
+          { "command": "pnpm exec nx run retriever-testkit:typecheck", "forwardAllArgs": false },
+          { "command": "pnpm exec nx run retriever-testkit:lint", "forwardAllArgs": false },
+          { "command": "pnpm exec nx run retriever-testkit:test:unit", "forwardAllArgs": false },
+          { "command": "pnpm exec nx run retriever-testkit:test:behaviour:coverage", "forwardAllArgs": false }
         ],
         "parallel": false,
         "forwardAllArgs": false

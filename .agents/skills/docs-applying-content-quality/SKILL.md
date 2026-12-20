@@ -182,13 +182,13 @@ Before publishing any markdown content, verify:
 **Wrong**:
 
 ```text
-npm install
+pnpm install --frozen-lockfile
 ```
 
 **Right**:
 
 ```bash
-npm install
+pnpm install --frozen-lockfile
 ```
 
 ---

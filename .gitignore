@@ -1,9 +1,8 @@
 # Dependencies
 node_modules/
 yarn.lock
-pnpm-lock.yaml
 
-# Husky runtime directory, written by `npm install` (package-lock.json is tracked)
+# Husky runtime directory, written by the package manager prepare script
 .husky/_/
 
 # Build outputs

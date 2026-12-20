@@ -85,9 +85,9 @@ toolchains:
   entries:
     - { id: git, executable: git, probe: [--version], required: true }
     - { id: node, executable: node, probe: [--version], required: true }
-    - { id: npm, executable: npm, probe: [--version], required: true }
+    - { id: pnpm, executable: pnpm, probe: [--version], required: true }
     # Native binaries the declared gates invoke from PATH. The formatter and markdown linters come from the
-    # npm lock file; base utilities are not declared.
+    # pnpm lock file; base utilities are not declared.
     - { id: bash, executable: bash, probe: [--version], required: true }
     - { id: curl, executable: curl, probe: [--version], required: true }
     - { id: jq, executable: jq, probe: [--version], required: true }
@@ -1007,6 +1007,56 @@ gates:
             staged:
               source: explicit-range
               range: explicit
+    - id: js-toolchain
+      type: check
+      command: { executable: node, args: [{ literal: scripts/check-js-toolchain.mjs }] }
+      run-on:
+        pull-request: { reason: "Check the declared JavaScript toolchain." }
+    - id: js-toolchain-tests
+      type: check
+      command: { executable: node, args: [{ literal: --test }, { literal: scripts/check-js-toolchain.test.mjs }] }
+      run-on:
+        pull-request: { reason: "Verify the toolchain checker rejects unsupported exceptions." }
+    - id: format-staged-tests
+      type: check
+      command: { executable: bash, args: [{ literal: scripts/format-staged.test.sh }] }
+      run-on:
+        pull-request: { reason: "Verify selected formatting and configuration isolation." }
+    - id: js-lint
+      type: check
+      command:
+        {
+          executable: pnpm,
+          args:
+            [
+              { literal: exec },
+              { literal: oxlint },
+              { literal: -c },
+              { literal: .oxlintrc.json },
+              { literal: --deny-warnings },
+              { literal: --type-aware },
+              { literal: --report-unused-disable-directives },
+              { literal: . },
+            ],
+        }
+      run-on:
+        pull-request: { reason: "Run the strict JavaScript and TypeScript linter." }
+    - id: js-typecheck
+      type: check
+      command:
+        { executable: pnpm, args: [{ literal: exec }, { literal: tsc }, { literal: -p }, { literal: tsconfig.json }] }
+      run-on:
+        pull-request: { reason: "Type-check JavaScript and TypeScript sources." }
+    - id: js-audit
+      type: check
+      command: { executable: pnpm, args: [{ literal: audit }, { literal: --audit-level=low }] }
+      run-on:
+        pull-request: { reason: "Audit the complete dependency graph." }
+    - id: format-check
+      type: check
+      command: { executable: ./scripts/format-safe, args: [{ literal: --check }, { literal: . }] }
+      run-on:
+        pull-request: { reason: "Check repository formatting." }
     - id: tracked-paths
       type: check
       command:
@@ -1090,9 +1140,9 @@ gates:
     - id: markdownlint
       type: check
       command:
-        executable: npx
+        executable: pnpm
         args:
-          - literal: --no
+          - literal: exec
           - literal: markdownlint-cli2
           - literal: "**/*.md"
       run-on:

@@ -74,7 +74,7 @@ of `v0.4.0` apply to this release too, so they are repeated under Breaking below
   `agent-context.local.yml`; copy `agent-context.local.example.yml` to start it.
 - **Breaking**: contributor tooling: agent adapters are no longer committed. A pull removes the formerly tracked copies,
   and the new Git hooks generate them again. If a checkout has no hooks, or the hook warns, run `./rhino
-harness adapters generate`.
+  harness adapters generate`.
 
 ## v0.4.0
 
@@ -140,7 +140,7 @@ Use `v0.4.1`, which ships the same changes.
   `agent-context.local.yml`; copy `agent-context.local.example.yml` to start it.
 - **Breaking**: contributor tooling: agent adapters are no longer committed. A pull removes the formerly tracked copies,
   and the new Git hooks generate them again. If a checkout has no hooks, or the hook warns, run `./rhino
-harness adapters generate`.
+  harness adapters generate`.
 
 ### Changed
 

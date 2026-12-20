@@ -18,10 +18,12 @@ super-agent runs its checks through two tools:
 
 ## Bootstrap a checkout
 
-Install the npm packages once, through HIPPO. The Markdown and formatting gates need them:
+Install the pinned Node.js and pnpm toolchain through mise, then install the frozen workspace through HIPPO. The
+Markdown, lint and formatting gates need these dependencies.
 
 ```sh
-./hippo run --class ephemeral --resource-tier standard --disk-path . -- npm install
+mise install
+./hippo run --class transactional --resource-tier standard --disk-path . -- pnpm install --frozen-lockfile
 ```
 
 The `prepare` script then installs the Husky Git hooks and generates this machine's agent adapters. If it warns that it
@@ -32,8 +34,8 @@ scripts/check-hooks-installed.sh
 ```
 
 The check prints `Git hooks: installed` and exits `0` when `core.hooksPath` names `.husky/_` and the three hook files
-are present and executable. Otherwise it prints one line per failed condition and exits `1`. Run `npm install` again to
-repair a failed install. CI runs `npm ci --ignore-scripts`, which installs no hooks, so the check is for a contributor's
+are present and executable. Otherwise it prints one line per failed condition and exits `1`. Run the frozen pnpm install
+again to repair a failed install. CI skips install scripts and therefore does not install hooks, so the check is for a contributor's
 checkout only.
 
 ## Run the pull-request surface

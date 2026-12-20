@@ -20,7 +20,7 @@
     {
       "id": "skill/docs-applying-content-quality",
       "path": ".agents/skills/docs-applying-content-quality/SKILL.md",
-      "digest": "206f6a0885dc60f02c5b925ed3d8ccae0739ab913676d25c77cbd44b2d189bed"
+      "digest": "05cae0c27e930f369c1157c167be774de4ed6d06741223f26e9d362622ddab3a"
     },
     {
       "id": "skill/docs-validating-factual-accuracy",
@@ -115,7 +115,7 @@
     {
       "id": "agent/repo-rules-maker",
       "path": "agents/repo-rules-maker.md",
-      "digest": "faf7d84d115c869d08f54dbbfc161c45d7a35bda9af9ac8ed5978666a563db17"
+      "digest": "aa60aa7c11ac0cca85f92244aace96f6235963ac7e5b9b91dc2e1100ec35ef10"
     },
     {
       "id": "agent/rules-checker",

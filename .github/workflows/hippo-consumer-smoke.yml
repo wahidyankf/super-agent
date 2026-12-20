@@ -39,7 +39,7 @@ jobs:
       - name: Set up Node.js without workspace installation
         uses: ./.github/actions/setup-node
         with:
-          run-npm-ci: "false"
+          run-pnpm-install: "false"
 
       - name: Install and identify the pinned release
         env:

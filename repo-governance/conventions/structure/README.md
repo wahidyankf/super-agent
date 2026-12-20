@@ -22,5 +22,6 @@ These conventions fix where things live and how the parts of the repository conn
 - [Related Repositories](./related-repositories.md): the group membership, what is shared, and what is never shared.
 - [Plans](./plans.md): when a plan may be written, its lifecycle folders, and its required content.
 - [Stack Packs](./stack-packs.md): the standard, skill, and extension entry that govern one language or tool.
+- [JavaScript Toolchain](./javascript-toolchain.md): package manager, Node.js, lint, formatting, and their gates.
 - [Governance README Completeness](./governance-readme-completeness.md): the rule that every governed README links each
   direct child.
