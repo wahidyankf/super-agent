@@ -1019,7 +1019,8 @@ gates:
         pull-request: { reason: "Verify the toolchain checker rejects unsupported exceptions." }
     - id: format-staged-tests
       type: check
-      command: { executable: bash, args: [{ literal: scripts/format-staged.test.sh }] }
+      command:
+        { executable: pnpm, args: [{ literal: exec }, { literal: bash }, { literal: scripts/format-staged.test.sh }] }
       run-on:
         pull-request: { reason: "Verify selected formatting and configuration isolation." }
     - id: js-lint
@@ -1054,7 +1055,11 @@ gates:
         pull-request: { reason: "Audit the complete dependency graph." }
     - id: format-check
       type: check
-      command: { executable: ./scripts/format-safe, args: [{ literal: --check }, { literal: . }] }
+      command:
+        {
+          executable: pnpm,
+          args: [{ literal: exec }, { literal: ./scripts/format-safe }, { literal: --check }, { literal: . }],
+        }
       run-on:
         pull-request: { reason: "Check repository formatting." }
     - id: tracked-paths

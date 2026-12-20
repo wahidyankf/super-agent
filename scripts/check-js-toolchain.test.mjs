@@ -83,6 +83,55 @@ await test("the toolchain checker accepts supported headings and rejects class f
         assert.match(run.stderr, /heading that is not one of the classes/u);
       }
     }
+    writeFileSync(config, original);
+    const action = path.join(fixture, ".github/actions/setup-node/action.yml");
+    const actionOriginal = readFileSync(action, "utf8");
+    writeFileSync(action, actionOriginal.replace("pnpm install --frozen-lockfile", "pnpm install"));
+    let run = spawnSync(process.execPath, ["scripts/check-js-toolchain.mjs"], { cwd: fixture, encoding: "utf8", env });
+    assert.equal(run.status, 1, run.stderr);
+    assert.match(run.stderr, /installs without --frozen-lockfile/u);
+    writeFileSync(action, `description: "Run pnpm install"\n${actionOriginal}`);
+    run = spawnSync(process.execPath, ["scripts/check-js-toolchain.mjs"], { cwd: fixture, encoding: "utf8", env });
+    assert.equal(run.status, 0, run.stderr);
+    const workflow = path.join(fixture, ".github/workflows/fixture.yml");
+    writeFileSync(
+      workflow,
+      "steps:\n  - run: |\n      # pnpm install\n      pnpm install --frozen-lockfile\n    name: pnpm install\n",
+    );
+    execFileSync("git", ["add", ".github/workflows/fixture.yml"], { cwd: fixture, env });
+    run = spawnSync(process.execPath, ["scripts/check-js-toolchain.mjs"], { cwd: fixture, encoding: "utf8", env });
+    assert.equal(run.status, 0, run.stderr);
+    for (const command of ['"npm ci"', '"pnpm install"']) {
+      writeFileSync(workflow, `steps:\n  - run: ${command}\n`);
+      run = spawnSync(process.execPath, ["scripts/check-js-toolchain.mjs"], { cwd: fixture, encoding: "utf8", env });
+      assert.equal(run.status, 1, command);
+    }
+    writeFileSync(workflow, 'steps:\n  - run: "pnpm install --frozen-lockfile"\n');
+    run = spawnSync(process.execPath, ["scripts/check-js-toolchain.mjs"], { cwd: fixture, encoding: "utf8", env });
+    assert.equal(run.status, 0, run.stderr);
+    writeFileSync(action, actionOriginal);
+    const dockerfile = path.join(fixture, "Dockerfile");
+    writeFileSync(dockerfile, "FROM debian:stable\n");
+    execFileSync("git", ["add", "Dockerfile"], { cwd: fixture, env });
+    for (const command of [
+      "RUN apt-get update && apt-get install -y nodejs",
+      "RUN apt-get -y install nodejs",
+      `RUN apt-get install -y \\\n    nodejs`,
+    ]) {
+      writeFileSync(dockerfile, `FROM debian:stable\n${command}\n`);
+      run = spawnSync(process.execPath, ["scripts/check-js-toolchain.mjs"], { cwd: fixture, encoding: "utf8", env });
+      assert.equal(run.status, 1, command);
+      assert.match(run.stderr, /installs Node.js through apt/u);
+    }
+    for (const command of [
+      "# RUN apt-get install nodejs",
+      "RUN apt-get install -y curl",
+      "RUN apt-get install -y nodejs-doc",
+    ]) {
+      writeFileSync(dockerfile, `FROM debian:stable\n${command}\n`);
+      run = spawnSync(process.execPath, ["scripts/check-js-toolchain.mjs"], { cwd: fixture, encoding: "utf8", env });
+      assert.equal(run.status, 0, `${command}: ${run.stderr}`);
+    }
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }

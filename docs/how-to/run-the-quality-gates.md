@@ -21,8 +21,11 @@ super-agent runs its checks through two tools:
 Install the pinned Node.js and pnpm toolchain through mise, then install the frozen workspace through HIPPO. The
 Markdown, lint and formatting gates need these dependencies.
 
+In Bash, activate mise in the current shell before running these commands.
+
 ```sh
 mise install
+eval "$(mise activate bash)"
 ./hippo run --class transactional --resource-tier standard --disk-path . -- pnpm install --frozen-lockfile
 ```
 
