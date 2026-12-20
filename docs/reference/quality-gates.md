@@ -69,11 +69,11 @@ These gates are declared in the `gates` section of `repo-config.yml`, including 
 | `markdownlint`                 | pull-request | whole tree    | `pnpm exec markdownlint-cli2 "**/*.md"`              |
 | `js-toolchain`                 | pull-request | whole tree    | `node scripts/check-js-toolchain.mjs`                |
 | `js-toolchain-tests`           | pull-request | fixtures      | `node --test scripts/check-js-toolchain.test.mjs`    |
-| `format-staged-tests`          | pull-request | fixtures      | `bash scripts/format-staged.test.sh`                 |
+| `format-staged-tests`          | pull-request | fixtures      | `pnpm exec bash scripts/format-staged.test.sh`       |
 | `js-lint`                      | pull-request | whole tree    | Strict type-aware Oxlint command below               |
 | `js-typecheck`                 | pull-request | whole tree    | `pnpm exec tsc -p tsconfig.json`                     |
 | `js-audit`                     | pull-request | locked graph  | `pnpm audit --audit-level=low`                       |
-| `format-check`                 | pull-request | whole tree    | `./scripts/format-safe --check .`                    |
+| `format-check`                 | pull-request | whole tree    | `pnpm exec ./scripts/format-safe --check .`          |
 | `md-readme-index`              | pull-request | whole tree    | `./rhino md readme-index validate`                   |
 | `md-internal-link`             | pull-request | whole tree    | `./rhino md internal-link validate`                  |
 | `md-heading-hierarchy`         | pull-request | whole tree    | `./rhino md heading-hierarchy validate`              |

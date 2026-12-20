@@ -188,11 +188,37 @@ function checkTypeCheck(files) {
  * @param {string} where
  */
 function checkInstallCommand(command, where) {
-  if (/\bpnpm install\b/u.test(command) && !/--frozen-lockfile\b/u.test(command)) {
-    fail("4", `${where} installs without --frozen-lockfile`);
+  const tokens = command.match(/(?:[^\s;&|#"'\\]|\\.|"[^"]*"|'[^']*')+|&&|\|\||[;|]|#.*$/gu) ?? [];
+  /** @type {string[][]} */
+  const parts = [[]];
+  for (const token of tokens) {
+    if (token.startsWith("#")) {
+      break;
+    }
+    if (/^(?:&&|\|\||[;|])$/u.test(token)) {
+      parts.push([]);
+    } else {
+      parts.at(-1)?.push(token.replaceAll(/["']/gu, ""));
+    }
   }
-  if (/(?:^|[\s;&|])npm\s+(?:ci|install|i)\b|\byarn\b/u.test(command)) {
-    fail("4", `${where} runs npm or yarn`);
+  for (const part of parts) {
+    if (part[0] === "env") {
+      part.shift();
+    }
+    while (/^[A-Za-z_][A-Za-z0-9_]*=/u.test(part[0] ?? "")) {
+      part.shift();
+    }
+    if (
+      part[0] === "pnpm" &&
+      part[1] === "install" &&
+      ((!part.includes("--frozen-lockfile") && !part.includes("--frozen-lockfile=true")) ||
+        part.includes("--frozen-lockfile=false"))
+    ) {
+      fail("4", `${where} installs without --frozen-lockfile`);
+    }
+    if ((part[0] === "npm" && ["ci", "install", "i"].includes(part[1] ?? "")) || part[0] === "yarn") {
+      fail("4", `${where} runs npm or yarn`);
+    }
   }
 }
 
@@ -202,7 +228,10 @@ function checkInstallCommand(command, where) {
 function checkWorkflows(files) {
   for (const name of files.filter((file) => WORKFLOW.test(file))) {
     let runIndent = -1;
-    for (const [index, line] of read(name).split("\n").entries()) {
+    for (const [index, line] of read(name)
+      .replaceAll(/\\\r?\n/gu, " ")
+      .split("\n")
+      .entries()) {
       const where = `${name}:${index + 1}`;
       const indent = line.length - line.trimStart().length;
       const run = /^\s*(?:-\s*)?run:\s*(?<command>.*)$/u.exec(line);
@@ -239,6 +268,14 @@ function checkDockerfiles(files, nodeVersion) {
     for (const [index, line] of lines.entries()) {
       if (/^\s*RUN\s+[^#]*\bapt(?:-get)?\s+(?:-[^\s]+\s+)*install\b[^;&|#]*?\snodejs(?=\s|[=:;&|#]|$)/iu.test(line)) {
         fail("14", `${name}:${index + 1} installs Node.js through apt`);
+      }
+      if (
+        /^\s*RUN\s+[^#]*\b(?:curl|wget)\b[^#]*https?:\/\/nodejs\.org\/dist\/[^\s|;&]+\/node-v[^\s|;&]+\.(?:tar\.(?:xz|gz)|zip|msi|exe)/iu.test(
+          line,
+        ) ||
+        /^\s*RUN\s+[^#]*\b(?:(?:mise|volta)\s+install\s+node(?:@|\s|$)|nvm\s+install\s+(?:node|v?\d))/iu.test(line)
+      ) {
+        fail("14", `${name}:${index + 1} installs Node.js outside the official image`);
       }
       const image = FROM_IMAGE.exec(line)?.groups?.image;
       if (image === undefined || !image.startsWith("node:")) {
