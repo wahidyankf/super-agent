@@ -29,8 +29,8 @@ of the public-safety gate. The
 - `check-remote-dispatch-refusal.sh` runs the `remote-dispatch-refusal` gate. It checks that the remote-dispatch
   module states where targets come from and each refusal case, and that no retired binding is named.
   `check-remote-dispatch-refusal.test.sh` is run by the `remote-dispatch-tests` gate.
-- `format-staged` runs the `format-staged` gate. It formats the staged files by extension: Prettier for Markdown,
-  JSON, and YAML, and shfmt for shell.
+- `format-staged` runs the `format-staged` gate. It formats the staged files by extension using Oxfmt and shfmt.
+- `format-safe` validates the data-only Oxfmt configuration and serves both staged and whole-repository formatting.
 - `lint-shell` runs the `shellcheck` gate over the shell scripts it is given.
 - `go-coverage-gate.sh` is the coverage gate of one Go module. The app and each library run it from their own module
   root, and each module is held to its own 99 percent floor. It reads that module's `scripts/coverage-exclusions.tsv`.

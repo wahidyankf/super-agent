@@ -51,7 +51,7 @@ must be outside the repository.
 
 ```sh
 RELEASE_VERSION=v0.4.2 RELEASE_OUT=<empty-directory> ./hippo run --class ephemeral --resource-tier heavy --disk-path . \
-  -- npx nx run retriever-cli:build:release
+  -- pnpm exec nx run retriever-cli:build:release
 ```
 
 The step writes one archive for each platform, and `SHA256SUMS`:

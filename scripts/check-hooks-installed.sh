@@ -1,7 +1,7 @@
 #!/bin/sh
 # Health check for the Git hooks (C3). It exits 0 when core.hooksPath names the Husky runtime directory and the three
 # hook files the registry wires are present and executable. Otherwise it prints one line per failed condition and exits
-# 1. `npm install` installs the hooks through the prepare script. CI runs `npm ci --ignore-scripts`, which installs none,
+# 1. `pnpm install` installs the hooks through the prepare script. CI runs `pnpm install --frozen-lockfile --ignore-scripts`, which installs none,
 # so this check is a bootstrap check for a contributor's checkout and is not a pull-request gate.
 #
 # Usage: scripts/check-hooks-installed.sh [repository-root]
@@ -14,7 +14,7 @@ status=0
 # --local reads the repository's own configuration, so a global core.hooksPath cannot pass the check.
 configured=$(git -C "$root" config --local --get core.hooksPath 2>/dev/null || true)
 if [ "$configured" != "$expected_hooks_path" ]; then
-	printf 'FAIL: core.hooksPath is "%s", expected "%s". Run npm install to install the hooks.\n' \
+	printf 'FAIL: core.hooksPath is "%s", expected "%s". Run pnpm install to install the hooks.\n' \
 		"$configured" "$expected_hooks_path" >&2
 	status=1
 fi

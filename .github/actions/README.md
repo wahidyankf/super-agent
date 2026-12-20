@@ -3,8 +3,8 @@
 Local composite actions that give the workflows one repeatable toolchain setup. They target GitHub-hosted runners.
 `setup-lint-tools` pins Linux x86_64 assets only.
 
-- [setup-node](setup-node/action.yml) — installs the Node.js and npm versions pinned under `volta` in `package.json`
-  through Volta, then runs `npm ci --ignore-scripts`. Set `run-npm-ci` to `false` for a job that needs no Node-managed
+- [setup-node](setup-node/action.yml) — installs the Node.js and pnpm versions pinned in `.mise.toml`
+  through mise, then runs `pnpm install --frozen-lockfile --ignore-scripts`. Set `run-pnpm-install` to `false` for a job that needs no Node-managed
   tool.
 - [setup-go](setup-go/action.yml) — installs the pinned Go toolchain. The Go quality job and the cross-compile check use
   it. Its default version equals the `toolchain` line of each Go module. After the install it fails unless every

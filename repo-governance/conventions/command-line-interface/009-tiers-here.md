@@ -21,7 +21,7 @@ The owner fixed these points on 2026-11-13. Each one applies to `retriever-cli` 
 1. **JSON mode is a global flag, `--output text|json`.** It applies to every command. No command has its own JSON flag,
    and no command treats `--json` as an alias.
 2. **The failure body on stderr has one shape for every command:** `{"schemaVersion", "command", "exitCode", "error":
-{"code", "message", "retryable"}}`. The `error` object adds `field` when one input is at fault. Module 004 gives the
+   {"code", "message", "retryable"}}`. The `error` object adds `field` when one input is at fault. Module 004 gives the
    minimum; this is the superset every command emits.
 3. **Runtime exit statuses:** `124` for a bounded wait that elapsed (retryable); `125` for an environment that refuses
    before work starts; `2` for usage, configuration, or internal failure; `1` only for a negative result; `128+N` for a

@@ -47,7 +47,7 @@ super-agent/
 ├── CLAUDE.md                points Claude Code at AGENTS.md
 ├── LICENSE                  MIT licence
 ├── README.md                project front page
-├── commitlint.config.js     Conventional Commits rules
+├── .commitlintrc.json       Conventional Commits rules
 ├── hippo, rhino             bootstrap wrappers for the pinned tools
 ├── hippo.lock, rhino.lock   pinned versions and SHA-256 digests
 ├── hippo.identity.json      identity HIPPO records for runs in this repository
@@ -55,8 +55,10 @@ super-agent/
 ├── repo-config.yml          RHINO configuration: gates, scans, and policies
 ├── repo-config.local.example.yml   made-up example of the machine-local override
 ├── agent-context.local.example.yml made-up example of the machine-local agent context
-├── package.json             npm workspace and scripts
-├── package-lock.json        npm lock file
+├── package.json             pnpm scripts and exact package manager pin
+├── pnpm-workspace.yaml      workspace and supply-chain policy
+├── pnpm-lock.yaml           frozen dependency graph
+├── .mise.toml               exact Node.js and pnpm versions
 ├── nx.json                  Nx configuration
 ├── Brewfile                 Homebrew tools for `brew bundle`
 ├── .editorconfig            editor rules: UTF-8, LF line endings, final newline
@@ -64,8 +66,10 @@ super-agent/
 ├── .markdownlint-cli2.jsonc markdownlint configuration
 ├── .markdownlintignore      paths markdownlint skips
 ├── .nxignore                paths Nx does not read, including worktrees
-├── .prettierignore          paths Prettier skips
-├── .prettierrc.json         Prettier settings: 120-column print width
+├── .oxfmtignore             paths Oxfmt skips
+├── .oxfmtrc.json            Oxfmt settings: 120-column print width
+├── .oxlintrc.json           strict Oxlint configuration
+├── tsconfig.json            strict TypeScript and checkJs configuration
 ├── .shellcheckrc            ShellCheck settings: bash by default
 └── .env.example             environment template; no names yet, values stay empty
 ```

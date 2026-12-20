@@ -34,16 +34,24 @@ script that only renames a working command does not belong here.
 - [`check-remote-dispatch-refusal.test.sh`](./check-remote-dispatch-refusal.test.sh) proves that check fails when an
   obligation is removed. The `remote-dispatch-tests` gate runs it at pull-request.
 - [`generate-local-adapters.sh`](./generate-local-adapters.sh) generates this machine's agent adapters. The Git hooks,
-  the npm `prepare` script, and the harness session-start bindings call it. It always exits `0`. Copied from the shared
+  the pnpm `prepare` script, and the harness session-start bindings call it. It always exits `0`. Copied from the shared
   catalog (commit `3fc68b4`).
 - [`generate-local-adapters.test.sh`](./generate-local-adapters.test.sh) proves that script and every binding that calls
   it, with stand-in tools. The `local-adapters-tests` gate runs it at pull-request.
 - [`agent-secret-guard.mjs`](./agent-secret-guard.mjs) classifies a tool call against `.agents/agent-policy.json`. The
-  Pi extension imports it. Copied unchanged from the shared catalog (commit `3fc68b4`).
+  Pi extension imports it. Originally adopted from the shared catalog (commit `3fc68b4`).
 - [`pi-agent-policy.test.sh`](./pi-agent-policy.test.sh) proves the Pi extension and the ignore rules it relies on. The
   `pi-agent-policy-tests` gate runs it at pull-request. It needs no installed Pi.
-- [`format-staged`](./format-staged) runs the `format-staged` gate. It formats the staged files it is given:
-  Prettier for Markdown, JSON, and YAML, and shfmt for shell scripts. It never reads Git itself.
+- [`format-staged`](./format-staged) runs the `format-staged` gate. It formats the staged files it is given using
+  Oxfmt and shfmt. It never reads Git itself.
+- [`format-safe`](./format-safe) validates the data-only formatter settings and invokes Oxfmt for staged and
+  whole-tree checks without resolving nested configuration.
+- [`format-path-check.sh`](./format-path-check.sh) validates selected formatter paths within the checkout.
+- [`format-staged.test.sh`](./format-staged.test.sh) exercises formatter configuration, path and ignore-file safety.
+  The `format-staged-tests` gate runs it at pull-request.
+- [`check-js-toolchain.mjs`](./check-js-toolchain.mjs) validates the declared JavaScript toolchain and lint rules.
+- [`check-js-toolchain.test.mjs`](./check-js-toolchain.test.mjs) exercises the checker's regression cases.
+  The `js-toolchain-tests` gate runs it at pull-request.
 - [`go-coverage-gate.sh`](./go-coverage-gate.sh) is the coverage gate of one Go module. The `test:unit` and
   `test:coverage` targets of the app and of each library run it from their own module root. It measures the untagged
   tests of that module against a 99 percent floor, and it reads that module's `scripts/coverage-exclusions.tsv`. Its

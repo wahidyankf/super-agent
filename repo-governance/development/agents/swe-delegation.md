@@ -55,6 +55,10 @@ A session that uses an exception says so in its report.
 
 ## Tier-Matched Dispatch
 
+Never set the `model` parameter when dispatching. The agent's declared tier and the repository tier registry select
+the model. This rule is copied from ose-rules commit `a763ec61bdc40e9c37644e589690e60a39e181d5` and is unenforced by
+decision because a repository check cannot inspect a dispatch transcript.
+
 Name an agent whose declared `tier` matches the workload when dispatching a plan unit or other work, never an agent that
 inherits the caller's model by default. A unit mixing execution with judgement runs under
 [`plan-leg-executor`](../../../agents/plan-leg-executor.md); each judgement step — review, leak review, quality gate —

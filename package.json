@@ -1,34 +1,36 @@
 {
   "name": "super-agent",
   "version": "0.1.0",
-  "description": "Connects coding harnesses and people to data sources through one catalog and one credential model.",
   "private": true,
+  "description": "Connects coding harnesses and people to data sources through one catalog and one credential model.",
+  "keywords": [],
   "license": "MIT",
   "workspaces": [
     "apps/*",
     "libs/*"
   ],
+  "type": "commonjs",
   "scripts": {
     "affected:lint": "./hippo run --class ephemeral --resource-tier light --disk-path . -- nx affected -t lint",
-    "format:md": "prettier --write \"**/*.md\"",
-    "format:md:check": "prettier --check \"**/*.md\"",
+    "format:md": "./scripts/format-safe --write \"**/*.md\"",
+    "format:md:check": "./scripts/format-safe --check \"**/*.md\"",
     "lint:md": "markdownlint-cli2 \"**/*.md\"",
     "lint:md:fix": "markdownlint-cli2 --fix \"**/*.md\"",
     "nx": "./hippo run --class transactional --resource-tier standard --disk-path . -- nx",
-    "prepare": "husky && bash scripts/generate-local-adapters.sh"
-  },
-  "keywords": [],
-  "type": "commonjs",
-  "volta": {
-    "node": "24.16.0",
-    "npm": "11.11.0"
+    "prepare": "husky && bash scripts/generate-local-adapters.sh",
+    "lint": "oxlint -c .oxlintrc.json --deny-warnings --type-aware ."
   },
   "devDependencies": {
     "@commitlint/cli": "20.5.0",
     "@commitlint/config-conventional": "20.5.0",
+    "@types/node": "24.19.2",
     "husky": "9.1.7",
     "markdownlint-cli2": "0.21.0",
-    "nx": "22.5.4",
-    "prettier": "3.8.1"
-  }
+    "nx": "22.7.10",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "typescript": "7.0.2"
+  },
+  "packageManager": "pnpm@12.29.0"
 }

@@ -17,7 +17,7 @@ Orientation](../../principles/root-cause-orientation.md), [Reproducibility](../.
 ## One Outer Guard
 
 - Every local build, test, check, generator, service, or dependency install uses exactly one outer guard, except
-  `prettier` and `markdownlint-cli2` runs in any mode over any files: bounded and restartable, they need no admission;
+  `oxfmt` and `markdownlint-cli2` runs in any mode over any files: bounded and restartable, they need no admission;
   all other compute stays guarded. See [allowed spellings](resource-aware-development/002-unadmitted-tool-runs.md).
 - Pin and verify its release checksum—keep implementation, specifications, and releases upstream.
 - Never bypass the guard in a repository that uses it.
@@ -69,7 +69,7 @@ proven races—not repository boundaries.
 - Raw evidence rolls for seven days; compacted daily summaries roll for 30 days under byte caps, so shared logging is
   bounded. `history` reads both without exposing command or path data.
 - Track privacy-safe `hippo.identity.json`; contained worktrees keep its source and may add `--tag checkout=worktree
---tag plan=<slug>`. Use the shared root; reserve `HIPPO_ROOT` for isolated tests. A worktree without ignored
+  --tag plan=<slug>`. Use the shared root; reserve `HIPPO_ROOT` for isolated tests. A worktree without ignored
   `hippo.local.json` uses its worktree-local wrapper and inherits the primary checkout's policy. Run `./hippo status`,
   `./hippo watch`, and `./hippo history`; on a protocol mismatch, status identifies the peers that must drain.
 - Test admission and shedding with synthetic state and pressure only.

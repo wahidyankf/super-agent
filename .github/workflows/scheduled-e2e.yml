@@ -40,13 +40,13 @@ jobs:
         run: |
           set -euo pipefail
           e2e_projects="$(./hippo run --class ephemeral --resource-tier light --disk-path . -- \
-            npx nx show projects --with-target test:e2e --json | jq -c .)"
+            pnpm exec nx show projects --with-target test:e2e --json | jq -c .)"
           if [ "$e2e_projects" = "[]" ]; then
             echo "No project declares test:e2e, so there is no end-to-end suite to run." >&2
             exit 1
           fi
           app_e2e_projects="$(./hippo run --class ephemeral --resource-tier light --disk-path . -- \
-            npx nx show projects --projects='tag:type:app' --with-target test:e2e --json | jq -c .)"
+            pnpm exec nx show projects --projects='tag:type:app' --with-target test:e2e --json | jq -c .)"
           {
             echo "e2e-projects=${e2e_projects}"
             echo "app-e2e-projects=${app_e2e_projects}"
@@ -80,7 +80,7 @@ jobs:
             libs/**/go.sum
 
       - name: End-to-end tests
-        run: ./hippo run --class ephemeral --resource-tier heavy --disk-path . -- npx nx run "${PROJECT}:test:e2e"
+        run: ./hippo run --class ephemeral --resource-tier heavy --disk-path . -- pnpm exec nx run "${PROJECT}:test:e2e"
 
   # The application's end-to-end suite runs the built binary, so it also covers the platform behaviour that the
   # pull-request gate checks on macOS. A macos-15 runner has less than the heavy tier's minimum reservation, so this
@@ -111,4 +111,4 @@ jobs:
             libs/**/go.sum
 
       - name: End-to-end tests on macOS
-        run: ./hippo run --class ephemeral --resource-tier standard --disk-path . -- npx nx run "${PROJECT}:test:e2e"
+        run: ./hippo run --class ephemeral --resource-tier standard --disk-path . -- pnpm exec nx run "${PROJECT}:test:e2e"

@@ -102,10 +102,10 @@
       "executor": "nx:run-commands",
       "options": {
         "commands": [
-          { "command": "npm exec -- nx run retriever-contract:typecheck", "forwardAllArgs": false },
-          { "command": "npm exec -- nx run retriever-contract:lint", "forwardAllArgs": false },
-          { "command": "npm exec -- nx run retriever-contract:test:unit", "forwardAllArgs": false },
-          { "command": "npm exec -- nx run retriever-contract:test:behaviour:coverage", "forwardAllArgs": false }
+          { "command": "pnpm exec nx run retriever-contract:typecheck", "forwardAllArgs": false },
+          { "command": "pnpm exec nx run retriever-contract:lint", "forwardAllArgs": false },
+          { "command": "pnpm exec nx run retriever-contract:test:unit", "forwardAllArgs": false },
+          { "command": "pnpm exec nx run retriever-contract:test:behaviour:coverage", "forwardAllArgs": false }
         ],
         "parallel": false,
         "forwardAllArgs": false

@@ -19,13 +19,6 @@ capabilities:
 
 - **Role**: Maker (blue)
 
-**Model Selection Justification**: This agent uses `model: opus` because governance convention authoring changes the
-rules every other agent obeys, so wording ambiguity or a misplaced layer propagates repository-wide. The six-layer
-governance structure
-(model-selection.md)
-supplies the rubric this agent applies, and the rules family is pinned to the planning-grade tier rather than inheriting
-a lighter one.
-
 Create repository rules and conventions.
 
 ## Reference

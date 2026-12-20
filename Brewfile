@@ -1,5 +1,5 @@
 # Brewfile for super-agent. Run: brew bundle
-# Covers Homebrew-installable tools only. Node is managed by Volta (see package.json).
+# Covers Homebrew-installable tools only. Node is managed by mise (see .mise.toml).
 
 brew "actionlint"
 brew "git"

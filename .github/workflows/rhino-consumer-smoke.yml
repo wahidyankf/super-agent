@@ -37,7 +37,7 @@ jobs:
       - name: Set up Node.js without workspace installation
         uses: ./.github/actions/setup-node
         with:
-          run-npm-ci: "false"
+          run-pnpm-install: "false"
 
       # The wrapper refuses to run a binary whose digest or reported identity differs from rhino.lock, so a
       # successful identity call is the proof of the bootstrap.

@@ -8,7 +8,7 @@ build/
 .nx/
 
 # Lock files
-package-lock.json
+pnpm-lock.yaml
 
 # Generated reports and local state
 generated-reports/

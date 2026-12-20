@@ -30,7 +30,7 @@ The first run needs a catalog. Copy `examples/sources.example.yml` to `sources.y
 
 ## Nx targets
 
-Run each target from the repository root with `npx nx run retriever-cli:<target>`. The targets are defined in
+Run each target from the repository root with `pnpm exec nx run retriever-cli:<target>`. The targets are defined in
 `project.json`.
 
 - `install`: runs `go mod download`.
