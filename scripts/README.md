@@ -52,6 +52,9 @@ script that only renames a working command does not belong here.
 - [`check-js-toolchain.mjs`](./check-js-toolchain.mjs) validates the declared JavaScript toolchain and lint rules.
 - [`check-js-toolchain.test.mjs`](./check-js-toolchain.test.mjs) exercises the checker's regression cases.
   The `js-toolchain-tests` gate runs it at pull-request.
+- [`retire-ci-node-npm.py`](./retire-ci-node-npm.py) removes bundled npm and npx from the selected mise-managed CI Node
+  installation. The setup-node action runs it.
+- [`test-ci-node-npm.py`](./test-ci-node-npm.py) tests npm retirement using isolated fixture installations.
 - [`go-coverage-gate.sh`](./go-coverage-gate.sh) is the coverage gate of one Go module. The `test:unit` and
   `test:coverage` targets of the app and of each library run it from their own module root. It measures the untagged
   tests of that module against a 99 percent floor, and it reads that module's `scripts/coverage-exclusions.tsv`. Its
