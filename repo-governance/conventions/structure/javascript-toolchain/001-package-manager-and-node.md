@@ -45,9 +45,18 @@ fails the advisory check.
 
 Reason: a CI install that updates the lockfile tests versions no one reviewed.
 
-Followed when: every CI install step runs that command.
+After provisioning the selected mise-managed Node image and before installing dependencies, CI retires its bundled `npm`
+and `npx` launchers and package tree. Validate the managed image and launchers before removal, preserve Node and pnpm,
+and fail the job if retirement or verification fails. This applies to the selected image on the runner.
 
-Violated when: a CI install step omits `--frozen-lockfile`, or runs `npm`, `yarn`, or a bare `pnpm install`.
+Reason: removing the retired package manager also removes its dependency tree, which the project's pnpm audit does not
+cover.
+
+Followed when: every CI install step runs that command, and the selected managed Node image has no bundled `npm` or
+`npx` launchers or package tree.
+
+Violated when: a CI install step omits `--frozen-lockfile`, runs `npm`, `yarn`, or a bare `pnpm install`, or leaves
+bundled `npm` or `npx` in the selected managed Node image.
 
 **5.** The pull-request gate runs `pnpm audit --audit-level=low`, and its exit code decides the gate.
 
