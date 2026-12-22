@@ -12,6 +12,9 @@ runs:
       uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
       with:
         version: 2026.12.6
+    - name: Retire bundled npm from managed Node
+      shell: bash
+      run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
     - name: Install locked dependencies
       if: inputs.run-pnpm-install == 'true'
       shell: bash

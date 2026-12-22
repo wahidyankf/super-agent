@@ -6,7 +6,47 @@ import path from "node:path";
 import { test } from "node:test";
 
 const ARCHIVE_BUFFER_BYTES = 134_217_728;
+const FIXTURE_UMASK = 0o022;
 const root = path.resolve(import.meta.dirname, "..");
+
+/** @param {string} action
+ * @returns {boolean} Whether setup has the unconditional retirement step.
+ */
+function hasRetirementBinding(action) {
+  const steps = action.split(/\n {4}- name: /u);
+  const mise = steps.findIndex((step) => step.startsWith("Install Node.js and pnpm through mise\n"));
+  const retire = steps.findIndex((step) => step.startsWith("Retire bundled npm from managed Node\n"));
+  const install = steps.findIndex((step) => step.startsWith("Install locked dependencies\n"));
+  return (
+    mise !== -1 &&
+    retire === mise + 1 &&
+    install === retire + 1 &&
+    !/^ {6}if:/mu.test(steps[retire] ?? "") &&
+    /^ {6}shell: bash$/mu.test(steps[retire] ?? "") &&
+    /^ {6}run: python3 -I -B scripts\/retire-ci-node-npm\.py "\$\(command -v mise\)"$/mu.test(steps[retire] ?? "")
+  );
+}
+
+await test("the shared Node setup retires npm unconditionally before dependency installation", () => {
+  const action = readFileSync(path.join(root, ".github/actions/setup-node/action.yml"), "utf8");
+  assert.ok(hasRetirementBinding(action));
+  assert.ok(!hasRetirementBinding(action.replace("Retire bundled npm from managed Node", "Retirement removed")));
+  assert.ok(
+    !hasRetirementBinding(
+      action.replace("      shell: bash\n      run: python3", "      if: false\n      shell: bash\n      run: python3"),
+    ),
+  );
+});
+
+await test("the canonical npm retirement helper passes its isolated fixtures", () => {
+  const previous = process.umask(FIXTURE_UMASK);
+  try {
+    const run = spawnSync("python3", ["-I", "-B", "scripts/test-ci-node-npm.py"], { cwd: root, encoding: "utf8" });
+    assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
+  } finally {
+    process.umask(previous);
+  }
+});
 
 /** @param {string} fixture
  * @param {NodeJS.ProcessEnv} env
