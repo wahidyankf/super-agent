@@ -132,7 +132,10 @@ def main():
         owned_directory(package)
         metadata = package / 'package.json'
         info = metadata.lstat()
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022 or json.loads(metadata.read_text()).get('name') != 'npm':
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+            raise ValueError('unexpected npm package')
+        manifest = json.loads(metadata.read_text())
+        if not isinstance(manifest, dict) or manifest.get('name') != 'npm':
             raise ValueError('unexpected npm package')
     shims = inspect_shims(data, sys.argv[1])
     launchers = []
