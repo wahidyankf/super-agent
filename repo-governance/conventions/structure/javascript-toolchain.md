@@ -11,7 +11,7 @@ when_to_use: >-
 
 Copied from ose-rules commit `a763ec61bdc40e9c37644e589690e60a39e181d5`. The repository-specific related link below
 omits a JavaScript stack page that this repository does not carry.
-Rule 4 and its enforcement disposition adopt ose-rules commit `be8c075b5e4b0c396717d31ea8a08d14abd8b17c`.
+Rule 4 and its enforcement disposition adopt ose-rules commit `b8197ed09ffa30ba2cd4d8e240b6f9bca8f8e4f5`.
 
 Every JavaScript and TypeScript project in this repository uses the same four tools. Other tools run only where these
 four cannot check, per Remaining Tools in module 003.
