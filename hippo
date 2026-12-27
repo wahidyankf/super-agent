@@ -551,7 +551,8 @@ HIPPO_DEFAULT_IDENTITY=${HIPPO_DEFAULT_IDENTITY:-"$tool_dir/hippo.identity.json"
 export HIPPO_DEFAULT_CONFIG HIPPO_DEFAULT_IDENTITY
 
 # The upstream binary stays ecosystem-neutral. This consumer wrapper maps its
-# resolved concurrency into only the worker controls used by OSE tooling.
+# resolved concurrency into only the NX_PARALLEL and DOTNET_PROCESSOR_COUNT
+# worker controls.
 case "${1:-}" in
 run)
 	shift
