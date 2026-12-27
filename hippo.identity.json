@@ -1,7 +1,4 @@
 {
   "schemaVersion": 1,
-  "source": "super-agent",
-  "tags": {
-    "group": "ose-projects"
-  }
+  "source": "super-agent"
 }

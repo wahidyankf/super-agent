@@ -1,7 +1,7 @@
 ---
 description: >-
-  Defines how super-agent relates to the other repositories of its group: its membership, what it shares, and what it
-  never shares.
+  Defines how super-agent, an independent project, relates to other repositories: what it shares and what it never
+  shares.
 when_to_use: >-
   Use when a change touches another repository, when proposing a shared artifact, or when a task asks to link or
   synchronise repositories.
@@ -9,8 +9,8 @@ when_to_use: >-
 
 # Related Repositories
 
-super-agent is a member of the ose-projects group of repositories. Membership means shared conventions and shared tools.
-It does not make super-agent a parent, a container, or a copy of any other repository.
+super-agent is an independent project outside the ose-projects group of repositories. It uses some of the same tools and
+conventions, and that does not make super-agent a member, a parent, a container, or a copy of any other repository.
 
 ## What It Shares
 
@@ -24,7 +24,7 @@ It does not make super-agent a parent, a container, or a copy of any other repos
 - **Parent or container.** No other repository contains this one, and this one contains no other repository.
 - **Sync group.** A change in one repository is never mirrored into another automatically.
 - **Release train.** Releases are this repository's own. No other repository's release moves a version here.
-- **Private names.** This public repository names no private repository, host, or group member that is not public.
+- **Private names.** This public repository names no private repository or host.
 
 ## Coordination
 
