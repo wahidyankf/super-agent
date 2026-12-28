@@ -62,9 +62,9 @@ func recordingProfileHost(home string, opened *[]string) host {
 		record("catalog", path)
 		return oshost.OpenCatalog(path, kinds)
 	}
-	hostDeps.openEnvFile = func(path string) (*envfile.Credentials, error) {
+	hostDeps.openEnvFile = func(path string, getenv func(string) string) (*envfile.Credentials, error) {
 		record("env", path)
-		return oshost.OpenEnvFile(path)
+		return oshost.OpenEnvFile(path, getenv)
 	}
 	hostDeps.openConnectors = func(dir string) fs.FS {
 		record("connectors", dir)

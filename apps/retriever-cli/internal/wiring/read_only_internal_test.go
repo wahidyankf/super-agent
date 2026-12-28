@@ -63,7 +63,7 @@ func envFileHost(data string) host {
 		".env.local": &fstest.MapFile{Data: []byte(data)},
 	}
 	memHost := memoryHost()
-	memHost.openEnvFile = func(path string) (*envfile.Credentials, error) {
+	memHost.openEnvFile = func(path string, _ func(string) string) (*envfile.Credentials, error) {
 		return envfile.NewWithFiles(path, emptyEnv, envfile.Files{FS: files, SameFile: sameName})
 	}
 	return memHost

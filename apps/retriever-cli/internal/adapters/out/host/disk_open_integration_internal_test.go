@@ -3,6 +3,7 @@
 package host
 
 import (
+	"os"
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
@@ -16,7 +17,7 @@ func TestOpenersBuildTheReadersWithoutReadingTheDisk(t *testing.T) {
 	if _, err := OpenCatalog("/work/project/sources.yml", domain.BuiltinKinds()); err != nil {
 		t.Fatalf("OpenCatalog error = %v, want nil", err)
 	}
-	if _, err := OpenEnvFile("/work/project/.env.local"); err != nil {
+	if _, err := OpenEnvFile("/work/project/.env.local", os.Getenv); err != nil {
 		t.Fatalf("OpenEnvFile error = %v, want nil", err)
 	}
 }

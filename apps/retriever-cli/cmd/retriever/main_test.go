@@ -18,11 +18,8 @@ func TestMainRunsTheCommandLineAndExitsWithItsStatus(t *testing.T) {
 	t.Cleanup(func() { exit, start = savedExit, savedStart })
 
 	var gotArgs []string
-	start = func(argv []string, getenv func(string) string) int {
+	start = func(argv []string) int {
 		gotArgs = argv
-		if getenv == nil {
-			t.Error("main passed no environment lookup")
-		}
 		return 7
 	}
 	status := -1

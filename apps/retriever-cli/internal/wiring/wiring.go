@@ -162,7 +162,7 @@ func wireSourcesWith(paths configpaths.Paths, seams seamSet, hostDeps host, set 
 	if err := checkSeams(seams); err != nil {
 		return sourceWiring{}, err
 	}
-	creds, err := hostDeps.openEnvFile(paths.EnvFile)
+	creds, err := hostDeps.openEnvFile(paths.EnvFile, hostDeps.environment)
 	if err != nil {
 		return sourceWiring{}, err
 	}

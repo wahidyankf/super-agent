@@ -41,7 +41,7 @@ func hostOver(getwd func() (string, error), files fstest.MapFS, connectors fs.FS
 		getwd:  getwd,
 		now:    func() time.Time { return time.Unix(0, 0) },
 		exists: func(string) bool { return false },
-		openEnvFile: func(path string) (*envfile.Credentials, error) {
+		openEnvFile: func(path string, _ func(string) string) (*envfile.Credentials, error) {
 			return envfile.NewWithFiles(path, func(string) string { return "" }, envfile.Files{FS: files, SameFile: sameName})
 		},
 		openCatalog: func(path string, kinds domain.KindSet) (*catalog.Loader, error) {

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/retriever-runtime/configpaths"
@@ -15,16 +14,22 @@ import (
 	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
 )
 
-// Main runs one command line of the real process on the real host, and returns the process exit code.
-func Main(argv []string, getenv func(string) string) int {
-	return run(argv, getenv, realHost)
+// Main runs one command line of the real process on the real host, and returns the process exit code. It reads the
+// environment once, at startup, through the configuration adapter, and passes the values inward.
+func Main(argv []string) int {
+	return runEnv(argv, oshost.ReadEnvironment(), realHost)
 }
 
-// run builds the dependencies, runs one command line, and returns the process exit code. The command line, the
-// environment, and the host are parameters, so a test runs any command line with fakes and changes no real process state.
+// run runs one command line with the environment that the lookup holds. A test runs a command line with fakes this way.
 func run(argv []string, getenv func(string) string, hostDeps host) int {
+	return runEnv(argv, oshost.EnvironmentOf(getenv), hostDeps)
+}
+
+// runEnv builds the dependencies, runs one command line, and returns the process exit code. The command line, the
+// environment, and the host are parameters, so a test runs any command line with fakes and changes no real process state.
+func runEnv(argv []string, env oshost.Environment, hostDeps host) int {
 	// An invalid test seam of any kind stops every command. It must never fall back to a production host.
-	seams, err := readSeams(getenv)
+	seams, err := readSeams(env.Lookup)
 	if err != nil {
 		return startupFailure(hostDeps.stderr, argv, err)
 	}
@@ -37,7 +42,7 @@ func run(argv []string, getenv func(string) string, hostDeps host) int {
 		Stdin:    hostDeps.stdin,
 		Stdout:   hostDeps.stdout,
 		Stderr:   hostDeps.stderr,
-		Getenv:   cli.SecretLookup(getenv),
+		Getenv:   cli.SecretLookup(env.Lookup),
 		ReadFile: os.ReadFile,
 		OpenFile: openValuesFile,
 		LoadSpec: loadSpec,
@@ -46,7 +51,7 @@ func run(argv []string, getenv func(string) string, hostDeps host) int {
 		// The attachment commands read and write the local disk through the host's files.
 		AttachmentFiles: hostDeps.attachments,
 	}
-	deps.SetupErr = attachSourcesFrom(&deps, globals, seams, getenv, hostDeps)
+	deps.SetupErr = attachSourcesFrom(&deps, globals, seams, env.Lookup, hostDeps)
 	return cli.Run(argv, deps)
 }
 
@@ -58,16 +63,9 @@ func exportSink(dir string) ports.ExportSink {
 // readOnlyEnvVar names the environment variable that turns read-only mode on. Only the process environment sets it.
 const readOnlyEnvVar = "RETRIEVER_READ_ONLY"
 
-// readOnlyEnabled reports whether the process environment turns read-only mode on. A value that is empty, 0, or false in
-// any letter case leaves writes on, and every other value turns them off. The env file cannot set it, because the file
-// answers only credential names.
+// readOnlyEnabled reports whether the lookup turns read-only mode on. The rule lives in the configuration adapter.
 func readOnlyEnabled(getenv func(string) string) bool {
-	switch v := getenv(readOnlyEnvVar); {
-	case v == "", v == "0", strings.EqualFold(v, "false"):
-		return false
-	default:
-		return true
-	}
+	return oshost.ReadOnlyEnabled(getenv)
 }
 
 // startupFailure reports a failure that stops the process before the CLI runs, and returns its exit status. The message
@@ -102,6 +100,8 @@ func attachSourcesFrom(deps *cli.Deps, globals cli.Globals, seams seamSet, geten
 	// The spec commands are registered before the wiring, so a catalog that fails to load still reports its failure
 	// through the command that names the spec kind, and not as an unknown command.
 	deps.Specs = cli.Specs{Catalog: set.Operations, Rows: set.CLIRows}
+	// The credential reader reads its names through the same lookup as the paths and the switches.
+	hostDeps.environment = getenv
 	w, err := wireSourcesWith(paths, seams, hostDeps, set, readOnlyEnabled(getenv))
 	if err != nil {
 		return err

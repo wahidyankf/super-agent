@@ -103,7 +103,7 @@ func newSpecRun(t *testing.T, pin string, extra ...string) specRunEnv {
 //nolint:paralleltest // it sets the process environment, which a parallel test may not.
 func TestAExampleSpecCommandRunsAgainstTheLoopbackStubAndExitsZero(t *testing.T) {
 	env := newSpecRun(t, "", "--output", "json", "example-wiki", "docs", "list")
-	status := run(env.argv, func(string) string { return "" }, env.host)
+	status := run(env.argv, os.Getenv, env.host)
 	if status != 0 || !strings.Contains(env.stdout.String(), "doc-1") {
 		t.Fatalf("status = %d, stdout = %q, stderr = %q; want 0 and doc-1", status, env.stdout.String(), env.stderr.String())
 	}
@@ -119,7 +119,7 @@ func TestAExampleSpecCommandRunsAgainstTheLoopbackStubAndExitsZero(t *testing.T)
 func TestC2AChangedSpecFailsTheRunAndNoRequestGoesOut(t *testing.T) {
 	wrong := strings.Repeat("0", 64)
 	env := newSpecRun(t, wrong, "--output", "json", "example-wiki", "docs", "list")
-	status := run(env.argv, func(string) string { return "" }, env.host)
+	status := run(env.argv, os.Getenv, env.host)
 	body := env.stdout.String() + env.stderr.String()
 	if status != 2 || !strings.Contains(body, "retriever.connector.spec_pin_mismatch") {
 		t.Fatalf("status = %d, body = %q; want 2 and the pin code", status, body)
@@ -140,7 +140,7 @@ func TestAPinThatMatchesTheSpecFileRunsTheCommand(t *testing.T) {
 	}
 	sum := sha256.Sum256(raw)
 	env := newSpecRun(t, hex.EncodeToString(sum[:]), "--output", "json", "example-wiki", "docs", "list")
-	status := run(env.argv, func(string) string { return "" }, env.host)
+	status := run(env.argv, os.Getenv, env.host)
 	if status != 0 || env.server.Hits() != 1 {
 		t.Fatalf("status = %d, hits = %d, stderr = %q; want 0 and one request", status, env.server.Hits(), env.stderr.String())
 	}
