@@ -536,6 +536,25 @@ gates:
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: env-template
+      type: check
+      command:
+        executable: node
+        args:
+          - literal: scripts/check-env-template.mjs
+      run-on:
+        pull-request:
+          reason: "The template declares exactly the names of the environment contract, each with an empty value."
+    - id: env-template-tests
+      type: check
+      command:
+        executable: node
+        args:
+          - literal: --test
+          - literal: scripts/check-env-template.test.mjs
+      run-on:
+        pull-request:
+          reason: "Verify the template check refuses a missing, valued, or undeclared name."
     - id: markdownlint
       type: check
       command:

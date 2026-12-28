@@ -42,6 +42,10 @@ that only renames a working command does not belong here.
 - [`check-js-toolchain.mjs`](./check-js-toolchain.mjs) validates the declared JavaScript toolchain and lint rules.
 - [`check-js-toolchain.test.mjs`](./check-js-toolchain.test.mjs) exercises the checker's regression cases.
   The `js-toolchain-tests` gate runs it at pull-request.
+- [`check-env-template.mjs`](./check-env-template.mjs) runs the `env-template` gate. It checks that `.env.example`
+  declares exactly the names of the environment contract in `repo-config.yml`, each with an empty value.
+- [`check-env-template.test.mjs`](./check-env-template.test.mjs) exercises that check on fixtures: a missing, valued,
+  or undeclared name must fail. The `env-template-tests` gate runs it at pull-request.
 - [`retire-ci-node-npm.py`](./retire-ci-node-npm.py) removes bundled npm and npx from the selected mise-managed CI Node
   installation. The setup-node action runs it.
 - [`test-ci-node-npm.py`](./test-ci-node-npm.py) tests npm retirement using isolated fixture installations.
