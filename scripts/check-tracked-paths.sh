@@ -18,6 +18,11 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 cp -- "$index" "$scratch/index"
+# A copy that wrote no index judges nothing. A declared file in the contract must not stand in for the index.
+if [[ ! -s $scratch/index ]]; then
+	printf '[tracked-paths] the guard judged no file of a non-empty index: the index copy is missing\n' >&2
+	exit 1
+fi
 while IFS= read -r name; do
 	unset "$name"
 done < <(git rev-parse --local-env-vars)

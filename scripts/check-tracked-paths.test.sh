@@ -34,6 +34,9 @@ reset_fixture() {
 	mkdir -p "$fixture/scripts"
 	cp "$guard" "$fixture/scripts/"
 	cp "$repo/repo-config.yml" "$repo/rhino" "$repo/rhino.lock" "$fixture/"
+	# The environment contract checks its names against the one file its detector lists, so the fixture carries that file.
+	mkdir -p "$fixture/apps/retriever-cli/internal/adapters/out/host"
+	cp "$repo/apps/retriever-cli/internal/adapters/out/host/environment.go" "$fixture/apps/retriever-cli/internal/adapters/out/host/"
 	git init -q "$fixture"
 	put README.md
 	in_fixture add -A
