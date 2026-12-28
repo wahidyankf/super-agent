@@ -1,7 +1,7 @@
 # cmd/retriever
 
 The `main` package of the `retriever` binary. It is as thin as it can be: `main.go` hands the arguments after the
-program name and `os.Getenv` to `wiring.Main`, and exits with the status that it returns. The composition root lives in
+program name to `wiring.Main`, and exits with the status that it returns. The composition root lives in
 [internal/wiring](../../internal/wiring/README.md), and the real host calls live in
 [internal/adapters/out/host](../../internal/adapters/out/host/README.md).
 

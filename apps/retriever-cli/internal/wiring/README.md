@@ -4,7 +4,8 @@ The composition root of the `retriever` binary. It wires the outbound host adapt
 libraries, and it runs the command-line interface. Only the binary's `main` package imports it; the libraries and the
 adapters do not.
 
-- `run.go` holds `Main`, which runs one command line on the real host. `run` resolves the configuration paths and
+- `run.go` holds `Main`, which reads the environment once at startup through the host adapter and runs one command line
+  on the real host. `run` resolves the configuration paths and
   attaches the source commands through `attachSourcesFrom`, which loads the connector specs first, so their commands
   exist before the catalog is read.
 - `host.go` defines the host that `run` takes: the streams, the working directory, the clock, the export sink, the

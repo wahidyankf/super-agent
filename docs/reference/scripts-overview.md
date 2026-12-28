@@ -26,6 +26,9 @@ short version.
   `check-hooks-installed-tests` gate runs it on the pull-request surface.
 - `format-staged` runs the `format-staged` gate. It formats the staged files by extension using Oxfmt and shfmt.
 - `format-safe` validates the data-only Oxfmt configuration and serves both staged and whole-repository formatting.
+- `check-env-template.mjs` runs the `env-template` gate. It checks that `.env.example` declares exactly the names of the
+  environment contract in `repo-config.yml`, each with an empty value. `check-env-template.test.mjs` is its self-test,
+  run by the `env-template-tests` gate.
 - `lint-shell` runs the `shellcheck` gate over the shell scripts it is given.
 - `go-coverage-gate.sh` is the coverage gate of one Go module. The app and each library run it from their own module
   root, and each module is held to its own 99 percent floor. It reads that module's `scripts/coverage-exclusions.tsv`.

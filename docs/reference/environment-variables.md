@@ -74,15 +74,22 @@ context, which is a file rather than a variable. See [Local Context](../../AGENT
   tests read, such as `RETRIEVER_MAIN_CHILD`; names that a user's catalog gives; and names that only the Go runtime or
   the standard library reads on its own, such as `PWD`. Real values live in `.env.local`, which Git ignores, or in a
   platform secret store.
-- A name that a program reads but the template does not declare is a defect. No gate enforces this yet. The
-  `env-validate` gate in the pinned RHINO release compares the keys that `repo-config.yml` declares with the literal
-  `os.Getenv` calls in the files it lists, and it does not judge the template. The program reads most names through an
-  injected `getenv` function, so no declared key passes that check, and `repo-config.yml` declares none. The
+- A name that a program reads but the template does not declare is a defect. Two gates check it. `env-validate` checks
+  the contract in `repo-config.yml` against the program: each declared name needs a literal `os.Getenv` call in the file
+  that the detector lists, and each literal call needs a declared name. `env-template` checks the template against the
+  same contract: each declared name is listed once with an empty value, and the template lists no other name. The
   `tracked-paths` gate refuses any real environment file in the index.
+- To add a name, change four places in one commit: the literal `os.Getenv` call and the name in `snapshotNames` in
+  `internal/adapters/out/host/environment.go`, the name in the test list of `environment_internal_test.go`, the name
+  under `environment.contracts` in `repo-config.yml`, and the line in `.env.example`. The gates fail until all four
+  agree.
 - Use upper snake case. Prefix every setting the tool owns with `RETRIEVER_`. Use the `EXAMPLE_` prefix only for
   placeholders. Name a credential for its purpose and its source kind, never with a number or a generic word.
-- Read each variable in one configuration adapter at startup, and validate it there. A missing required variable fails
-  with a coded error that names the variable. Never print a value in a diagnostic, a log, or a machine-readable body.
+- Read each variable in one configuration adapter at startup. `ReadEnvironment` in
+  `internal/adapters/out/host/environment.go` reads every name the program reads by name, and the composition root
+  passes the values inward. A name that a user catalog gives is read live through the same lookup, because no startup
+  read can name it. The program has no required variable. A test seam with a bad value stops every command with an
+  error that names the variable. Never print a value in a diagnostic, a log, or a machine-readable body.
 - Precedence is a flag, then the environment, then a file, then a default.
 
 ## Agent access to real files

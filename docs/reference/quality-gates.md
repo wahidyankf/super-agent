@@ -60,6 +60,8 @@ These gates are declared in the `gates` section of `repo-config.yml`, including 
 | `repo-config`                  | pull-request | whole tree    | `./rhino repo-config validate`                     |
 | `governance-vendor`            | pull-request | whole tree    | `./rhino governance vendor validate`               |
 | `env-validate`                 | pull-request | whole tree    | `./rhino env validate`                             |
+| `env-template`                 | pull-request | whole tree    | `node scripts/check-env-template.mjs`              |
+| `env-template-tests`           | pull-request | fixtures      | `node --test scripts/check-env-template.test.mjs`  |
 | `convention-emoji`             | pull-request | whole tree    | `./rhino convention emoji validate`                |
 | `markdownlint`                 | pull-request | whole tree    | `pnpm exec markdownlint-cli2 "**/*.md"`            |
 | `js-toolchain`                 | pull-request | whole tree    | `node scripts/check-js-toolchain.mjs`              |
