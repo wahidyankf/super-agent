@@ -44,6 +44,30 @@ scan:
 environment:
   examples:
     - { source: .env.example, target: .env.local }
+  # The names .env.example declares. Each one is read by a literal os.Getenv call in the one configuration adapter that
+  # the detector lists, so this gate can see every read; a name a user catalog gives is not listed.
+  contracts:
+    - path: .env.example
+      keys:
+        - EXAMPLE_JIRA_API_TOKEN
+        - EXAMPLE_JIRA_EMAIL
+        - EXAMPLE_KIWI_API_KEY
+        - EXAMPLE_OUTLINE_API_KEY
+        - HOME
+        - RETRIEVER_CATALOG
+        - RETRIEVER_ENV_FILE
+        - RETRIEVER_JIRA_TEST_BASE_URL
+        - RETRIEVER_JIRA_TEST_CA_FILE
+        - RETRIEVER_JIRA_TEST_TIMEOUT
+        - RETRIEVER_KIWI_TEST_BASE_URL
+        - RETRIEVER_KIWI_TEST_CA_FILE
+        - RETRIEVER_KIWI_TEST_TIMEOUT
+        - RETRIEVER_OUTLINE_TEST_BASE_URL
+        - RETRIEVER_OUTLINE_TEST_CA_FILE
+        - RETRIEVER_OUTLINE_TEST_TIMEOUT
+        - RETRIEVER_PROFILE
+        - RETRIEVER_READ_ONLY
+        - XDG_CONFIG_HOME
   # What the staged-path guard refuses anywhere in the Git index, before a commit and in the pull-request gate. An
   # ignore entry does not stop `git add --force`. `allowed` takes exact paths only, so scripts/check-tracked-paths.sh
   # also allows the `.env.example` template beside each consumer.
@@ -79,7 +103,11 @@ environment:
       - local-tmp/.gitkeep
       - specs/behaviours/credentials/README.md
       - specs/behaviours/credentials/credentials.feature
-  detectors: []
+  # The one file that reads the process environment by name; each name it reads is a literal os.Getenv call there.
+  detectors:
+    - language: go
+      paths:
+        - apps/retriever-cli/internal/adapters/out/host/environment.go
 
 toolchains:
   entries:
