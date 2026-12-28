@@ -14,7 +14,7 @@ This page lists variable names only. Values never belong in a tracked file.
 
 ## Where values go
 
-- `.env.example` is tracked. It holds no variable names yet, so every value it could hold is empty.
+- `.env.example` is tracked. It declares every name the program reads, and every value in it is empty.
 - `.env.local` holds real values on your machine. Git ignores it. Copy `.env.example` to `.env.local` before you
   fill in values.
 - Any other `.env*` file is refused from staging by the `env-validate` gate.
@@ -33,6 +33,8 @@ The `retriever` command-line tool reads these variables. Each one is optional.
   environment sets it. A line in the env file has no effect.
 - `XDG_CONFIG_HOME`: the base folder for the user configuration. The tool reads `retriever/` inside it. When it is unset
   or empty, the tool reads `~/.config/retriever`.
+- `HOME`: the home folder. The tool reads it only when `XDG_CONFIG_HOME` is unset or empty, to find
+  `~/.config/retriever`.
 
 The tool reads no variable named `NO_COLOR`. Its output has no colour, so it has nothing to switch off.
 
@@ -47,11 +49,14 @@ example catalog uses these names, which hold no value:
 - `EXAMPLE_JIRA_API_TOKEN`
 - `EXAMPLE_JIRA_EMAIL`
 
-Your own catalog names its own variables. See [the catalog format](./retriever-cli-catalog-format.md).
+The program names these four in its code, so `.env.example` lists them. Your own catalog names its own variables; the
+code does not name them, so `.env.example` cannot list them. See
+[the catalog format](./retriever-cli-catalog-format.md).
 
 ### Test seams
 
-Nine variables exist for the repository's own tests. Each source kind has three: `RETRIEVER_<KIND>_TEST_BASE_URL`,
+Nine variables are test seams. The shipped code reads them, so `.env.example` lists them, but only the
+repository's tests set them. Each source kind has three: `RETRIEVER_<KIND>_TEST_BASE_URL`,
 `RETRIEVER_<KIND>_TEST_CA_FILE`, and `RETRIEVER_<KIND>_TEST_TIMEOUT`, where `<KIND>` is `OUTLINE`, `KIWI`, or
 `JIRA`. They
 point that kind at a local HTTPS test server, and they accept a loopback host only. Do not set them in a real
@@ -64,12 +69,16 @@ context, which is a file rather than a variable. See [Local Context](../../AGENT
 
 ## Contract
 
-- `.env.example` is the only committed environment file. It lists every name the program reads, with an empty value
-  and a comment that says what the variable is for. Real values live in `.env.local`, which Git ignores, or in a
+- `.env.example` is the only committed environment file. It lists every name that the shipped code reads by name, with
+  an empty value and a comment that says what the variable is for. It leaves out names that only the repository's Go
+  tests read, such as `RETRIEVER_MAIN_CHILD`; names that a user's catalog gives; and names that only the Go runtime or
+  the standard library reads on its own, such as `PWD`. Real values live in `.env.local`, which Git ignores, or in a
   platform secret store.
-- A name that a program reads but the template does not declare is a defect. The `env-validate` gate checks the
-  template against the keys declared in `repo-config.yml`, and the `tracked-paths` gate refuses any real environment
-  file in the index.
+- A name that a program reads but the template does not declare is a defect. No gate enforces this yet. The
+  `env-validate` gate in the pinned RHINO release compares the keys that `repo-config.yml` declares with the literal
+  `os.Getenv` calls in the files it lists, and it does not judge the template. The program reads most names through an
+  injected `getenv` function, so no declared key passes that check, and `repo-config.yml` declares none. The
+  `tracked-paths` gate refuses any real environment file in the index.
 - Use upper snake case. Prefix every setting the tool owns with `RETRIEVER_`. Use the `EXAMPLE_` prefix only for
   placeholders. Name a credential for its purpose and its source kind, never with a number or a generic word.
 - Read each variable in one configuration adapter at startup, and validate it there. A missing required variable fails

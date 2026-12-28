@@ -31,7 +31,8 @@ changes are allowed. Each one is listed in [CHANGELOG.md](./CHANGELOG.md). This 
   examples such as `example.test` and `EXAMPLE_OUTLINE_API_KEY`.
 - Never open a `.env*` file except `.env.example`, nor anything under `secrets/` or `credentials/`, nor a private key.
   Never read, copy, or summarise one. Keep real values in the uncommitted `.env.local`. `.env.example` is the only
-  committed environment file, and it declares every name the program reads. Agent tools follow the same rule.
+  committed environment file, and it declares every name the program reads by name, except names that a user's own
+  catalog gives. Agent tools follow the same rule.
 - Never connect to, query, inspect, or change a production database or data store, even read-only. Hand the human the
   query to run. Authorized release tooling, health probes, and local or test data are not covered.
 - Never set or change git identity or configuration. Never pass `-c user.name`, `-c user.email`, or `--author`. If a

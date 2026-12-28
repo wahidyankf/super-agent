@@ -59,7 +59,7 @@ super-agent/
 ├── .oxlintrc.json           strict Oxlint configuration
 ├── tsconfig.json            strict TypeScript and checkJs configuration
 ├── .shellcheckrc            ShellCheck settings: bash by default
-└── .env.example             environment template; no names yet, values stay empty
+└── .env.example             environment template; declares every name the program reads, values stay empty
 ```
 
 ## GitHub configuration

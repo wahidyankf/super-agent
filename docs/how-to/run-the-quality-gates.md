@@ -123,7 +123,7 @@ watch`, and `./hippo history`, without the guard, so that admission cannot deadl
 Two reasons can share one status, so read the namespaced reason on stderr, not the number alone. A child process's own
 exit code passes through unchanged.
 
-Each workload has a class: `restartable` for repeatable builds, tests, and reads; `service` for restartable
+Each workload has a class: `ephemeral` for repeatable builds, tests, and reads; `service` for restartable
 long-running development; and `transactional` for indivisible mutations or tracked-output writers. The class follows
 from the work, never from which class is admitted sooner. Choose each tier by the work's needs, never to be admitted
 faster. Independent commands may enqueue together. Serialize only for dependencies, shared output, indivisible
