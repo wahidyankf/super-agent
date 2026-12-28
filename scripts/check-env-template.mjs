@@ -73,10 +73,11 @@ function lineFindings(line, number, templatePath, declared, listed) {
     return [];
   }
   const match = ASSIGNMENT.exec(line);
-  if (match?.groups === undefined) {
+  const name = match?.groups?.name;
+  const value = match?.groups?.value;
+  if (name === undefined || value === undefined) {
     return [`${templatePath}:${number} is neither a comment nor a NAME= line`];
   }
-  const { name, value } = match.groups;
   const findings = [];
   if (listed.has(name)) {
     findings.push(`${templatePath} lists ${name} more than once`);
