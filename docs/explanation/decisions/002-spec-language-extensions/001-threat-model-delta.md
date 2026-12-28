@@ -25,7 +25,7 @@ and B5 stand as they are. Everything on this page is planned.
 Boundary B2 splits in two, because a spec now reaches the engine by two roads.
 
 ```mermaid
-flowchart LR
+flowchart TD
     accTitle: Spec parsing paths to the engine
     accDescr: A user spec and an embedded spec reach the engine by two parsing roads, then the engine calls a source.
     userspec["user spec file"] -->|B2u| parse["Parse (refuses built-in<br/>kinds and catalog_id)"]

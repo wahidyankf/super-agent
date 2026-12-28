@@ -59,6 +59,34 @@ environment. They are not a supported setting.
 
 ## Names read by repository tooling
 
-Repository tooling reads no variable for another machine's details. Dispatch targets come from this machine's local
-agent context, which is a file rather than a variable. See [Dispatch a task to another
-machine](../how-to/dispatch-a-task-to-another-machine.md).
+Repository tooling reads no variable for another machine's details. Those facts come from this machine's local
+context, which is a file rather than a variable. See [Local Context](../../AGENTS.md#local-context).
+
+## Contract
+
+- `.env.example` is the only committed environment file. It lists every name the program reads, with an empty value
+  and a comment that says what the variable is for. Real values live in `.env.local`, which Git ignores, or in a
+  platform secret store.
+- A name that a program reads but the template does not declare is a defect. The `env-validate` gate checks the
+  template against the keys declared in `repo-config.yml`, and the `tracked-paths` gate refuses any real environment
+  file in the index.
+- Use upper snake case. Prefix every setting the tool owns with `RETRIEVER_`. Use the `EXAMPLE_` prefix only for
+  placeholders. Name a credential for its purpose and its source kind, never with a number or a generic word.
+- Read each variable in one configuration adapter at startup, and validate it there. A missing required variable fails
+  with a coded error that names the variable. Never print a value in a diagnostic, a log, or a machine-readable body.
+- Precedence is a flag, then the environment, then a file, then a default.
+
+## Agent access to real files
+
+Agent tools must not read, write, or edit a real environment file, meaning every `.env*` file except `.env.example`.
+The same rule covers the contents of `secrets/` and `credentials/`. An agent that needs a setting names the variable
+it needs and asks the owner to set the value. It does not open the file to check. Search indexes and file listings
+exclude the same paths, and a compute-admission exemption never waives this rule. An ignore rule alone is not a guard,
+so the staged-file rule also refuses the commit of a real environment file.
+
+## Local context
+
+Facts about one machine live in `agent-context.local.yml` at the repository root, which Git ignores. Read them with
+`./rhino context list`, not by guessing a path or a host name. `context: none` means this machine declares nothing:
+ask, or do without. Never substitute a guess. Never commit the file, and never copy a value from it into published
+text.

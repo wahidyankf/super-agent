@@ -25,13 +25,16 @@ come from `retriever-contract`, the shared kernel of the retrieval context.
 ## Dependency direction
 
 ```mermaid
-flowchart LR
+flowchart TD
+  accTitle: Plugin library components
+  accDescr: Wiring uses the core and two adapters that implement it. The core depends on the contract library.
   wiring["defaults.go (wiring)"] --> core["core: Call, Gateway"]
   wiring --> osfiles["internal/osfiles"]
   wiring --> process["internal/process"]
   core --> contract["retriever-contract"]
   osfiles -. implements .-> core
   process -. implements .-> core
+  classDef default fill:#0173B2,stroke:#000000,color:#FFFFFF
 ```
 
 The adapters import no other adapter and nothing of the core, and the core imports no adapter.

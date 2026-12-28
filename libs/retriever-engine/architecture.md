@@ -20,12 +20,15 @@ spec fixture. None of them is a Go package of the production code.
 ## Dependency rule
 
 ```mermaid
-flowchart LR
+flowchart TD
+  accTitle: Engine library dependencies
+  accDescr: The replay double and the engine adapter use the spec and contract libraries and standard networking.
   replay["engine/replay (test double)"] --> engine["engine (adapter)"]
   replay --> spec["libs/retriever-spec"]
   engine --> contract["libs/retriever-contract"]
   engine --> spec
-  engine --> network["net, net/http, crypto/tls, crypto/x509"]
+  engine --> network["net, net/http,<br/>crypto/tls, crypto/x509"]
+  classDef default fill:#0173B2,stroke:#000000,color:#FFFFFF
 ```
 
 - The only modules of the repository the engine imports are the contract and the spec. It imports no runtime, plugin,

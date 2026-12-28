@@ -15,8 +15,8 @@ repository.
 
 ## Directory Map
 
-- [What super-agent is](./what-super-agent-is.md) describes the human plus harness as the super agent, and what the
-  project is not.
+- [What super-agent is](./what-super-agent-is.md) describes the human plus their coding tools as the super agent, and
+  what the project is not.
 - [The sourcing layer](./sourcing-layer.md) explains why the `retriever` command-line tool reads sources through one
   catalog and fixed machine contracts.
 - [Who guards what](./who-guards-what.md) explains which checks retriever makes itself and which the API token of a
@@ -29,8 +29,9 @@ repository.
   design note, and it is out of scope now.
 - [Library layering](./library-layering.md) explains which Go modules may import which, and why the app and the
   libraries are split this way.
-- [Decision records](./decisions/) hold the architecture decisions, starting with user-defined connectors and profiles,
-  then the spec language extensions. Their threat models, module layout, and pull-request splits are planned.
+- [Decision records](./decisions/) hold the architecture decisions, starting with user-defined connectors and
+  profiles, then the spec language extensions. Their threat models, module layout, and pull-request splits are
+  planned.
 
 ## Next steps
 

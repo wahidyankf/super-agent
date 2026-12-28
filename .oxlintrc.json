@@ -117,7 +117,7 @@
     },
     {
       // (c) it bans the platform the code runs on, scoped here to the Node tooling paths.
-      "files": ["scripts/**", ".opencode/plugins/**", ".pi/extensions/**"],
+      "files": ["scripts/**"],
       "rules": {
         // These paths are Node tooling, and Node tooling imports the Node standard library.
         "import/no-nodejs-modules": "off",
@@ -125,30 +125,6 @@
         "node/no-sync": "off",
         // The tooling reads the environment that its host and the gates pass in.
         "node/no-process-env": "off"
-      }
-    },
-    {
-      // (c) it bans the platform the code runs on; OpenCode and Pi load these plugins by their default export.
-      "files": [".opencode/plugins/**", ".pi/extensions/**"],
-      "rules": {
-        // The host loader reads each plugin through its default export.
-        "import/no-default-export": "off"
-      }
-    },
-    {
-      // (b) the existing secret-policy glob language uses legacy case folding and UTF-16 wildcard matching.
-      "files": ["scripts/agent-secret-guard.mjs"],
-      "rules": {
-        // Enabling Unicode mode changes which filenames are matched, as the synthetic glob regression proves.
-        "eslint/require-unicode-regexp": "off"
-      }
-    },
-    {
-      // OpenCode setup must return while the guarded event subscription runs for the session lifetime.
-      "files": [".opencode/plugins/generate-adapters.ts"],
-      "rules": {
-        // A void statement marks the deliberate background watcher; its internal catch reports failures.
-        "eslint/no-void": ["error", { "allowAsStatement": true }]
       }
     }
   ],

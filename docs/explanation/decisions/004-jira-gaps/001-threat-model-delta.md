@@ -36,7 +36,7 @@ reviewed once; no spec field changes them.
 5. The key echo check and the endpoint-origin URLs.
 
 ```mermaid
-flowchart LR
+flowchart TD
     accTitle: Reply check pipeline for Jira
     accDescr: A reply passes the key echo, the page-end decision, the mapping, and then the document layout.
     reply["reply"] --> echo["key echo (E23)"]

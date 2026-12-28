@@ -1,6 +1,6 @@
 # Documentation
 
-super-agent is in alpha. The repository holds its skeleton: quality gates, governance rules, this documentation, and an
+super-agent is in alpha. The repository holds its skeleton: quality gates, repository rules, this documentation, and an
 empty plans folder. It also holds the first command-line tool, `retriever`, in `apps/retriever-cli`. Read the pages
 below to learn the project and to use the tool.
 
@@ -34,8 +34,6 @@ question.
     polling, and the merge rules.
   - [Run the quality gates](./how-to/run-the-quality-gates.md) runs the gates through HIPPO and RHINO.
   - [Repin HIPPO and RHINO](./how-to/repin-hippo-and-rhino.md) moves the checksum pins to a new release.
-  - [Dispatch a task to another machine](./how-to/dispatch-a-task-to-another-machine.md) follows the remote-dispatch
-    rule.
   - [Cut an alpha pre-release](./how-to/cut-an-alpha-pre-release.md) lists the steps for a GitHub pre-release.
   - [Add a connector](./how-to/add-a-connector.md) lists the steps to add a source connector as a library module.
   - [Add a spec connector](./how-to/add-a-spec-connector.md) adds a source kind with one YAML spec file, without a
@@ -66,6 +64,33 @@ question.
   - [Decision records](./explanation/decisions/) hold the architecture decisions. ADR 001 covers user-defined connectors
     and profiles, ADR 002 the spec language extensions, ADR 003 the Kiwi gaps, and ADR 004 the Jira gaps. ADR 001 and
     ADR 002 are accepted, and ADR 003 and ADR 004 are decided. Each record labels its planned work.
+
+## Keep the docs current
+
+When behaviour changes, the docs that describe it change in the same pull request. A page that stays behind the code
+misleads the reader it was written for.
+
+| The change                              | Pages that must change                                   |
+| --------------------------------------- | -------------------------------------------------------- |
+| a command, subcommand, or flag          | the command reference, and any tutorial that uses it     |
+| an exit status or error code            | the exit-code and error-code reference                   |
+| a configuration key or environment name | the configuration reference and the environment template |
+| a file or JSON format                   | the format reference, with its schema version            |
+| a workflow or a release step            | the how-to guide for that task                           |
+| a design choice or boundary             | the explanation page, and the architecture specification |
+
+1. **Find the affected pages.** Search `docs/` for the name of each changed item.
+2. **Update the reference first.** The reference states the exact facts, so change it before any guide that links to
+   it.
+3. **Update each guide and tutorial.** Run each step to check that it still works.
+4. **Update the indexes.** A new page is listed in its folder's README with one annotated line.
+5. **Check the links.** Every link resolves, and no link points to a page that was moved without updating its
+   references.
+
+A change does not move a page to another category to avoid editing it. A tutorial that no longer works is fixed or
+removed, never left to fail. Where a reference page can be generated from the source, such as the help text of a
+command, generate it and check it in a gate. Where it cannot, write it by hand and review it against the source in the
+same change. The markdown gates check headings, links, naming, and the index of each folder.
 
 ## Related
 

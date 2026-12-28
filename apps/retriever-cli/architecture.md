@@ -31,7 +31,9 @@ code.
 ## Dependency rule
 
 ```mermaid
-flowchart LR
+flowchart TD
+  accTitle: Retriever command-line tool: wiring and adapters
+  accDescr: Wiring connects the CLI, MCP, and GraphQL adapters and the outbound adapters to the shared libraries.
   main["cmd/retriever"] --> wiring["internal/wiring (root)"]
   wiring --> cli["in/cli"]
   wiring --> mcp["in/mcp"]
@@ -42,7 +44,7 @@ flowchart LR
   wiring --> seams["jiraseam, outlineseam"]
   cli --> mcp
   cli --> conformance["conformance (use case)"]
-  cli --> libs["libs: contract, runtime, spec, plugin"]
+  cli --> libs["libs: contract, runtime,<br/>spec, plugin"]
   mcp --> libs
   graphql --> libs
   conformance --> libs
@@ -50,6 +52,7 @@ flowchart LR
   attach --> libs
   specs --> libs
   seams --> libs
+  classDef default fill:#0173B2,stroke:#000000,color:#FFFFFF
 ```
 
 - `main` imports only the root, and only the root imports an adapter of the app.

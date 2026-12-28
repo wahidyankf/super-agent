@@ -24,12 +24,15 @@ and the replay fixtures. None of them is a Go package of the production code.
 ## Dependency rule
 
 ```mermaid
-flowchart LR
+flowchart TD
+  accTitle: Testkit library components
+  accDescr: Stub mains run three stubs. The contract suite uses the contract library. File systems use io/fs.
   mains["*stubcmd mains"] --> commands["stubcmd/jira, kiwi, outline"]
   commands --> stubs["jirastub, kiwistub, outlinestub"]
   suite["sourcecontract"] --> contract["libs/retriever-contract"]
   memfs["memfs"] --> iofs["io/fs"]
   synthetic["synthetic"] --> iofs
+  classDef default fill:#0173B2,stroke:#000000,color:#FFFFFF
 ```
 
 - Each stub stands alone: it imports no other stub, no stub command, and no other module of the repository. A stub may

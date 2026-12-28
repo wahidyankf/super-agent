@@ -17,9 +17,12 @@ of the production code.
 ## Dependency rule
 
 ```mermaid
-flowchart LR
+flowchart TD
+  accTitle: Kiwi connector dependencies
+  accDescr: The kiwi adapter depends on the contract library and on standard networking packages.
   kiwi["kiwi (adapter)"] --> contract["libs/retriever-contract"]
-  kiwi --> network["net, net/http, crypto/tls, crypto/x509"]
+  kiwi --> network["net, net/http,<br/>crypto/tls, crypto/x509"]
+  classDef default fill:#0173B2,stroke:#000000,color:#FFFFFF
 ```
 
 - The only module of the repository the production code imports is the contract. The testkit serves the tests only,

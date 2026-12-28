@@ -10,8 +10,8 @@ tags:
 
 # Deliver a change with a pull request
 
-Every change after the bootstrap commit goes through a pull request from a worktree. The bootstrap commit is the
-only direct commit to `main`. One task has one branch, one worktree, and one pull request.
+Every change after the bootstrap commit goes through a pull request from a worktree. The bootstrap commit is the only
+direct commit to `main`. One task has one branch, one worktree, and one pull request.
 
 ## 1. Create the worktree
 
@@ -21,27 +21,27 @@ Create the worktree only at `worktrees/<task>` inside this repository. Never cre
 git worktree add worktrees/<task> -b <branch> main
 ```
 
-The `worktrees/` folder is ignored by Git, so a checkout there is never committed. Do the rest of the work inside
-the worktree.
+The `worktrees/` folder is ignored by Git, so a checkout there is never committed. Do the rest of the work inside the
+worktree.
 
-The new worktree starts without agent adapters. Where the hooks are installed, Git runs the adding checkout's
-`post-checkout` hook, which generates them. Otherwise run `./rhino harness adapters generate` there. A worktree without
-its own local files reads the primary checkout's `repo-config.local.yml` and `agent-context.local.yml`.
+A new worktree is a fresh checkout of the branch it names. Create it from an up-to-date `main`, and read the task's
+plan or request before you change anything. Never change the directory of a session that is bound to a worktree.
 
 ## 2. Make the change
 
-Keep the change focused on one purpose. Run the gates before you commit. See [Run the quality
+Build each change test-first, as [AGENTS.md](../../AGENTS.md#specifications-and-testing) requires. Keep the change
+focused on one purpose, and keep each commit to one topic. Run the gates before you commit. See [Run the quality
 gates](./run-the-quality-gates.md).
 
 ## 3. Commit
 
 - Stage only the files you mean to commit. Check with `git status` first.
-- Use Conventional Commits: a lowercase type, an imperative subject, and no trailing period.
-  Example: `docs: add explanation pages`.
+- Use Conventional Commits: a lowercase type, an imperative subject, and no trailing period. Example: `docs: add
+  explanation pages`.
 - Use the configured git identity. Never set or change git identity or git config.
-- The commit-msg hook checks the message. The pre-commit hook formats the staged files and refuses a secret,
-  machine-local, or generated path in the index. It can reformat the files. Review those changes and commit again if it
-  changed anything. The pre-push hook screens the pushed range for leaks. Every other gate runs on the pull request.
+- The commit-msg hook checks the message. The pre-commit hook formats the staged files and refuses a secret or
+  machine-local path in the index. It can reformat the files. Review those changes and commit again if it changed
+  anything. The pre-push hook screens the pushed range for leaks. Every other gate runs on the pull request.
 
 ## 4. Push and open the pull request
 
@@ -49,6 +49,9 @@ gates](./run-the-quality-gates.md).
 git push -u origin <branch>
 gh pr create --base main --head <branch> --title "<conventional title>" --body "<what changed and why>"
 ```
+
+The leak scan runs over the title and body as well. Give the pull request a body that states the change, the checks
+run, and the open questions.
 
 ## 5. Wait for CI, polling every two minutes
 
@@ -58,7 +61,8 @@ Check the pull request every two minutes:
 gh pr checks <number>
 ```
 
-Do not use `gh run watch`.
+Do not use `gh run watch`, because it blocks the session and hides the state that a later decision needs. Before
+polling, run the full pull-request gate locally through HIPPO and RHINO. Stop polling when every check has finished.
 
 ## 6. Merge only when every condition holds
 
@@ -73,10 +77,10 @@ Squash-merge into `main` only when all three conditions hold:
 gh pr merge <number> --squash
 ```
 
-Report every merge to the repository owner.
+Report every merge to the repository owner with the pull request number, the commit, and the checks that passed.
 
-Branch protection on `main` is planned for after the first pull request merges. Until it is enabled, these
-conditions are followed by convention.
+Branch protection on `main` is planned for after the first pull request merges. Until it is enabled, these conditions
+are followed by convention.
 
 ## 7. Clean up after the merge
 
@@ -86,4 +90,12 @@ git branch -D <branch>
 ```
 
 A squash merge does not mark the branch as merged, so `git branch -d` refuses to delete it. Confirm that the pull
-request merged, then use `-D`. Also remove any scratch files the task left under `local-tmp/`.
+request merged, then use `-D`. Also remove any scratch files the task left under `local-tmp/`. Delete the remote task
+branch too when the merge did not delete it, and prune the stale remote references with `git remote prune origin`.
+
+## Refusals
+
+- Never force-push to `main`, and never rewrite published history to hide a leak. A leak follows the [public data
+  policy](../explanation/public-data-policy.md#if-something-leaks).
+- Never merge a pull request that another person has marked as not ready, until that mark is resolved.
+- Never use a command that changes the git identity or configuration to get a commit through.

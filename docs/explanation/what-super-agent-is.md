@@ -28,11 +28,13 @@ you already use. Each agent keeps its own job. super-agent supplies two shared t
   or a connection.
 - **One credential model.** Every agent reaches a source with the same key handling and the same connection checks. The
   source's API token decides what a change may do. [Who guards what](./who-guards-what.md) explains the split.
+- **One output shape.** Each result names its source, its identifier, its address, and its content, so results from
+  many sources combine cleanly.
 
 ## How the pieces fit
 
 ```mermaid
-flowchart LR
+flowchart TD
     accTitle: Harnesses, interfaces, connectors, and sources
     accDescr: Agents reach the CLI or MCP server, which uses the connectors to reach the data sources and channels.
     you["you + harnesses<br/>(many agents)"] --> cli["CLI or MCP server<br/>(built)"]
@@ -52,10 +54,27 @@ Work and personal contexts stay separate in the design. Each has its own catalog
 
 ## What exists today
 
-The repository holds the quality gates, the governance rules, this documentation, and an empty plans folder. It also
+The repository holds the quality gates, the repository rules, this documentation, and an empty plans folder. It also
 holds the first command-line tool, `retriever`, in `apps/retriever-cli`. The tool includes an MCP server and a
 read-only GraphQL service, and it reads three kinds of source. Its interfaces are alpha, so read the
 [changelog](../../CHANGELOG.md) before you depend on them.
+
+## Planned, not built
+
+These are design directions. They are not part of the current release, and the repository must not describe them as
+built.
+
+- User-defined connectors, written as declarative specifications, with an optional plug-in escape hatch.
+- Separate profiles for work and personal use, each with its own catalog and credentials.
+- A local notes vault as a source kind.
+- Orchestration of the agents themselves, which the [software-factory note](./software-factory-note.md) describes.
+
+## Boundaries
+
+- The public repository holds no work or personal catalog, no real source, and no data. User files live in the
+  person's configuration directory.
+- A connector adds no permission of its own. The API token of its source decides what the source accepts.
+- The project is alpha. Breaking changes are allowed, and each one is listed in the changelog until a stable 1.0.
 
 ## Where to go next
 

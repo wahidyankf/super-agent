@@ -26,7 +26,7 @@ without a proving scenario is not accepted.
 ## Trust boundaries
 
 ```mermaid
-flowchart LR
+flowchart TD
     accTitle: Trust boundaries B1 to B5
     accDescr: Five trust boundaries separate the caller, spec files, engine, remote source, plugins, and profiles.
     caller["caller (agent, script)"] -->|B1| cli["retriever CLI / MCP"]

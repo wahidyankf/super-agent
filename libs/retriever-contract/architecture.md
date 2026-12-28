@@ -16,10 +16,13 @@ none of them. It has no adapters of its own: the modules that use it implement i
 ## Dependency rule
 
 ```mermaid
-flowchart LR
+flowchart TD
+  accTitle: Contract library packages
+  accDescr: The operations and ports packages depend on the domain package. The root package stands alone.
   operations["operations"] --> domain["domain"]
   ports["ports"] --> domain
   root["root (version)"]
+  classDef default fill:#0173B2,stroke:#000000,color:#FFFFFF
 ```
 
 - The module is pure. No package imports a file, process, network, or randomness package of the standard library,

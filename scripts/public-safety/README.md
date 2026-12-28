@@ -1,8 +1,8 @@
 # Public Safety
 
 This repository is published, so everything it emits — file contents, file names, commit messages, branch names, tags,
-release notes — is outbound material. This directory is the gate that screens all of it, and it is the first gate to run
-on every surface that has one.
+release notes — is outbound material. This directory is the gate that screens all of it, and it is the first gate to
+run on every surface that has one.
 
 Three scripts and the set they read, deliberately separate:
 
@@ -39,15 +39,15 @@ leaf's `pull-request` surface. It never screens Git's local message-file path as
 | `pull-request` | the ref, the head commit message, and the checked-out range snapshot               |
 | declared range | on `pre-push` or `pull-request`: IDs, messages, names, and each commit's additions |
 
-A declared range arrives as `PUBLIC_SAFETY_BASE` and `PUBLIC_SAFETY_HEAD` from the `public-safety-range` gate, bound to
-the pushed updates (falling back to `refs/remotes/origin/main`) and to the pull request's base..head. Half a range is a
-scan error. A range is screened commit by commit, never as its final files: a value one commit adds and the next deletes
-is still in every clone. Each commit contributes only the lines it added, at the line numbers they occupy, labelled
-`<commit>/<path>:<line>`; a merge contributes what it resolved beyond the automatic merge. Content the range did not add
-is not screened again. The tree screen still runs beside it.
+A declared range arrives as `PUBLIC_SAFETY_BASE` and `PUBLIC_SAFETY_HEAD` from the `public-safety-range` gate, bound
+to the pushed updates (falling back to `refs/remotes/origin/main`) and to the pull request's base..head. Half a range
+is a scan error. A range is screened commit by commit, never as its final files: a value one commit adds and the next
+deletes is still in every clone. Each commit contributes only the lines it added, at the line numbers they occupy,
+labelled `<commit>/<path>:<line>`; a merge contributes what it resolved beyond the automatic merge. Content the range
+did not add is not screened again. The tree screen still runs beside it.
 
-`pre-commit` screens the whole tracked tree, not only the change. A leak that is already committed does not become safe
-because this particular commit did not introduce it.
+`pre-commit` screens the whole tracked tree, not only the change. A leak that is already committed does not become
+safe because this particular commit did not introduce it.
 
 ## The Leaf
 
@@ -63,11 +63,11 @@ scripts/public-safety/outbound-preflight.sh --surface <surface> \
 |    1 | blocked    | must not proceed; a finding    |
 |    2 | scan error | must not proceed; not screened |
 
-`1` and `2` are both refusals. They differ only in whether we know what is wrong. A scan that failed to run never counts
-as a pass, and there is no allowlist, suppression, or bypass for either.
+`1` and `2` are both refusals. They differ only in whether we know what is wrong. A scan that failed to run never
+counts as a pass, and there is no allowlist, suppression, or bypass for either.
 
-Leaf surfaces are `baseline`, `diff`, `commit`, `ref`, `pull-request`, `release`, and `logs`. A surface outside that set
-exits `2`, and so does a surface given no input.
+Leaf surfaces are `baseline`, `diff`, `commit`, `ref`, `pull-request`, `release`, and `logs`. A surface outside that
+set exits `2`, and so does a surface given no input.
 
 ## How It Screens
 
@@ -76,10 +76,9 @@ Two layers, in this order:
 1. **Shape screening.** Each input is matched against `shape-terms.txt`. The input's own path is screened too: a
    prohibited path is never printed, and appears as `<blocked-path>` instead.
 2. **Credential scanning.** TruffleHog `v3.97.1`, pinned by SHA-256, downloaded once into a cache outside the
-   repository, verified before extraction, and run offline with
-   `--no-verification --no-update --fail --fail-on-scan-errors`. The scanner is extracted and stamped in a temporary
-   directory and then published into the cache with one atomic rename, so a cache entry without its stamp is refused
-   (exit `2`) rather than repaired.
+   repository, verified before extraction, and run offline with `--no-verification --no-update --fail
+   --fail-on-scan-errors`. The scanner is extracted and stamped in a temporary directory and then published into the
+   cache with one atomic rename, so a cache entry without its stamp is refused (exit `2`) rather than repaired.
 
 Before either layer touches real material, a **canary** runs: an inert, unissued token-shaped marker assembled at run
 time and scanned by the pinned scanner with verification disabled. The canary must produce a real detection while
@@ -88,31 +87,31 @@ temporary canary data is removed before continuation. It creates and reads no pr
 
 ## The Shape Set
 
-`shape-terms.txt` holds shapes, never values: an absolute home directory, a private address range, an internal hostname
-suffix. It is published, so a denylist of real names would publish exactly what it exists to protect.
+`shape-terms.txt` holds shapes, never values: an absolute home directory, a private address range, an internal
+hostname suffix. It is published, so a denylist of real names would publish exactly what it exists to protect.
 
-The shapes name machines, not ranges or identifiers. A private-range CIDR network prefix — last octet `0` followed by a
-prefix length — is left alone, because a range reads the same on every network that uses it; a bare address, a port, a
-URL path, and a prefix with host bits set still match. An underscore continues a token on both sides of a hostname, so a
-dotted API member that starts with a suffix word is code, not a host.
+The shapes name machines, not ranges or identifiers. A private-range CIDR network prefix — last octet `0` followed by
+a prefix length — is left alone, because a range reads the same on every network that uses it; a bare address, a port,
+a URL path, and a prefix with host bits set still match. An underscore continues a token on both sides of a hostname,
+so a dotted API member that starts with a suffix word is code, not a host.
 
 The hostname shapes skip one form: a Go package-qualified identifier. The standard library's types appear in a binary
 under their import path, so a struct field can read as a lowercase import path, a slash, and an identifier that is a
 suffix word. The known case is `crypto/x509.local`, the unexported type of the standard `crypto/x509` package, which
-every release binary carries. The skipped shape is an import path of lowercase letters, digits, and underscores, with no
-dot, hyphen, or uppercase letter, then a slash and the identifier. It is skipped only when no URL or path context
-surrounds it. A double slash (a URL authority or path) still matches, and so does a slash that starts a line or follows
-any character other than a letter, digit, or slash (an absolute path). A path with a dotted, hyphenated, or uppercase
-segment still matches, and so does a domain-first import path, because its first segment reads as a host. Every suffix
-word takes the same rule, so `local`, `internal`, `lan`, and `intranet` pass only as identifiers in this form. A bare
-suffix word, or a host with a port, a user name, or a URL around it, still matches.
+every release binary carries. The skipped shape is an import path of lowercase letters, digits, and underscores, with
+no dot, hyphen, or uppercase letter, then a slash and the identifier. It is skipped only when no URL or path context
+surrounds it. A double slash (a URL authority or path) still matches, and so does a slash that starts a line or
+follows any character other than a letter, digit, or slash (an absolute path). A path with a dotted, hyphenated, or
+uppercase segment still matches, and so does a domain-first import path, because its first segment reads as a host.
+Every suffix word takes the same rule, so `local`, `internal`, `lan`, and `intranet` pass only as identifiers in this
+form. A bare suffix word, or a host with a port, a user name, or a URL around it, still matches.
 
-A workspace that must also screen for named private identifiers keeps that list outside every public checkout and passes
-it with `--terms`. That second layer is the owner's, not this repository's.
+A workspace that must also screen for named private identifiers keeps that list outside every public checkout and
+passes it with `--terms`. That second layer is the owner's, not this repository's.
 
 The set is validated before it is trusted. A set that is missing, unreadable, empty, only comments, malformed, or
-holding a credential-shaped value makes the leaf exit `2`. An empty set is refused on purpose: nothing separates it from
-"this repository has nothing to screen for" — the one answer that would be wrong.
+holding a credential-shaped value makes the leaf exit `2`. An empty set is refused on purpose: nothing separates it
+from "this repository has nothing to screen for" — the one answer that would be wrong.
 
 ## Output
 
@@ -123,8 +122,8 @@ The entire diagnostic vocabulary is four fields:
 ```
 
 `status` is `finding`, `scan-error`, or `blocked`; `detector` is a class name from the shape set or a TruffleHog
-detector name; `path` is the input as the caller named it, screened, and never the temporary copy a scanner read; `line`
-is an integer.
+detector name; `path` is the input as the caller named it, screened, and never the temporary copy a scanner read;
+`line` is an integer.
 
 None of the following ever appears — not on stdout, not on stderr, not in a temporary file, not in evidence: text that
 matched, the values of terms, decoder output, verification errors, commit author data, or raw scanner JSON. The
@@ -134,12 +133,43 @@ survives; an unrecognized record shape counts as a scan error, and a scan error 
 ## What Is Prohibited
 
 Secrets and credentials; personal data that was never meant to be public; absolute home paths of maintainers; internal
-hostnames, addresses, and topology; identifiers of private repositories; and raw detector output from which any of these
-could be recovered. The one exception, the private sibling's name and URL, is defined in
-[Public Outbound Safety](../../repo-governance/conventions/security/public-outbound-safety.md#what-is-prohibited).
+hostnames, addresses, and topology; identifiers of private repositories; and raw detector output from which any of
+these could be recovered. The one exception, the private sibling's name and URL, is defined in [What Is
+Prohibited](#what-is-prohibited).
 
 Make examples safe by swapping in semantic placeholders — `<api-token>`, `<private-host>`, `<repository-path>`. When a
 placeholder would destroy what the artifact means, the artifact has no place in a public repository.
+
+## Outbound surfaces
+
+Nothing leaves a public repository without being screened first. Files, file names, commit messages, branch and tag
+names, pull-request titles and bodies, comments, release notes, and published logs are all outbound. Deletion is no
+remedy: anything published may already be cached, cloned, indexed, or mirrored, so only a control that runs before
+publication works. Names are screened like content, because a branch named after an internal host publishes that host.
+Commit author and committer identity is not screened; see the [public data
+policy](../../docs/explanation/public-data-policy.md#commit-metadata).
+
+## Review still reads the change
+
+A screen matches shapes. It cannot tell a deliberately public value, such as the repository's canonical address, from
+a plausible one copied from somewhere real. So before every commit, read the whole proposed change: staged content,
+intended untracked files, generated artifacts, and the message. Ignore rules are not a security boundary.
+
+## Runs first
+
+Where a repository has gates, this runs first on every surface it applies to. Screening after a formatter rewrote the
+file, or after a push, screens the wrong thing at the wrong time.
+
+## Fixtures and evidence
+
+Examples, fixtures, logs, and screenshots use values nobody could take for real. Evidence captured from a real machine
+describes that machine; capture it from one holding nothing private, or say it cannot be shown.
+
+## If something lands anyway
+
+Treat it as disclosed. Preserve evidence of the exposure without recording the value, and report the affected scope. A
+history rewrite never substitutes for rotation. The owner's steps are in the [public data
+policy](../../docs/explanation/public-data-policy.md#if-something-leaks).
 
 ## Tests
 
@@ -171,12 +201,12 @@ bash scripts/public-safety/tests/run.sh 080        # one case by name fragment
 | `190-a-scanner-cache-never-exposes-a-scanner-without-its-stamp` | a scanner cache publishes a scanner only with its stamp                        |
 | `200-go-package-qualified-identifiers`                          | a Go package-qualified identifier passes; host forms still block               |
 
-Every probe value is assembled at run time from fragments, so no string this repository's own gate would flag exists in
-any test file — a test that hardcoded one would block the commit that added it. `assert_absent` reports only a length on
-failure: naming the value would make a failing test the disclosure the test prevents.
+Every probe value is assembled at run time from fragments, so no string this repository's own gate would flag exists
+in any test file — a test that hardcoded one would block the commit that added it. `assert_absent` reports only a
+length on failure: naming the value would make a failing test the disclosure the test prevents.
 
-Every shell file here, the cases included, is clean under `shfmt -d` with default settings and
-`shellcheck --severity=warning`, so a repository whose own shell gates run those tools can adopt byte-identical copies.
-The synthetic term set is written with `printf` rather than a heredoc for the same reason: a formatter re-indenting a
-heredoc body would turn its tab separators into spaces. A case is sourced rather than executed, so it names its dialect
-with a `# shellcheck shell=bash` directive instead of a shebang.
+Every shell file here, the cases included, is clean under `shfmt -d` with default settings and `shellcheck
+--severity=warning`, so a repository whose own shell gates run those tools can adopt byte-identical copies. The
+synthetic term set is written with `printf` rather than a heredoc for the same reason: a formatter re-indenting a
+heredoc body would turn its tab separators into spaces. A case is sourced rather than executed, so it names its
+dialect with a `# shellcheck shell=bash` directive instead of a shebang.

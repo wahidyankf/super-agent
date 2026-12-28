@@ -4,5 +4,6 @@
 brew "actionlint"
 brew "git"
 brew "jq"
+brew "ripgrep"
 brew "shellcheck"
 brew "shfmt"
