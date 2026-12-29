@@ -30,12 +30,12 @@ func TestReadOnlyIsOnUnlessTheValueIsEmptyZeroOrFalse(t *testing.T) {
 	turnedOff := []string{"", "0", "false", "FALSE", "False"}
 	turnedOn := []string{"1", "2", "true", "TRUE", "yes", "no"}
 	for _, value := range turnedOff {
-		if oshost.ReadOnlyEnabled(readOnlyEnv(value)) {
+		if oshost.EnvironmentOf(readOnlyEnv(value)).ReadOnly {
 			t.Errorf("RETRIEVER_READ_ONLY=%q turned read-only mode on, want off", value)
 		}
 	}
 	for _, value := range turnedOn {
-		if !oshost.ReadOnlyEnabled(readOnlyEnv(value)) {
+		if !oshost.EnvironmentOf(readOnlyEnv(value)).ReadOnly {
 			t.Errorf("RETRIEVER_READ_ONLY=%q left read-only mode off, want on", value)
 		}
 	}

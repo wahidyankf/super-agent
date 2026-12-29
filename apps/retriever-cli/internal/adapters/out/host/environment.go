@@ -106,12 +106,6 @@ func (e Environment) Lookup(name string) string {
 	return e.live(name)
 }
 
-// ReadOnlyEnabled reports whether the lookup turns read-only mode on. A value that is empty, 0, or false in any letter
-// case leaves writes on, and every other value turns them off.
-func ReadOnlyEnabled(lookup func(string) string) bool {
-	return readOnlyOn(lookup("RETRIEVER_READ_ONLY"))
-}
-
 // readOnlyOn applies the read-only rule to one value.
 func readOnlyOn(value string) bool {
 	switch {
