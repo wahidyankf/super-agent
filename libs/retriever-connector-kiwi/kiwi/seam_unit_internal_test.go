@@ -17,7 +17,7 @@ import (
 const loopbackBase = "https://127.0.0.1:9443"
 
 // TestClientFromPEMRefusesABaseThatIsNotALoopbackHTTPSAddress checks that the seam client is built only for a base the
-// seam accepts. A caller outside the repository must not be able to point the client at another host with a custom CA.
+// seam accepts. A caller outside the repository must not be able to build the client for a remote base with a custom CA.
 func TestClientFromPEMRefusesABaseThatIsNotALoopbackHTTPSAddress(t *testing.T) {
 	t.Parallel()
 	pemBytes := selfSignedPEM(t)

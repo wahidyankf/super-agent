@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"net/url"
 )
 
 // BaseURLEnv names the environment variable that overrides the Kiwi base URL for tests. It is separate from the Outline
@@ -26,10 +25,10 @@ var errSeamNoCertificate = errors.New(CAFileEnv + " holds no PEM certificate")
 // errSeamNotLoopback refuses a base that does not name a loopback IP address. A host name is never loopback here.
 var errSeamNotLoopback = errors.New(BaseURLEnv + " must name a loopback host")
 
-// ClientFromPEM returns the client of the test seam for baseURL, built from the bytes of its CA file. The base must pass
-// the seam's own rule, an HTTPS URL on a loopback IP address with no user information, so the client never reaches
-// another host. The client trusts only the certificates in those bytes, uses no proxy, and follows no redirect. Bytes
-// with no PEM certificate are refused.
+// ClientFromPEM returns the client of the test seam for baseURL, built from the bytes of its CA file. The base must
+// pass the seam's own rule, an HTTPS URL on a loopback IP address with no user information, so the base that a client
+// is built for never names a remote host. The client trusts only the certificates in those bytes, uses no proxy, and
+// follows no redirect, so a reply cannot send it on to another host. Bytes with no PEM certificate are refused.
 func ClientFromPEM(baseURL string, pemBytes []byte) (*http.Client, error) {
 	if err := checkSeamBase(baseURL); err != nil {
 		return nil, err
@@ -47,12 +46,9 @@ func ClientFromPEM(baseURL string, pemBytes []byte) (*http.Client, error) {
 
 // checkSeamBase applies the seam's base rule: the connection base rule, then a loopback IP address.
 func checkSeamBase(baseURL string) error {
-	if err := CheckBaseURL(baseURL); err != nil {
-		return err
-	}
-	parsed, err := url.Parse(baseURL)
+	parsed, err := parseConnectBase(baseURL)
 	if err != nil {
-		return errInvalidBaseURL
+		return err
 	}
 	ip := net.ParseIP(parsed.Hostname())
 	if ip == nil || !ip.IsLoopback() {
