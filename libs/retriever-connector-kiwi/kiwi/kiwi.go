@@ -147,16 +147,23 @@ func NewWithBase(src domain.Source, connectBase string, httpClient *http.Client,
 // CheckBaseURL reports whether baseURL can be a Kiwi connection base: an HTTPS URL with a host and no user information.
 // It returns ErrHTTPSRequired for any other scheme.
 func CheckBaseURL(baseURL string) error {
+	_, err := parseConnectBase(baseURL)
+	return err
+}
+
+// parseConnectBase parses baseURL and applies the connection base rule of CheckBaseURL. A caller that needs the parsed
+// URL uses this, so it does not parse the base twice.
+func parseConnectBase(baseURL string) (*url.URL, error) {
 	parsed, err := url.Parse(baseURL)
 	switch {
 	case err != nil:
-		return errInvalidBaseURL
+		return nil, errInvalidBaseURL
 	case parsed.Scheme != "https":
-		return domain.ErrHTTPSRequired
+		return nil, domain.ErrHTTPSRequired
 	case parsed.Host == "" || parsed.User != nil:
-		return errInvalidBaseURL
+		return nil, errInvalidBaseURL
 	}
-	return nil
+	return parsed, nil
 }
 
 // build assembles a gateway for src with the safety defaults, then applies the options. The base is checked by the

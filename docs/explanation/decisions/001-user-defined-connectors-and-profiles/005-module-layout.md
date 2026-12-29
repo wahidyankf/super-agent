@@ -37,7 +37,7 @@ The replay stub is the package `engine/replay`. It answers requests from canned 
 | `retriever-conformance` | contract, spec, and engine             | `retriever-testkit`       |
 
 ```mermaid
-flowchart LR
+flowchart TD
     accTitle: Module dependencies
     accDescr: Each arrow points from the importing module to the module it imports.
     cli["retriever-cli (app)"] --> runtime["retriever-runtime"]

@@ -58,7 +58,7 @@ func TestAttachSourcesWiresTheCatalogOfMemory(t *testing.T) {
 	t.Parallel()
 	var deps cli.Deps
 	globals := cli.Globals{Catalog: examplePaths.Catalog, EnvFile: examplePaths.EnvFile, ConnectorsDir: "", Profile: ""}
-	if err := attachSourcesFrom(&deps, globals, seamSet{}, emptyEnv, memoryHost()); err != nil {
+	if err := attachSourcesFrom(&deps, globals, seamSet{}, testEnv(emptyEnv), memoryHost()); err != nil {
 		t.Fatalf("attachSourcesFrom error = %v, want nil", err)
 	}
 	if deps.Serve == nil || deps.MCP == nil {
@@ -101,7 +101,7 @@ func TestAttachSourcesReportsAWireFailure(t *testing.T) {
 	var deps cli.Deps
 	h := testHost()
 	globals := cli.Globals{Catalog: examplePaths.Catalog, EnvFile: examplePaths.EnvFile, ConnectorsDir: "", Profile: ""}
-	if err := attachSourcesFrom(&deps, globals, seamSet{}, emptyEnv, h); err == nil {
+	if err := attachSourcesFrom(&deps, globals, seamSet{}, testEnv(emptyEnv), h); err == nil {
 		t.Fatal("attachSourcesFrom returned no setup error for a missing catalog")
 	}
 }
@@ -111,7 +111,7 @@ func TestAttachSourcesReportsAPathFailure(t *testing.T) {
 	t.Parallel()
 	var deps cli.Deps
 	h := testHostWithGetwd(func() (string, error) { return "", errFakeGetwd })
-	if err := attachSourcesFrom(&deps, cli.Globals{Catalog: "", EnvFile: "", ConnectorsDir: "", Profile: ""}, seamSet{}, emptyEnv, h); err == nil {
+	if err := attachSourcesFrom(&deps, cli.Globals{Catalog: "", EnvFile: "", ConnectorsDir: "", Profile: ""}, seamSet{}, testEnv(emptyEnv), h); err == nil {
 		t.Fatal("attachSourcesFrom returned no error when the working directory cannot be read")
 	}
 }

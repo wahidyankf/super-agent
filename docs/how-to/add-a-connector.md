@@ -68,8 +68,9 @@ Keep the client, the decoders, and the errors in the module. Read the key throug
 
 A connector's tests run against a stub on loopback. Follow Kiwi:
 
-- a `seam.go` with a `TestSeamFromEnv` function that accepts a loopback address only, and that the app's composition
-  root calls with the real environment;
+- a `seam.go` with a `ClientFromPEM(baseURL, pemBytes)` function that checks the base address with the seam's own
+  rule, an HTTPS URL on a loopback IP address with no user information, and builds the client from the CA bytes, so a
+  caller outside the repository gets the same rule;
 - a stub in `libs/retriever-testkit/<name>stub/`, which answers the source's requests from a dataset; and
 - a command in `libs/retriever-testkit/<name>stubcmd/`, when the end-to-end suite needs the stub as a process.
 
@@ -80,14 +81,19 @@ do. The suite is in [libs/retriever-testkit/sourcecontract](../../libs/retriever
 
 ## 7. Wire it into the app
 
-In `apps/retriever-cli/internal/wiring/wiring.go`, add the new kind in three places:
+In the app, add the new kind in these places:
 
-- `seamKinds`, the list of kinds that have a seam;
-- the switch that reads each kind's seam; and
+- `apps/retriever-cli/internal/adapters/out/host/seams.go`: its variable names, a `seamRule` in `rules()`, and its place
+  in `seamOrder()`, so the startup read checks its settings;
+- `apps/retriever-cli/internal/adapters/out/host/environment.go`: a literal `os.Getenv` read of each name in
+  `ReadEnvironment`, and the name in `snapshotNames`;
+- `repo-config.yml`, under `environment.contracts`, and `.env.example`: the name, so the gates check it;
+- `apps/retriever-cli/internal/wiring/wiring.go`: a case in `seamClientOf` that builds its client with the seam's
+  `ClientFromPEM`; and
 - the registry map of builders, which gives the runtime a gateway for each kind.
 
-The composition root is the only place that names every kind. The runtime sees the map of builders, never a kind's
-package.
+The composition root and the configuration adapter name the seam kinds. The runtime sees the map of builders, never a
+kind's package.
 
 ## 8. Declare the dependency in the app
 

@@ -15,11 +15,13 @@ walkthrough, start with the [how-to guides](../how-to/).
 ## Directory Map
 
 - [Repository layout](./repository-layout.md) shows the real directory tree and what each top-level entry holds.
+- [Command-line interface](./command-line-interface.md) states the interface rules for each command-line tool, one
+  module at a time, in [its modules](./command-line-interface/).
+- [Public contract](./public-contract.md) lists the surfaces that do not change without a recorded, versioned break.
 - [Environment variables](./environment-variables.md) lists variable names and says where values belong. It lists no
   values.
 - [Quality gates](./quality-gates.md) lists every gate id in `repo-config.yml`, with the surfaces it runs on.
 - [Scripts overview](./scripts-overview.md) summarises the wrapper scripts and points to their full annotations.
-- [Harness bindings](./harness-bindings.md) lists what is tracked for each coding harness and what no binding enforces.
 - [retriever commands](./retriever-cli-commands.md) lists the commands, global options, and flags of the `retriever`
   command-line tool.
 - [retriever exit codes](./retriever-cli-exit-codes.md) lists every exit status and the commands that return it.
@@ -45,7 +47,7 @@ walkthrough, start with the [how-to guides](../how-to/).
 
 ## Glossary
 
-Terms used across the repository are defined in the [repository glossary](../../repo-governance/glossary.md).
+Terms used across the repository are defined in the [glossary](./glossary.md).
 
 ## Next steps
 

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net" //nolint:depguard // the listener and connection types only, for a listener that opens no socket
 	"net/http"
 	"net/http/httptrace"
 	"strings"
@@ -376,58 +375,4 @@ func (handshakeRT) RoundTrip(req *http.Request) (*http.Response, error) {
 		tr.TLSHandshakeDone(tls.ConnectionState{}, errHandshake)
 	}
 	return nil, errHandshake
-}
-
-// stepReader is a fixed entropy source, so a stub built by a binding makes the same certificate each run.
-type stepReader struct{ state byte }
-
-// Read fills p with a fixed sequence.
-func (r *stepReader) Read(p []byte) (int, error) {
-	for i := range p {
-		r.state = r.state*31 + 17
-		p[i] = r.state
-	}
-	return len(p), nil
-}
-
-// parkedListener is a listening socket that never accepts, so a stub can start without a real port.
-type parkedListener struct {
-	done chan struct{}
-	once sync.Once
-}
-
-// newParkedListener returns a listener that accepts nothing until it is closed.
-func newParkedListener() *parkedListener {
-	return &parkedListener{done: make(chan struct{})}
-}
-
-// Accept blocks until the listener is closed.
-func (l *parkedListener) Accept() (net.Conn, error) {
-	<-l.done
-	return nil, net.ErrClosed
-}
-
-// Close releases the blocked Accept.
-func (l *parkedListener) Close() error {
-	l.once.Do(func() { close(l.done) })
-	return nil
-}
-
-// Addr returns a loopback address that no socket uses.
-func (l *parkedListener) Addr() net.Addr {
-	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 9}
-}
-
-// caPEM returns the certificate of a stub that starts on a parked listener. The key and the signature come from a fixed
-// source, so the certificate is the same on every run.
-func caPEM(t *testing.T) []byte {
-	t.Helper()
-	fixed := epoch
-	stub := kiwistub.New(sentinelKey,
-		kiwistub.WithClock(fixed),
-		kiwistub.WithRandom(&stepReader{state: 1}),
-		kiwistub.WithListener(func(string, string) (net.Listener, error) { return newParkedListener(), nil }))
-	must(t, stub.Start())
-	t.Cleanup(stub.Close)
-	return stub.CAPEM()
 }

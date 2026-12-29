@@ -29,17 +29,16 @@ eval "$(mise activate bash)"
 ./hippo run --class transactional --resource-tier standard --disk-path . -- pnpm install --frozen-lockfile
 ```
 
-The `prepare` script then installs the Husky Git hooks and generates this machine's agent adapters. If it warns that it
-could not generate them, run the command the warning gives. Check the hook install with the hook health check:
+The `prepare` script then installs the Husky Git hooks. Check the hook install with the hook health check:
 
 ```sh
 scripts/check-hooks-installed.sh
 ```
 
 The check prints `Git hooks: installed` and exits `0` when `core.hooksPath` names `.husky/_` and the three hook files
-are present and executable. Otherwise it prints one line per failed condition and exits `1`. Run the frozen pnpm install
-again to repair a failed install. CI skips install scripts and therefore does not install hooks, so the check is for a contributor's
-checkout only.
+are present and executable. Otherwise it prints one line per failed condition and exits `1`. Run the frozen pnpm
+install again to repair a failed install. CI skips install scripts and therefore does not install hooks, so the check
+is for a contributor's checkout only.
 
 ## Run the pull-request surface
 
@@ -88,8 +87,8 @@ test levels that run in the workflows are in [Retriever test gates](../reference
 
 ## When a gate fails
 
-- Read the finding, and fix its cause. Do not disable a gate, loosen its configuration, or add an exception to make
-  it pass.
+- Read the finding, and fix its cause. Do not disable a gate, loosen its configuration, or add an exception to make it
+  pass.
 - RHINO exit `1` means a policy found a violation, or a gate child failed. Exit `2` means the invocation, the root,
   the configuration, or the declared boundary was unusable. Fix the command or the configuration.
 - RHINO exit `126` means a gate tool could not be executed. Exit `127` means it was not found. Install or fix that
@@ -103,3 +102,37 @@ test levels that run in the workflows are in [Retriever test gates](../reference
 
 The gates are declared in the `gates` section of `repo-config.yml`. The tool versions are pinned in `hippo.lock` and
 `rhino.lock`. To change a pin, follow [Repin HIPPO and RHINO](./repin-hippo-and-rhino.md).
+
+## Resource admission
+
+Every local build, test, check, generator, service, or dependency install runs under exactly one HIPPO guard. Only
+`oxfmt` and `markdownlint-cli2` runs in any mode over any files need no admission, because they are bounded and
+restartable. Never bypass the guard, and never nest one: invoke an already-guarded script directly, or its parent may
+hold the capacity it waits for. Run the guard's status and recovery commands, such as `./hippo status`, `./hippo
+watch`, and `./hippo history`, without the guard, so that admission cannot deadlock.
+
+- `124`: a limit stopped the work, and the reason says which limit. For storage, free disk space first. Otherwise
+  retry.
+- `125`: the guard could not do its job, and it started nothing. On a protocol mismatch, upgrade or drain every client
+  sharing the root. Never retry blindly.
+- `2`: the invocation is wrong. Read the diagnostic and fix the command.
+- `126`: the command cannot be executed. Fix the path or the permissions.
+- `127`: the command is not there. Install the tool.
+- `1`: the work ran and the answer is empty. That is a result, not a failure. Decide on the empty answer.
+
+Two reasons can share one status, so read the namespaced reason on stderr, not the number alone. A child process's own
+exit code passes through unchanged.
+
+Each workload has a class: `ephemeral` for repeatable builds, tests, and reads; `service` for restartable
+long-running development; and `transactional` for indivisible mutations or tracked-output writers. The class follows
+from the work, never from which class is admitted sooner. Choose each tier by the work's needs, never to be admitted
+faster. Independent commands may enqueue together. Serialize only for dependencies, shared output, indivisible
+changes, or proven races.
+
+Never resolve an outcome by bypassing HIPPO, changing the class for priority, weakening a gate, raising concurrency,
+or deleting possibly live state. Corrupt state fails closed, so follow the upstream recovery steps. Evidence records
+capacity and process health only, never arguments, paths, credentials, contents, or user data. Test admission and
+shedding with synthetic state and pressure only.
+
+A hook that is held back by a deferral has not failed. Its compute moves to the pull-request gate, and the guard's
+admission, classes, and tiers stay exactly as declared.

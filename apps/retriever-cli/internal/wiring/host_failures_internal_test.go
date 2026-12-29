@@ -10,6 +10,6 @@ import (
 var errFakeGetwd = errors.New("fake working directory fault")
 
 // failingEnvFile is an env file opener that always fails, so a test can check the wiring's error path.
-func failingEnvFile(string) (*envfile.Credentials, error) {
+func failingEnvFile(string, func(string) string) (*envfile.Credentials, error) {
 	return nil, errFakeGetwd
 }

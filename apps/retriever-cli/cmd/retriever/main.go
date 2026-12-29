@@ -1,5 +1,5 @@
-// Command retriever is the retriever binary. It hands the command line and the environment to the composition root in
-// internal/wiring, and exits with the status that the root returns.
+// Command retriever is the retriever binary. It hands the command line to the composition root in internal/wiring, and
+// exits with the status that the root returns.
 package main
 
 import (
@@ -18,5 +18,5 @@ var (
 )
 
 func main() {
-	exit(start(os.Args[1:], os.Getenv))
+	exit(start(os.Args[1:]))
 }

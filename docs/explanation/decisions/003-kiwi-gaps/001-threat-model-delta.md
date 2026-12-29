@@ -35,7 +35,7 @@ live in the engine and are reviewed once; no spec field changes them.
 5. The pacing delay, per source, and the cleaned text that reaches the output.
 
 ```mermaid
-flowchart LR
+flowchart TD
     accTitle: Reply check pipeline
     accDescr: A reply passes the envelope check, then the error-object check, then result mapping.
     reply["reply"] --> envelope["envelope check<br/>(E18: id echo)"]

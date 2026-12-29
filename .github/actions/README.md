@@ -10,8 +10,8 @@ Local composite actions that give the workflows one repeatable toolchain setup. 
   it. Its default version equals the `toolchain` line of each Go module. After the install it fails unless every
   `go.mod` under `apps` and `libs` names the installed release, and the modules agree on their `go` line. Its cache
   key takes one or more dependency-file globs, one per line.
-- [setup-lint-tools](setup-lint-tools/action.yml) — installs the shellcheck, actionlint, and shfmt release binaries that
-  the declared gates call. Each asset is refused unless its SHA-256 matches the pinned digest.
+- [setup-lint-tools](setup-lint-tools/action.yml) — installs the shellcheck, actionlint, shfmt, and ripgrep release
+  binaries that the declared gates call. Each asset is refused unless its SHA-256 matches the pinned digest.
 
 Keep versions and installation logic in each `action.yml`, not in a calling workflow. Never put a credential or an
 environment value in an action file.

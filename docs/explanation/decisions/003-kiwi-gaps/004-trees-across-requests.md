@@ -16,7 +16,7 @@ reads the plans of a product, then the cases and the sort-key table of each plan
 links. E7 flattens one nested reply and can never join several.
 
 ```mermaid
-flowchart LR
+flowchart TD
     accTitle: Fan-out of calls and assembly
     accDescr: One plans call fans out to case and sort-key calls per plan, and both feed the assembly step.
     plans["plans (1 call)"] --> cases["cases of plan (1 call each)"]

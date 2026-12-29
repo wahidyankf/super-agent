@@ -1,6 +1,8 @@
 package process
 
 import (
+	"errors"
+	"io"
 	"os"
 	"syscall"
 	"testing"
@@ -27,6 +29,50 @@ func TestNewCommandBuildsAGroupLeader(t *testing.T) {
 	}
 	if concrete.Path != "/copy/plugin" {
 		t.Fatalf("Path = %q, want the plugin copy", concrete.Path)
+	}
+	if concrete.WaitDelay != drainDelay {
+		t.Fatalf("WaitDelay = %s, want the bound on a held error output", concrete.WaitDelay)
+	}
+}
+
+// TestGroupEndsTheErrorOutput checks that the reader of StderrPipe ends both after a Wait and after a failed start,
+// so the host's copy never outlives the command. Neither call starts a process: the Wait is refused because nothing
+// started, and the start fails on the error the command already holds.
+func TestGroupEndsTheErrorOutput(t *testing.T) {
+	t.Parallel()
+
+	refused := errors.New("refused")
+	for name, end := range map[string]func(*Group) error{
+		"wait": (*Group).Wait,
+		"failed start": func(g *Group) error {
+			g.Err = refused
+			return g.Start()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			group := New("/copy/plugin", "/private/1", nil)
+			output, err := group.StderrPipe()
+			if err != nil {
+				t.Fatalf("StderrPipe error = %v, want nil", err)
+			}
+			if err := end(group); err == nil {
+				t.Fatal("the failure of the command did not surface")
+			}
+			if got, err := io.ReadAll(output); err != nil || len(got) != 0 {
+				t.Fatalf("error output = %q, %v; want its end", got, err)
+			}
+		})
+	}
+}
+
+// TestGroupWaitsWithoutAnErrorOutput checks that a command whose error output no one asked for still waits.
+func TestGroupWaitsWithoutAnErrorOutput(t *testing.T) {
+	t.Parallel()
+
+	if err := New("/copy/plugin", "/private/1", nil).Wait(); err == nil {
+		t.Fatal("Wait accepted a command that never started")
 	}
 }
 

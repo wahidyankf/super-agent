@@ -3,8 +3,6 @@ package wiring
 import (
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/outlineseam"
 )
 
@@ -13,7 +11,7 @@ import (
 func TestReadSeamRefusesAnOutlineSeamWithoutItsCAFile(t *testing.T) {
 	t.Parallel()
 	getenv := mapEnv(map[string]string{outlineseam.BaseURLEnv: "https://127.0.0.1:1"})
-	if _, err := readSeam(domain.KindOutline, getenv); err == nil {
-		t.Fatal("readSeam accepted an Outline seam without its CA file")
+	if _, err := seamsFromEnv(getenv); err == nil {
+		t.Fatal("the seam set accepted an Outline seam without its CA file")
 	}
 }

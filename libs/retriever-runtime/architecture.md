@@ -24,7 +24,9 @@ of the production code.
 ## Dependency rule
 
 ```mermaid
-flowchart LR
+flowchart TD
+  accTitle: Runtime library components
+  accDescr: Use cases, registry, and adapters depend on the contract library. The catalog also uses a YAML parser.
   sources["sources (use cases)"] --> contract["libs/retriever-contract"]
   registry["registry"] --> contract
   catalog["catalog (adapter)"] --> contract
@@ -33,6 +35,7 @@ flowchart LR
   markdownfiles["markdownfiles (adapter)"] --> contract
   configpaths["configpaths"]
   specfolder["specfolder (adapter)"]
+  classDef default fill:#0173B2,stroke:#000000,color:#FFFFFF
 ```
 
 - No package imports another package of the module. The app joins them in its composition root.

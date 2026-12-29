@@ -21,6 +21,7 @@ import "testing"
 // @scenario specs/behaviours/outline/outline-redaction.feature: *
 // @scenario specs/behaviours/outline/outline-writes.feature: *
 // @scenario specs/behaviours/transport/https-and-limits.feature: *
+// @scenario specs/behaviours/transport/test-seam-settings.feature: *
 
 // TestUnitBehaviours runs every scenario in memory. They call the CLI in process, with no real file, environment,
 // working directory, or child process. Their only servers are the loopback stubs, and no source is reached.

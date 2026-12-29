@@ -21,7 +21,7 @@ cover_*.out
 # HIPPO machine policy
 hippo.local.json
 
-# Every path .agents/agent-policy.json protects, in any letter case, so that a search which follows ignore rules
+# Every path scripts/protected-paths.json protects, in any letter case, so that a search which follows ignore rules
 # returns none of them. Only example templates are tracked here. Never re-include a protected path in a nested ignore
 # file.
 .[Ee][Nn][Vv]*
@@ -86,9 +86,8 @@ generated-reports/
 # Command Code's taste learning is personal, application-written state.
 .commandcode/taste/
 
-# Machine-local customization. A *.local.yml file holds one person's models or agent context; only its example is
-# tracked. Agent adapters are generated on each machine with `./rhino harness adapters generate`; skill adapters and
-# CLAUDE.md stay tracked. .agents/agents/ holds only generated adapters, because the canonical agents are in agents/.
+# Machine-local customization. A *.local.yml file holds one person's facts about this machine; only its example is
+# tracked. Agent folders that a developer machine may still hold stay ignored by Git. Nothing generates them.
 *.local.yml
 .claude/agents/
 .codex/agents/

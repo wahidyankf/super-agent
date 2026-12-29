@@ -49,15 +49,16 @@ The archives and checksum lists are on the GitHub Releases page. Each release na
 
 - `worktrees/` holds local task checkouts for pull requests. It is not committed.
 - `local-tmp/` holds local working state. It is not committed.
-- `.env.example` names no variables, because each source in a catalog names its own. Values stay empty there.
+- `.env.example` declares the names the program reads, with empty values. Each source in a catalog names its own key
+  variables, which the template cannot list.
 
 Real catalogs, connector specs, and credentials are never committed to this repository. Use `.env.local`
 for local values; that file is ignored by Git.
 
 ## Contributing
 
-This repository is under construction and does not yet accept external contributions. Contributor rules are in
-[AGENTS.md](./AGENTS.md).
+Pull requests from anyone other than the code owner need the code owner's approval before they merge. Contributor rules
+are in [AGENTS.md](./AGENTS.md).
 
 ## License
 

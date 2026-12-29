@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi/kiwi"
@@ -24,6 +23,7 @@ import (
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/graphql"
 	mcpadapter "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/mcp"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/outlineattach"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/jiraseam"
@@ -37,19 +37,13 @@ type seamConfig struct {
 	client  *http.Client
 	on      bool
 	timeout time.Duration
-	// redirect is the test-only seam of the download redirect. readSeam never sets it: only a test does.
+	// redirect is the test-only seam of the download redirect. the seam reader never sets it: only a test does.
 	redirect *outlineattach.RedirectSeam
 }
 
 // seamSet holds the test seam of each source kind: one seamConfig per kind. A kind with no entry has
 // its seam off. The variables of one kind never reach another kind's gateway.
 type seamSet map[domain.SourceKind]seamConfig
-
-// seamKinds lists the kinds that have a test seam, in the order their variables are read. The Outline seam feeds
-// the bundled-spec engine: the base rewrites engine requests to the stub, and the timeout bounds them.
-//
-//nolint:gochecknoglobals // a read-only list; nothing assigns it after package load.
-var seamKinds = []domain.SourceKind{domain.KindOutline, domain.KindKiwi, domain.KindJira}
 
 // kiwiSeamOptions returns the gateway options the Kiwi seam adds. Without a seam timeout it returns none.
 func kiwiSeamOptions(seam seamConfig) []kiwi.Option {
@@ -66,47 +60,54 @@ type sourceWiring struct {
 	mcp     cli.MCPFunc
 }
 
-// readSeam reads the test seam of one kind through getenv. An invalid seam is an error, never a fallback to a real
-// host. Each kind reads only its own variables. The Outline and Jira seams feed the bundled-spec engine, now that no
-// Go gateway reads them.
-func readSeam(kind domain.SourceKind, getenv func(string) string) (seamConfig, error) {
-	switch kind {
-	case domain.KindOutline:
-		seam, err := outlineseam.TestSeamFromEnvWithFiles(getenv, os.ReadFile)
-		if err != nil {
-			return seamConfig{}, err
-		}
-		return seamConfig{base: seam.BaseURL, client: seam.Client, on: seam.Enabled, timeout: seam.Timeout}, nil
-	case domain.KindKiwi:
-		seam, err := kiwi.TestSeamFromEnvWithFiles(getenv, os.ReadFile)
-		if err != nil {
-			return seamConfig{}, err
-		}
-		return seamConfig{base: seam.BaseURL, client: seam.Client, on: seam.Enabled, timeout: seam.Timeout}, nil
-	case domain.KindJira:
-		seam, err := jiraseam.TestSeamFromEnvWithFiles(getenv, os.ReadFile)
-		if err != nil {
-			return seamConfig{}, err
-		}
-		return seamConfig{base: seam.BaseURL, client: seam.Client, on: seam.Enabled, timeout: seam.Timeout}, nil
-	}
-	return seamConfig{}, fmt.Errorf("%w for the %s kind", errNoTestSeam, kind)
-}
-
-// errNoTestSeam refuses a kind that has no test seam. Only a kind missing from seamKinds can reach it.
+// errNoTestSeam refuses a kind that has no test seam.
 var errNoTestSeam = errors.New("no test seam")
 
-// readSeams reads the test seam of every kind through getenv. One bad seam is an error, so it stops every command.
-func readSeams(getenv func(string) string) (seamSet, error) {
+// seamSetOf builds the seam set from the outcome of each seam check, in the order the checks ran. The first refusal, in
+// that order, is the error. A seam that is off has no client.
+func seamSetOf(results []oshost.SeamResult) (seamSet, error) {
 	set := seamSet{}
-	for _, kind := range seamKinds {
-		seam, err := readSeam(kind, getenv)
+	for _, res := range results {
+		if res.Err != nil {
+			return nil, res.Err
+		}
+		seam, err := seamConfigOf(res)
 		if err != nil {
 			return nil, err
 		}
-		set[kind] = seam
+		set[res.Kind] = seam
 	}
 	return set, nil
+}
+
+// seamConfigOf builds one seam's configuration from its validated settings. An enabled seam gets the client that its own
+// package builds from the CA bytes, and that build is the last check of the seam.
+func seamConfigOf(res oshost.SeamResult) (seamConfig, error) {
+	settings := res.Settings
+	seam := seamConfig{base: settings.BaseURL, on: settings.Enabled, timeout: settings.Timeout}
+	if !settings.Enabled {
+		return seam, nil
+	}
+	client, err := seamClientOf(res.Kind, settings.BaseURL, settings.CAPEM)
+	if err != nil {
+		return seamConfig{}, err
+	}
+	seam.client = client
+	return seam, nil
+}
+
+// seamClientOf returns the client of one kind's seam from its validated base and its CA bytes. Only the Kiwi package
+// takes the base, because its constructor applies the seam's base rule itself.
+func seamClientOf(kind domain.SourceKind, baseURL string, pemBytes []byte) (*http.Client, error) {
+	switch kind {
+	case domain.KindOutline:
+		return outlineseam.ClientFromPEM(pemBytes)
+	case domain.KindKiwi:
+		return kiwi.ClientFromPEM(baseURL, pemBytes)
+	case domain.KindJira:
+		return jiraseam.ClientFromPEM(pemBytes)
+	}
+	return nil, fmt.Errorf("%w for the %s kind", errNoTestSeam, kind)
 }
 
 // checkSeams checks each seam that is on, at setup, so a bad base fails the wiring and not the first source call.
@@ -162,7 +163,7 @@ func wireSourcesWith(paths configpaths.Paths, seams seamSet, hostDeps host, set 
 	if err := checkSeams(seams); err != nil {
 		return sourceWiring{}, err
 	}
-	creds, err := hostDeps.openEnvFile(paths.EnvFile)
+	creds, err := hostDeps.openEnvFile(paths.EnvFile, hostDeps.environment)
 	if err != nil {
 		return sourceWiring{}, err
 	}

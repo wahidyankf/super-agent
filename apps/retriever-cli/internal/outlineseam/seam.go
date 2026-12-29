@@ -1,19 +1,15 @@
-// Package outlineseam reads the loopback test seam of an Outline source: the base URL, the CA file, and the
-// request timeout that point the engine at the stub Outline server in tests. It moved here from
-// libs/retriever-connector-outline when pull request 17 retired that module's gateway: the engine serves every
-// Outline operation now, and it needs the same base, client, and timeout the gateway took. The environment variable
-// names are unchanged, so the transport scenarios keep their text.
+// Package outlineseam holds the client of the loopback test seam of an Outline source. The client trusts only the
+// certificates of the seam's CA file, follows no redirect, and uses no proxy. The configuration adapter reads and checks
+// the seam's variables, and it hands this package the plain settings, so this package reads no environment variable. It
+// moved here from libs/retriever-connector-outline when pull request 17 retired that module's gateway.
 package outlineseam
 
 import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
-	"fmt"
-	"net"
 	"net/http"
 	"net/url"
-	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 )
@@ -31,109 +27,12 @@ const TimeoutEnv = "RETRIEVER_OUTLINE_TEST_TIMEOUT"
 // errInvalidBaseURL reports a base URL that does not parse, has no host, or holds user information.
 var errInvalidBaseURL = errors.New("invalid Outline base URL")
 
-// Seam errors. Their text names a variable, never a value.
-var (
-	errSeamNeedsCAFile      = errors.New(BaseURLEnv + " needs " + CAFileEnv)
-	errSeamNeedsBase        = errors.New(CAFileEnv + " needs " + BaseURLEnv)
-	errSeamTimeoutNeedsBase = errors.New(TimeoutEnv + " needs " + BaseURLEnv)
-	errSeamTimeoutInvalid   = errors.New(TimeoutEnv + " must be a positive Go duration such as 500ms")
-	errSeamNotLoopback      = errors.New(BaseURLEnv + " must name a loopback host")
-	errSeamUserInfo         = errors.New(BaseURLEnv + " must not hold user information")
-	errSeamBaseNotParsed    = errors.New(BaseURLEnv + " is not a valid URL")
-	errSeamNoCertificate    = errors.New(CAFileEnv + " holds no PEM certificate")
-)
+// errSeamNoCertificate refuses a CA file that holds no PEM certificate. Its text names a variable, never a value.
+var errSeamNoCertificate = errors.New(CAFileEnv + " holds no PEM certificate")
 
-// parseSeamTimeout reads the optional request timeout. An empty value is unset, and the
-// caller then keeps the default timeout, reported as zero. Any other value must be a
-// positive Go duration, so a bad setting is an error and never silently ignored.
-func parseSeamTimeout(value string) (time.Duration, error) {
-	if value == "" {
-		return 0, nil
-	}
-	d, err := time.ParseDuration(value)
-	if err != nil || d <= 0 {
-		return 0, errSeamTimeoutInvalid
-	}
-	return d, nil
-}
-
-// Seam is the loopback test seam that TestSeamFromEnvWithFiles reads. When Enabled is false, no
-// seam variable was set, and the other fields are zero. Timeout is zero when
-// TimeoutEnv is unset, which keeps the engine's default request timeout.
-type Seam struct {
-	BaseURL string
-	Client  *http.Client
-	Timeout time.Duration
-	Enabled bool
-}
-
-// TestSeamFromEnvWithFiles reads the loopback test seam through getenv. The composition root passes os.ReadFile for the CA file,
-// so the real read lives there and not in this package. A unit test passes the certificate bytes from
-// memory, so the seam reads no disk. Every rule is the same.
-func TestSeamFromEnvWithFiles(getenv func(string) string, readFile func(string) ([]byte, error)) (Seam, error) {
-	return seamFromEnv(getenv, readFile)
-}
-
-// seamFromEnv is the reader behind TestSeamFromEnvWithFiles, with the CA file read injected, so a unit test supplies the file's bytes or a fault.
-func seamFromEnv(getenv func(string) string, readFile func(string) ([]byte, error)) (Seam, error) {
-	base := getenv(BaseURLEnv)
-	caFile := getenv(CAFileEnv)
-	timeoutText := getenv(TimeoutEnv)
-	if base == "" {
-		return Seam{}, seamOffError(caFile, timeoutText)
-	}
-	if err := checkSeamBase(base, caFile); err != nil {
-		return Seam{}, err
-	}
-	timeout, err := parseSeamTimeout(timeoutText)
-	if err != nil {
-		return Seam{}, err
-	}
-	client, err := seamClient(readFile, caFile)
-	if err != nil {
-		return Seam{}, err
-	}
-	return Seam{BaseURL: base, Client: client, Timeout: timeout, Enabled: true}, nil
-}
-
-// seamOffError returns why a seam with no base URL is refused: a CA file or a timeout needs a base. With neither, the
-// seam is simply off, and the error is nil.
-func seamOffError(caFile, timeoutText string) error {
-	switch {
-	case caFile != "":
-		return errSeamNeedsBase
-	case timeoutText != "":
-		return errSeamTimeoutNeedsBase
-	}
-	return nil
-}
-
-// checkSeamBase refuses a base URL that is not an https URL on a loopback address with no user info, and a seam that
-// names no CA file.
-func checkSeamBase(base, caFile string) error {
-	link, parseErr := url.Parse(base)
-	switch {
-	case parseErr != nil:
-		return errSeamBaseNotParsed
-	case link.Scheme != "https":
-		return fmt.Errorf("%s must be an https URL: %w", BaseURLEnv, domain.ErrHTTPSRequired)
-	case link.User != nil:
-		return errSeamUserInfo
-	case !isLoopbackHost(link.Hostname()):
-		return errSeamNotLoopback
-	case caFile == "":
-		return errSeamNeedsCAFile
-	}
-	return nil
-}
-
-// seamClient returns the client of the seam: it trusts only the certificates of the CA file, uses no proxy, and
-// follows no redirect.
-func seamClient(readFile func(string) ([]byte, error), caFile string) (*http.Client, error) {
-	pemBytes, readErr := readFile(caFile)
-	if readErr != nil {
-		return nil, fmt.Errorf("read %s: %w", CAFileEnv, readErr)
-	}
+// ClientFromPEM returns the client of the seam from the bytes of its CA file. The client trusts only the certificates
+// in those bytes, uses no proxy, and follows no redirect. Bytes with no PEM certificate are refused.
+func ClientFromPEM(pemBytes []byte) (*http.Client, error) {
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(pemBytes) {
 		return nil, errSeamNoCertificate
@@ -143,13 +42,6 @@ func seamClient(readFile func(string) ([]byte, error), caFile string) (*http.Cli
 		TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
 	}
 	return &http.Client{Transport: transport, CheckRedirect: refuseRedirects}, nil
-}
-
-// isLoopbackHost reports whether host is a loopback IP address. A name is never loopback here, so
-// the seam does not depend on how a name resolves on the machine.
-func isLoopbackHost(host string) bool {
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
 }
 
 // CheckBaseURL reports whether baseURL can be an Outline connection base: an HTTPS URL with a host and no user

@@ -18,10 +18,13 @@ exclusions, and the example spec. None of them is a Go package of the production
 ## Dependency rule
 
 ```mermaid
-flowchart LR
+flowchart TD
+  accTitle: Spec library dependencies
+  accDescr: The spec package depends on the contract library, a YAML parser, and a JSON Schema validator.
   spec["spec (root)"] --> contract["libs/retriever-contract"]
   spec --> yaml["go.yaml.in/yaml/v3"]
   spec --> schema["santhosh-tekuri/jsonschema/v6"]
+  classDef default fill:#0173B2,stroke:#000000,color:#FFFFFF
 ```
 
 - The module is pure. No file imports a file, process, network, or randomness package of the standard library,

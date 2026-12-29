@@ -22,4 +22,4 @@ connector contract. A feature never describes an internal function.
 - A scenario has a stable name, and a rename is a change to the contract.
 - Each scenario carries a tag for every level it runs at. Unit scenarios run in process with no network. Integration
   scenarios run against local stub servers. End-to-end scenarios run the built binary, and only a small set of them.
-- Values are synthetic. See the [public repository data policy](../../repo-governance/conventions/security/README.md).
+- Values are synthetic. See the [public data policy](../../docs/explanation/public-data-policy.md).

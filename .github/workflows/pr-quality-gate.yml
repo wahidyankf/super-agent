@@ -110,8 +110,9 @@ jobs:
 
       - uses: ./.github/actions/setup-node
 
-      # The shellcheck, shfmt, and actionlint gates call their binaries from PATH. A missing gate binary fails
-      # rather than skips, so the pinned releases are installed before the lifecycle runs.
+      # The shellcheck, shfmt, and actionlint gates, and the protected-path ignore test's ripgrep probe, call their
+      # binaries from PATH. A missing gate binary fails rather than skips, so the pinned releases are installed before
+      # the lifecycle runs.
       - uses: ./.github/actions/setup-lint-tools
 
       # The whole pull-request surface of the registry, under the pinned RHINO. The base and head are the pull

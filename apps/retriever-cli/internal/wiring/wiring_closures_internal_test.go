@@ -16,6 +16,7 @@ import (
 
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/graphql"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
 )
 
 // seamFixture is a loopback HTTPS server and the PEM file that trusts it. A test turns a seam on with these two values.
@@ -58,15 +59,16 @@ func (l *memListener) Addr() net.Addr {
 // default.
 func TestReadSeamRefusesAKindWithNoSeam(t *testing.T) {
 	t.Parallel()
-	if _, err := readSeam(domain.SourceKind{}, emptyEnv); err == nil {
-		t.Fatal("readSeam for a kind with no seam returned no error")
+	zero := []oshost.SeamResult{{Kind: domain.SourceKind{}, Settings: oshost.SeamSettings{Enabled: true, BaseURL: "https://127.0.0.1:9443"}}}
+	if _, err := seamSetOf(zero); err == nil {
+		t.Fatal("seamSetOf for a kind with no seam returned no error")
 	}
 }
 
 // TestCheckSeamsRejectsAnOnSeamWithABadBase checks that a seam that is on is validated per kind at setup.
 func TestCheckSeamsRejectsAnOnSeamWithABadBase(t *testing.T) {
 	t.Parallel()
-	for _, kind := range seamKinds {
+	for _, kind := range []domain.SourceKind{domain.KindOutline, domain.KindKiwi, domain.KindJira} {
 		seams := seamSet{kind: seamConfig{on: true, base: "http://127.0.0.1:1"}}
 		if err := checkSeams(seams); err == nil {
 			t.Fatalf("checkSeams accepted an http base for the %s seam", kind)
@@ -134,7 +136,7 @@ func TestAttachSourcesRefusesWhenTheWorkingDirectoryCannotBeRead(t *testing.T) {
 	t.Parallel()
 	var deps cli.Deps
 	getwd := func() (string, error) { return "", os.ErrNotExist }
-	err := attachSourcesFrom(&deps, cli.Globals{Catalog: "", EnvFile: "", ConnectorsDir: "", Profile: ""}, seamSet{}, emptyEnv, testHostWithGetwd(getwd))
+	err := attachSourcesFrom(&deps, cli.Globals{Catalog: "", EnvFile: "", ConnectorsDir: "", Profile: ""}, seamSet{}, testEnv(emptyEnv), testHostWithGetwd(getwd))
 	if err == nil || !errors.Is(err, configpaths.ErrRefused) {
 		t.Fatalf("attachSourcesFrom error = %v, want configpaths.ErrRefused", err)
 	}

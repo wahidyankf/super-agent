@@ -34,6 +34,9 @@ reset_fixture() {
 	mkdir -p "$fixture/scripts"
 	cp "$guard" "$fixture/scripts/"
 	cp "$repo/repo-config.yml" "$repo/rhino" "$repo/rhino.lock" "$fixture/"
+	# The environment contract checks its names against the one file its detector lists, so the fixture carries that file.
+	mkdir -p "$fixture/apps/retriever-cli/internal/adapters/out/host"
+	cp "$repo/apps/retriever-cli/internal/adapters/out/host/environment.go" "$fixture/apps/retriever-cli/internal/adapters/out/host/"
 	git init -q "$fixture"
 	put README.md
 	in_fixture add -A
@@ -164,6 +167,50 @@ printf '#!/usr/bin/env bash\nexit 0\n' >"$shim/cp"
 run_guard PATH="$shim:$PATH"
 [[ $status == 1 ]] || fail "a check that judged no file of a non-empty index: exit $status, expected 1"
 grep -Fq 'judged no file' "$work/output" || fail 'a check that judged no file does not say so'
+
+# A non-empty index whose only file is the allowed template judges no file, so the guard refuses it.
+reset_fixture
+in_fixture rm -q -r --cached -- .
+stage .env.example
+run_guard
+[[ $status == 1 ]] || fail "an index whose only file is the template: exit $status, expected 1: $(head -n 3 "$work/output")"
+grep -Fq 'judged no file' "$work/output" || fail 'an index whose only file is the template does not say it judged no file'
+
+# An unstaged edit to the file that the contract reads does not block a commit: the guard judges the index, not the tree.
+reset_fixture
+printf 'package host\n' >"$fixture/apps/retriever-cli/internal/adapters/out/host/environment.go"
+run_guard
+[[ $status == 0 ]] || fail "an unstaged edit to a contract file: exit $status, expected 0: $(head -n 3 "$work/output")"
+
+# An intent-to-add entry is in the index but not in what a commit writes, so it is not judged and does not block the commit.
+reset_fixture
+put intent-only.txt
+in_fixture add -N -- intent-only.txt
+allows 'an intent-to-add file that a commit does not write'
+
+reset_fixture
+stage kept.txt
+put intent-only.txt
+in_fixture add -N -- intent-only.txt
+allows 'a staged file next to an intent-to-add file'
+
+# A judge that reports fewer files than the commit writes passes a part of the index, so the guard refuses it.
+reset_fixture
+commit_paths kept.txt
+printf '#!/usr/bin/env bash\nprintf "checked 1 declared files, no findings\\n"\n' >"$fixture/rhino"
+chmod +x "$fixture/rhino"
+run_guard
+[[ $status == 1 ]] || fail "a judge that counted fewer files than the index: exit $status, expected 1: $(head -n 3 "$work/output")"
+grep -Fq 'judged 1 of' "$work/output" || fail 'a judge that counted fewer files does not name the counts'
+
+# An index that holds only intent-to-add files judges no file, and the message must name that cause, not the templates.
+reset_fixture
+in_fixture rm -q -r --cached -- .
+put intent-only.txt
+in_fixture add -N -- intent-only.txt
+run_guard
+[[ $status == 1 ]] || fail "an index of intent-to-add files only: exit $status, expected 1: $(head -n 3 "$work/output")"
+grep -Fq 'intent-to-add' "$work/output" || fail 'an index of intent-to-add files only does not name them'
 
 if ((failures > 0)); then
 	printf 'tracked-path guard test: %s failure(s)\n' "$failures" >&2

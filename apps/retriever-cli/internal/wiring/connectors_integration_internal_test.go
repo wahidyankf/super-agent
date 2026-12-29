@@ -45,17 +45,18 @@ func loopbackNetwork(server *specstub.Server) engine.Network {
 }
 
 // specRunEnv is one run of the composition root against the loopback stub: a catalog and a connectors folder in a temporary
-// folder, the real host with the loopback network, and the output buffers.
+// folder, the real host with the loopback network, the lookup the run reads, and the output buffers.
 type specRunEnv struct {
 	server *specstub.Server
 	argv   []string
 	host   host
+	getenv func(string) string
 	stdout *bytes.Buffer
 	stderr *bytes.Buffer
 }
 
-// newSpecRun prepares a run of the example spec. The catalog's pin is pin, or no pin when pin is empty, and the key of the
-// example source is set in the process environment for the run.
+// newSpecRun prepares a run of the example spec. The catalog's pin is pin, or no pin when pin is empty, and the lookup of
+// the run holds the key of the example source, so no variable of the process environment reaches the run.
 func newSpecRun(t *testing.T, pin string, extra ...string) specRunEnv {
 	t.Helper()
 	raw, err := os.ReadFile(exampleSpecPath)
@@ -82,11 +83,10 @@ func newSpecRun(t *testing.T, pin string, extra ...string) specRunEnv {
 	if err := os.WriteFile(catalogPath, []byte(catalogText), 0o600); err != nil {
 		t.Fatalf("write the catalog: %v", err)
 	}
-	t.Setenv("EXAMPLE_WIKI_API_KEY", "example-key")
 
 	h := realHost
 	h.engine = engineSeam{clock: oshost.Clock{}, network: loopbackNetwork(server), roots: server.Roots, options: []engine.Option{engine.AllowPrivateNetwork()}}
-	env := specRunEnv{server: server, host: h}
+	env := specRunEnv{server: server, host: h, getenv: envOf(map[string]string{"EXAMPLE_WIKI_API_KEY": "example-key"})}
 	env.stdout, env.stderr = &bytes.Buffer{}, &bytes.Buffer{}
 	env.host.stdout, env.host.stderr = env.stdout, env.stderr
 	env.argv = append([]string{
@@ -99,11 +99,10 @@ func newSpecRun(t *testing.T, pin string, extra ...string) specRunEnv {
 // TestAExampleSpecCommandRunsAgainstTheLoopbackStubAndExitsZero is scenario (a) of the connector specs: a catalog source
 // of the example kind, and a command of the spec. The request goes over loopback HTTPS through the real dialer, the stub
 // answers from the spec's own example, and the command prints the mapped document with exit 0.
-//
-//nolint:paralleltest // it sets the process environment, which a parallel test may not.
 func TestAExampleSpecCommandRunsAgainstTheLoopbackStubAndExitsZero(t *testing.T) {
+	t.Parallel()
 	env := newSpecRun(t, "", "--output", "json", "example-wiki", "docs", "list")
-	status := run(env.argv, func(string) string { return "" }, env.host)
+	status := run(env.argv, env.getenv, env.host)
 	if status != 0 || !strings.Contains(env.stdout.String(), "doc-1") {
 		t.Fatalf("status = %d, stdout = %q, stderr = %q; want 0 and doc-1", status, env.stdout.String(), env.stderr.String())
 	}
@@ -114,12 +113,11 @@ func TestAExampleSpecCommandRunsAgainstTheLoopbackStubAndExitsZero(t *testing.T)
 
 // TestC2AChangedSpecFailsTheRunAndNoRequestGoesOut is the C2 control at the composition root: a catalog pin that does not
 // match the spec file fails the run with the pin code, exits 2, and sends no request to the stub.
-//
-//nolint:paralleltest // it sets the process environment, which a parallel test may not.
 func TestC2AChangedSpecFailsTheRunAndNoRequestGoesOut(t *testing.T) {
+	t.Parallel()
 	wrong := strings.Repeat("0", 64)
 	env := newSpecRun(t, wrong, "--output", "json", "example-wiki", "docs", "list")
-	status := run(env.argv, func(string) string { return "" }, env.host)
+	status := run(env.argv, env.getenv, env.host)
 	body := env.stdout.String() + env.stderr.String()
 	if status != 2 || !strings.Contains(body, "retriever.connector.spec_pin_mismatch") {
 		t.Fatalf("status = %d, body = %q; want 2 and the pin code", status, body)
@@ -131,16 +129,15 @@ func TestC2AChangedSpecFailsTheRunAndNoRequestGoesOut(t *testing.T) {
 
 // TestAPinThatMatchesTheSpecFileRunsTheCommand checks the other side of the pin: the digest of the bytes on disk matches, so
 // the command runs and the stub answers once.
-//
-//nolint:paralleltest // it sets the process environment, which a parallel test may not.
 func TestAPinThatMatchesTheSpecFileRunsTheCommand(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile(exampleSpecPath)
 	if err != nil {
 		t.Fatalf("read the example spec: %v", err)
 	}
 	sum := sha256.Sum256(raw)
 	env := newSpecRun(t, hex.EncodeToString(sum[:]), "--output", "json", "example-wiki", "docs", "list")
-	status := run(env.argv, func(string) string { return "" }, env.host)
+	status := run(env.argv, env.getenv, env.host)
 	if status != 0 || env.server.Hits() != 1 {
 		t.Fatalf("status = %d, hits = %d, stderr = %q; want 0 and one request", status, env.server.Hits(), env.stderr.String())
 	}
@@ -181,5 +178,19 @@ func TestADefaultConnectorsFolderThatIsAbsentIsNoError(t *testing.T) {
 		func(string) string { return "" }, hostDeps)
 	if status != 0 {
 		t.Fatalf("status = %d, stderr = %q; want 0", status, stderr.String())
+	}
+}
+
+// TestAmbientRetrieverVariablesDoNotReachTheRun checks that the variables of the developer's shell do not reach a run. A
+// planted profile name and an invalid test seam would each stop this run, so a green run proves the run reads only the
+// lookup that the test gives it.
+
+func TestAmbientRetrieverVariablesDoNotReachTheRun(t *testing.T) {
+	t.Setenv("RETRIEVER_PROFILE", "BAD PROFILE")
+	t.Setenv("RETRIEVER_KIWI_TEST_TIMEOUT", "1s")
+	env := newSpecRun(t, "", "--output", "json", "example-wiki", "docs", "list")
+	status := run(env.argv, env.getenv, env.host)
+	if status != 0 || env.server.Hits() != 1 {
+		t.Fatalf("status = %d, hits = %d, stderr = %q; want 0 and one request", status, env.server.Hits(), env.stderr.String())
 	}
 }

@@ -24,6 +24,7 @@ import "testing"
 // @scenario specs/behaviours/outline/outline-redaction.feature: *
 // @scenario specs/behaviours/outline/outline-writes.feature: *
 // @scenario specs/behaviours/transport/https-and-limits.feature: *
+// @scenario specs/behaviours/transport/test-seam-settings.feature: *
 
 // TestIntegrationBehaviours runs every scenario that is not exempt at the integration level. They call the real adapters
 // in process, against the loopback stub servers.

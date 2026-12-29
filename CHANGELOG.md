@@ -9,6 +9,37 @@ upgrade.
 
 ## Unreleased
 
+### Breaking
+
+- **Breaking**: the Kiwi connector library builds its test seam's client from a base address and a PEM certificate,
+  not from environment variables. Old form: `kiwi.TestSeamFromEnvWithFiles(getenv, readFile)`, which returned a
+  `kiwi.Seam` with `BaseURL`, `Client`, `Timeout`, and `Enabled`. New form: `kiwi.ClientFromPEM(baseURL, pemBytes)`,
+  which returns an `*http.Client` that trusts only the certificates in `pemBytes`. The base address rule is the same
+  as the old function's: an HTTPS URL on a loopback IP address with no user information. The new function also
+  refuses bytes with no certificate, without showing the path. The timeout is no longer part of the seam. Migration:
+  read `kiwi.BaseURLEnv`, `kiwi.CAFileEnv`, and `kiwi.TimeoutEnv` yourself, read the CA file with `os.ReadFile`, pass
+  the base and the bytes to `kiwi.ClientFromPEM`, and pass the client to `kiwi.NewWithBase`. Pass `kiwi.WithTimeout`
+  only when the timeout variable is set, because an unset timeout keeps the gateway's default. Some refusal messages
+  differ from the old function's, so a caller that matches message text must match the new text.
+
+- **Breaking**: the Outline and Jira test seams have the same change in their internal packages, `outlineseam` and
+  `jiraseam`: `TestSeamFromEnvWithFiles` and `Seam` are replaced by `ClientFromPEM`. Both packages are internal to
+  the CLI module, so no caller outside it is affected. Their base address rule is checked by the configuration
+  adapter, in `internal/adapters/out/host/seams.go`, before the wiring builds the client.
+
+### Changed
+
+- The Outline and Jira test seams refuse an unreadable CA file with `RETRIEVER_OUTLINE_TEST_CA_FILE names a file that
+  cannot be read` (and the Jira variable name), as the Kiwi seam already does. The old text, `read
+  RETRIEVER_OUTLINE_TEST_CA_FILE: open <path>: ...`, printed the file path. Migration: a script that matches the old
+  text should match the new text, and the path is no longer printed.
+
+### Fixed
+
+- A plugin call no longer loses part of the plugin's error output. The host closed the pipe when the plugin exited,
+  so it could keep less than the first 64 KiB. A child of the plugin that keeps the error output open now delays the
+  call by one second at most.
+
 ## v0.4.2
 
 Alpha pre-release. Expect breaking changes: commands, flags, file formats, connector specs, JSON output, and APIs can

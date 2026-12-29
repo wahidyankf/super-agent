@@ -33,8 +33,10 @@ type host struct {
 	// run reads the single catalog. A unit test passes a fake, so no real folder is checked.
 	isDir func(path string) bool
 	// isSymlink reports whether a path is a symbolic link. A nil check reports none.
-	isSymlink      func(path string) bool
-	openEnvFile    func(path string) (*envfile.Credentials, error)
+	isSymlink   func(path string) bool
+	openEnvFile func(path string, getenv func(string) string) (*envfile.Credentials, error)
+	// environment is the lookup of the run. attachSourcesFrom sets it, and the credential reader reads through it.
+	environment    func(string) string
 	openCatalog    func(path string, kinds domain.KindSet) (*catalog.Loader, error)
 	openConnectors func(dir string) fs.FS
 	exportSink     func(dir string) ports.ExportSink

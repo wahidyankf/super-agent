@@ -9,19 +9,19 @@ The composition root in `internal/wiring` joins them, and the binary's `main` pa
 
 ## Packages
 
-| Package                               | Role               | Holds                                                                 |
-| ------------------------------------- | ------------------ | --------------------------------------------------------------------- |
-| `cmd/retriever`                       | binary entry point | `main`, which hands the command line to the root                      |
-| `internal/wiring`                     | composition root   | the real host, the gateways, the spec loading, the CLI run            |
-| `internal/adapters/in/cli`            | inbound adapter    | the commands, flags, text and JSON output, and exit statuses          |
-| `internal/adapters/in/mcp`            | inbound adapter    | the MCP server and one tool for each catalog operation row            |
-| `internal/adapters/in/graphql`        | inbound adapter    | the read-only GraphQL service that `serve` runs                       |
-| `internal/conformance`                | use case           | the conformance suite of one connector spec, with its replay          |
-| `internal/adapters/out/host`          | outbound adapter   | the real disk openers, path checks, clock, and network                |
-| `internal/adapters/out/outlineattach` | outbound adapter   | the Outline attachment flows: download, and upload with its URL rules |
-| `internal/connectorspec`              | outbound adapter   | the loader that turns spec files into kinds, rows, and models         |
-| `internal/jiraseam`                   | outbound test seam | the settings that point a Jira source at a loopback stub              |
-| `internal/outlineseam`                | outbound test seam | the settings that point an Outline source at a loopback stub          |
+| Package                               | Role               | Holds                                                                      |
+| ------------------------------------- | ------------------ | -------------------------------------------------------------------------- |
+| `cmd/retriever`                       | binary entry point | `main`, which hands the command line to the root                           |
+| `internal/wiring`                     | composition root   | the real host, the gateways, the spec loading, the CLI run                 |
+| `internal/adapters/in/cli`            | inbound adapter    | the commands, flags, text and JSON output, and exit statuses               |
+| `internal/adapters/in/mcp`            | inbound adapter    | the MCP server and one tool for each catalog operation row                 |
+| `internal/adapters/in/graphql`        | inbound adapter    | the read-only GraphQL service that `serve` runs                            |
+| `internal/conformance`                | use case           | the conformance suite of one connector spec, with its replay               |
+| `internal/adapters/out/host`          | outbound adapter   | the real disk openers, path checks, clock, and network                     |
+| `internal/adapters/out/outlineattach` | outbound adapter   | the Outline attachment flows: download, and upload with its URL rules      |
+| `internal/connectorspec`              | outbound adapter   | the loader that turns spec files into kinds, rows, and models              |
+| `internal/jiraseam`                   | outbound test seam | the client of the test seam for a loopback Jira stub, from its CA bytes    |
+| `internal/outlineseam`                | outbound test seam | the client of the test seam for a loopback Outline stub, from its CA bytes |
 
 The CLI reaches the connector spec loader through the `SpecLoader` port of its `Deps`, which the root fills, so no
 inbound adapter imports an outbound one. The `tests` folder holds the behaviour, conformance, and architecture tests and
@@ -31,7 +31,9 @@ code.
 ## Dependency rule
 
 ```mermaid
-flowchart LR
+flowchart TD
+  accTitle: Retriever command-line tool: wiring and adapters
+  accDescr: Wiring connects the CLI, MCP, and GraphQL adapters and the outbound adapters to the shared libraries.
   main["cmd/retriever"] --> wiring["internal/wiring (root)"]
   wiring --> cli["in/cli"]
   wiring --> mcp["in/mcp"]
@@ -42,7 +44,7 @@ flowchart LR
   wiring --> seams["jiraseam, outlineseam"]
   cli --> mcp
   cli --> conformance["conformance (use case)"]
-  cli --> libs["libs: contract, runtime, spec, plugin"]
+  cli --> libs["libs: contract, runtime,<br/>spec, plugin"]
   mcp --> libs
   graphql --> libs
   conformance --> libs
@@ -50,6 +52,7 @@ flowchart LR
   attach --> libs
   specs --> libs
   seams --> libs
+  classDef default fill:#0173B2,stroke:#000000,color:#FFFFFF
 ```
 
 - `main` imports only the root, and only the root imports an adapter of the app.

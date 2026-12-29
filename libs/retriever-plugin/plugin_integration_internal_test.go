@@ -8,14 +8,20 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
+	"github.com/wahidyankf/super-agent/libs/retriever-plugin/internal/process"
 )
 
 // buildHelper compiles the fixture plugin and returns its path: the host runs this copy, and the tests pin it by
@@ -228,6 +234,100 @@ func integrationPluginSource(t *testing.T, helper string) domain.Source {
 		t.Fatalf("NewTagSet: %v", err)
 	}
 	return domain.NewSource(ident, domain.KindOutline, tags, endpoint, credential).WithPlugin(ref)
+}
+
+// laggingCommand is the production command read by a host that falls behind: every read of the error output waits
+// first, so the plugin has exited while much of its output is still in the pipe.
+type laggingCommand struct{ Command }
+
+func (c laggingCommand) StderrPipe() (io.ReadCloser, error) {
+	pipe, err := c.Command.StderrPipe()
+	if err != nil {
+		return nil, fmt.Errorf("open the lagging diagnostics: %w", err)
+	}
+	return laggingReader{pipe}, nil
+}
+
+// laggingReader waits before each read. The wait only has to outlast the exit of a plugin.
+type laggingReader struct{ io.ReadCloser }
+
+func (r laggingReader) Read(chunk []byte) (int, error) {
+	time.Sleep(20 * time.Millisecond)
+	return r.ReadCloser.Read(chunk)
+}
+
+// scriptConfig writes an executable shell plugin holding body and returns its Config, pinned by its bytes.
+func scriptConfig(t *testing.T, body string) Config {
+	t.Helper()
+	script := filepath.Join(t.TempDir(), "plugin")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nread line\n"+body), 0o700); err != nil {
+		t.Fatalf("write the plugin: %v", err)
+	}
+	return helperConfig(t, script, "")
+}
+
+// TestIntegrationALaggingHostKeepsTheFirst64KiBOfErrorOutput writes more error output than a pipe holds, before and
+// after the reply, to a host that reads it slowly: the exit of the plugin must lose none of the first 64 KiB.
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
+func TestIntegrationALaggingHostKeepsTheFirst64KiBOfErrorOutput(t *testing.T) {
+	const flood = "head -c 102400 /dev/zero | tr '\\0' e >&2\n"
+	const answer = `printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{}}'` + "\n"
+	lagging := Seams{NewCommand: func(path, dir string, env []string) Command {
+		return laggingCommand{process.New(path, dir, env)}
+	}}
+	for name, body := range map[string]string{"before the reply": flood + answer, "after the reply": answer + flood} {
+		t.Run(name, func(t *testing.T) {
+			reply, err := Call(context.Background(), scriptConfig(t, body), "env", nil, lagging)
+			if err != nil {
+				t.Fatalf("Call error = %v, want the reply", err)
+			}
+			if reply.Stderr != strings.Repeat("e", MaxStderrBytes) {
+				t.Fatalf("kept error output holds %d bytes, want exactly the first 64 KiB", len(reply.Stderr))
+			}
+		})
+	}
+}
+
+// TestIntegrationAChildHoldingTheErrorOutputDoesNotHoldTheCall answers and exits while a child of the plugin keeps
+// the error output open: the wait for the output is bounded, well inside the grace that a lingering plugin gets.
+//
+//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
+func TestIntegrationAChildHoldingTheErrorOutputDoesNotHoldTheCall(t *testing.T) {
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	cfg := scriptConfig(t, "sleep 30 &\necho $! > '"+pidFile+"'\necho note >&2\n"+
+		`printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{}}'`+"\n")
+	t.Cleanup(func() { killRecorded(t, pidFile) })
+	start := time.Now()
+	reply, err := Call(context.Background(), cfg, "env", nil, Seams{})
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("Call error = %v, want the reply", err)
+	}
+	if elapsed >= exitGrace {
+		t.Fatalf("the call took %s: a child that holds the error output held the call", elapsed)
+	}
+	if reply.Stderr != "note\n" {
+		t.Fatalf("Stderr = %q, want what the plugin wrote", reply.Stderr)
+	}
+}
+
+// killRecorded ends the process whose ID the plugin wrote to path: the child this test made the plugin leave behind.
+func killRecorded(t *testing.T, path string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Errorf("read the child's ID: %v", err)
+		return
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		t.Errorf("parse the child's ID: %v", err)
+		return
+	}
+	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
+		t.Errorf("end the child %d: %v", pid, err)
+	}
 }
 
 // integrationCredentials resolves one credential from memory.

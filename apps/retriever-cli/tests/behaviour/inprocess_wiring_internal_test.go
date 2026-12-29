@@ -28,6 +28,7 @@ import (
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/graphql"
 	mcpadapter "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/mcp"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/outlineattach"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/jiraseam"
@@ -61,50 +62,38 @@ type seamConfig struct {
 // seamSet holds the seam of every kind. A kind's variables never reach another kind's gateway.
 type seamSet map[domain.SourceKind]seamConfig
 
-// seamKinds lists the kinds that have a seam, in the order their variables are read.
-//
-//nolint:gochecknoglobals // a read-only fixture table the tests share; nothing assigns it after package load.
-var seamKinds = []domain.SourceKind{domain.KindOutline, domain.KindKiwi, domain.KindJira}
-
-// readSeam reads the seam of one kind through getenv. An invalid seam is an error. The Outline seam feeds the
-// bundled-spec engine, now that no Go gateway reads them.
-func readSeam(kind domain.SourceKind, getenv func(string) string,
-	readFile func(string) ([]byte, error),
-) (seamConfig, error) {
-	switch kind {
-	case domain.KindOutline:
-		seam, err := outlineseam.TestSeamFromEnvWithFiles(getenv, readFile)
-		if err != nil {
-			return seamConfig{}, err
-		}
-		return seamConfig{base: seam.BaseURL, client: seam.Client, on: seam.Enabled, timeout: seam.Timeout}, nil
-	case domain.KindKiwi:
-		seam, err := kiwi.TestSeamFromEnvWithFiles(getenv, readFile)
-		if err != nil {
-			return seamConfig{}, err
-		}
-		return seamConfig{base: seam.BaseURL, client: seam.Client, on: seam.Enabled, timeout: seam.Timeout}, nil
-	case domain.KindJira:
-		seam, err := jiraseam.TestSeamFromEnvWithFiles(getenv, readFile)
-		if err != nil {
-			return seamConfig{}, err
-		}
-		return seamConfig{base: seam.BaseURL, client: seam.Client, on: seam.Enabled, timeout: seam.Timeout}, nil
-	}
-	return seamConfig{}, fmt.Errorf("no test seam for the %s kind", kind)
-}
-
-// readSeams reads the seam of every kind. One bad seam fails the whole set, as it stops every command at startup.
+// readSeams reads the seam of every kind through the configuration adapter, then builds each enabled seam's client from its
+// CA bytes. One bad seam fails the whole set, as it stops every command at startup.
 func readSeams(getenv func(string) string, readFile func(string) ([]byte, error)) (seamSet, error) {
 	set := seamSet{}
-	for _, kind := range seamKinds {
-		seam, err := readSeam(kind, getenv, readFile)
-		if err != nil {
-			return nil, err
+	for _, res := range oshost.EnvironmentWith(getenv, readFile).Seams() {
+		if res.Err != nil {
+			return nil, res.Err
 		}
-		set[kind] = seam
+		seam := seamConfig{base: res.Settings.BaseURL, on: res.Settings.Enabled, timeout: res.Settings.Timeout}
+		if res.Settings.Enabled {
+			client, err := seamClientOf(res.Kind, res.Settings.BaseURL, res.Settings.CAPEM)
+			if err != nil {
+				return nil, err
+			}
+			seam.client = client
+		}
+		set[res.Kind] = seam
 	}
 	return set, nil
+}
+
+// seamClientOf returns the client of one kind's seam from its CA bytes.
+func seamClientOf(kind domain.SourceKind, baseURL string, pemBytes []byte) (*http.Client, error) {
+	switch kind {
+	case domain.KindOutline:
+		return outlineseam.ClientFromPEM(pemBytes)
+	case domain.KindKiwi:
+		return kiwi.ClientFromPEM(baseURL, pemBytes)
+	case domain.KindJira:
+		return jiraseam.ClientFromPEM(pemBytes)
+	}
+	return nil, fmt.Errorf("no test seam for the %s kind", kind)
 }
 
 // checkSeams checks each seam that is on, so a bad base fails the wiring and not the first source call.

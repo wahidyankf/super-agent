@@ -2,7 +2,7 @@
   "name": "super-agent",
   "version": "0.1.0",
   "private": true,
-  "description": "Connects coding harnesses and people to data sources through one catalog and one credential model.",
+  "description": "Connects coding tools and people to data sources through one catalog and one credential model.",
   "keywords": [],
   "license": "MIT",
   "workspaces": [
@@ -17,7 +17,7 @@
     "lint:md": "markdownlint-cli2 \"**/*.md\"",
     "lint:md:fix": "markdownlint-cli2 --fix \"**/*.md\"",
     "nx": "./hippo run --class transactional --resource-tier standard --disk-path . -- nx",
-    "prepare": "husky && bash scripts/generate-local-adapters.sh",
+    "prepare": "husky",
     "lint": "oxlint -c .oxlintrc.json --deny-warnings --type-aware ."
   },
   "devDependencies": {
