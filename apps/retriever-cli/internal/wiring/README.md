@@ -15,8 +15,8 @@ adapters do not.
   exist, and a missing default folder loads no spec. It also builds one engine for each spec kind, and `loadSpec` is
   the spec loader that the CLI port `cli.SpecLoader` takes for the `connector test` command.
 - `wiring.go` builds the registry of source builders for Outline, Kiwi, Jira, and each spec kind, the catalog, and the
-  `serve` and `mcp` servers. It builds each enabled test seam's client from the settings that the configuration adapter checked, and each seam accepts a
-  loopback address only.
+  It builds each enabled test seam's client from the settings that the configuration adapter checked. Kiwi's client
+  constructor checks the base address again, so a caller outside the app gets the same rule.
 - `jira_gateway.go` and `outline_gateway.go` adapt the connector clients to the gateway ports of the runtime.
 
 The tests here cover the wiring, the host, and the spec folder. `wiring_closures_integration_internal_test.go`,

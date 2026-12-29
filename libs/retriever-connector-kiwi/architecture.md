@@ -29,8 +29,8 @@ flowchart TD
   and the production code imports no stub, runtime, engine, or app package.
 - The adapter may use the network packages a JSON-RPC client needs: `net`, `net/http`, `net/http/httptrace`,
   `net/url`, `crypto/tls`, and `crypto/x509`. It imports no file, process, environment, or randomness package, nor
-  `path/filepath` or `io/fs`. The test seam holds only the client built from the bytes of its CA file. The app's
-  configuration adapter reads and checks its variables.
+  The test seam holds only the client, which `ClientFromPEM` builds from the base address and the bytes of its CA file.
+  The app's configuration adapter reads and checks its variables.
 - Only `kiwi.go` names the real clock: it holds the default clock and sleep of a gateway. Every other file takes the
   time and the waits from the gateway's fields, which the `WithClock` and `WithSleep` options replace in a test.
 

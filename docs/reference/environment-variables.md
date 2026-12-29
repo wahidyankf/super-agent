@@ -90,7 +90,8 @@ context, which is a file rather than a variable. See [Local Context](../../AGENT
 - Read and validate each variable in one configuration adapter at startup. `ReadEnvironment` in
   `internal/adapters/out/host/environment.go` reads every name the program reads by name and checks the test seams from
   those values, and the composition root passes the result inward. The PEM and TLS step comes after that check: each
-  seam package builds its client from the validated CA bytes, and the adapter builds no TLS configuration. A name that a
+  seam package's `ClientFromPEM` builds its client from the CA bytes and refuses bytes with no certificate, and the
+  adapter builds no TLS configuration. A name that a
   user catalog gives is read live through the same lookup, because no startup read can name it. The program has no
   required variable. A test seam with a bad value stops every command with an error that names the variable. Never print
   a value in a diagnostic, a log, or a machine-readable body.
