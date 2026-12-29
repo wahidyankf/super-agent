@@ -203,6 +203,15 @@ run_guard
 [[ $status == 1 ]] || fail "a judge that counted fewer files than the index: exit $status, expected 1: $(head -n 3 "$work/output")"
 grep -Fq 'judged 1 of' "$work/output" || fail 'a judge that counted fewer files does not name the counts'
 
+# An index that holds only intent-to-add files judges no file, and the message must name that cause, not the templates.
+reset_fixture
+in_fixture rm -q -r --cached -- .
+put intent-only.txt
+in_fixture add -N -- intent-only.txt
+run_guard
+[[ $status == 1 ]] || fail "an index of intent-to-add files only: exit $status, expected 1: $(head -n 3 "$work/output")"
+grep -Fq 'intent-to-add' "$work/output" || fail 'an index of intent-to-add files only does not name them'
+
 if ((failures > 0)); then
 	printf 'tracked-path guard test: %s failure(s)\n' "$failures" >&2
 	exit 1

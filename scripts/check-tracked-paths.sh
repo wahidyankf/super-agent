@@ -43,9 +43,15 @@ tree=$(GIT_INDEX_FILE="$scratch/index" git write-tree) || {
 	exit 1
 }
 entries=$(git ls-tree -r --name-only "$tree" | wc -l)
-# An index whose only files are the allowed templates has nothing left to judge.
+# An index with nothing left to judge is refused. The cause is named: the index held only the allowed templates, or only
+# intent-to-add files, which a commit does not write.
 if [[ -n $tracked ]] && ((entries == 0)); then
-	printf '[tracked-paths] the guard judged no file of a non-empty index: it holds only allowed templates\n' >&2
+	indexed=$(GIT_INDEX_FILE="$scratch/index" git ls-files | wc -l)
+	if ((indexed == 0)); then
+		printf '[tracked-paths] the guard judged no file of a non-empty index: it holds only allowed templates\n' >&2
+	else
+		printf '[tracked-paths] the guard judged no file of a non-empty index: it holds only intent-to-add files, which a commit does not write\n' >&2
+	fi
 	exit 1
 fi
 
