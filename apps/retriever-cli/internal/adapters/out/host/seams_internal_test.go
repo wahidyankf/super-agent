@@ -240,14 +240,14 @@ func TestEnvironmentChecksSeamsInOrderAndStopsAtTheFirstRefusal(t *testing.T) {
 // carry a home directory or a private location into an error message. Each kind gives the Kiwi wording.
 func TestUnreadableCAFileNamesNoPathForEveryKind(t *testing.T) {
 	t.Parallel()
-	for _, w := range allWordings() {
-		res := rules()[w.kind].check(lookupOf(map[string]string{w.base: "https://127.0.0.1:9443", w.ca: "/x/ca.pem"}),
+	for _, wording := range allWordings() {
+		res := rules()[wording.kind].check(lookupOf(map[string]string{wording.base: "https://127.0.0.1:9443", wording.ca: "/x/ca.pem"}),
 			(&fakeFile{err: errors.New("open /x/ca.pem: no such file")}).read)
-		if res.Err == nil || res.Err.Error() != w.read {
-			t.Fatalf("%s: error = %v, want %q", w.kind, res.Err, w.read)
+		if res.Err == nil || res.Err.Error() != wording.read {
+			t.Fatalf("%s: error = %v, want %q", wording.kind, res.Err, wording.read)
 		}
 		if strings.Contains(res.Err.Error(), "/x/ca.pem") {
-			t.Fatalf("%s: the unreadable-file error names the path: %v", w.kind, res.Err)
+			t.Fatalf("%s: the unreadable-file error names the path: %v", wording.kind, res.Err)
 		}
 	}
 }

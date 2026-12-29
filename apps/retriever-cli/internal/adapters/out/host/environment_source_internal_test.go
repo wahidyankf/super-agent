@@ -2,6 +2,8 @@ package host
 
 import (
 	_ "embed"
+	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -21,42 +23,52 @@ var environmentSource string
 // not agree. Each os.Getenv call must be the value of a map entry whose key is the same name, every os.Getenv call must
 // be such an entry, and the entries must be exactly the names in names. An empty result means they agree.
 func readEnvironmentProblems(src string, names []string) []string {
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "environment.go", src, 0)
+	body, err := readEnvironmentBody(src)
 	if err != nil {
-		return []string{"parse: " + err.Error()}
+		return []string{err.Error()}
 	}
-	var body *ast.BlockStmt
+	keyed, problems := literalReads(body)
+	return append(problems, compareNames(keyed, names)...)
+}
+
+// readEnvironmentBody returns the body of ReadEnvironment in src.
+func readEnvironmentBody(src string) (*ast.BlockStmt, error) {
+	file, err := parser.ParseFile(token.NewFileSet(), "environment.go", src, 0)
+	if err != nil {
+		return nil, fmt.Errorf("parse: %w", err)
+	}
 	for _, decl := range file.Decls {
-		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Name.Name == "ReadEnvironment" {
-			body = fn.Body
+		if fn, isFunc := decl.(*ast.FuncDecl); isFunc && fn.Name.Name == "ReadEnvironment" {
+			return fn.Body, nil
 		}
 	}
-	if body == nil {
-		return []string{"ReadEnvironment is not in the source"}
-	}
+	return nil, errors.New("ReadEnvironment is not in the source")
+}
+
+// literalReads returns the names that the keyed entries of ReadEnvironment read, and the problems of the entries: a key
+// that reads another name, and an os.Getenv call that is not a keyed entry.
+func literalReads(body *ast.BlockStmt) (map[string]bool, []string) {
 	var problems []string
 	keyed := map[string]bool{}
-	ast.Inspect(body, func(n ast.Node) bool {
-		kv, ok := n.(*ast.KeyValueExpr)
-		if !ok {
+	ast.Inspect(body, func(node ast.Node) bool {
+		entry, isEntry := node.(*ast.KeyValueExpr)
+		if !isEntry {
 			return true
 		}
-		key, ok := stringLiteral(kv.Key)
-		if !ok {
+		key, isKey := stringLiteral(entry.Key)
+		readName, isRead := getenvArg(entry.Value)
+		if !isKey || !isRead {
 			return true
 		}
-		if name, ok := getenvArg(kv.Value); ok {
-			keyed[key] = true
-			if name != key {
-				problems = append(problems, "the entry "+key+" reads "+name)
-			}
+		keyed[key] = true
+		if readName != key {
+			problems = append(problems, "the entry "+key+" reads "+readName)
 		}
 		return true
 	})
 	reads := 0
-	ast.Inspect(body, func(n ast.Node) bool {
-		if _, ok := getenvArg(n); ok {
+	ast.Inspect(body, func(node ast.Node) bool {
+		if _, isRead := getenvArg(node); isRead {
 			reads++
 		}
 		return true
@@ -64,30 +76,30 @@ func readEnvironmentProblems(src string, names []string) []string {
 	if reads != len(keyed) {
 		problems = append(problems, "ReadEnvironment has "+strconv.Itoa(reads)+" os.Getenv calls outside keyed entries")
 	}
-	var got []string
-	for key := range keyed {
-		got = append(got, key)
-	}
-	slices.Sort(got)
-	want := slices.Clone(names)
-	slices.Sort(want)
-	for _, name := range want {
-		if !slices.Contains(got, name) {
+	return keyed, problems
+}
+
+// compareNames reports the names that the literal reads and the name list do not share, in a stable order.
+func compareNames(keyed map[string]bool, names []string) []string {
+	var problems []string
+	for _, name := range names {
+		if !keyed[name] {
 			problems = append(problems, "the name "+name+" has no read")
 		}
 	}
-	for _, name := range got {
-		if !slices.Contains(want, name) {
-			problems = append(problems, "the read "+name+" is not in the name list")
+	for key := range keyed {
+		if !slices.Contains(names, key) {
+			problems = append(problems, "the read "+key+" is not in the name list")
 		}
 	}
+	slices.Sort(problems)
 	return problems
 }
 
 // stringLiteral returns the value of a string literal expression.
 func stringLiteral(expr ast.Expr) (string, bool) {
-	lit, ok := expr.(*ast.BasicLit)
-	if !ok || lit.Kind != token.STRING {
+	lit, isLit := expr.(*ast.BasicLit)
+	if !isLit || lit.Kind != token.STRING {
 		return "", false
 	}
 	value, err := strconv.Unquote(lit.Value)
@@ -96,16 +108,16 @@ func stringLiteral(expr ast.Expr) (string, bool) {
 
 // getenvArg returns the name that an os.Getenv call reads, when the node is such a call.
 func getenvArg(node ast.Node) (string, bool) {
-	call, ok := node.(*ast.CallExpr)
-	if !ok {
+	call, isCall := node.(*ast.CallExpr)
+	if !isCall || len(call.Args) != 1 {
 		return "", false
 	}
-	sel, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok || sel.Sel.Name != "Getenv" {
+	sel, isSel := call.Fun.(*ast.SelectorExpr)
+	if !isSel || sel.Sel.Name != "Getenv" {
 		return "", false
 	}
-	pkg, ok := sel.X.(*ast.Ident)
-	if !ok || pkg.Name != "os" || len(call.Args) != 1 {
+	pkg, isIdent := sel.X.(*ast.Ident)
+	if !isIdent || pkg.Name != "os" {
 		return "", false
 	}
 	return stringLiteral(call.Args[0])
@@ -139,9 +151,9 @@ func TestReadEnvironmentDriftIsReported(t *testing.T) {
 		{"an omitted name", environmentSource, withoutName(snapshotNames, "HOME")},
 		{"an extra name", environmentSource, append(slices.Clone(snapshotNames), "NOT_READ")},
 	}
-	for _, tc := range cases {
-		if problems := readEnvironmentProblems(tc.src, tc.names); len(problems) == 0 {
-			t.Errorf("%s: the source check reported no problem", tc.name)
+	for _, testCase := range cases {
+		if problems := readEnvironmentProblems(testCase.src, testCase.names); len(problems) == 0 {
+			t.Errorf("%s: the source check reported no problem", testCase.name)
 		}
 	}
 	if swapped == environmentSource || omitted == environmentSource {

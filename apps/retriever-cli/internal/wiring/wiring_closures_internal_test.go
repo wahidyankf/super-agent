@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
 	"net" //nolint:depguard // the net types and in-memory pipes only; this file opens no socket.
 	"os"
 	"strings"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/graphql"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
 )
 
 // seamFixture is a loopback HTTPS server and the PEM file that trusts it. A test turns a seam on with these two values.

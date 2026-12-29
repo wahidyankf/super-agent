@@ -46,9 +46,10 @@ func TestStartupFailureWritesOneLineAndExitsTwo(t *testing.T) {
 // TestSourceKindsHaveAStableOrder checks the order the seams are read in, which the startup error reports first.
 func TestSourceKindsHaveAStableOrder(t *testing.T) {
 	t.Parallel()
-	var got []domain.SourceKind
-	for _, res := range oshost.EnvironmentOf(emptyEnv).Seams() {
-		got = append(got, res.Kind)
+	results := oshost.EnvironmentOf(emptyEnv).Seams()
+	got := make([]domain.SourceKind, 0, len(results))
+	for _, result := range results {
+		got = append(got, result.Kind)
 	}
 	if !slices.Equal(got, seamTestKinds) {
 		t.Fatalf("the adapter checks the seams in the order %v, want %v", got, seamTestKinds)

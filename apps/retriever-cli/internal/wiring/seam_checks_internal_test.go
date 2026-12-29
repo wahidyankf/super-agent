@@ -68,12 +68,12 @@ func TestSeamChecksRunInTheAdapterOrder(t *testing.T) {
 			want:   kiwiHTTP,
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := seamSetOf(oshost.EnvironmentWith(lookupOfValues(tc.values), garbage).Seams())
-			if err == nil || err.Error() != tc.want {
-				t.Fatalf("error = %v, want %q", err, tc.want)
+			_, err := seamSetOf(oshost.EnvironmentWith(lookupOfValues(testCase.values), garbage).Seams())
+			if err == nil || err.Error() != testCase.want {
+				t.Fatalf("error = %v, want %q", err, testCase.want)
 			}
 		})
 	}
@@ -83,17 +83,19 @@ func TestSeamChecksRunInTheAdapterOrder(t *testing.T) {
 // the run uses come from that read, so the run reads no CA file again.
 func TestRunReadsEachCAFileOnce(t *testing.T) {
 	t.Parallel()
-	ca := seamTestCA(t)
+	pemBytes := seamTestCA(t)
 	reads := 0
 	env := oshost.EnvironmentWith(lookupOfValues(map[string]string{
 		"RETRIEVER_OUTLINE_TEST_BASE_URL": "https://127.0.0.1:9443", "RETRIEVER_OUTLINE_TEST_CA_FILE": "/ca.pem",
 	}), func(string) ([]byte, error) {
 		reads++
-		return ca, nil
+		return pemBytes, nil
 	})
+	var stderr bytes.Buffer
 	h := testHost()
+	h.stderr = &stderr
 	if status := runEnv([]string{"--version"}, env, h); status != 0 {
-		t.Fatalf("runEnv status = %d, want 0: %s", status, h.stderr.(*bytes.Buffer).String())
+		t.Fatalf("runEnv status = %d, want 0: %s", status, stderr.String())
 	}
 	if reads != 1 {
 		t.Fatalf("the CA file was read %d times, want once", reads)
@@ -113,22 +115,22 @@ func TestSeamVariableNamesMatchTheSeamPackages(t *testing.T) {
 		{domain.KindKiwi, kiwi.BaseURLEnv, kiwi.CAFileEnv, kiwi.TimeoutEnv},
 		{domain.KindJira, jiraseam.BaseURLEnv, jiraseam.CAFileEnv, jiraseam.TimeoutEnv},
 	}
-	ca := seamTestCA(t)
-	for _, tc := range cases {
-		values := map[string]string{tc.baseEnv: base, tc.caEnv: "/ca.pem", tc.timeoutEnv: "500ms"}
-		env := oshost.EnvironmentWith(lookupOfValues(values), func(string) ([]byte, error) { return ca, nil })
+	pemBytes := seamTestCA(t)
+	for _, testCase := range cases {
+		values := map[string]string{testCase.baseEnv: base, testCase.caEnv: "/ca.pem", testCase.timeoutEnv: "500ms"}
+		env := oshost.EnvironmentWith(lookupOfValues(values), func(string) ([]byte, error) { return pemBytes, nil })
 		found := false
 		for _, res := range env.Seams() {
-			if res.Kind != tc.kind {
+			if res.Kind != testCase.kind {
 				continue
 			}
 			found = true
 			if res.Err != nil || !res.Settings.Enabled || res.Settings.BaseURL != base || res.Settings.Timeout != 500*time.Millisecond {
-				t.Fatalf("the %s seam did not read the package's names: %+v, err %v", tc.kind, res.Settings, res.Err)
+				t.Fatalf("the %s seam did not read the package's names: %+v, err %v", testCase.kind, res.Settings, res.Err)
 			}
 		}
 		if !found {
-			t.Fatalf("the adapter has no result for the %s seam", tc.kind)
+			t.Fatalf("the adapter has no result for the %s seam", testCase.kind)
 		}
 	}
 }
