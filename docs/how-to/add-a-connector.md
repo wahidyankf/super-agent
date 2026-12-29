@@ -68,8 +68,8 @@ Keep the client, the decoders, and the errors in the module. Read the key throug
 
 A connector's tests run against a stub on loopback. Follow Kiwi:
 
-- a `seam.go` with a `TestSeamFromEnv` function that accepts a loopback address only, and that the app's composition
-  root calls with the real environment;
+- a `seam.go` with a `ClientFromPEM` function that builds the client from the bytes of the CA file, and whose base
+  address the app's configuration adapter checks, for a loopback address only;
 - a stub in `libs/retriever-testkit/<name>stub/`, which answers the source's requests from a dataset; and
 - a command in `libs/retriever-testkit/<name>stubcmd/`, when the end-to-end suite needs the stub as a process.
 

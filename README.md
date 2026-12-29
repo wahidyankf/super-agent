@@ -57,8 +57,8 @@ for local values; that file is ignored by Git.
 
 ## Contributing
 
-This repository is under construction and does not yet accept external contributions. Contributor rules are in
-[AGENTS.md](./AGENTS.md).
+Pull requests from anyone other than the code owner need the code owner's approval before they merge. Contributor rules
+are in [AGENTS.md](./AGENTS.md).
 
 ## License
 

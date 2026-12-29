@@ -138,13 +138,12 @@ Exemptions](../../specs/README.md#bindings-and-exemptions).
   suite never blocks a merge.
 - **End-to-end for libraries.** Most library feature files carry `@e2e-exempt` tags. The comment states that the
   library is built into the `retriever` binary and has no process, network, or file boundary of its own at that level.
-  The alternative proof is `retriever-cli:test:e2e`. No library declares `test:e2e`. Four e2e-tagged test files under
-  `libs/*/behaviour/e2e/` are compiled by the `vet` and `build` targets, but no target runs them. Their scenarios are
-  not yet run by any gate.
+  The alternative proof is `retriever-cli:test:e2e`. Only `retriever-testkit` declares `test:e2e`. Its five e2e-tagged test
+  files under `libs/retriever-testkit/behaviour/e2e/` run in the scheduled end-to-end workflow, not on pull requests.
 - **Hermetic unit tests.** The architecture guard in `apps/retriever-cli/tests/architecture/hermetic_internal_test.go`
   reads each untagged test file and flags calls to the environment, the disk, processes, sockets, and the real clock.
-- **Network denial.** No gate yet runs `test:quick` with the network denied. The gate inventory records this check as
-  pending. Until it runs, the guard above is the only enforcement of the unit-level network rule.
+- **Network denial.** No gate runs the unit tests with the network denied. The architecture guard above checks the source
+  of each untagged test for sockets, dialers, and servers, and no run denies the network.
 
 ## Coverage floor
 

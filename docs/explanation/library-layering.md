@@ -113,8 +113,9 @@ check that each module's `go.mod` requires and replaces the siblings it imports.
 The rules above cover the contract and the runtime's `sources` package. They do not cover the rest of the libraries, so
 two exceptions exist:
 
-- The wired Kiwi connector's `seam.go` has an entry point, `TestSeamFromEnv`, which calls `os.ReadFile` directly.
-  The composition root calls it with the real environment, and only for tests. The seam accepts a loopback address only.
+- The wired Kiwi connector's `seam.go` holds only the client of its test seam, built from the bytes of the CA file. The
+  app's configuration adapter reads the environment and checks the seam's settings, and the seam accepts a loopback
+  address only.
   The retired Outline connector's seam lives in the app at `apps/retriever-cli/internal/outlineseam`, where the root
   and the behaviour harness both read it, because the engine still reaches the stub Outline server through it. The
   retired Jira connector's seam lives beside it at `apps/retriever-cli/internal/jiraseam`, with its issue and project
