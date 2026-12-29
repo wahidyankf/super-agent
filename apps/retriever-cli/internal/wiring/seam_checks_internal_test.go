@@ -4,10 +4,14 @@ import (
 	"bytes"
 	"fmt"
 	"testing"
+	"time"
 
+	"github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi/kiwi"
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
 
 	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/jiraseam"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/outlineseam"
 )
 
 // seamTestKinds lists the kinds that have a test seam, in the order the adapter checks them.
@@ -93,5 +97,38 @@ func TestRunReadsEachCAFileOnce(t *testing.T) {
 	}
 	if reads != 1 {
 		t.Fatalf("the CA file was read %d times, want once", reads)
+	}
+}
+
+// TestSeamVariableNamesMatchTheSeamPackages pins the variable names of the startup read to the names that each seam package
+// exports. A seam turned on with the package's own names must come back enabled, with its base address and timeout.
+func TestSeamVariableNamesMatchTheSeamPackages(t *testing.T) {
+	t.Parallel()
+	const base = "https://127.0.0.1:9443"
+	cases := []struct {
+		kind                       domain.SourceKind
+		baseEnv, caEnv, timeoutEnv string
+	}{
+		{domain.KindOutline, outlineseam.BaseURLEnv, outlineseam.CAFileEnv, outlineseam.TimeoutEnv},
+		{domain.KindKiwi, kiwi.BaseURLEnv, kiwi.CAFileEnv, kiwi.TimeoutEnv},
+		{domain.KindJira, jiraseam.BaseURLEnv, jiraseam.CAFileEnv, jiraseam.TimeoutEnv},
+	}
+	ca := seamTestCA(t)
+	for _, tc := range cases {
+		values := map[string]string{tc.baseEnv: base, tc.caEnv: "/ca.pem", tc.timeoutEnv: "500ms"}
+		env := oshost.EnvironmentWith(lookupOfValues(values), func(string) ([]byte, error) { return ca, nil })
+		found := false
+		for _, res := range env.Seams() {
+			if res.Kind != tc.kind {
+				continue
+			}
+			found = true
+			if res.Err != nil || !res.Settings.Enabled || res.Settings.BaseURL != base || res.Settings.Timeout != 500*time.Millisecond {
+				t.Fatalf("the %s seam did not read the package's names: %+v, err %v", tc.kind, res.Settings, res.Err)
+			}
+		}
+		if !found {
+			t.Fatalf("the adapter has no result for the %s seam", tc.kind)
+		}
 	}
 }
