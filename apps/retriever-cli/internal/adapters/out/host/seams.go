@@ -93,13 +93,13 @@ func outlineRule() seamRule {
 		timeoutEnv: outlineTimeoutEnv,
 		loopback:   "must name a loopback host",
 		httpsCause: domain.ErrHTTPSRequired,
-		read: func(readErr error) error {
-			return fmt.Errorf("read %s: %w", outlineCAFileEnv, readErr)
+		read: func(error) error {
+			return seamError{text: outlineCAFileEnv + " names a file that cannot be read"}
 		},
 	}
 }
 
-// kiwiRule is the rule of the Kiwi test seam. Its unreadable-file refusal names the variable and no path.
+// kiwiRule is the rule of the Kiwi test seam. Like every seam, its unreadable-file refusal names the variable and no path.
 func kiwiRule() seamRule {
 	return seamRule{
 		kind:       domain.KindKiwi,
@@ -124,8 +124,8 @@ func jiraRule() seamRule {
 		timeoutEnv: jiraTimeoutEnv,
 		loopback:   "must name a loopback IP address",
 		httpsCause: domain.KindError{Kind: domain.KindJira, Err: domain.ErrHTTPSRequired},
-		read: func(readErr error) error {
-			return fmt.Errorf("read %s: %w", jiraCAFileEnv, readErr)
+		read: func(error) error {
+			return seamError{text: jiraCAFileEnv + " names a file that cannot be read"}
 		},
 	}
 }

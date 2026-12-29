@@ -3,6 +3,7 @@ package host
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,7 +29,7 @@ func outlineWording() seamWording {
 		timeout:  "RETRIEVER_OUTLINE_TEST_TIMEOUT",
 		loopback: "must name a loopback host",
 		https:    "RETRIEVER_OUTLINE_TEST_BASE_URL must be an https URL: " + domain.ErrHTTPSRequired.Error(),
-		read:     "read RETRIEVER_OUTLINE_TEST_CA_FILE: open /x/ca.pem: no such file",
+		read:     "RETRIEVER_OUTLINE_TEST_CA_FILE names a file that cannot be read",
 	}
 }
 
@@ -41,7 +42,7 @@ func jiraWording() seamWording {
 		timeout:  "RETRIEVER_JIRA_TEST_TIMEOUT",
 		loopback: "must name a loopback IP address",
 		https:    fmt.Sprintf("RETRIEVER_JIRA_TEST_BASE_URL must be an https URL: %v", wrapped),
-		read:     "read RETRIEVER_JIRA_TEST_CA_FILE: open /x/ca.pem: no such file",
+		read:     "RETRIEVER_JIRA_TEST_CA_FILE names a file that cannot be read",
 	}
 }
 
@@ -235,13 +236,18 @@ func TestEnvironmentChecksSeamsInOrderAndStopsAtTheFirstRefusal(t *testing.T) {
 	}
 }
 
-// TestSeamWordingNamesNoPathForKiwi checks the one kind whose unreadable CA file names no path.
-func TestSeamWordingNamesNoPathForKiwi(t *testing.T) {
+// TestUnreadableCAFileNamesNoPathForEveryKind checks that no seam's unreadable CA file names a path, since a path can
+// carry a home directory or a private location into an error message. Each kind gives the Kiwi wording.
+func TestUnreadableCAFileNamesNoPathForEveryKind(t *testing.T) {
 	t.Parallel()
-	res := rules()[domain.KindKiwi].check(lookupOf(map[string]string{
-		"RETRIEVER_KIWI_TEST_BASE_URL": "https://127.0.0.1:9443", "RETRIEVER_KIWI_TEST_CA_FILE": "/x/ca.pem",
-	}), (&fakeFile{err: errors.New("open /x/ca.pem: no such file")}).read)
-	if res.Err == nil || res.Err.Error() != kiwiWording().read {
-		t.Fatalf("error = %v, want the Kiwi unreadable-file wording", res.Err)
+	for _, w := range allWordings() {
+		res := rules()[w.kind].check(lookupOf(map[string]string{w.base: "https://127.0.0.1:9443", w.ca: "/x/ca.pem"}),
+			(&fakeFile{err: errors.New("open /x/ca.pem: no such file")}).read)
+		if res.Err == nil || res.Err.Error() != w.read {
+			t.Fatalf("%s: error = %v, want %q", w.kind, res.Err, w.read)
+		}
+		if strings.Contains(res.Err.Error(), "/x/ca.pem") {
+			t.Fatalf("%s: the unreadable-file error names the path: %v", w.kind, res.Err)
+		}
 	}
 }
