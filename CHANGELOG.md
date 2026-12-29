@@ -9,6 +9,26 @@ upgrade.
 
 ## Unreleased
 
+### Breaking
+
+- **Breaking**: the Kiwi connector library builds its test seam from a PEM certificate, not from environment
+  variables. Old form: `kiwi.TestSeamFromEnvWithFiles(getenv, readFile)`, which returned a `kiwi.Seam` with
+  `BaseURL`, `Client`, `Timeout`, and `Enabled`. New form: `kiwi.ClientFromPEM(pemBytes)`, which returns an
+  `*http.Client` that trusts only the certificates in `pemBytes`. Migration: read `kiwi.BaseURLEnv`,
+  `kiwi.CAFileEnv`, and `kiwi.TimeoutEnv` yourself, read the CA file with `os.ReadFile`, and pass its bytes to
+  `kiwi.ClientFromPEM`. A CA file with no certificate is refused with no path in the error.
+
+- **Breaking**: the Outline and Jira test seams have the same change in their internal packages, `outlineseam` and
+  `jiraseam`: `TestSeamFromEnvWithFiles` and `Seam` are replaced by `ClientFromPEM`. Both packages are internal to
+  the CLI module, so no caller outside it is affected.
+
+### Changed
+
+- The Outline and Jira test seams refuse an unreadable CA file with `RETRIEVER_OUTLINE_TEST_CA_FILE names a file that
+  cannot be read` (and the Jira variable name), as the Kiwi seam already does. The old text, `read
+  RETRIEVER_OUTLINE_TEST_CA_FILE: open <path>: ...`, printed the file path. Migration: a script that matches the old
+  text should match the new text, and the path is no longer printed.
+
 ## v0.4.2
 
 Alpha pre-release. Expect breaking changes: commands, flags, file formats, connector specs, JSON output, and APIs can
