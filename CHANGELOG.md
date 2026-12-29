@@ -18,13 +18,14 @@ upgrade.
   as the old function's: an HTTPS URL on a loopback IP address with no user information. The new function also
   refuses bytes with no certificate, without showing the path. The timeout is no longer part of the seam. Migration:
   read `kiwi.BaseURLEnv`, `kiwi.CAFileEnv`, and `kiwi.TimeoutEnv` yourself, read the CA file with `os.ReadFile`, pass
-  the base and the bytes to `kiwi.ClientFromPEM`, pass the client to `kiwi.NewWithBase`, and pass the timeout as
-  `kiwi.WithTimeout`.
+  the base and the bytes to `kiwi.ClientFromPEM`, and pass the client to `kiwi.NewWithBase`. Pass `kiwi.WithTimeout`
+  only when the timeout variable is set, because an unset timeout keeps the gateway's default. Some refusal messages
+  differ from the old function's, so a caller that matches message text must match the new text.
 
 - **Breaking**: the Outline and Jira test seams have the same change in their internal packages, `outlineseam` and
   `jiraseam`: `TestSeamFromEnvWithFiles` and `Seam` are replaced by `ClientFromPEM`. Both packages are internal to
-  the CLI module, so no caller outside it is affected. Their base address rule stays in the wiring, which checks it
-  before it builds the client.
+  the CLI module, so no caller outside it is affected. Their base address rule is checked by the configuration
+  adapter, in `internal/adapters/out/host/seams.go`, before the wiring builds the client.
 
 ### Changed
 
