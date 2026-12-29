@@ -182,6 +182,27 @@ printf 'package host\n' >"$fixture/apps/retriever-cli/internal/adapters/out/host
 run_guard
 [[ $status == 0 ]] || fail "an unstaged edit to a contract file: exit $status, expected 0: $(head -n 3 "$work/output")"
 
+# An intent-to-add entry is in the index but not in what a commit writes, so it is not judged and does not block the commit.
+reset_fixture
+put intent-only.txt
+in_fixture add -N -- intent-only.txt
+allows 'an intent-to-add file that a commit does not write'
+
+reset_fixture
+stage kept.txt
+put intent-only.txt
+in_fixture add -N -- intent-only.txt
+allows 'a staged file next to an intent-to-add file'
+
+# A judge that reports fewer files than the commit writes passes a part of the index, so the guard refuses it.
+reset_fixture
+commit_paths kept.txt
+printf '#!/usr/bin/env bash\nprintf "checked 1 declared files, no findings\\n"\n' >"$fixture/rhino"
+chmod +x "$fixture/rhino"
+run_guard
+[[ $status == 1 ]] || fail "a judge that counted fewer files than the index: exit $status, expected 1: $(head -n 3 "$work/output")"
+grep -Fq 'judged 1 of' "$work/output" || fail 'a judge that counted fewer files does not name the counts'
+
 if ((failures > 0)); then
 	printf 'tracked-path guard test: %s failure(s)\n' "$failures" >&2
 	exit 1

@@ -36,7 +36,13 @@ done < <(git rev-parse --local-env-vars)
 GIT_INDEX_FILE="$scratch/index" git ls-files -z -- ':(glob)**/.env.example' \
 	':(exclude,glob,icase)**/secrets/**' ':(exclude,glob,icase)**/credentials/**' |
 	GIT_INDEX_FILE="$scratch/index" git update-index -z --force-remove --stdin
-entries=$(GIT_INDEX_FILE="$scratch/index" git ls-files | wc -l)
+# Count what a commit would write. git leaves an intent-to-add entry out of the tree it writes, so the guard does not
+# judge it either: a file added with `git add -N` is not committed, and it must not block the commit.
+tree=$(GIT_INDEX_FILE="$scratch/index" git write-tree) || {
+	printf '[tracked-paths] the guard could not write the index tree, so it judged no file\n' >&2
+	exit 1
+}
+entries=$(git ls-tree -r --name-only "$tree" | wc -l)
 # An index whose only files are the allowed templates has nothing left to judge.
 if [[ -n $tracked ]] && ((entries == 0)); then
 	printf '[tracked-paths] the guard judged no file of a non-empty index: it holds only allowed templates\n' >&2
