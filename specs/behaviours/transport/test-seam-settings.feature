@@ -5,6 +5,7 @@ Feature: Test seam settings
   seam is off and reads no file. A bad setting stops every command with a message that names its variable, and it never
   names the local path of a CA file. A CA file is read only after the settings that need it are checked.
 
+  # Behaviour: CLI-582
   # Exemption(e2e): the scenario runs in process with a fake CA reader; alternative-proof: retriever-cli:test:unit
   @e2e-exempt
   Scenario: With no seam variable set every seam is off, reads no file, and returns no error
@@ -14,6 +15,7 @@ Feature: Test seam settings
     And no CA file is read
     And no error is returned
 
+  # Behaviour: CLI-583
   # Exemption(e2e): the scenario runs in process with a fake CA reader; alternative-proof: retriever-cli:test:unit
   @e2e-exempt
   Scenario: The Kiwi seam reads only its own variables and never the Outline ones
@@ -21,6 +23,7 @@ Feature: Test seam settings
     When the startup read checks the Kiwi seam
     Then the Kiwi seam is off
 
+  # Behaviour: CLI-584
   # Exemption(e2e): the scenario runs in process with a fake CA reader; alternative-proof: retriever-cli:test:unit
   @e2e-exempt
   Scenario Outline: A bad seam setting stops the command with a message that names its variable
@@ -41,6 +44,7 @@ Feature: Test seam settings
       | a timeout that is not a duration                                |
       | a timeout of zero                                               |
 
+  # Behaviour: CLI-585
   # Exemption(e2e): the scenario runs in process with a fake CA reader; alternative-proof: retriever-cli:test:unit
   @e2e-exempt
   Scenario: A Kiwi CA file that is missing names only the variable and not its path

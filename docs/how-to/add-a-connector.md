@@ -80,14 +80,16 @@ do. The suite is in [libs/retriever-testkit/sourcecontract](../../libs/retriever
 
 ## 7. Wire it into the app
 
-In `apps/retriever-cli/internal/wiring/wiring.go`, add the new kind in three places:
+In the app, add the new kind in three places:
 
-- `seamKinds`, the list of kinds that have a seam;
-- the switch that reads each kind's seam; and
+- `apps/retriever-cli/internal/adapters/out/host/seams.go`: its variable names, a `seamRule` in `rules()`, and its place
+  in `seamOrder()`, so the startup read checks its settings;
+- `apps/retriever-cli/internal/wiring/wiring.go`: a case in `seamClientOf` that builds its client from the CA bytes with
+  `ClientFromPEM`; and
 - the registry map of builders, which gives the runtime a gateway for each kind.
 
-The composition root is the only place that names every kind. The runtime sees the map of builders, never a kind's
-package.
+The composition root and the configuration adapter name the seam kinds. The runtime sees the map of builders, never a
+kind's package.
 
 ## 8. Declare the dependency in the app
 
