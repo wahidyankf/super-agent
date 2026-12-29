@@ -108,7 +108,7 @@ func TestReadSeamsTurnsOnEachKindFromItsOwnVariables(t *testing.T) {
 	env := mapEnv(map[string]string{
 		outlineseam.BaseURLEnv: fixture.base, outlineseam.CAFileEnv: fixture.ca, outlineseam.TimeoutEnv: "500ms",
 	})
-	seams, err := readSeams(env)
+	seams, err := seamsFromEnv(env)
 	if err != nil {
 		t.Fatalf("readSeams: %v", err)
 	}
@@ -136,7 +136,7 @@ func TestReadSeamsStopsOnABadSeam(t *testing.T) {
 		"jira http base":                 {jiraseam.BaseURLEnv: "http://127.0.0.1:1", jiraseam.CAFileEnv: f.ca},
 	}
 	for name, vars := range cases {
-		if _, err := readSeams(mapEnv(vars)); err == nil {
+		if _, err := seamsFromEnv(mapEnv(vars)); err == nil {
 			t.Fatalf("%s: readSeams returned no error", name)
 		}
 	}
@@ -147,7 +147,7 @@ func TestCheckSeamsAcceptsAnOnSeamWithAGoodBase(t *testing.T) {
 	t.Parallel()
 	f := newSeamFixture(t)
 	seams := seamSet{}
-	for _, kind := range seamKinds {
+	for _, kind := range seamTestKinds {
 		seams[kind] = seamConfig{on: true, base: f.base}
 	}
 	if err := checkSeams(seams); err != nil {
@@ -217,7 +217,7 @@ func TestWireSourcesBuildsSeamGatewaysForEveryKind(t *testing.T) {
 	f := newSeamFixture(t)
 	paths := configpaths.Paths{Catalog: absPath(t), EnvFile: filepath.Join(t.TempDir(), ".env.local"), Connectors: "", Profile: ""}
 	seams := seamSet{}
-	for _, kind := range seamKinds {
+	for _, kind := range seamTestKinds {
 		seams[kind] = seamConfig{on: true, base: f.base, client: f.client(t), timeout: time.Second}
 	}
 	w, err := wireSources(paths, seams, realHost, registeredKinds())

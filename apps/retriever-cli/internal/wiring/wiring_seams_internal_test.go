@@ -164,7 +164,7 @@ func TestExportSinkIsReturnedForAFolder(t *testing.T) {
 func TestReadSeamRefusesAJiraSeamWithoutItsCAFile(t *testing.T) {
 	t.Parallel()
 	getenv := mapEnv(map[string]string{jiraseam.BaseURLEnv: "https://127.0.0.1:1"})
-	if _, err := readSeam(domain.KindJira, getenv); err == nil {
+	if _, err := seamsFromEnv(getenv); err == nil {
 		t.Fatal("readSeam accepted a Jira seam without its CA file")
 	}
 }
@@ -174,14 +174,13 @@ func TestReadSeamRefusesAJiraSeamWithoutItsCAFile(t *testing.T) {
 // that enables a seam needs files, so this test checks the case with no variable set, for each kind.
 func TestSeamFromTheEnvironmentLeavesTheRedirectSeamNil(t *testing.T) {
 	t.Parallel()
-
-	for _, kind := range seamKinds {
-		seam, err := readSeam(kind, func(string) string { return "" })
-		if err != nil {
-			t.Fatalf("readSeam(%s): %v", kind, err)
-		}
-		if seam.redirect != nil {
-			t.Fatalf("readSeam(%s) set the redirect seam; want nil", kind)
+	set, err := seamsFromEnv(func(string) string { return "" })
+	if err != nil {
+		t.Fatalf("seamsFromEnv: %v", err)
+	}
+	for _, kind := range seamTestKinds {
+		if set[kind].redirect != nil {
+			t.Fatalf("the %s seam set the redirect seam; want nil", kind)
 		}
 	}
 }

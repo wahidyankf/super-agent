@@ -63,7 +63,7 @@ func TestAttachSourcesSelectsTheProfileFolder(t *testing.T) {
 	var gotCatalog string
 	h := profileTestHost(&gotCatalog)
 	globals := cli.Globals{Profile: "personal", Catalog: "", EnvFile: "", ConnectorsDir: ""}
-	if err := attachSourcesFrom(&deps, globals, seamSet{}, profileGetenv(), h); err != nil {
+	if err := attachSourcesFrom(&deps, globals, seamSet{}, testEnv(profileGetenv()), h); err != nil {
 		t.Fatalf("attachSourcesFrom: %v", err)
 	}
 	if want := "/cfg/.config/retriever/profiles/personal/sources.yml"; gotCatalog != want {
@@ -81,7 +81,7 @@ func TestAttachSourcesRefusesProfilesWithNoChoice(t *testing.T) {
 	var deps cli.Deps
 	var gotCatalog string
 	h := profileTestHost(&gotCatalog)
-	if err := attachSourcesFrom(&deps, cli.Globals{Catalog: "", EnvFile: "", ConnectorsDir: "", Profile: ""}, seamSet{}, profileGetenv(), h); profileCode(err) !=
+	if err := attachSourcesFrom(&deps, cli.Globals{Catalog: "", EnvFile: "", ConnectorsDir: "", Profile: ""}, seamSet{}, testEnv(profileGetenv()), h); profileCode(err) !=
 		"retriever.usage.profile_required" {
 		t.Fatalf("attachSourcesFrom error = %v, want the profile_required code", err)
 	}
@@ -97,7 +97,7 @@ func TestAttachSourcesRefusesAnExplicitCatalogWithAProfile(t *testing.T) {
 	var gotCatalog string
 	h := profileTestHost(&gotCatalog)
 	globals := cli.Globals{Profile: "personal", Catalog: "/elsewhere/sources.yml", EnvFile: "", ConnectorsDir: ""}
-	if err := attachSourcesFrom(&deps, globals, seamSet{}, profileGetenv(), h); profileCode(err) !=
+	if err := attachSourcesFrom(&deps, globals, seamSet{}, testEnv(profileGetenv()), h); profileCode(err) !=
 		"retriever.usage.profile_invalid" {
 		t.Fatalf("attachSourcesFrom error = %v, want the profile_invalid code", err)
 	}

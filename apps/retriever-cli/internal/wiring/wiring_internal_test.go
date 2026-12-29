@@ -3,9 +3,12 @@ package wiring
 import (
 	"bytes"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
 )
 
 // emptyEnv reads every variable as unset, so no test seam is on.
@@ -15,11 +18,11 @@ func emptyEnv(string) string { return "" }
 // endpoint.
 func TestReadSeamsIsOffWhenNothingIsSet(t *testing.T) {
 	t.Parallel()
-	seams, err := readSeams(emptyEnv)
+	seams, err := seamsFromEnv(emptyEnv)
 	if err != nil {
-		t.Fatalf("readSeams: %v", err)
+		t.Fatalf("seamsFromEnv: %v", err)
 	}
-	for _, kind := range seamKinds {
+	for _, kind := range seamTestKinds {
 		if seams[kind].on {
 			t.Fatalf("the %s seam is on with an empty environment", kind)
 		}
@@ -43,13 +46,11 @@ func TestStartupFailureWritesOneLineAndExitsTwo(t *testing.T) {
 // TestSourceKindsHaveAStableOrder checks the order the seams are read in, which the startup error reports first.
 func TestSourceKindsHaveAStableOrder(t *testing.T) {
 	t.Parallel()
-	want := []domain.SourceKind{domain.KindOutline, domain.KindKiwi, domain.KindJira}
-	if len(seamKinds) != len(want) {
-		t.Fatalf("seamKinds = %v, want %v", seamKinds, want)
+	var got []domain.SourceKind
+	for _, res := range oshost.EnvironmentOf(emptyEnv).Seams() {
+		got = append(got, res.Kind)
 	}
-	for i := range want {
-		if seamKinds[i] != want[i] {
-			t.Fatalf("seamKinds = %v, want %v", seamKinds, want)
-		}
+	if !slices.Equal(got, seamTestKinds) {
+		t.Fatalf("the adapter checks the seams in the order %v, want %v", got, seamTestKinds)
 	}
 }

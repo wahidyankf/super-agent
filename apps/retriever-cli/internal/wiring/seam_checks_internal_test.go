@@ -1,0 +1,97 @@
+package wiring
+
+import (
+	"bytes"
+	"fmt"
+	"testing"
+
+	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
+)
+
+// seamTestKinds lists the kinds that have a test seam, in the order the adapter checks them.
+//
+//nolint:gochecknoglobals // a read-only list; nothing assigns it after package load.
+var seamTestKinds = []domain.SourceKind{domain.KindOutline, domain.KindKiwi, domain.KindJira}
+
+// testEnv returns the adapter's environment over a fake lookup, the value the composition root passes inward.
+func testEnv(get func(string) string) oshost.Environment {
+	return oshost.EnvironmentOf(get)
+}
+
+// seamsFromEnv returns the seam set that the composition root builds from an environment lookup.
+func seamsFromEnv(get func(string) string) (seamSet, error) {
+	return seamSetOf(oshost.EnvironmentOf(get).Seams())
+}
+
+// lookupOfValues returns a lookup over the given variables, and reads every other name as unset.
+func lookupOfValues(values map[string]string) func(string) string {
+	return func(name string) string { return values[name] }
+}
+
+// TestSeamChecksRunInTheAdapterOrder pins the order of the startup checks. The first refusal in the order is the error:
+// an earlier seam's CA refusal comes before a later seam's base refusal, and an earlier seam's base refusal comes before
+// a later seam's CA refusal.
+func TestSeamChecksRunInTheAdapterOrder(t *testing.T) {
+	t.Parallel()
+	garbage := func(string) ([]byte, error) { return []byte("not a certificate"), nil }
+	kiwiHTTP := fmt.Sprintf("RETRIEVER_KIWI_TEST_BASE_URL must be an https URL: %v", domain.ErrHTTPSRequired)
+	cases := []struct {
+		name   string
+		values map[string]string
+		want   string
+	}{
+		{
+			name: "an Outline CA refusal comes before a later Kiwi base refusal",
+			values: map[string]string{
+				"RETRIEVER_OUTLINE_TEST_BASE_URL": "https://127.0.0.1:9443", "RETRIEVER_OUTLINE_TEST_CA_FILE": "/ca.pem",
+				"RETRIEVER_KIWI_TEST_BASE_URL": "http://127.0.0.1:9443", "RETRIEVER_KIWI_TEST_CA_FILE": "/ca.pem",
+			},
+			want: "RETRIEVER_OUTLINE_TEST_CA_FILE holds no PEM certificate",
+		},
+		{
+			name: "an Outline base refusal comes before a later Kiwi CA refusal",
+			values: map[string]string{
+				"RETRIEVER_OUTLINE_TEST_BASE_URL": "https://127.0.0.1:9443",
+				"RETRIEVER_KIWI_TEST_BASE_URL":    "https://127.0.0.1:9443", "RETRIEVER_KIWI_TEST_CA_FILE": "/ca.pem",
+			},
+			want: "RETRIEVER_OUTLINE_TEST_BASE_URL needs RETRIEVER_OUTLINE_TEST_CA_FILE",
+		},
+		{
+			name:   "a Kiwi refusal is reported when the earlier seams are off",
+			values: map[string]string{"RETRIEVER_KIWI_TEST_BASE_URL": "http://127.0.0.1:9443"},
+			want:   kiwiHTTP,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := seamSetOf(oshost.EnvironmentWith(lookupOfValues(tc.values), garbage).Seams())
+			if err == nil || err.Error() != tc.want {
+				t.Fatalf("error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// TestRunReadsEachCAFileOnce checks that the composition root reads a CA file once, at the startup read. The seams that
+// the run uses come from that read, so the run reads no CA file again.
+func TestRunReadsEachCAFileOnce(t *testing.T) {
+	t.Parallel()
+	ca := seamTestCA(t)
+	reads := 0
+	env := oshost.EnvironmentWith(lookupOfValues(map[string]string{
+		"RETRIEVER_OUTLINE_TEST_BASE_URL": "https://127.0.0.1:9443", "RETRIEVER_OUTLINE_TEST_CA_FILE": "/ca.pem",
+	}), func(string) ([]byte, error) {
+		reads++
+		return ca, nil
+	})
+	h := testHost()
+	if status := runEnv([]string{"--version"}, env, h); status != 0 {
+		t.Fatalf("runEnv status = %d, want 0: %s", status, h.stderr.(*bytes.Buffer).String())
+	}
+	if reads != 1 {
+		t.Fatalf("the CA file was read %d times, want once", reads)
+	}
+}

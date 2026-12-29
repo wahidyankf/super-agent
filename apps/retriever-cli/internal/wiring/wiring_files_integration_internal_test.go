@@ -22,7 +22,7 @@ func TestAttachSourcesReportsAMissingCatalog(t *testing.T) {
 	var deps cli.Deps
 	catalog := filepath.Join(t.TempDir(), "sources.yml")
 	err := attachSourcesFrom(&deps, cli.Globals{Catalog: catalog, EnvFile: filepath.Join(t.TempDir(), ".env.local"), ConnectorsDir: "", Profile: ""},
-		seamSet{}, emptyEnv, realHost)
+		seamSet{}, testEnv(emptyEnv), realHost)
 	if err == nil || !strings.Contains(err.Error(), "sources catalog: not found") {
 		t.Fatalf("attachSourcesFrom error = %v, want the missing-catalog error", err)
 	}
@@ -37,7 +37,7 @@ func TestAttachSourcesWiresTheExampleCatalog(t *testing.T) {
 		EnvFile:       filepath.Join(t.TempDir(), ".env.local"),
 		ConnectorsDir: "",
 		Profile:       "",
-	}, seamSet{}, emptyEnv, realHost)
+	}, seamSet{}, testEnv(emptyEnv), realHost)
 	if err != nil {
 		t.Fatalf("attachSourcesFrom: %v", err)
 	}

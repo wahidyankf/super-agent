@@ -65,7 +65,7 @@ func enabledResult(kind domain.SourceKind, ca []byte) oshost.SeamResult {
 func TestSeamSetBuildsEachEnabledClientFromItsCA(t *testing.T) {
 	t.Parallel()
 	ca := seamTestCA(t)
-	for _, kind := range seamKinds {
+	for _, kind := range seamTestKinds {
 		set, err := seamSetOf([]oshost.SeamResult{enabledResult(kind, ca)})
 		if err != nil {
 			t.Fatalf("%s: seamSetOf error = %v, want nil", kind, err)
@@ -80,7 +80,7 @@ func TestSeamSetBuildsEachEnabledClientFromItsCA(t *testing.T) {
 // TestSeamSetRefusesAnEnabledSeamWithNoCertificate checks that a CA file with no certificate stops the wiring for each kind.
 func TestSeamSetRefusesAnEnabledSeamWithNoCertificate(t *testing.T) {
 	t.Parallel()
-	for _, kind := range seamKinds {
+	for _, kind := range seamTestKinds {
 		if _, err := seamSetOf([]oshost.SeamResult{enabledResult(kind, []byte("not a certificate"))}); err == nil {
 			t.Fatalf("%s: seamSetOf accepted a CA file with no certificate", kind)
 		}

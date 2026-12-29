@@ -29,7 +29,7 @@ func run(argv []string, getenv func(string) string, hostDeps host) int {
 // environment, and the host are parameters, so a test runs any command line with fakes and changes no real process state.
 func runEnv(argv []string, env oshost.Environment, hostDeps host) int {
 	// An invalid test seam of any kind stops every command. It must never fall back to a production host.
-	seams, err := readSeams(env.Lookup)
+	seams, err := seamSetOf(env.Seams())
 	if err != nil {
 		return startupFailure(hostDeps.stderr, argv, err)
 	}
@@ -51,7 +51,7 @@ func runEnv(argv []string, env oshost.Environment, hostDeps host) int {
 		// The attachment commands read and write the local disk through the host's files.
 		AttachmentFiles: hostDeps.attachments,
 	}
-	deps.SetupErr = attachSourcesFrom(&deps, globals, seams, env.Lookup, hostDeps)
+	deps.SetupErr = attachSourcesFrom(&deps, globals, seams, env, hostDeps)
 	return cli.Run(argv, deps)
 }
 
@@ -63,11 +63,6 @@ func exportSink(dir string) ports.ExportSink {
 // readOnlyEnvVar names the environment variable that turns read-only mode on. Only the process environment sets it.
 const readOnlyEnvVar = "RETRIEVER_READ_ONLY"
 
-// readOnlyEnabled reports whether the lookup turns read-only mode on. The rule lives in the configuration adapter.
-func readOnlyEnabled(getenv func(string) string) bool {
-	return oshost.ReadOnlyEnabled(getenv)
-}
-
 // startupFailure reports a failure that stops the process before the CLI runs, and returns its exit status. The message
 // goes to stderr only. Every failure of the tool that is not a result exits 2 (CLI convention 001).
 func startupFailure(stderr io.Writer, argv []string, err error) int {
@@ -75,10 +70,11 @@ func startupFailure(stderr io.Writer, argv []string, err error) int {
 	return cli.StartupStatus(argv)
 }
 
-// attachSourcesFrom resolves the configuration paths and wires the sources of every kind into deps. The environment and
-// the host are passed in, so a test can set the path rules and the files without changing the real process. A failure is
+// attachSourcesFrom resolves the configuration paths and wires the sources of every kind into deps. The seams and the
+// read-only switch come from the one startup read, and the environment and the host are passed in, so a test can set the path rules and the files without changing the real process. A failure is
 // returned, so the CLI records it as the setup error, and only the commands that need the sources report it.
-func attachSourcesFrom(deps *cli.Deps, globals cli.Globals, seams seamSet, getenv func(string) string, hostDeps host) error {
+func attachSourcesFrom(deps *cli.Deps, globals cli.Globals, seams seamSet, env oshost.Environment, hostDeps host) error {
+	getenv := env.Lookup
 	paths, err := configpaths.Resolve(configpaths.Inputs{
 		CatalogFlag:    globals.Catalog,
 		EnvFileFlag:    globals.EnvFile,
@@ -102,7 +98,7 @@ func attachSourcesFrom(deps *cli.Deps, globals cli.Globals, seams seamSet, geten
 	deps.Specs = cli.Specs{Catalog: set.Operations, Rows: set.CLIRows}
 	// The credential reader reads its names through the same lookup as the paths and the switches.
 	hostDeps.environment = getenv
-	w, err := wireSourcesWith(paths, seams, hostDeps, set, readOnlyEnabled(getenv))
+	w, err := wireSourcesWith(paths, seams, hostDeps, set, env.ReadOnly)
 	if err != nil {
 		return err
 	}

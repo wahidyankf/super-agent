@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
 	"net" //nolint:depguard // the net types and in-memory pipes only; this file opens no socket.
 	"os"
 	"strings"
@@ -58,8 +59,9 @@ func (l *memListener) Addr() net.Addr {
 // default.
 func TestReadSeamRefusesAKindWithNoSeam(t *testing.T) {
 	t.Parallel()
-	if _, err := readSeam(domain.SourceKind{}, emptyEnv); err == nil {
-		t.Fatal("readSeam for a kind with no seam returned no error")
+	zero := []oshost.SeamResult{{Kind: domain.SourceKind{}, Settings: oshost.SeamSettings{Enabled: true, BaseURL: "https://127.0.0.1:9443"}}}
+	if _, err := seamSetOf(zero); err == nil {
+		t.Fatal("seamSetOf for a kind with no seam returned no error")
 	}
 }
 
@@ -134,7 +136,7 @@ func TestAttachSourcesRefusesWhenTheWorkingDirectoryCannotBeRead(t *testing.T) {
 	t.Parallel()
 	var deps cli.Deps
 	getwd := func() (string, error) { return "", os.ErrNotExist }
-	err := attachSourcesFrom(&deps, cli.Globals{Catalog: "", EnvFile: "", ConnectorsDir: "", Profile: ""}, seamSet{}, emptyEnv, testHostWithGetwd(getwd))
+	err := attachSourcesFrom(&deps, cli.Globals{Catalog: "", EnvFile: "", ConnectorsDir: "", Profile: ""}, seamSet{}, testEnv(emptyEnv), testHostWithGetwd(getwd))
 	if err == nil || !errors.Is(err, configpaths.ErrRefused) {
 		t.Fatalf("attachSourcesFrom error = %v, want configpaths.ErrRefused", err)
 	}

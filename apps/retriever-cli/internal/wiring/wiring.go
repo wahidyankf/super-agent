@@ -37,7 +37,7 @@ type seamConfig struct {
 	client  *http.Client
 	on      bool
 	timeout time.Duration
-	// redirect is the test-only seam of the download redirect. readSeam never sets it: only a test does.
+	// redirect is the test-only seam of the download redirect. the seam reader never sets it: only a test does.
 	redirect *outlineattach.RedirectSeam
 }
 
@@ -60,34 +60,8 @@ type sourceWiring struct {
 	mcp     cli.MCPFunc
 }
 
-// readSeam returns the validated test seam of one kind, read through getenv. The configuration adapter checks the variables,
-// and an invalid seam is an error, never a fallback to a real host. Each kind reads only its own variables.
-func readSeam(kind domain.SourceKind, getenv func(string) string) (seamConfig, error) {
-	set, err := readSeams(getenv)
-	if err != nil {
-		return seamConfig{}, err
-	}
-	seam, ok := set[kind]
-	if !ok {
-		return seamConfig{}, fmt.Errorf("%w for the %s kind", errNoTestSeam, kind)
-	}
-	return seam, nil
-}
-
-// seamKinds lists the kinds that have a test seam, in the order the seams are checked.
-//
-//nolint:gochecknoglobals // a read-only list; nothing assigns it after package load.
-var seamKinds = []domain.SourceKind{domain.KindOutline, domain.KindKiwi, domain.KindJira}
-
 // errNoTestSeam refuses a kind that has no test seam.
 var errNoTestSeam = errors.New("no test seam")
-
-// readSeams returns the validated test seam of every kind, read through getenv. The configuration adapter checks each
-// seam's variables in order, and the first refusal is the error, so it stops every command. This function then builds the
-// client of each enabled seam from its CA bytes.
-func readSeams(getenv func(string) string) (seamSet, error) {
-	return seamSetOf(oshost.EnvironmentOf(getenv).Seams())
-}
 
 // seamSetOf builds the seam set from the outcome of each seam check, in the order the checks ran. The first refusal, in
 // that order, is the error. A seam that is off has no client.

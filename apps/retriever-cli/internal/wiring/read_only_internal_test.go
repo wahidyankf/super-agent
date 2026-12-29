@@ -9,6 +9,7 @@ import (
 	"github.com/wahidyankf/super-agent/libs/retriever-runtime/envfile"
 
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
 )
 
 // readOnlyEnv returns an environment lookup that sets RETRIEVER_READ_ONLY to value and every other name to unset.
@@ -29,12 +30,12 @@ func TestReadOnlyIsOnUnlessTheValueIsEmptyZeroOrFalse(t *testing.T) {
 	turnedOff := []string{"", "0", "false", "FALSE", "False"}
 	turnedOn := []string{"1", "2", "true", "TRUE", "yes", "no"}
 	for _, value := range turnedOff {
-		if readOnlyEnabled(readOnlyEnv(value)) {
+		if oshost.ReadOnlyEnabled(readOnlyEnv(value)) {
 			t.Errorf("RETRIEVER_READ_ONLY=%q turned read-only mode on, want off", value)
 		}
 	}
 	for _, value := range turnedOn {
-		if !readOnlyEnabled(readOnlyEnv(value)) {
+		if !oshost.ReadOnlyEnabled(readOnlyEnv(value)) {
 			t.Errorf("RETRIEVER_READ_ONLY=%q left read-only mode off, want on", value)
 		}
 	}
@@ -48,7 +49,7 @@ func TestReadOnlyReachesTheServiceFromTheProcessEnvironment(t *testing.T) {
 	globals := cli.Globals{Catalog: examplePaths.Catalog, EnvFile: examplePaths.EnvFile, ConnectorsDir: "", Profile: ""}
 	for value, want := range map[string]bool{"1": true, "0": false, "": false} {
 		var deps cli.Deps
-		if err := attachSourcesFrom(&deps, globals, seamSet{}, readOnlyEnv(value), memoryHost()); err != nil {
+		if err := attachSourcesFrom(&deps, globals, seamSet{}, testEnv(readOnlyEnv(value)), memoryHost()); err != nil {
 			t.Fatalf("attachSourcesFrom(%q) error = %v, want nil", value, err)
 		}
 		if got := deps.Service.ReadOnly; got != want {
@@ -77,7 +78,7 @@ func TestAnEnvFileLineCannotTurnOnReadOnlyMode(t *testing.T) {
 	memHost := envFileHost("EXAMPLE_OUTLINE_API_KEY=synthetic-outline-key\nRETRIEVER_READ_ONLY=1\n")
 	var deps cli.Deps
 	globals := cli.Globals{Catalog: examplePaths.Catalog, EnvFile: examplePaths.EnvFile, ConnectorsDir: "", Profile: ""}
-	if err := attachSourcesFrom(&deps, globals, seamSet{}, emptyEnv, memHost); err != nil {
+	if err := attachSourcesFrom(&deps, globals, seamSet{}, testEnv(emptyEnv), memHost); err != nil {
 		t.Fatalf("attachSourcesFrom error = %v, want nil", err)
 	}
 	if deps.Service.ReadOnly {
@@ -93,7 +94,7 @@ func TestAnEnvFileLineCannotTurnOffReadOnlyMode(t *testing.T) {
 	memHost := envFileHost("EXAMPLE_OUTLINE_API_KEY=synthetic-outline-key\nRETRIEVER_READ_ONLY=false\n")
 	var deps cli.Deps
 	globals := cli.Globals{Catalog: examplePaths.Catalog, EnvFile: examplePaths.EnvFile, ConnectorsDir: "", Profile: ""}
-	if err := attachSourcesFrom(&deps, globals, seamSet{}, readOnlyEnv("1"), memHost); err != nil {
+	if err := attachSourcesFrom(&deps, globals, seamSet{}, testEnv(readOnlyEnv("1")), memHost); err != nil {
 		t.Fatalf("attachSourcesFrom error = %v, want nil", err)
 	}
 	if !deps.Service.ReadOnly {
