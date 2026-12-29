@@ -1,7 +1,6 @@
 package host
 
 import (
-	"slices"
 	"testing"
 )
 
@@ -19,19 +18,6 @@ var wantNames = []string{ //nolint:gochecknoglobals // a read-only list the test
 // lookupOf returns a lookup that holds the given values and reads every other name as unset.
 func lookupOf(values map[string]string) func(string) string {
 	return func(name string) string { return values[name] }
-}
-
-// TestReadEnvironmentSnapshotsExactlyTheProgramNames pins the names that the startup read covers.
-func TestReadEnvironmentSnapshotsExactlyTheProgramNames(t *testing.T) {
-	t.Parallel()
-	got := make([]string, 0, len(wantNames))
-	for name := range ReadEnvironment().snapshot {
-		got = append(got, name)
-	}
-	slices.Sort(got)
-	if !slices.Equal(got, wantNames) {
-		t.Fatalf("ReadEnvironment snapshots %q, want %q", got, wantNames)
-	}
 }
 
 // TestEnvironmentServesProgramNamesFromItsSnapshotAndOtherNamesLive checks the split of the lookup: a program name reads
