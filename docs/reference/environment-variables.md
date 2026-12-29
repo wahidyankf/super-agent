@@ -87,7 +87,7 @@ context, which is a file rather than a variable. See [Local Context](../../AGENT
   and the test list differ.
 - Use upper snake case. Prefix every setting the tool owns with `RETRIEVER_`. Use the `EXAMPLE_` prefix only for
   placeholders. Name a credential for its purpose and its source kind, never with a number or a generic word.
-  Read and validate each variable in one configuration adapter at startup. `ReadEnvironment` in
+- Read and validate each variable in one configuration adapter at startup. `ReadEnvironment` in
   `internal/adapters/out/host/environment.go` reads every name the program reads by name and checks the test seams from
   those values, and the composition root passes the result inward. The PEM and TLS step comes after that check: each
   seam package's `ClientFromPEM` builds its client from the CA bytes and refuses bytes with no certificate, and the
