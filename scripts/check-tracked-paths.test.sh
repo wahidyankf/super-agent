@@ -168,6 +168,20 @@ run_guard PATH="$shim:$PATH"
 [[ $status == 1 ]] || fail "a check that judged no file of a non-empty index: exit $status, expected 1"
 grep -Fq 'judged no file' "$work/output" || fail 'a check that judged no file does not say so'
 
+# A non-empty index whose only file is the allowed template judges no file, so the guard refuses it.
+reset_fixture
+in_fixture rm -q -r --cached -- .
+stage .env.example
+run_guard
+[[ $status == 1 ]] || fail "an index whose only file is the template: exit $status, expected 1: $(head -n 3 "$work/output")"
+grep -Fq 'judged no file' "$work/output" || fail 'an index whose only file is the template does not say it judged no file'
+
+# An unstaged edit to the file that the contract reads does not block a commit: the guard judges the index, not the tree.
+reset_fixture
+printf 'package host\n' >"$fixture/apps/retriever-cli/internal/adapters/out/host/environment.go"
+run_guard
+[[ $status == 0 ]] || fail "an unstaged edit to a contract file: exit $status, expected 0: $(head -n 3 "$work/output")"
+
 if ((failures > 0)); then
 	printf 'tracked-path guard test: %s failure(s)\n' "$failures" >&2
 	exit 1
