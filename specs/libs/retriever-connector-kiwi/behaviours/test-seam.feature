@@ -21,3 +21,13 @@ Feature: Kiwi test seam client
     When the caller builds the client from the file
     Then the build fails
     And the message does not show the path of the file
+
+  # Behaviour: KIW-084
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: retriever-cli:test:e2e
+  @e2e-exempt
+  Scenario: A base address that is not an HTTPS loopback address is refused, even with a valid CA file
+    Given a CA file that holds one certificate
+    And a base address that names a remote host
+    When the caller builds the client from the base address and the file
+    Then the build fails
+    And no client is returned

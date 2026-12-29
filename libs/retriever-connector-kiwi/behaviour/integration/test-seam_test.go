@@ -62,3 +62,18 @@ func TestCAFileWithNoCertificateIsRefusedWithoutItsPath(t *testing.T) {
 		t.Errorf("the refusal %q shows the CA file path", err.Error())
 	}
 }
+
+// @scenario specs/libs/retriever-connector-kiwi/behaviours/test-seam.feature: A base address that is not an HTTPS loopback address is refused, even with a valid CA file
+func TestRemoteBaseIsRefusedEvenWithAValidCAFile(t *testing.T) {
+	t.Parallel()
+	srv := serveKiwi(t, newStub(sampleDataset()), nil)
+	path := filepath.Join(t.TempDir(), "ca.pem")
+	must(t, os.WriteFile(path, srv.CA, 0o600))
+	pemBytes, err := os.ReadFile(path)
+	must(t, err)
+
+	client, err := kiwi.ClientFromPEM("https://example.test:9443", pemBytes)
+	if err == nil || client != nil {
+		t.Fatal("a remote base was accepted with a valid CA file")
+	}
+}
