@@ -39,14 +39,12 @@ func profileTree(t *testing.T, home string) {
 	write("personal", "personal-docs", "PERSONAL_OUTLINE_API_KEY")
 }
 
-// profileEnv points HOME at home and clears every path variable, so the run resolves the profiles folder under home.
-func profileEnv(t *testing.T, home string) {
+// profileEnv sets HOME in the process and returns the lookup of a run whose only variable is HOME. The run resolves the
+// profiles folder under home, and no variable of the developer's shell reaches it.
+func profileEnv(t *testing.T, home string) func(string) string {
 	t.Helper()
 	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", "")
-	t.Setenv("RETRIEVER_PROFILE", "")
-	t.Setenv("RETRIEVER_CATALOG", "")
-	t.Setenv("RETRIEVER_ENV_FILE", "")
+	return envOf(map[string]string{"HOME": home})
 }
 
 // recordingProfileHost returns a host over the real disk that records every catalog, env file, and connectors folder
@@ -73,10 +71,10 @@ func recordingProfileHost(home string, opened *[]string) host {
 	return hostDeps
 }
 
-// profileOut runs argv over a recording host and returns the status and the two streams.
-func profileOut(t *testing.T, argv []string, h host) (int, string, string) {
+// profileOut runs argv over a recording host, with the lookup of the run, and returns the status and the two streams.
+func profileOut(t *testing.T, getenv func(string) string, argv []string, h host) (int, string, string) {
 	t.Helper()
-	status := run(argv, os.Getenv, h)
+	status := run(argv, getenv, h)
 	return status, mustBe[*bytes.Buffer](h.stdout).String(), mustBe[*bytes.Buffer](h.stderr).String()
 }
 
@@ -87,11 +85,11 @@ func profileOut(t *testing.T, argv []string, h host) (int, string, string) {
 func TestPersonalRunReadsNoWorkFolder(t *testing.T) {
 	home := t.TempDir()
 	profileTree(t, home)
-	profileEnv(t, home)
+	getenv := profileEnv(t, home)
 	var opened []string
 	h := recordingProfileHost(home, &opened)
 
-	status, out, errOut := profileOut(t, []string{"--profile", "personal", "sources", "list"}, h)
+	status, out, errOut := profileOut(t, getenv, []string{"--profile", "personal", "sources", "list"}, h)
 	if status != 0 {
 		t.Fatalf("run(sources list) = %d, want 0: %s", status, errOut)
 	}
@@ -121,7 +119,7 @@ func TestPersonalRunReadsNoWorkFolder(t *testing.T) {
 func TestPersonalCatalogWithAWorkVariableFails(t *testing.T) {
 	home := t.TempDir()
 	profileTree(t, home)
-	profileEnv(t, home)
+	getenv := profileEnv(t, home)
 	personal := filepath.Join(home, ".config", "retriever", "profiles", "personal", "sources.yml")
 	crossed, err := os.ReadFile(personal)
 	if err != nil {
@@ -134,7 +132,7 @@ func TestPersonalCatalogWithAWorkVariableFails(t *testing.T) {
 	var opened []string
 	h := recordingProfileHost(home, &opened)
 
-	status, out, errOut := profileOut(t, []string{"--output", "json", "--profile", "personal", "sources", "list"}, h)
+	status, out, errOut := profileOut(t, getenv, []string{"--output", "json", "--profile", "personal", "sources", "list"}, h)
 	if status != 2 || out != "" {
 		t.Fatalf("run(sources list) = %d with stdout %q, want 2 with empty stdout", status, out)
 	}

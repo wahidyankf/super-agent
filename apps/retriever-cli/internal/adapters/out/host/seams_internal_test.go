@@ -236,6 +236,28 @@ func TestEnvironmentChecksSeamsInOrderAndStopsAtTheFirstRefusal(t *testing.T) {
 	}
 }
 
+// TestCheckSeamRefusesAKindWithNoSeamWithItsNameOnly checks that a registered kind with no test seam is refused, not reported
+// as a seam that is off. The refusal names the kind and never a value or a path, and no CA file is read.
+func TestCheckSeamRefusesAKindWithNoSeamWithItsNameOnly(t *testing.T) {
+	t.Parallel()
+	set, err := domain.NewKindSet(domain.KindDefinition{Name: "extra-wiki", Display: "", UsesIdentity: false})
+	if err != nil {
+		t.Fatalf("NewKindSet: %v", err)
+	}
+	kind, err := set.Kind("extra-wiki")
+	if err != nil {
+		t.Fatalf("Kind: %v", err)
+	}
+	files := &fakeFile{}
+	res := CheckSeam(kind, lookupOf(map[string]string{}), files.read)
+	if res.Err == nil || res.Err.Error() != `no test seam for source kind "extra-wiki"` {
+		t.Fatalf("error = %v, want the kind refusal", res.Err)
+	}
+	if res.Settings.Enabled || files.calls != 0 || res.Kind != kind {
+		t.Fatalf("result = %+v with %d CA reads, want no settings, no read, and the kind", res, files.calls)
+	}
+}
+
 // TestUnreadableCAFileNamesNoPathForEveryKind checks that no seam's unreadable CA file names a path, since a path can
 // carry a home directory or a private location into an error message. Each kind gives the Kiwi wording.
 func TestUnreadableCAFileNamesNoPathForEveryKind(t *testing.T) {

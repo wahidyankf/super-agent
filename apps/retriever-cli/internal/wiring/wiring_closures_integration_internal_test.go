@@ -90,10 +90,10 @@ func TestGraphQLServeBindsLoopbackAndStopsWhenCancelled(t *testing.T) {
 	}
 }
 
-// testCreds returns credentials that read an empty env file, so no key is present.
+// testCreds returns credentials that read an empty env file through a lookup that holds nothing, so no key is present.
 func testCreds(t *testing.T) *envfile.Credentials {
 	t.Helper()
-	creds, err := oshost.OpenEnvFile(filepath.Join(t.TempDir(), ".env.local"), os.Getenv)
+	creds, err := oshost.OpenEnvFile(filepath.Join(t.TempDir(), ".env.local"), func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -78,10 +78,14 @@ func rules() map[domain.SourceKind]seamRule {
 }
 
 // CheckSeam checks the variables of one test seam through the lookup, and reads its CA file through readFile only when the
-// settings are valid. The startup read runs the same check for each seam, in order. This export lets a behaviour test check
-// one seam alone.
+// settings are valid. A kind with no test seam is refused, never reported as a seam that is off. The startup read runs the
+// same check for each seam, in order. This export lets a behaviour test check one seam alone.
 func CheckSeam(kind domain.SourceKind, lookup func(string) string, readFile func(string) ([]byte, error)) SeamResult {
-	return rules()[kind].check(lookup, readFile)
+	rule, ok := rules()[kind]
+	if !ok {
+		return SeamResult{Kind: kind, Err: seamError{text: fmt.Sprintf("no test seam for source kind %q", kind.String())}}
+	}
+	return rule.check(lookup, readFile)
 }
 
 // outlineRule is the rule of the Outline test seam.
