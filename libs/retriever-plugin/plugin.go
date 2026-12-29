@@ -238,6 +238,9 @@ type Seams struct {
 
 // command is the subset of exec.Cmd the host drives. The process adapter's Group satisfies it with the
 // process-group kill; a unit test passes a fake, so no real process starts.
+//
+// Unlike exec.Cmd, Wait must not end the StderrPipe reader before it gave out everything the process wrote: the host
+// reads the error output in the background and calls Wait without waiting for that read.
 type command interface {
 	StdinPipe() (io.WriteCloser, error)
 	StdoutPipe() (io.ReadCloser, error)
@@ -337,8 +340,7 @@ func (p *execProc) Read() ([]byte, error) {
 	}
 }
 
-// Stderr returns the captured standard error. Call it after the process ended: the background copy is done then,
-// because the dead process holds no pipe end open.
+// Stderr returns the captured standard error. Call it after Wait, which ends the background copy.
 func (p *execProc) Stderr() []byte { return p.stderr.bytes() }
 
 // Kill ends the process group.

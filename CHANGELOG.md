@@ -34,6 +34,12 @@ upgrade.
   RETRIEVER_OUTLINE_TEST_CA_FILE: open <path>: ...`, printed the file path. Migration: a script that matches the old
   text should match the new text, and the path is no longer printed.
 
+### Fixed
+
+- A plugin call no longer loses part of the plugin's error output. The host closed the pipe when the plugin exited,
+  so it could keep less than the first 64 KiB. A child of the plugin that keeps the error output open now delays the
+  call by one second at most.
+
 ## v0.4.2
 
 Alpha pre-release. Expect breaking changes: commands, flags, file formats, connector specs, JSON output, and APIs can
