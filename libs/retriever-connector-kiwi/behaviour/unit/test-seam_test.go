@@ -52,7 +52,7 @@ func trustedCertificatePEM(t *testing.T) []byte {
 func TestValidCAFileGivesClientThatTrustsOnlyThatCertificate(t *testing.T) {
 	t.Parallel()
 
-	client, err := kiwi.ClientFromPEM(trustedCertificatePEM(t))
+	client, err := kiwi.ClientFromPEM("https://127.0.0.1:9443", trustedCertificatePEM(t))
 	if err != nil {
 		t.Fatalf("ClientFromPEM: %v", err)
 	}
@@ -69,7 +69,7 @@ func TestValidCAFileGivesClientThatTrustsOnlyThatCertificate(t *testing.T) {
 func TestCAFileWithNoCertificateIsRefusedWithoutItsPath(t *testing.T) {
 	t.Parallel()
 
-	client, err := kiwi.ClientFromPEM([]byte("not a certificate"))
+	client, err := kiwi.ClientFromPEM("https://127.0.0.1:9443", []byte("not a certificate"))
 	if err == nil || client != nil {
 		t.Fatal("a CA file with no certificate was accepted")
 	}

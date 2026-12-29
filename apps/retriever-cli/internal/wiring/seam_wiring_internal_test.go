@@ -116,7 +116,7 @@ func TestSeamSetStopsAtTheFirstRefusal(t *testing.T) {
 // TestSeamClientOfRefusesAKindWithNoSeam checks that an unknown kind has no client builder.
 func TestSeamClientOfRefusesAKindWithNoSeam(t *testing.T) {
 	t.Parallel()
-	if client, err := seamClientOf(domain.SourceKind{}, seamTestCA(t)); client != nil || !errors.Is(err, errNoTestSeam) {
+	if client, err := seamClientOf(domain.SourceKind{}, "", seamTestCA(t)); client != nil || !errors.Is(err, errNoTestSeam) {
 		t.Fatalf("seamClientOf = %v, %v; want no client and the no-seam refusal", client, err)
 	}
 }

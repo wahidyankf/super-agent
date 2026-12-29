@@ -88,7 +88,7 @@ func seamConfigOf(res oshost.SeamResult) (seamConfig, error) {
 	if !settings.Enabled {
 		return seam, nil
 	}
-	client, err := seamClientOf(res.Kind, settings.CAPEM)
+	client, err := seamClientOf(res.Kind, settings.BaseURL, settings.CAPEM)
 	if err != nil {
 		return seamConfig{}, err
 	}
@@ -96,13 +96,14 @@ func seamConfigOf(res oshost.SeamResult) (seamConfig, error) {
 	return seam, nil
 }
 
-// seamClientOf returns the client of one kind's seam from its CA bytes.
-func seamClientOf(kind domain.SourceKind, pemBytes []byte) (*http.Client, error) {
+// seamClientOf returns the client of one kind's seam from its validated base and its CA bytes. Only the Kiwi package
+// takes the base, because its constructor applies the seam's base rule itself.
+func seamClientOf(kind domain.SourceKind, baseURL string, pemBytes []byte) (*http.Client, error) {
 	switch kind {
 	case domain.KindOutline:
 		return outlineseam.ClientFromPEM(pemBytes)
 	case domain.KindKiwi:
-		return kiwi.ClientFromPEM(pemBytes)
+		return kiwi.ClientFromPEM(baseURL, pemBytes)
 	case domain.KindJira:
 		return jiraseam.ClientFromPEM(pemBytes)
 	}

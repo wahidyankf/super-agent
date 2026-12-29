@@ -11,16 +11,20 @@ upgrade.
 
 ### Breaking
 
-- **Breaking**: the Kiwi connector library builds its test seam from a PEM certificate, not from environment
-  variables. Old form: `kiwi.TestSeamFromEnvWithFiles(getenv, readFile)`, which returned a `kiwi.Seam` with
-  `BaseURL`, `Client`, `Timeout`, and `Enabled`. New form: `kiwi.ClientFromPEM(pemBytes)`, which returns an
-  `*http.Client` that trusts only the certificates in `pemBytes`. Migration: read `kiwi.BaseURLEnv`,
-  `kiwi.CAFileEnv`, and `kiwi.TimeoutEnv` yourself, read the CA file with `os.ReadFile`, and pass its bytes to
-  `kiwi.ClientFromPEM`. A CA file with no certificate is refused with no path in the error.
+- **Breaking**: the Kiwi connector library builds its test seam's client from a base address and a PEM certificate,
+  not from environment variables. Old form: `kiwi.TestSeamFromEnvWithFiles(getenv, readFile)`, which returned a
+  `kiwi.Seam` with `BaseURL`, `Client`, `Timeout`, and `Enabled`. New form: `kiwi.ClientFromPEM(baseURL, pemBytes)`,
+  which returns an `*http.Client` that trusts only the certificates in `pemBytes`. The base address rule is the same
+  as the old function's: an HTTPS URL on a loopback IP address with no user information. The new function also
+  refuses bytes with no certificate, without showing the path. The timeout is no longer part of the seam. Migration:
+  read `kiwi.BaseURLEnv`, `kiwi.CAFileEnv`, and `kiwi.TimeoutEnv` yourself, read the CA file with `os.ReadFile`, pass
+  the base and the bytes to `kiwi.ClientFromPEM`, pass the client to `kiwi.NewWithBase`, and pass the timeout as
+  `kiwi.WithTimeout`.
 
 - **Breaking**: the Outline and Jira test seams have the same change in their internal packages, `outlineseam` and
   `jiraseam`: `TestSeamFromEnvWithFiles` and `Seam` are replaced by `ClientFromPEM`. Both packages are internal to
-  the CLI module, so no caller outside it is affected.
+  the CLI module, so no caller outside it is affected. Their base address rule stays in the wiring, which checks it
+  before it builds the client.
 
 ### Changed
 

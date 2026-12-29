@@ -13,6 +13,27 @@ import (
 	"time"
 )
 
+// loopbackBase is a base that the seam accepts: an HTTPS URL on a loopback IP address.
+const loopbackBase = "https://127.0.0.1:9443"
+
+// TestClientFromPEMRefusesABaseThatIsNotALoopbackHTTPSAddress checks that the seam client is built only for a base the
+// seam accepts. A caller outside the repository must not be able to point the client at another host with a custom CA.
+func TestClientFromPEMRefusesABaseThatIsNotALoopbackHTTPSAddress(t *testing.T) {
+	t.Parallel()
+	pemBytes := selfSignedPEM(t)
+	for _, base := range []string{
+		"http://127.0.0.1:9443", "https://example.test:9443", "https://localhost:9443", "https://user@127.0.0.1:9443", "https://[::1",
+	} {
+		client, err := ClientFromPEM(base, pemBytes)
+		if client != nil || err == nil {
+			t.Fatalf("ClientFromPEM(%q) = %v, %v; want a refusal", base, client, err)
+		}
+	}
+	if _, err := ClientFromPEM("https://[::1]:9443", pemBytes); err != nil {
+		t.Fatalf("ClientFromPEM for an IPv6 loopback base: %v", err)
+	}
+}
+
 // selfSignedPEM returns a self-signed certificate in PEM form, so a test has a real certificate to trust. It names no
 // host and touches no network.
 func selfSignedPEM(t *testing.T) []byte {
@@ -50,7 +71,7 @@ func assertClientTrustsOnlyTheCA(t *testing.T, client *http.Client) {
 func TestClientFromPEMTrustsOnlyTheCAAndRefusesRedirects(t *testing.T) {
 	t.Parallel()
 
-	client, err := ClientFromPEM(selfSignedPEM(t))
+	client, err := ClientFromPEM(loopbackBase, selfSignedPEM(t))
 	if err != nil {
 		t.Fatalf("ClientFromPEM: %v", err)
 	}
@@ -65,7 +86,7 @@ func TestClientFromPEMTrustsOnlyTheCAAndRefusesRedirects(t *testing.T) {
 func TestClientFromPEMRefusesBytesWithNoCertificate(t *testing.T) {
 	t.Parallel()
 
-	client, err := ClientFromPEM([]byte("not a certificate"))
+	client, err := ClientFromPEM(loopbackBase, []byte("not a certificate"))
 	if client != nil || !errors.Is(err, errSeamNoCertificate) {
 		t.Fatalf("ClientFromPEM = %v, %v; want no client and the no-certificate refusal", client, err)
 	}

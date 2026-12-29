@@ -24,7 +24,7 @@ func TestValidCAFileGivesClientThatTrustsOnlyThatCertificate(t *testing.T) {
 	pemBytes, err := os.ReadFile(path)
 	must(t, err)
 
-	client, err := kiwi.ClientFromPEM(pemBytes)
+	client, err := kiwi.ClientFromPEM(srv.Base, pemBytes)
 	must(t, err)
 	resp, err := client.Do(getRequest(t, srv.Base+kiwistub.Endpoint))
 	if err != nil {
@@ -54,7 +54,7 @@ func TestCAFileWithNoCertificateIsRefusedWithoutItsPath(t *testing.T) {
 	pemBytes, err := os.ReadFile(path)
 	must(t, err)
 
-	client, err := kiwi.ClientFromPEM(pemBytes)
+	client, err := kiwi.ClientFromPEM("https://127.0.0.1:9443", pemBytes)
 	if err == nil || client != nil {
 		t.Fatal("a CA file with no certificate was accepted")
 	}

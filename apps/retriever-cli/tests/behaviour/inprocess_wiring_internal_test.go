@@ -72,7 +72,7 @@ func readSeams(getenv func(string) string, readFile func(string) ([]byte, error)
 		}
 		seam := seamConfig{base: res.Settings.BaseURL, on: res.Settings.Enabled, timeout: res.Settings.Timeout}
 		if res.Settings.Enabled {
-			client, err := seamClientOf(res.Kind, res.Settings.CAPEM)
+			client, err := seamClientOf(res.Kind, res.Settings.BaseURL, res.Settings.CAPEM)
 			if err != nil {
 				return nil, err
 			}
@@ -84,12 +84,12 @@ func readSeams(getenv func(string) string, readFile func(string) ([]byte, error)
 }
 
 // seamClientOf returns the client of one kind's seam from its CA bytes.
-func seamClientOf(kind domain.SourceKind, pemBytes []byte) (*http.Client, error) {
+func seamClientOf(kind domain.SourceKind, baseURL string, pemBytes []byte) (*http.Client, error) {
 	switch kind {
 	case domain.KindOutline:
 		return outlineseam.ClientFromPEM(pemBytes)
 	case domain.KindKiwi:
-		return kiwi.ClientFromPEM(pemBytes)
+		return kiwi.ClientFromPEM(baseURL, pemBytes)
 	case domain.KindJira:
 		return jiraseam.ClientFromPEM(pemBytes)
 	}
