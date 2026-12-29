@@ -44,11 +44,15 @@ func newSeamFixture(t *testing.T) seamFixture {
 // the method lives in this integration file.
 func (f seamFixture) client(t *testing.T) *http.Client {
 	t.Helper()
-	seam, err := outlineseam.TestSeamFromEnvWithFiles(mapEnv(map[string]string{outlineseam.BaseURLEnv: f.base, outlineseam.CAFileEnv: f.ca}), os.ReadFile)
+	pemBytes, err := os.ReadFile(f.ca)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return seam.Client
+	client, err := outlineseam.ClientFromPEM(pemBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return client
 }
 
 // TestGraphQLServeReportsABusyPort checks, over a real socket, that a port another process holds fails the serve command.

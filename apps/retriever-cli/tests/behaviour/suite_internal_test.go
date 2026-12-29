@@ -20,6 +20,7 @@ func registerSteps(ctx *godog.ScenarioContext, cur func() *world) {
 	registerConnectorSteps(ctx, cur)
 	registerDiscoverySteps(ctx, cur)
 	registerPluginSteps(ctx, cur)
+	registerSeamSteps(ctx, cur)
 }
 
 // runSuite runs every scenario of the corpus except those that carry the excluded tag. The unit level excludes

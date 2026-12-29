@@ -6,11 +6,13 @@ import (
 )
 
 // Environment is the process environment that the program reads. ReadEnvironment reads every name the program reads by
-// name once, at startup. The composition root passes the lookup inward, so no package below it reads the operating
-// system. A name that a user's catalog gives is read live, because no startup read can name it.
+// name once, at startup, and checks the test seams from those values. The composition root passes the lookup inward, so
+// no package below it reads the operating system. A name that a user's catalog gives is read live, because no startup
+// read can name it.
 type Environment struct {
 	snapshot map[string]string
 	live     func(string) string
+	seams    []SeamResult
 	// ReadOnly is the read-only switch of the run.
 	ReadOnly bool
 }
@@ -28,9 +30,9 @@ var snapshotNames = []string{
 	"RETRIEVER_READ_ONLY", "XDG_CONFIG_HOME",
 }
 
-// ReadEnvironment reads, at startup, every name the program reads by name. Each name has its own literal os.Getenv
-// call here, so the environment contract in repo-config.yml can see the read. The file of these calls is the one file
-// that contract lists.
+// ReadEnvironment reads, at startup, every name the program reads by name, and checks the test seams from those values.
+// Each name has its own literal os.Getenv call here, so the environment contract in repo-config.yml can see the read. The
+// file of these calls is the one file that contract lists.
 func ReadEnvironment() Environment {
 	return newEnvironment(map[string]string{
 		"EXAMPLE_JIRA_API_TOKEN":          os.Getenv("EXAMPLE_JIRA_API_TOKEN"),
@@ -52,22 +54,47 @@ func ReadEnvironment() Environment {
 		"RETRIEVER_PROFILE":               os.Getenv("RETRIEVER_PROFILE"),
 		"RETRIEVER_READ_ONLY":             os.Getenv("RETRIEVER_READ_ONLY"),
 		"XDG_CONFIG_HOME":                 os.Getenv("XDG_CONFIG_HOME"),
-	}, os.Getenv)
+	}, os.Getenv, os.ReadFile)
 }
 
-// EnvironmentOf returns the environment that the lookup holds. It reads each name the program reads through the lookup,
-// so a test passes fake values, and the composition root reads the real process through ReadEnvironment.
+// EnvironmentOf returns the environment that the lookup holds. It reads each name the program reads through the lookup, so
+// a test passes fake values, and the composition root reads the real process through ReadEnvironment.
 func EnvironmentOf(lookup func(string) string) Environment {
+	return environmentFrom(lookup, os.ReadFile)
+}
+
+// EnvironmentWith is EnvironmentOf with the CA file reader injected too, so a test reads no real file.
+func EnvironmentWith(lookup func(string) string, readFile func(string) ([]byte, error)) Environment {
+	return environmentFrom(lookup, readFile)
+}
+
+// environmentFrom reads each name the program reads through the lookup, then checks the seams.
+func environmentFrom(lookup func(string) string, readFile func(string) ([]byte, error)) Environment {
 	snapshot := make(map[string]string, len(snapshotNames))
 	for _, name := range snapshotNames {
 		snapshot[name] = lookup(name)
 	}
-	return newEnvironment(snapshot, lookup)
+	return newEnvironment(snapshot, lookup, readFile)
 }
 
-// newEnvironment builds the environment of one snapshot.
-func newEnvironment(snapshot map[string]string, live func(string) string) Environment {
-	return Environment{snapshot: snapshot, live: live, ReadOnly: readOnlyOn(snapshot["RETRIEVER_READ_ONLY"])}
+// newEnvironment checks the test seams of one snapshot, in order. It stops at the first refused seam, so the seams after
+// it are not read.
+func newEnvironment(snapshot map[string]string, live func(string) string, readFile func(string) ([]byte, error)) Environment {
+	env := Environment{snapshot: snapshot, live: live, ReadOnly: readOnlyOn(snapshot["RETRIEVER_READ_ONLY"])}
+	for _, kind := range seamOrder() {
+		result := rules()[kind].check(env.Lookup, readFile)
+		env.seams = append(env.seams, result)
+		if result.Err != nil {
+			break
+		}
+	}
+	return env
+}
+
+// Seams returns the outcome of each test seam checked, in the order the startup read checks them. The last result holds
+// the first refusal, and no seam after it is checked.
+func (e Environment) Seams() []SeamResult {
+	return append([]SeamResult(nil), e.seams...)
 }
 
 // Lookup returns the value of one name. A name the program reads comes from the startup snapshot. Any other name, such as

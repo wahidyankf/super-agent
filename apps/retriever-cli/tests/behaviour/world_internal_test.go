@@ -42,6 +42,8 @@ type runResult struct {
 
 // world is the state of one scenario. It is created fresh for every scenario, so no state leaks between scenarios.
 type world struct {
+	// seamSteps is the state of the test seam scenarios, which run in process with a fake CA reader.
+	seamSteps seamState
 	// storage is the storage host of a download, created by the first step that names it.
 	storage *storageStub
 	level   level

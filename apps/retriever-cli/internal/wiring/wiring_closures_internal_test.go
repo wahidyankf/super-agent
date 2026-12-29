@@ -66,7 +66,7 @@ func TestReadSeamRefusesAKindWithNoSeam(t *testing.T) {
 // TestCheckSeamsRejectsAnOnSeamWithABadBase checks that a seam that is on is validated per kind at setup.
 func TestCheckSeamsRejectsAnOnSeamWithABadBase(t *testing.T) {
 	t.Parallel()
-	for _, kind := range seamKinds {
+	for _, kind := range []domain.SourceKind{domain.KindOutline, domain.KindKiwi, domain.KindJira} {
 		seams := seamSet{kind: seamConfig{on: true, base: "http://127.0.0.1:1"}}
 		if err := checkSeams(seams); err == nil {
 			t.Fatalf("checkSeams accepted an http base for the %s seam", kind)
