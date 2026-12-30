@@ -5,7 +5,7 @@ import (
 	"net" //nolint:depguard // the net types and in-memory pipes only; this file opens no socket.
 	"testing"
 
-	usecases "github.com/wahidyankf/super-agent/libs/retriever-runtime/sources"
+	usecases "github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
 // unixListener is a listener whose address is not TCP. The GraphQL handler refuses such a listener, so the serve path

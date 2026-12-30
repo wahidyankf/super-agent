@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	usecases "github.com/wahidyankf/super-agent/libs/retriever-runtime/sources"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	usecases "github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
 const (

@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
-	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
-	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/envfile"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/registry"
-	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/registry"
+	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
 )

@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/specfolder"
-	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/specfolder"
+	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
 // docsGet is one read operation of the example kind, with a path slot and one example.

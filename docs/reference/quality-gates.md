@@ -116,7 +116,7 @@ job for it, so a project joins a check by declaring the target. The pull-request
 | HIPPO identity            | `hippo-consumer-smoke.yml`    | check the pinned release              | smoke       |
 
 - `test:unit` on macOS runs for the app only, and so does `test:conformance` on macOS.
-- `test:integration` runs for every Go project that declares it. `retriever-contract` and `retriever-spec` declare
+- `test:integration` runs for every Go project that declares it. `go-retriever-contract` and `go-retriever-spec` declare
   none, because they have no integration-tagged test. `test:conformance` runs for the app only.
 - `test:behaviour:coverage` is declared by every project. The workflow runs the command once for the repository.
 - `test:e2e` runs weekly, on manual dispatch, and on each push to `main`. The app's suite also runs on macOS. No
@@ -138,8 +138,8 @@ Exemptions](../../specs/README.md#bindings-and-exemptions).
   suite never blocks a merge.
 - **End-to-end for libraries.** Most library feature files carry `@e2e-exempt` tags. The comment states that the
   library is built into the `retriever` binary and has no process, network, or file boundary of its own at that level.
-  The alternative proof is `retriever-cli:test:e2e`. Only `retriever-testkit` declares `test:e2e`. Its five e2e-tagged test
-  files under `libs/retriever-testkit/behaviour/e2e/` run in the scheduled end-to-end workflow, not on pull requests.
+  The alternative proof is `retriever-cli:test:e2e`. Only `go-retriever-testkit` declares `test:e2e`. Its five e2e-tagged test
+  files under `libs/go-retriever-testkit/behaviour/e2e/` run in the scheduled end-to-end workflow, not on pull requests.
 - **Hermetic unit tests.** The architecture guard in `apps/retriever-cli/tests/architecture/hermetic_internal_test.go`
   reads each untagged test file and flags calls to the environment, the disk, processes, sockets, and the real clock.
 - **Network denial.** No gate runs the unit tests with the network denied. The architecture guard above checks the source

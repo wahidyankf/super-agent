@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 )
 
 // command is one node of the retriever command tree. A node either groups other commands (children) or is a leaf that

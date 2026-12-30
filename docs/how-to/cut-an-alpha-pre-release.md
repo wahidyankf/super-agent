@@ -135,7 +135,7 @@ notices, and parameter help of the built-in and bundled connector operations.
 `TestNoHandWrittenToolDescriptionStartsWithAPrivateHostWord`, in `apps/retriever-cli/internal/adapters/in/mcp`, covers
 the hand-written MCP tool descriptions. `TestInternalMessageDoesNotStartWithAPrivateHostWord`, in
 `apps/retriever-cli/internal/adapters/in/graphql`, covers the GraphQL internal message.
-`TestEnvFileErrorsDoNotStartWithAPrivateHostWord`, in `libs/retriever-runtime/envfile`, covers the env-file errors.
+`TestEnvFileErrorsDoNotStartWithAPrivateHostWord`, in `libs/go-retriever-runtime/envfile`, covers the env-file errors.
 Any other string, such as a connector spec loaded from your own folder, is covered only by this release screen.
 
 ## 7. Write the release notes
@@ -192,7 +192,7 @@ it can resolve that library. When the owner cuts one, in v0.x:
 
 - Use one version for all seven libraries, and follow the minor-version rule for a contract change in [Go modules and
   tags](../reference/go-modules-and-tags.md#versions).
-- Tag `libs/retriever-contract/vX.Y.Z` first, then each library that requires it, so every requirement names a tag
+- Tag `libs/go-retriever-contract/vX.Y.Z` first, then each library that requires it, so every requirement names a tag
   that exists.
 - Create each tag as an annotated tag on the merged commit on `main`, and push it, as step 3 does for the app tag.
 - Never move a tag. A version that has a tag is spent, so the next change takes the next version.

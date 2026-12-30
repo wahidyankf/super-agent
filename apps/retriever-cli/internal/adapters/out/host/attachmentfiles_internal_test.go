@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/markdownfiles"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/markdownfiles"
 )
 
 // attachInfo is a fake file info with a mode and a size.

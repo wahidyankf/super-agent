@@ -4,9 +4,9 @@ import (
 	"context"
 	"io"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/sources"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
 // The write commands of the outline group are generated from the same catalog rows as the reads.

@@ -51,7 +51,7 @@ question.
   - [Migrating from Butler to retriever](./reference/retriever-cli-migration-from-butler.md) maps each old behaviour to
     the new one.
   - [Connector spec fields](./reference/connector-spec-fields.md) and [Profile layout](./reference/profile-layout.md)
-    describe what is built: the spec fields of `retriever-spec`, and the profile folders of v0.3.0.
+    describe what is built: the spec fields of `go-retriever-spec`, and the profile folders of v0.3.0.
 - [Explanation](./explanation/) gives the reasons behind the project:
   - [What super-agent is](./explanation/what-super-agent-is.md) describes the super agent and its scope.
   - [The sourcing layer](./explanation/sourcing-layer.md) explains why the command-line tool works as it does.

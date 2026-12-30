@@ -13,13 +13,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
-	plugin "github.com/wahidyankf/super-agent/libs/retriever-plugin"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/catalog"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/envfile"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/markdownfiles"
-	"github.com/wahidyankf/super-agent/libs/retriever-testkit/memfs"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
+	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/catalog"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/markdownfiles"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/memfs"
 )
 
 // backend is where one level keeps a scenario: its files, its working directory, the process environment, and the

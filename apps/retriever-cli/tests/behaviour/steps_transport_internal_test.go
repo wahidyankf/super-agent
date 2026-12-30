@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/cucumber/godog"
-	"github.com/wahidyankf/super-agent/libs/retriever-testkit/jirastub"
-	"github.com/wahidyankf/super-agent/libs/retriever-testkit/kiwistub"
-	"github.com/wahidyankf/super-agent/libs/retriever-testkit/outlinestub"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/jirastub"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/outlinestub"
 )
 
 // tolerance is how far above an exact wait the end-to-end level accepts a real gap. The in-process levels read the fake

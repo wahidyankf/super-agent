@@ -3,8 +3,8 @@ package mcp
 import (
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
 // postReadRow returns the catalog row of a read over POST from a user spec, before any pin is known. Its routing is a read,

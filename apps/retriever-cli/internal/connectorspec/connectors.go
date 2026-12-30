@@ -12,10 +12,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/specfolder"
-	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/specfolder"
+	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
 // commandWords are the first words of the built-in commands. A spec kind may not take one, because the kind is the first

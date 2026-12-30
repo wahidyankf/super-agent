@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/configpaths"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/configpaths"
 )
 
 // fixedNow is the clock the tests give the CLI.

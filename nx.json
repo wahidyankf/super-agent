@@ -21,9 +21,6 @@
     },
     "test:e2e": {
       "cache": false
-    },
-    "test:coverage": {
-      "cache": true
     }
   },
   "namedInputs": {

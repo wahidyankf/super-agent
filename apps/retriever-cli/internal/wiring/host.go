@@ -8,12 +8,12 @@ import (
 	"os"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
-	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
-	plugin "github.com/wahidyankf/super-agent/libs/retriever-plugin"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/catalog"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/envfile"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
+	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/catalog"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
 
 	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
 )

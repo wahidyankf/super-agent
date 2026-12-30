@@ -6,10 +6,10 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/specfolder"
-	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/specfolder"
+	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
 // bundledOutlineStub is a byte copy of a bundled Outline stub: a spec of the built-in kind outline whose operation

@@ -10,9 +10,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/configpaths"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/sources"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/configpaths"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/graphql"

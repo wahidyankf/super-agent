@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 )
 
 // TestAToolCallTimesItsCallOnTheInjectedClock checks the clock seam: each tool call reads the clock in Options, and its log

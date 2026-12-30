@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
 // maxValuesBytes is the largest values file that --values reads: 1 MiB. The read stops one byte past it, so the run never

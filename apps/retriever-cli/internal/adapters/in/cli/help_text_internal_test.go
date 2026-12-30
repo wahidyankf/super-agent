@@ -3,7 +3,7 @@ package cli
 import (
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/tests/hostword"

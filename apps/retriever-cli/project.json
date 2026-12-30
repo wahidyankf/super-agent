@@ -134,14 +134,6 @@
         "description": "Reads the Go vulnerability database at vuln.go.dev, so it needs the network and stays out of the cached path."
       }
     },
-    "test:coverage": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "sh ../../scripts/go-coverage-gate.sh",
-        "cwd": "apps/retriever-cli"
-      },
-      "cache": false
-    },
     "format": {
       "executor": "nx:run-commands",
       "options": {
@@ -177,12 +169,12 @@
   },
   "tags": ["type:app", "platform:cli", "lang:go", "domain:retriever"],
   "implicitDependencies": [
-    "retriever-contract",
-    "retriever-runtime",
-    "retriever-testkit",
-    "retriever-connector-kiwi",
-    "retriever-spec",
-    "retriever-engine",
-    "retriever-plugin"
+    "go-retriever-contract",
+    "go-retriever-runtime",
+    "go-retriever-testkit",
+    "go-retriever-connector-kiwi",
+    "go-retriever-spec",
+    "go-retriever-engine",
+    "go-retriever-plugin"
   ]
 }

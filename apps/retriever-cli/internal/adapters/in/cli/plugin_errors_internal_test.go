@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	plugin "github.com/wahidyankf/super-agent/libs/retriever-plugin"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 )
 
 // TestPluginFailuresKeepTheirTextAndCode checks that each plugin failure a command can return prints its fixed text

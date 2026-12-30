@@ -10,7 +10,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	plugin "github.com/wahidyankf/super-agent/libs/retriever-plugin"
+	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 )
 
 // errNoPluginProcess is the failure of any plugin call the unit-test host did not set up: the test would otherwise

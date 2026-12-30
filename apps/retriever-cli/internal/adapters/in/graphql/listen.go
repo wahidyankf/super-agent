@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	usecases "github.com/wahidyankf/super-agent/libs/retriever-runtime/sources"
+	usecases "github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
 const (

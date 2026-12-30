@@ -8,9 +8,9 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/configpaths"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/envfile"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/configpaths"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
 
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/jiraseam"
 )

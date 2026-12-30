@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/sources"
-	"github.com/wahidyankf/super-agent/libs/retriever-testkit/sourcecontract"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/sourcecontract"
 )
 
 // memSink is an in-memory ports.ExportSink. It keeps the file names and bodies a test exports, and can fail every write.

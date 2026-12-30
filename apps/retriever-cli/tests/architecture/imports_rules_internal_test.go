@@ -12,23 +12,23 @@ import (
 func TestImportRulesByKind(t *testing.T) {
 	t.Parallel()
 	const (
-		contract  = "libs/retriever-contract"
-		runtime   = "libs/retriever-runtime"
-		testkit   = "libs/retriever-testkit"
-		kiwi      = "libs/retriever-connector-kiwi"
-		spec      = "libs/retriever-spec"
+		contract  = "libs/go-retriever-contract"
+		runtime   = "libs/go-retriever-runtime"
+		testkit   = "libs/go-retriever-testkit"
+		kiwi      = "libs/go-retriever-connector-kiwi"
+		spec      = "libs/go-retriever-spec"
 		app       = "apps/retriever-cli"
-		domainPkg = workspacePrefix + "libs/retriever-contract/domain"
-		kiwiPk    = workspacePrefix + "libs/retriever-connector-kiwi/kiwi"
-		runtimePk = workspacePrefix + "libs/retriever-runtime/sources"
-		kitPkg    = workspacePrefix + "libs/retriever-testkit/outlinestub"
+		domainPkg = workspacePrefix + "libs/go-retriever-contract/domain"
+		kiwiPk    = workspacePrefix + "libs/go-retriever-connector-kiwi/kiwi"
+		runtimePk = workspacePrefix + "libs/go-retriever-runtime/sources"
+		kitPkg    = workspacePrefix + "libs/go-retriever-testkit/outlinestub"
 		appPkg    = workspacePrefix + "apps/retriever-cli/internal/adapters/in/cli"
-		specPk    = workspacePrefix + "libs/retriever-spec"
-		engine    = "libs/retriever-engine"
-		enginePk  = workspacePrefix + "libs/retriever-engine/engine"
-		plugin    = "libs/retriever-plugin"
-		pluginPk  = workspacePrefix + "libs/retriever-plugin"
-		replayPk  = workspacePrefix + "libs/retriever-engine/engine/replay"
+		specPk    = workspacePrefix + "libs/go-retriever-spec"
+		engine    = "libs/go-retriever-engine"
+		enginePk  = workspacePrefix + "libs/go-retriever-engine/engine"
+		plugin    = "libs/go-retriever-plugin"
+		pluginPk  = workspacePrefix + "libs/go-retriever-plugin"
+		replayPk  = workspacePrefix + "libs/go-retriever-engine/engine/replay"
 	)
 	cases := []struct {
 		name   string
@@ -115,10 +115,10 @@ func TestImportRulesByKind(t *testing.T) {
 // module is reported as one.
 func TestModuleOfPicksTheLongestModule(t *testing.T) {
 	t.Parallel()
-	if got := moduleOf(workspacePrefix + "libs/retriever-contract/domain"); got != "libs/retriever-contract" {
+	if got := moduleOf(workspacePrefix + "libs/go-retriever-contract/domain"); got != "libs/go-retriever-contract" {
 		t.Fatalf("moduleOf(domain) = %q", got)
 	}
-	if got := moduleOf(workspacePrefix + "libs/retriever-connector-kiwi/kiwi"); got != "libs/retriever-connector-kiwi" {
+	if got := moduleOf(workspacePrefix + "libs/go-retriever-connector-kiwi/kiwi"); got != "libs/go-retriever-connector-kiwi" {
 		t.Fatalf("moduleOf(kiwi) = %q", got)
 	}
 	if got := moduleOf(workspacePrefix + "libs/retriever-missing/pkg"); got != "" {
@@ -127,7 +127,7 @@ func TestModuleOfPicksTheLongestModule(t *testing.T) {
 	if got := moduleOf("net/http"); got != "" {
 		t.Fatalf("moduleOf(net/http) = %q, want none", got)
 	}
-	if got := importViolation("libs/retriever-contract", false, workspacePrefix+"libs/retriever-missing/pkg"); got == "" {
+	if got := importViolation("libs/go-retriever-contract", false, workspacePrefix+"libs/retriever-missing/pkg"); got == "" {
 		t.Fatal("an import of no module must be a violation")
 	}
 }
@@ -136,10 +136,10 @@ func TestModuleOfPicksTheLongestModule(t *testing.T) {
 // the purity rule of the module layout: it reaches the outside world through no standard package in the effect list.
 func TestSpecModuleIsPure(t *testing.T) {
 	t.Parallel()
-	if slices.Contains(pureDirs, "libs/retriever-spec") {
+	if slices.Contains(pureDirs, "libs/go-retriever-spec") {
 		return
 	}
-	t.Fatal("libs/retriever-spec must be listed in pureDirs: the spec module is pure")
+	t.Fatal("libs/go-retriever-spec must be listed in pureDirs: the spec module is pure")
 }
 
 // TestEngineForbidsLocalEffects checks the engine rule of the module layout: the engine imports net/http and the TLS

@@ -1,6 +1,6 @@
 package behaviour
 
-import "github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+import "github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 
 // registerKind sets the kinds that the in-process levels accept: the three built-in kinds and one more kind, named name.
 // The composition root registers the built-in kinds only, so this step stands in for a registration at the levels that

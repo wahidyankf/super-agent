@@ -1,6 +1,6 @@
 ---
 title: Connector engine
-description: The as-built read and write steps, the unknown-outcome rules, the safeguards, the stable codes, and the exit status of the retriever-engine module.
+description: The as-built read and write steps, the unknown-outcome rules, the safeguards, the stable codes, and the exit status of the go-retriever-engine module.
 category: reference
 tags:
   - reference
@@ -10,9 +10,10 @@ tags:
 
 # Connector engine
 
-**Status: as built in `libs/retriever-engine`.** The engine runs the read and write operations of a validated connector
-spec against one source. The design is in [ADR 001](../explanation/decisions/001-user-defined-connectors-and-profiles.md).
-The package layout and the tests are in [engine/README.md](../../libs/retriever-engine/engine/README.md).
+**Status: as built in `libs/go-retriever-engine`.** The engine runs the read and write operations of a validated
+connector spec against one source. The design is in [ADR
+001](../explanation/decisions/001-user-defined-connectors-and-profiles.md). The package layout and the tests are in
+[engine/README.md](../../libs/go-retriever-engine/engine/README.md).
 
 ## What a read does
 

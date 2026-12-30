@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 )
 
 // seamWording is the text that one kind's seam refuses with. Each kind keeps its own wording, so the test pins all three.

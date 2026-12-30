@@ -9,13 +9,13 @@ require (
 	github.com/cucumber/godog v0.16.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/vektah/gqlparser/v2 v2.5.64
-	github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi v0.4.0
-	github.com/wahidyankf/super-agent/libs/retriever-contract v0.4.0
-	github.com/wahidyankf/super-agent/libs/retriever-engine v0.6.0
-	github.com/wahidyankf/super-agent/libs/retriever-plugin v0.4.0
-	github.com/wahidyankf/super-agent/libs/retriever-runtime v0.4.0
-	github.com/wahidyankf/super-agent/libs/retriever-spec v0.6.0
-	github.com/wahidyankf/super-agent/libs/retriever-testkit v0.4.0
+	github.com/wahidyankf/super-agent/libs/go-retriever-connector-kiwi v0.4.0
+	github.com/wahidyankf/super-agent/libs/go-retriever-contract v0.4.0
+	github.com/wahidyankf/super-agent/libs/go-retriever-engine v0.6.0
+	github.com/wahidyankf/super-agent/libs/go-retriever-plugin v0.4.0
+	github.com/wahidyankf/super-agent/libs/go-retriever-runtime v0.4.0
+	github.com/wahidyankf/super-agent/libs/go-retriever-spec v0.6.0
+	github.com/wahidyankf/super-agent/libs/go-retriever-testkit v0.4.0
 	go.yaml.in/yaml/v3 v3.0.6
 )
 
@@ -261,11 +261,11 @@ tool (
 )
 
 replace (
-	github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi => ../../libs/retriever-connector-kiwi
-	github.com/wahidyankf/super-agent/libs/retriever-contract => ../../libs/retriever-contract
-	github.com/wahidyankf/super-agent/libs/retriever-engine => ../../libs/retriever-engine
-	github.com/wahidyankf/super-agent/libs/retriever-plugin => ../../libs/retriever-plugin
-	github.com/wahidyankf/super-agent/libs/retriever-runtime => ../../libs/retriever-runtime
-	github.com/wahidyankf/super-agent/libs/retriever-spec => ../../libs/retriever-spec
-	github.com/wahidyankf/super-agent/libs/retriever-testkit => ../../libs/retriever-testkit
+	github.com/wahidyankf/super-agent/libs/go-retriever-connector-kiwi => ../../libs/go-retriever-connector-kiwi
+	github.com/wahidyankf/super-agent/libs/go-retriever-contract => ../../libs/go-retriever-contract
+	github.com/wahidyankf/super-agent/libs/go-retriever-engine => ../../libs/go-retriever-engine
+	github.com/wahidyankf/super-agent/libs/go-retriever-plugin => ../../libs/go-retriever-plugin
+	github.com/wahidyankf/super-agent/libs/go-retriever-runtime => ../../libs/go-retriever-runtime
+	github.com/wahidyankf/super-agent/libs/go-retriever-spec => ../../libs/go-retriever-spec
+	github.com/wahidyankf/super-agent/libs/go-retriever-testkit => ../../libs/go-retriever-testkit
 )

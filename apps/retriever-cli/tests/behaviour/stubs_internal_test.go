@@ -11,11 +11,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi/kiwi"
-	"github.com/wahidyankf/super-agent/libs/retriever-testkit/jirastub"
-	"github.com/wahidyankf/super-agent/libs/retriever-testkit/kiwistub"
-	"github.com/wahidyankf/super-agent/libs/retriever-testkit/outlinestub"
-	"github.com/wahidyankf/super-agent/libs/retriever-testkit/synthetic"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-connector-kiwi/kiwi"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/jirastub"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/outlinestub"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/synthetic"
 
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/jiraseam"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/outlineseam"

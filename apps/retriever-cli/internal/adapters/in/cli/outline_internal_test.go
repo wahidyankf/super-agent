@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-testkit/sourcecontract"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/sourcecontract"
 )
 
 // collectionsOf returns a dataset with one collection per name, IDed col-1, col-2, and so on, and no documents.

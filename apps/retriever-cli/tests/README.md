@@ -2,7 +2,7 @@
 
 The test suites of retriever-cli, one folder for each kind of test. The unit tests of the app's packages live beside
 their code under [internal/](../internal/README.md). The test doubles that the suites share, such as the stub servers
-and the in-memory file tree, are in [libs/retriever-testkit](../../../libs/retriever-testkit/README.md).
+and the in-memory file tree, are in [libs/go-retriever-testkit](../../../libs/go-retriever-testkit/README.md).
 
 ## Folders
 

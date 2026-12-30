@@ -1,9 +1,9 @@
 package graphql
 
 import (
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
-	usecases "github.com/wahidyankf/super-agent/libs/retriever-runtime/sources"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
+	usecases "github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
 // fixedResolver serves one gateway for every source, as the registry would for a single outline source.

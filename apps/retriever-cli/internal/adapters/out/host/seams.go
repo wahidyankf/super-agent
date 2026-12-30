@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 )
 
 // The names of the test seam variables. The rules below and the startup read name the same variables.

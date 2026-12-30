@@ -21,8 +21,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
-	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay"
+	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
 // Host is the DNS name of the stub. Its certificate is valid for this name and for the loopback address, so a client that

@@ -3,7 +3,7 @@ package wiring
 import (
 	"errors"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/envfile"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
 )
 
 // errFakeGetwd is the fault a fake working directory returns.

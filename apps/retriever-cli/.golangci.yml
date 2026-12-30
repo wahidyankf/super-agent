@@ -65,7 +65,7 @@ linters:
       check: [switch, mapliteral, typeswitch]
       # OperationID is an open set: a composition root registers kinds and their rows at start-up, so a map or a
       # switch names the operations it serves, never all of them.
-      ignore-types: ["retriever-contract/domain\\.OperationID$"]
+      ignore-types: ["go-retriever-contract/domain\\.OperationID$"]
     exhaustruct_v5:
       # explicit-mode checks only the closed types named below, whose every field is a decision at each construction, so
       # a literal must set each field, a zero value included. This module names the conformance issues and derived
@@ -79,17 +79,17 @@ linters:
       # A kind, an endpoint, and the credential and identity references keep the empty literal as their unset value,
       # which the catalog rules compare a source against, so that literal stays allowed.
       allow-empty-patterns:
-        - 'github\.com/wahidyankf/super-agent/libs/retriever-contract/domain\.(SourceKind|Endpoint|CredentialRef|IdentityRef)'
+        - 'github\.com/wahidyankf/super-agent/libs/go-retriever-contract/domain\.(SourceKind|Endpoint|CredentialRef|IdentityRef)'
       enforce-patterns:
         - 'github\.com/wahidyankf/super-agent/apps/retriever-cli/internal/(conformance\.(Issue|Derived)|connectorspec\.(Spec|Error|Set)|adapters/in/cli\.(exitStatusError|flag|Globals|invocation|pipeWatch)|adapters/in/mcp\.tool)'
-        - 'github\.com/wahidyankf/super-agent/libs/retriever-contract/domain\.(Field|TreeNode|SourceDocument|KindDefinition|SourceSummary|Collection|Page|CatalogError|SourceKind|IdentityRef|Endpoint|CredentialRef)'
-        - 'github\.com/wahidyankf/super-agent/libs/retriever-spec\.(Result|InvalidError|Finding|Surface|Fallback|Merge|MergeList|DocPair|Echo|Truncated|Resolve)'
-        - 'github\.com/wahidyankf/super-agent/libs/retriever-runtime/(configpaths\.Paths|catalog\.(Files|Loader)|markdownfiles\.Folder)'
-        - 'github\.com/wahidyankf/super-agent/libs/retriever-engine/engine\.(request|reply|renderer|sink|adfNode)'
-        - 'github\.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay\.(Reply|step)'
-        - 'github\.com/wahidyankf/super-agent/libs/retriever-plugin\.(Reply|Config|StartError|TimeoutError|ProtocolError)'
-        - 'github\.com/wahidyankf/super-agent/libs/retriever-connector-kiwi/kiwi\.(planTree|caseDocument|planDocument|rpcRequest)'
-        - 'github\.com/wahidyankf/super-agent/libs/retriever-testkit/(jirastub\.(Issue|Comment|Request)|kiwistub\.(Case|Plan|Request)|outlinestub\.(Document|Request)|sourcecontract\.(Document|Dataset|Wiring)|memfs\.node)'
+        - 'github\.com/wahidyankf/super-agent/libs/go-retriever-contract/domain\.(Field|TreeNode|SourceDocument|KindDefinition|SourceSummary|Collection|Page|CatalogError|SourceKind|IdentityRef|Endpoint|CredentialRef)'
+        - 'github\.com/wahidyankf/super-agent/libs/go-retriever-spec\.(Result|InvalidError|Finding|Surface|Fallback|Merge|MergeList|DocPair|Echo|Truncated|Resolve)'
+        - 'github\.com/wahidyankf/super-agent/libs/go-retriever-runtime/(configpaths\.Paths|catalog\.(Files|Loader)|markdownfiles\.Folder)'
+        - 'github\.com/wahidyankf/super-agent/libs/go-retriever-engine/engine\.(request|reply|renderer|sink|adfNode)'
+        - 'github\.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay\.(Reply|step)'
+        - 'github\.com/wahidyankf/super-agent/libs/go-retriever-plugin\.(Reply|Config|StartError|TimeoutError|ProtocolError)'
+        - 'github\.com/wahidyankf/super-agent/libs/go-retriever-connector-kiwi/kiwi\.(planTree|caseDocument|planDocument|rpcRequest)'
+        - 'github\.com/wahidyankf/super-agent/libs/go-retriever-testkit/(jirastub\.(Issue|Comment|Request)|kiwistub\.(Case|Plan|Request)|outlinestub\.(Document|Request)|sourcecontract\.(Document|Dataset|Wiring)|memfs\.node)'
     forbidigo:
       analyze-types: true
       forbid:
@@ -166,8 +166,8 @@ linters:
           empty,
           stdlib,
           generic,
-          'retriever-contract/ports\.',
-          'retriever-runtime/markdownfiles\.TempFile$',
+          'go-retriever-contract/ports\.',
+          'go-retriever-runtime/markdownfiles\.TempFile$',
         ]
     misspell: {}
     nolintlint:
@@ -199,12 +199,12 @@ linters:
             [
               "$gostd",
               "github.com/wahidyankf/super-agent/apps/retriever-cli",
-              "github.com/wahidyankf/super-agent/libs/retriever-contract",
-              "github.com/wahidyankf/super-agent/libs/retriever-runtime",
-              "github.com/wahidyankf/super-agent/libs/retriever-engine",
-              "github.com/wahidyankf/super-agent/libs/retriever-spec",
-              "github.com/wahidyankf/super-agent/libs/retriever-plugin",
-              "github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi",
+              "github.com/wahidyankf/super-agent/libs/go-retriever-contract",
+              "github.com/wahidyankf/super-agent/libs/go-retriever-runtime",
+              "github.com/wahidyankf/super-agent/libs/go-retriever-engine",
+              "github.com/wahidyankf/super-agent/libs/go-retriever-spec",
+              "github.com/wahidyankf/super-agent/libs/go-retriever-plugin",
+              "github.com/wahidyankf/super-agent/libs/go-retriever-connector-kiwi",
               "github.com/99designs/gqlgen",
               "github.com/vektah/gqlparser/v2",
               "github.com/modelcontextprotocol/go-sdk",
@@ -217,13 +217,13 @@ linters:
             [
               "$gostd",
               "github.com/wahidyankf/super-agent/apps/retriever-cli",
-              "github.com/wahidyankf/super-agent/libs/retriever-contract",
-              "github.com/wahidyankf/super-agent/libs/retriever-runtime",
-              "github.com/wahidyankf/super-agent/libs/retriever-engine",
-              "github.com/wahidyankf/super-agent/libs/retriever-spec",
-              "github.com/wahidyankf/super-agent/libs/retriever-plugin",
-              "github.com/wahidyankf/super-agent/libs/retriever-connector-kiwi",
-              "github.com/wahidyankf/super-agent/libs/retriever-testkit",
+              "github.com/wahidyankf/super-agent/libs/go-retriever-contract",
+              "github.com/wahidyankf/super-agent/libs/go-retriever-runtime",
+              "github.com/wahidyankf/super-agent/libs/go-retriever-engine",
+              "github.com/wahidyankf/super-agent/libs/go-retriever-spec",
+              "github.com/wahidyankf/super-agent/libs/go-retriever-plugin",
+              "github.com/wahidyankf/super-agent/libs/go-retriever-connector-kiwi",
+              "github.com/wahidyankf/super-agent/libs/go-retriever-testkit",
               "github.com/vektah/gqlparser/v2",
               "github.com/modelcontextprotocol/go-sdk",
               "github.com/cucumber/godog",
