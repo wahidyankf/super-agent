@@ -16,7 +16,7 @@ tags:
 ## Context
 
 The [Kiwi probe](./002-spec-language-extensions/010-kiwi-probe.md) named ten gaps, K1 to K10, between
-`libs/retriever-connector-kiwi` and features E1 to E9. D9 kept Kiwi as Go code until schema version 2. The owner
+`libs/go-retriever-connector-kiwi` and features E1 to E9. D9 kept Kiwi as Go code until schema version 2. The owner
 decided otherwise: write this ADR for K1 to K10, then port Kiwi.
 
 ## Decision
@@ -26,7 +26,7 @@ decided otherwise: write this ADR for K1 to K10, then port Kiwi.
   holds: the list is closed, each item has fixed limits and named tests, and a further feature needs a new ADR.
 - **D13. Migrate all.** Kiwi runs on the engine from a bundled `kiwi.yml`. D9 is overruled for Kiwi; Jira still waits
   for its own ADR.
-- **D14. Retire the module.** `retriever-connector-kiwi` leaves the graph in the retirement pull request, with an
+- **D14. Retire the module.** `go-retriever-connector-kiwi` leaves the graph in the retirement pull request, with an
   architecture test that fails on any new import. Breaking changes reach the CHANGELOG at port time, not here.
 
 | Gap | What the Go code does                       | Verdict | Feature                        |
@@ -65,7 +65,7 @@ stays the closed list E1 to E18 plus the closed converters. Anything outside it 
 - Any user spec may use E10 to E18 and `clean-text`, so each is untrusted input. The
   [threat model delta](./003-kiwi-gaps/001-threat-model-delta.md) adds threats L12 to L21.
 - The schema stays at version 1: every feature is a new optional field, and the unknown-field rule still protects an
-  older reader. One minor bump for `retriever-spec` and `retriever-engine`.
+  older reader. One minor bump for `go-retriever-spec` and `go-retriever-engine`.
 - Six pull requests grow the language, one ports Kiwi, and one retires the module
   ([sequence](./003-kiwi-gaps/007-pull-requests.md)). Each port pull request runs the unchanged Kiwi scenarios, so the
   scenarios prove that nothing moved. Failures stay loud: `unexpected_response`, or a refusal naming the path.

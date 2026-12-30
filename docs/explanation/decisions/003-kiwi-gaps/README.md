@@ -28,4 +28,4 @@ These pages hold the detail of [ADR 003](../003-kiwi-gaps.md). Everything on the
 - [E16, E17, and clean-text](./006-guard-pacing-and-text.md) covers the read-before-write guard (K7), per-call pacing
   (K8), and the text converter (K10).
 - [Pull requests 25 to 32](./007-pull-requests.md) gives the language pull requests, the Kiwi port, and the
-  retirement of `retriever-connector-kiwi`.
+  retirement of `go-retriever-connector-kiwi`.

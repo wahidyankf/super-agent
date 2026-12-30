@@ -30,10 +30,10 @@ operation that needs it fails before any request is sent.
 ## What it may import
 
 The production code imports the contract (`go-retriever-contract`), the spec (`go-retriever-spec`), and the standard
-library. `go.mod` requires the contract and the spec at `v0.4.0`, through `replace` directives to the sibling folders.
-The architecture tests in `apps/retriever-cli/tests/architecture` forbid the engine from importing a package that reads
-files or runs processes. Read [architecture.md](./architecture.md) for the dependency rule of each package and the
-checks that hold it, including the module's own architecture test.
+library. `go.mod` requires the contract at `v0.4.0` and the spec at `v0.6.0`, through `replace` directives to the
+sibling folders. The architecture tests in `apps/retriever-cli/tests/architecture` forbid the engine from importing a
+package that reads files or runs processes. Read [architecture.md](./architecture.md) for the dependency rule of each
+package and the checks that hold it, including the module's own architecture test.
 
 ## Safeguards
 

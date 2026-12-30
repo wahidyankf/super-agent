@@ -16,7 +16,7 @@ pull-request surface, `lint`, `typecheck`, `test:unit` at the 99 percent floor, 
 module touched, plus a changelog entry and a docs update in the same change. The spec modules move first, then the
 port, then the retirement. Each language pull request follows the five-part shape of ADR 002: failing tests first,
 schema keyword plus Go rule, engine behaviour with stub support, review text, and the fields page moved to as built.
-The schema stays at version 1; `retriever-spec` and `retriever-engine` take one minor bump in pull request 25.
+The schema stays at version 1; `go-retriever-spec` and `go-retriever-engine` take one minor bump in pull request 25.
 
 ## Pull requests at a glance
 
@@ -29,7 +29,7 @@ The schema stays at version 1; `retriever-spec` and `retriever-engine` take one 
 | 29  | E12 fan-out trees                         | K3                 | nothing    |
 | 30  | E13 assembly and E14 Markdown             | K4                 | nothing    |
 | 31  | Port Kiwi onto a bundled spec             | the six operations | nothing    |
-| 32  | Retire `retriever-connector-kiwi`         | the no-import test | the module |
+| 32  | Retire `go-retriever-connector-kiwi`      | the no-import test | the module |
 
 ## 25. E18 envelope and E10 error object
 
@@ -72,7 +72,7 @@ engine and pass without an edit. Gate: `TestBundledSpecCoversEveryCatalogRow` fo
 
 ## 32. Retire the module
 
-`retriever-connector-kiwi` leaves the dependency graph. An architecture test fails on any new import of it. The
+`go-retriever-connector-kiwi` leaves the dependency graph. An architecture test fails on any new import of it. The
 CHANGELOG records each breaking change of this ADR at port time: the removed module and any refined error mapping.
 Exit gate for the ADR: the shared gates, every named test passing, `TestExistingSpecsStillValidate`,
 `TestSchemaKeywordLock` extended to E10-E18 and `clean-text`, and no Go connector serving Kiwi.
