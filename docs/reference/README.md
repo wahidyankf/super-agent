@@ -21,7 +21,8 @@ walkthrough, start with the [how-to guides](../how-to/).
 - [Environment variables](./environment-variables.md) lists variable names and says where values belong. It lists no
   values.
 - [Quality gates](./quality-gates.md) lists every gate id in `repo-config.yml`, with the surfaces it runs on.
-- [Security waivers](./security-waivers.md) lists each dependency version taken under a release-age waiver, with its approval and removal date.
+- [Security waivers](./security-waivers.md) lists each dependency version taken under a waiver, with its approval and
+  review date.
 - [Scripts overview](./scripts-overview.md) summarises the wrapper scripts and points to their full annotations.
 - [retriever commands](./retriever-cli-commands.md) lists the commands, global options, and flags of the `retriever`
   command-line tool.
