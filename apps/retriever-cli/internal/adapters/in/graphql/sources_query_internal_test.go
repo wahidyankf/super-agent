@@ -3,7 +3,7 @@ package graphql
 import (
 	"testing"
 
-	usecases "github.com/wahidyankf/super-agent/libs/retriever-runtime/sources"
+	usecases "github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
 // sendServed sends one query to a handler over svc and returns the decoded reply.

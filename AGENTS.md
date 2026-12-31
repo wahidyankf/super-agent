@@ -22,7 +22,7 @@ changes are allowed. Each one is listed in [CHANGELOG.md](./CHANGELOG.md). This 
 ```
 
 - Targets are in each `project.json`, such as `lint`, `typecheck`, `test:unit`, `test:integration`,
-  `test:conformance`, `test:behaviour:coverage`, `test:coverage`, and `build`.
+  `test:conformance`, `test:behaviour:coverage`, and `build`.
 
 ## Safety
 

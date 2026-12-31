@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 )
 
 // Prefixes of the collection and document IDs that Retriever forms for Jira.

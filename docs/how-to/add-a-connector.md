@@ -21,7 +21,7 @@ Adding a source kind changes the contract. The contract's version rises by a min
 
 ## 1. Add the kind to the contract
 
-In `libs/retriever-contract/domain/sourcekind.go`:
+In `libs/go-retriever-contract/domain/sourcekind.go`:
 
 - add a `SourceKind` variable for the new kind, with its name and its display name;
 - add the variable to the list that `BuiltinKinds` returns, and set `usesIdentity` when the source needs an account
@@ -33,7 +33,7 @@ and the message lists the registered kinds in alphabetical order.
 
 ## 2. Add the operation rows
 
-Add a `rows_<name>.go` file in `libs/retriever-contract/operations/`, with one row for each operation the source
+Add a `rows_<name>.go` file in `libs/go-retriever-contract/operations/`, with one row for each operation the source
 offers. Add the slice to the list in `builtinRows`, in `catalog.go`, so the built-in catalog holds it.
 `rows_kiwi.go` and `rows_jira.go` show the form. A row names the operation, its parameters, and its effect, and the
 command-line tool and the MCP tools are built from it. If a row needs a parameter kind that does not exist, add a
@@ -41,21 +41,21 @@ validator and a test for it, as the package comment asks.
 
 ## 3. Create the module
 
-Create `libs/retriever-connector-<name>/` with these files:
+Create `libs/go-retriever-connector-<name>/` with these files:
 
-- `go.mod`: the module path `github.com/wahidyankf/super-agent/libs/retriever-connector-<name>`, `go 1.27.0`,
+- `go.mod`: the module path `github.com/wahidyankf/super-agent/libs/go-retriever-connector-<name>`, `go 1.27.0`,
   `toolchain go1.27.5`, and requirements on the contract and the testkit at the current version. Each requirement gets a
-  `replace` to `../retriever-contract` or `../retriever-testkit`. Copy `libs/retriever-connector-kiwi/go.mod`.
-- `project.json`: copy `libs/retriever-connector-kiwi/project.json`. Change the names and paths, set the tags to
-  `type:connector`, `lang:go`, `domain:retriever`, and `source:<name>`, and list `retriever-contract` and
-  `retriever-testkit` in `implicitDependencies`.
+  `replace` to `../go-retriever-contract` or `../go-retriever-testkit`. Copy `libs/go-retriever-connector-kiwi/go.mod`.
+- `project.json`: copy `libs/go-retriever-connector-kiwi/project.json`. Change the names and paths, set the tags to
+  `type:connector`, `lang:go`, `domain:retriever`, and `source:<name>`, and list `go-retriever-contract` and
+  `go-retriever-testkit` in `implicitDependencies`.
 - `scripts/coverage-exclusions.tsv`: a header with no entry. Copy the kiwi file.
 - `README.md` and `scripts/README.md`. Copy the kiwi pages and change them.
 
 ## 4. Write the source
 
-Put the code in one package, such as `libs/retriever-connector-<name>/<name>/`. Implement the ports in
-`libs/retriever-contract/ports/sources.go`:
+Put the code in one package, such as `libs/go-retriever-connector-<name>/<name>/`. Implement the ports in
+`libs/go-retriever-contract/ports/sources.go`:
 
 - `SourceGateway` for the reads that the gateway serves: listing collections, listing a tree, and fetching a document.
 - `SourceReader` for the read operations of the catalog. Return `domain.ErrUnsupportedOperation` for an operation the
@@ -71,13 +71,14 @@ A connector's tests run against a stub on loopback. Follow Kiwi:
 - a `seam.go` with a `ClientFromPEM(baseURL, pemBytes)` function that checks the base address with the seam's own
   rule, an HTTPS URL on a loopback IP address with no user information, and builds the client from the CA bytes, so a
   caller outside the repository gets the same rule;
-- a stub in `libs/retriever-testkit/<name>stub/`, which answers the source's requests from a dataset; and
-- a command in `libs/retriever-testkit/<name>stubcmd/`, when the end-to-end suite needs the stub as a process.
+- a stub in `libs/go-retriever-testkit/<name>stub/`, which answers the source's requests from a dataset; and
+- a command in `libs/go-retriever-testkit/<name>stubcmd/`, when the end-to-end suite needs the stub as a process.
 
 ## 6. Run the source contract
 
 Add a `contract_internal_test.go` in the connector that runs the `sourcecontract` suite, as the Kiwi and Outline modules
-do. The suite is in [libs/retriever-testkit/sourcecontract](../../libs/retriever-testkit/sourcecontract/README.md).
+do. The suite is in
+[libs/go-retriever-testkit/sourcecontract](../../libs/go-retriever-testkit/sourcecontract/README.md).
 
 ## 7. Wire it into the app
 
@@ -98,8 +99,8 @@ kind's package.
 ## 8. Declare the dependency in the app
 
 - Add the module to `apps/retriever-cli/go.mod`, with a requirement and a `replace` to
-  `../../libs/retriever-connector-<name>`.
-- Add `retriever-connector-<name>` to `implicitDependencies` in `apps/retriever-cli/project.json`.
+  `../../libs/go-retriever-connector-<name>`.
+- Add `go-retriever-connector-<name>` to `implicitDependencies` in `apps/retriever-cli/project.json`.
 
 The architecture test fails when an import has no matching `implicitDependencies` entry.
 
@@ -121,10 +122,10 @@ binds, and `./rhino behaviour coverage validate` checks the bindings. The
 Run the new module's targets from the repository root:
 
 ```sh
-pnpm exec nx run retriever-connector-<name>:lint
-pnpm exec nx run retriever-connector-<name>:typecheck
-pnpm exec nx run retriever-connector-<name>:test:unit
-pnpm exec nx run retriever-connector-<name>:test:integration
+pnpm exec nx run go-retriever-connector-<name>:lint
+pnpm exec nx run go-retriever-connector-<name>:typecheck
+pnpm exec nx run go-retriever-connector-<name>:test:unit
+pnpm exec nx run go-retriever-connector-<name>:test:integration
 ```
 
 Then run the app's `test:unit`, `test:conformance`, and `test:behaviour:coverage` targets, and the pull-request gate, as

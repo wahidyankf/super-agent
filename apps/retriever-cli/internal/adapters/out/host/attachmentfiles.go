@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/markdownfiles"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/markdownfiles"
 )
 
 // The attachment disk. A download writes one local file, replacing a regular file through a temporary file and a rename,

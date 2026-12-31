@@ -11,6 +11,17 @@ upgrade.
 
 ### Breaking
 
+- **Breaking**: the seven libraries get a `go-` prefix. Old module paths:
+  `github.com/wahidyankf/super-agent/libs/retriever-<name>`. New module paths:
+  `github.com/wahidyankf/super-agent/libs/go-retriever-<name>`. Old Nx project names: `retriever-<name>`. New Nx project
+  names: `go-retriever-<name>`. The folders move from `libs/retriever-<name>` and `specs/libs/retriever-<name>` to the
+  `go-` names. The `<name>` values are `connector-kiwi`, `contract`, `engine`, `plugin`, `runtime`, `spec`, and
+  `testkit`. The app in `apps/retriever-cli`, its `retriever` command, and its Go package names do not change. The
+  `test:coverage` Nx target is removed; `test:unit` still runs the coverage gate. Migration: in each `go.mod`, `replace`
+  directive, and import, change `libs/retriever-` to `libs/go-retriever-`; in each `nx run` command and
+  `implicitDependencies` list, change `retriever-<name>` to `go-retriever-<name>`; and run `test:unit` where you ran
+  `test:coverage`. No `libs/` tag exists yet, so no released version carries the new paths.
+
 - **Breaking**: the Kiwi connector library builds its test seam's client from a base address and a PEM certificate,
   not from environment variables. Old form: `kiwi.TestSeamFromEnvWithFiles(getenv, readFile)`, which returned a
   `kiwi.Seam` with `BaseURL`, `Client`, `Timeout`, and `Enabled`. New form: `kiwi.ClientFromPEM(baseURL, pemBytes)`,

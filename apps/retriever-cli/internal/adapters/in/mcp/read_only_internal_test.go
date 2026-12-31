@@ -7,7 +7,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/sources"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
 // fixedClock is the clock of the test: the tools here never read the time, so a fixed one keeps the test hermetic.

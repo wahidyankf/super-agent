@@ -7,8 +7,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/configpaths"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/configpaths"
 
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
 	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"

@@ -39,8 +39,8 @@ func TestBundledCallersFindsTheProductionCallers(t *testing.T) {
 	files := map[string][]byte{
 		"apps/retriever-cli/internal/connectorspec/bundled.go":      []byte("package connectorspec\nvar _ = spec.ParseBundled(nil)\n"),
 		"apps/retriever-cli/internal/connectorspec/bundled_test.go": []byte("package connectorspec\nvar _ = spec.ParseBundled(nil)\n"),
-		"libs/retriever-spec/bundled.go":                            []byte("package spec\nfunc ParseBundled() {}\n"),
-		"libs/retriever-spec/validate.go":                           []byte("package spec\nfunc Parse() {}\n"),
+		"libs/go-retriever-spec/bundled.go":                         []byte("package spec\nfunc ParseBundled() {}\n"),
+		"libs/go-retriever-spec/validate.go":                        []byte("package spec\nfunc Parse() {}\n"),
 		"docs/note.md":                                              []byte("ParseBundled(\n"),
 	}
 	got := bundledCallers(files)
@@ -53,7 +53,7 @@ func TestBundledCallersFindsTheProductionCallers(t *testing.T) {
 func TestBundledCallersFindsNoCaller(t *testing.T) {
 	t.Parallel()
 	files := map[string][]byte{
-		"libs/retriever-spec/bundled_test.go": []byte("package spec\nvar _ = ParseBundled(nil)\n"),
+		"libs/go-retriever-spec/bundled_test.go": []byte("package spec\nvar _ = ParseBundled(nil)\n"),
 	}
 	if got := bundledCallers(files); len(got) != 0 {
 		t.Fatalf("callers = %q, want none", got)

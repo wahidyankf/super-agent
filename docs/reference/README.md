@@ -21,6 +21,8 @@ walkthrough, start with the [how-to guides](../how-to/).
 - [Environment variables](./environment-variables.md) lists variable names and says where values belong. It lists no
   values.
 - [Quality gates](./quality-gates.md) lists every gate id in `repo-config.yml`, with the surfaces it runs on.
+- [Security waivers](./security-waivers.md) lists each dependency version taken under a waiver, with its approval and
+  review date.
 - [Scripts overview](./scripts-overview.md) summarises the wrapper scripts and points to their full annotations.
 - [retriever commands](./retriever-cli-commands.md) lists the commands, global options, and flags of the `retriever`
   command-line tool.
@@ -38,10 +40,10 @@ walkthrough, start with the [how-to guides](../how-to/).
   versions, and the tag format.
 - [Operation and spec JSON Schema](./operation-json-schema.md) describes the spec schema, which exists, and the
   operation catalog, which has none.
-- [Connector spec fields](./connector-spec-fields.md) is as built in `libs/retriever-spec`. It gives the fields of a
+- [Connector spec fields](./connector-spec-fields.md) is as built in `libs/go-retriever-spec`. It gives the fields of a
   declarative connector spec, version 1, and the rules the spec module checks for each one.
 - [Connector engine](./connector-engine.md) gives the as-built read and write steps, the unknown-outcome rules, the
-  safeguards, the stable codes, and the exit status of the `retriever-engine` module.
+  safeguards, the stable codes, and the exit status of the `go-retriever-engine` module.
 - [Profile layout](./profile-layout.md) is as built in v0.3.0. It gives the folders and rules of work and personal
   profiles.
 

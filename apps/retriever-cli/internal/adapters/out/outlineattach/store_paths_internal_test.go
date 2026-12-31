@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 )
 
 // TestNewRefusesABaseWithUserInfoOrNoHost checks that a seam base with user information, or with no host, is refused before

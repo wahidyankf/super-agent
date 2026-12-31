@@ -50,7 +50,7 @@ func TestProductionWritesStayInTheExportSink(t *testing.T) {
 			}
 			// The test kit is test scaffolding, not production code: its stub commands record test traffic into
 			// files the tests name, never into the user configuration folder.
-			if entry.IsDir() && path == filepath.Join(repoRoot, "libs", "retriever-testkit") {
+			if entry.IsDir() && path == filepath.Join(repoRoot, "libs", "go-retriever-testkit") {
 				return filepath.SkipDir
 			}
 			if entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {

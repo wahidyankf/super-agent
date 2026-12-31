@@ -102,12 +102,12 @@ const (
 
 // Library modules of the repository, relative to the repository root.
 const (
-	contractLib = "libs/retriever-contract"
-	runtimeLib  = "libs/retriever-runtime"
-	engineLib   = "libs/retriever-engine"
-	specLib     = "libs/retriever-spec"
-	pluginLib   = "libs/retriever-plugin"
-	kiwiLib     = "libs/retriever-connector-kiwi"
+	contractLib = "libs/go-retriever-contract"
+	runtimeLib  = "libs/go-retriever-runtime"
+	engineLib   = "libs/go-retriever-engine"
+	specLib     = "libs/go-retriever-spec"
+	pluginLib   = "libs/go-retriever-plugin"
+	kiwiLib     = "libs/go-retriever-connector-kiwi"
 )
 
 // moduleRules is the architecture of the app, a hexagon around the use cases of the runtime library. The inbound
@@ -202,7 +202,7 @@ func violationFixtures() []violationFixture {
 		{"the use case imports the CLI", sourceFile{dir: conformanceDir, name: "suite.go", imports: []string{app(cliDir)}}},
 		{"main imports an adapter", sourceFile{dir: mainDir, name: "main.go", imports: []string{app(cliDir)}}},
 		{"the CLI imports the spec stub", sourceFile{dir: cliDir, name: "cli.go", imports: []string{app("tests/specstub")}}},
-		{"the root imports the test kit", sourceFile{dir: wiringDir, name: "wiring.go", imports: []string{repositoryPrefix + "libs/retriever-testkit/outlinestub"}}},
+		{"the root imports the test kit", sourceFile{dir: wiringDir, name: "wiring.go", imports: []string{repositoryPrefix + "libs/go-retriever-testkit/outlinestub"}}},
 		{"the MCP server reads the clock", sourceFile{dir: mcpDir, name: "server.go", clockRefs: []string{"server.go:1:1"}}},
 		{"the CLI starts a process", sourceFile{dir: cliDir, name: "cli.go", imports: []string{"os/exec"}}},
 		{"the spec loader reads the disk", sourceFile{dir: specsDir, name: "connectors.go", imports: []string{"os"}}},

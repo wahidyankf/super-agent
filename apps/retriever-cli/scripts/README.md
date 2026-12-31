@@ -1,8 +1,8 @@
 # scripts
 
 The build and coverage files of the app. The shared coverage gate is not here: it is
-[go-coverage-gate.sh](../../../scripts/go-coverage-gate.sh), at the repository root, and the app's `test:unit` and
-`test:coverage` targets run it from the module root.
+[go-coverage-gate.sh](../../../scripts/go-coverage-gate.sh), at the repository root, and the app's `test:unit` target
+runs it from the module root.
 
 - [build-release.sh](./build-release.sh) builds the four platform archives and `SHA256SUMS` for one annotated tag. It
   backs the `build:release` target.

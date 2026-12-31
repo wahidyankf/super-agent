@@ -697,27 +697,31 @@ extensions:
         path: apps/retriever-cli
         kind: app
         stacks: [golang]
-      retriever-contract:
-        path: libs/retriever-contract
+      go-retriever-contract:
+        path: libs/go-retriever-contract
         kind: contract
         stacks: [golang]
-      retriever-runtime:
-        path: libs/retriever-runtime
+      go-retriever-runtime:
+        path: libs/go-retriever-runtime
         kind: runtime
         stacks: [golang]
-      retriever-testkit:
-        path: libs/retriever-testkit
+      go-retriever-testkit:
+        path: libs/go-retriever-testkit
         kind: testkit
         stacks: [golang]
-      retriever-connector-kiwi:
-        path: libs/retriever-connector-kiwi
+      go-retriever-connector-kiwi:
+        path: libs/go-retriever-connector-kiwi
         kind: connector
         stacks: [golang]
-      retriever-spec:
-        path: libs/retriever-spec
+      go-retriever-spec:
+        path: libs/go-retriever-spec
         kind: spec
         stacks: [golang]
-      retriever-engine:
-        path: libs/retriever-engine
+      go-retriever-engine:
+        path: libs/go-retriever-engine
         kind: engine
+        stacks: [golang]
+      go-retriever-plugin:
+        path: libs/go-retriever-plugin
+        kind: plugin
         stacks: [golang]

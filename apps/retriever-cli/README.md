@@ -50,7 +50,6 @@ Run each target from the repository root with `pnpm exec nx run retriever-cli:<t
 - `test:conformance`: runs the conformance and architecture tests, with the `integration` tag.
 - `test:behaviour:coverage`: runs `./rhino behaviour coverage validate` from the repository root, which checks that each
   scenario of `specs/behaviours` has its bindings or a justified exemption.
-- `test:coverage`: runs the coverage gate on its own.
 - `test:quick`: runs `typecheck`, `lint`, `test:unit`, and `test:behaviour:coverage`, in order.
 - `deps:audit`: runs `govulncheck`, which reads the Go vulnerability database and needs the network.
 - `build:release`: builds the release archives and `SHA256SUMS` for the annotated tag named by `RELEASE_VERSION`, into

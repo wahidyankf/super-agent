@@ -261,7 +261,7 @@ func TestOnlyThePluginModuleImportsExec(t *testing.T) {
 				continue
 			}
 			for _, imp := range src.imports {
-				if imp == "os/exec" && dir != "libs/retriever-plugin" {
+				if imp == "os/exec" && dir != "libs/go-retriever-plugin" {
 					rel, err := filepath.Rel(repoRoot, src.path)
 					if err != nil {
 						t.Fatalf("relative path of %s: %v", src.path, err)

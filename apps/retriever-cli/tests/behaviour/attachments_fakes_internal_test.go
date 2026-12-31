@@ -7,8 +7,8 @@ import (
 	"path"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
 // memAttachFiles is the attachment disk of the in-memory level. It keeps the files in the memory tree of the backend. A name

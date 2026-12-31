@@ -8,10 +8,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/catalog"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/envfile"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/markdownfiles"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/catalog"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/markdownfiles"
 )
 
 // The functions in this file are the only place the real disk and the process environment reach the libraries. A

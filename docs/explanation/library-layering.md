@@ -26,11 +26,11 @@ repository. An arrow in the diagram points from the importer to the module it im
 flowchart TD
     accTitle: Library layers and import arrows
     accDescr: The app imports the runtime and Kiwi connector, which import the contract. Tests import the testkit.
-    cli["retriever-cli (the app)"] --> runtime["retriever-runtime"]
-    cli --> kiwi["retriever-connector-kiwi"]
-    runtime --> contract["retriever-contract"]
+    cli["retriever-cli (the app)"] --> runtime["go-retriever-runtime"]
+    cli --> kiwi["go-retriever-connector-kiwi"]
+    runtime --> contract["go-retriever-contract"]
     kiwi --> contract
-    testkit["retriever-testkit"] -->|production code| contract
+    testkit["go-retriever-testkit"] -->|production code| contract
     tests["tests of the app, the runtime,<br/>and the connectors"] -->|test code only| testkit
     classDef default fill:#0173B2,stroke:#000000,color:#FFFFFF
 ```
@@ -45,16 +45,16 @@ out to keep it readable.
 
 ## Who may import whom
 
-| Module                    | Production code may import                | Test code may also import  |
-| ------------------------- | ----------------------------------------- | -------------------------- |
-| `retriever-contract`      | nothing in this repository                | nothing in this repository |
-| `retriever-runtime`       | `retriever-contract`                      | `retriever-testkit`        |
-| `retriever-connector-*`   | `retriever-contract`                      | `retriever-testkit`        |
-| `retriever-testkit`       | `retriever-contract`                      | nothing else               |
-| `retriever-spec`          | `retriever-contract`                      | `retriever-testkit`        |
-| `retriever-engine`        | `retriever-contract`, `retriever-spec`    | `retriever-testkit`        |
-| `retriever-plugin`        | `retriever-contract`                      | `retriever-testkit`        |
-| `retriever-cli` (the app) | `retriever-contract`, runtime, connectors | `retriever-testkit`        |
+| Module                     | Production code may import                   | Test code may also import  |
+| -------------------------- | -------------------------------------------- | -------------------------- |
+| `go-retriever-contract`    | nothing in this repository                   | nothing in this repository |
+| `go-retriever-runtime`     | `go-retriever-contract`                      | `go-retriever-testkit`     |
+| `go-retriever-connector-*` | `go-retriever-contract`                      | `go-retriever-testkit`     |
+| `go-retriever-testkit`     | `go-retriever-contract`                      | nothing else               |
+| `go-retriever-spec`        | `go-retriever-contract`                      | `go-retriever-testkit`     |
+| `go-retriever-engine`      | `go-retriever-contract`, `go-retriever-spec` | `go-retriever-testkit`     |
+| `go-retriever-plugin`      | `go-retriever-contract`                      | `go-retriever-testkit`     |
+| `retriever-cli` (the app)  | `go-retriever-contract`, runtime, connectors | `go-retriever-testkit`     |
 
 These rules follow from them:
 
@@ -71,7 +71,7 @@ These rules follow from them:
   file, no environment variable, and no process. The key and the clock reach it through ports.
 - The plugin is the one module whose production code imports `os/exec`: it starts the only child processes of the
   tool, one per plugin call. No other module imports it, and the architecture test fails on any new production
-  import outside `libs/retriever-plugin`.
+  import outside `libs/go-retriever-plugin`.
 
 Third-party modules sit outside these rules. The runtime uses `go.yaml.in/yaml/v3` to parse the catalog, for example.
 

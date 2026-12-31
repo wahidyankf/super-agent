@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine/replay"
-	spec "github.com/wahidyankf/super-agent/libs/retriever-spec"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay"
+	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
 const exampleWiki = `version: 1

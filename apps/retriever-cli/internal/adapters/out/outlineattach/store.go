@@ -22,8 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
 // DefaultTimeout bounds one request of the attachment flow when the caller names no timeout. A send of a 25 MiB file

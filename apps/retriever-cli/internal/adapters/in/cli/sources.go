@@ -4,8 +4,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/sources"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
 // sourcesList prints the configured sources that match --kind and --tag. The tag filter is one comma-separated

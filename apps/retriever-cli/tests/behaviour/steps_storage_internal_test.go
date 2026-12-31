@@ -6,7 +6,7 @@ import (
 
 	"github.com/cucumber/godog"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-testkit/outlinestub"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/outlinestub"
 )
 
 // registerStorageSteps registers the steps of the storage host of a download: the redirect to it, its answers, and what it received.

@@ -5,7 +5,7 @@ package host
 import (
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 )
 
 // TestOpenersBuildTheReadersWithoutReadingTheDisk checks the real openers on absolute paths. Building a reader or a loader

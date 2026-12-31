@@ -6,7 +6,7 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 )
 
 // Clock is the clock of the process. The engine uses it for the time limit of each request and for the waits between

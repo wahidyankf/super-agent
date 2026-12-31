@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-engine/engine"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 
 	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/tests/specstub"

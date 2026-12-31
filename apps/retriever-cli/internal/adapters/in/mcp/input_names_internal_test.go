@@ -3,8 +3,8 @@ package mcp
 import (
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/sources"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
 // TestEveryGeneratedInputMapsBackToItsCatalogName covers finding F4: each snake_case input the model sees is advertised

@@ -7,8 +7,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	plugin "github.com/wahidyankf/super-agent/libs/retriever-plugin"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 )
 
 // errNotConfigured reports a command whose collaborator the composition root did not supply.

@@ -49,6 +49,6 @@ working directory and the process environment.
   `tests/specstub`. It is tagged `integration`, so the unit and end-to-end builds never import the stub.
 - `suite_internal_test.go`, `unit_suite_internal_test.go`, `integration_suite_internal_test.go`,
   `e2e_suite_internal_test.go`: the suite entry points.
-- The stub servers come from [libs/retriever-testkit](../../../../libs/retriever-testkit/README.md). The synthetic
+- The stub servers come from [libs/go-retriever-testkit](../../../../libs/go-retriever-testkit/README.md). The synthetic
   Outline replies for the write and admin methods are in
-  [synthetic/](../../../../libs/retriever-testkit/synthetic/README.md).
+  [synthetic/](../../../../libs/go-retriever-testkit/synthetic/README.md).

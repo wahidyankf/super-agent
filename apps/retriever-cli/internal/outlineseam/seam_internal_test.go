@@ -14,7 +14,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 )
 
 // detReader is a deterministic io.Reader for test key material. Its bytes are the SHA-256 of a counter, so a test that

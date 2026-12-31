@@ -12,12 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/operations"
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/configpaths"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/sources"
-	"github.com/wahidyankf/super-agent/libs/retriever-runtime/specfolder"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/configpaths"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/specfolder"
 )
 
 // Version is the retriever release printed by --version.

@@ -7,10 +7,10 @@ in the repository's standards. The repository-wide gate list is in [Quality gate
 ## Targets
 
 Each Nx project has its own targets, and each runs in its module's folder. The app is `retriever-cli`, in
-`apps/retriever-cli`. The seven libraries are `retriever-contract`, `retriever-runtime`, `retriever-testkit`,
-`retriever-connector-kiwi`, `retriever-spec`, `retriever-engine`, and `retriever-plugin`, in their folders under
-`libs/`. Pull request 17 retired `retriever-connector-outline`, and pull request 39 retired `retriever-connector-jira`;
-each removed its directory. The targets below come from each `project.json`.
+`apps/retriever-cli`. The seven libraries are `go-retriever-contract`, `go-retriever-runtime`, `go-retriever-testkit`,
+`go-retriever-connector-kiwi`, `go-retriever-spec`, `go-retriever-engine`, and `go-retriever-plugin`, in their folders
+under `libs/`. Pull request 17 retired `retriever-connector-outline`, and pull request 39 retired
+`retriever-connector-jira`; each removed its directory. The targets below come from each `project.json`.
 
 ### App targets (`retriever-cli`)
 
@@ -29,7 +29,6 @@ each removed its directory. The targets below come from each `project.json`.
 | `test:e2e`                | `go test -count=1 -timeout 20m -tags e2e ./tests/behaviour/...`; builds the binary first              |
 | `test:conformance`        | `go test -count=1 -tags integration ./tests/conformance/... ./tests/architecture/...`                 |
 | `test:behaviour:coverage` | `./rhino behaviour coverage validate`; see [Behaviour check](#behaviour-check)                        |
-| `test:coverage`           | `sh ../../scripts/go-coverage-gate.sh`, the gate without its self-test or skip check                  |
 | `deps:audit`              | `go tool govulncheck ./...`, which reads vuln.go.dev and needs the network                            |
 
 The skip check fails when a `_test.go` file under `internal`, `cmd`, or `tests` calls `.Skip(`.
@@ -45,9 +44,9 @@ The `lint` target of every module runs five checks, in order, from the module ro
 
 ### Library targets
 
-Every library has the same targets, except that `retriever-contract` and `retriever-spec` declare no `test:integration`:
-they have no integration-tagged test. Each runs the static behaviour check, `test:behaviour:coverage`. None runs
-`test:conformance` or `test:e2e`.
+Every library has the same targets, except that `go-retriever-contract` and `go-retriever-spec` declare no
+`test:integration`: they have no integration-tagged test. Each runs the static behaviour check,
+`test:behaviour:coverage`. None runs `test:conformance` or `test:e2e`.
 
 | Target                    | Runs                                                                                                  |
 | ------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -60,7 +59,6 @@ they have no integration-tagged test. Each runs the static behaviour check, `tes
 | `test:unit`               | skip check, then the coverage gate with `COVERAGE_PACKAGES='./...'`                                   |
 | `test:quick`              | `typecheck`, `lint`, `test:unit`, then `test:behaviour:coverage`                                      |
 | `test:integration`        | `go test -count=1 -tags integration ./...`                                                            |
-| `test:coverage`           | the coverage gate with `COVERAGE_PACKAGES='./...'`, without the skip check                            |
 | `test:behaviour:coverage` | `./rhino behaviour coverage validate` from the repository root                                        |
 | `deps:audit`              | `go tool govulncheck ./...`, which reads vuln.go.dev and needs the network                            |
 
@@ -237,7 +235,7 @@ command that prints its mapped document, which needs a source that answers over 
 The unit level answers from the replay stubs in memory. The integration level answers from the loopback stub. The
 end-to-end level runs the built binary and cannot count requests to a source, so its check for "no request" holds when
 the error names no network failure. A developer detail is a plain test, not a scenario. Examples are the folder
-listing in `libs/retriever-runtime/specfolder` and the composition-root wiring in `internal/wiring`.
+listing in `libs/go-retriever-runtime/specfolder` and the composition-root wiring in `internal/wiring`.
 
 ## CI runs
 

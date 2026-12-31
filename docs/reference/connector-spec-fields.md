@@ -11,11 +11,11 @@ tags:
 
 # Connector spec fields
 
-**Status: as built in `libs/retriever-spec`.** The module checks a document against the JSON Schema
-[connector-spec-v1.schema.json](../../libs/retriever-spec/schema/connector-spec-v1.schema.json), then against the rules
-that a schema cannot state. The `retriever` command loads each spec of its connectors folder through this module, and the
-[connector engine](./connector-engine.md) runs it. The reasons are in
-[ADR 001](../explanation/decisions/001-user-defined-connectors-and-profiles.md).
+**Status: as built in `libs/go-retriever-spec`.** The module checks a document against the JSON Schema
+[connector-spec-v1.schema.json](../../libs/go-retriever-spec/schema/connector-spec-v1.schema.json), then against the
+rules that a schema cannot state. The `retriever` command loads each spec of its connectors folder through this module,
+and the [connector engine](./connector-engine.md) runs it. The reasons are in [ADR
+001](../explanation/decisions/001-user-defined-connectors-and-profiles.md).
 
 A spec is one YAML document of at most 256 KiB. It holds names and rules, never a value. An unknown field is an error.
 The reader refuses an alias, an anchor, a repeated field name, a tag other than the plain forms of text, number,
@@ -119,7 +119,7 @@ operation are refused at load. The engine sends the query pair under the alias, 
 page-all query keys.
 
 `resolve` turns a name into an ID before a write. It names a read operation of the same spec and one of its response
-fields. The spec module checks those names. The engine, in `libs/retriever-engine`, runs the read once, with the name
+fields. The spec module checks those names. The engine, in `libs/go-retriever-engine`, runs the read once, with the name
 under the parameter of the field's own name when the read declares one. It matches the entries whose field equals the
 name exactly, and it sends the write only when exactly one entry matches. Its `id` field is the ID. The read must be an
 unpaged list. A name that matches zero or two entries fails with `retriever.<kind>.unresolved_name`. This replaces the
@@ -408,7 +408,7 @@ file reports `retriever.connector.spec_pin_mismatch`, and a connectors folder th
 reports `retriever.connector.folder_unavailable`. A plugin whose bytes differ from its pin reports
 `retriever.connector.plugin_pin_mismatch` with no process started, a refused plugin reply reports
 `retriever.connector.plugin_protocol`, and a plugin that cannot start reports
-`retriever.connector.plugin_start_failed`; `retriever-plugin` defines all three. Runtime failures use `retriever.<kind>.<reason>` with the reasons of the
+`retriever.connector.plugin_start_failed`; `go-retriever-plugin` defines all three. Runtime failures use `retriever.<kind>.<reason>` with the reasons of the
 [error codes](./retriever-cli-json-schemas.md#error-codes). A write whose outcome is unknown uses
 `write_outcome_unknown`, which exits 2 and is never retried. Exit statuses follow the
 [exit-code contract](./retriever-cli-exit-codes.md).

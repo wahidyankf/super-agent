@@ -5,7 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 
-	plugin "github.com/wahidyankf/super-agent/libs/retriever-plugin"
+	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 )
 
 // memPrivateDir is the private folder of the unit level's plugin calls. The in-memory tree keeps no removal, so the copy

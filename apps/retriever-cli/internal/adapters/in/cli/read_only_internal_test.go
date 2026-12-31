@@ -3,7 +3,7 @@ package cli
 import (
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 )
 
 // TestReadOnlyRefusalHasItsCodeExitStatusAndNoRetry checks the failure of a write in read-only mode: its code names the

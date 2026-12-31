@@ -24,14 +24,14 @@ const (
 //
 //nolint:gochecknoglobals // a read-only fixture table the tests share; nothing assigns it after package load.
 var moduleKinds = map[string]string{
-	"apps/retriever-cli":            kindApp,
-	"libs/retriever-contract":       kindContract,
-	"libs/retriever-runtime":        kindRuntime,
-	"libs/retriever-testkit":        kindTestkit,
-	"libs/retriever-connector-kiwi": kindConnector,
-	"libs/retriever-spec":           kindSpec,
-	"libs/retriever-engine":         kindEngine,
-	"libs/retriever-plugin":         kindPlugin,
+	"apps/retriever-cli":               kindApp,
+	"libs/go-retriever-contract":       kindContract,
+	"libs/go-retriever-runtime":        kindRuntime,
+	"libs/go-retriever-testkit":        kindTestkit,
+	"libs/go-retriever-connector-kiwi": kindConnector,
+	"libs/go-retriever-spec":           kindSpec,
+	"libs/go-retriever-engine":         kindEngine,
+	"libs/go-retriever-plugin":         kindPlugin,
 }
 
 // engineDirs are the directories whose production code is the engine. The engine speaks HTTP, so it may import the
@@ -39,7 +39,7 @@ var moduleKinds = map[string]string{
 //
 //nolint:gochecknoglobals // a read-only fixture table the tests share; nothing assigns it after package load.
 var engineDirs = []string{
-	"libs/retriever-engine",
+	"libs/go-retriever-engine",
 }
 
 // engineForbiddenStd are the standard-library packages that the engine may not import: the file system, the working
@@ -65,9 +65,9 @@ func engineEffectViolation(importPath string) bool {
 //
 //nolint:gochecknoglobals // a read-only fixture table the tests share; nothing assigns it after package load.
 var pureDirs = []string{
-	"libs/retriever-contract",
-	"libs/retriever-runtime/sources",
-	"libs/retriever-spec",
+	"libs/go-retriever-contract",
+	"libs/go-retriever-runtime/sources",
+	"libs/go-retriever-spec",
 }
 
 // effectfulStd are the standard-library packages that reach the world outside the process: the network, the file system,

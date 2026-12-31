@@ -3,7 +3,7 @@
 package behaviour
 
 import (
-	"github.com/wahidyankf/super-agent/libs/retriever-contract/ports"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 
 	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
 )
