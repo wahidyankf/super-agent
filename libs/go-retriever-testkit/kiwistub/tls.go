@@ -38,16 +38,27 @@ func WithListener(listen func(network, address string) (net.Listener, error)) Op
 	return func(s *Stub) { s.sys.listen = listen }
 }
 
+// WithCertificateClock sets the clock that dates the certificate of Start, apart from the clock that stamps each request.
+// A client that verifies at that clock then accepts the certificate, while the requests keep the stamps of WithClock.
+// Without the option the certificate is dated by the clock of WithClock.
+func WithCertificateClock(now func() time.Time) Option {
+	return func(s *Stub) { s.certNow = now }
+}
+
 // makeCertificate returns a self-signed certificate valid for CatalogHosts and the loopback addresses, with its parsed
-// leaf. Its validity starts an hour before the stub's clock and lasts a year. The certificate is its own trust root, so
-// the leaf is the CA that a client trusts. The serial is fixed because the stub makes one certificate with its own key,
-// and only that stub trusts it.
+// leaf. Its validity starts an hour before the certificate clock and lasts a year. The certificate is its own trust
+// root, so the leaf is the CA that a client trusts. The serial is fixed because the stub makes one certificate with its
+// own key, and only that stub trusts it.
 func (s *Stub) makeCertificate() (tls.Certificate, *x509.Certificate, error) {
 	key, err := s.sys.genKey(elliptic.P256(), s.sys.random)
 	if err != nil {
 		return tls.Certificate{}, nil, err
 	}
-	now := s.sys.now()
+	dated := s.sys.now
+	if s.certNow != nil {
+		dated = s.certNow
+	}
+	now := dated()
 	template := &x509.Certificate{
 		SerialNumber:          big.NewInt(1),
 		Subject:               pkix.Name{CommonName: "kiwistub"},

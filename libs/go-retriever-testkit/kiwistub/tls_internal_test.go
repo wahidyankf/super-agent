@@ -81,6 +81,41 @@ func TestStartListensOnTheLoopbackAndCertifiesTheCatalog(t *testing.T) {
 	}
 }
 
+// TestStartWithACertificateClockDatesTheCertificateApartFromTheRequestStamps checks a stub with two clocks, as a test uses
+// whose client verifies at another clock than its requests are stamped by: the certificate is dated by the clock of
+// WithCertificateClock, and a request is stamped by the clock of WithClock, whichever option comes first.
+func TestStartWithACertificateClockDatesTheCertificateApartFromTheRequestStamps(t *testing.T) {
+	t.Parallel()
+
+	certNow := fixedNow.Add(-48 * time.Hour)
+	certClock := func() time.Time { return certNow }
+	cases := []struct {
+		name string
+		opts []Option
+	}{
+		{"the certificate clock after the clock", []Option{WithClock(fixedClock), WithCertificateClock(certClock)}},
+		{"the certificate clock before the clock", []Option{WithCertificateClock(certClock), WithClock(fixedClock)}},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			stub := New(testKey, append([]Option{WithDataset(fixture()), WithRandom(&detReader{})}, testCase.opts...)...)
+			startFake(t, stub)
+			t.Cleanup(func() { stub.Close() })
+
+			leaf := parseCAPEM(t, stub.CAPEM())
+			if !leaf.NotBefore.Equal(certNow.Add(-time.Hour)) || !leaf.NotAfter.Equal(certNow.Add(365*24*time.Hour)) {
+				t.Fatalf("validity = %v to %v, want an hour before and a year after the certificate clock", leaf.NotBefore, leaf.NotAfter)
+			}
+			stub.answer(http.MethodPost, Endpoint, "kiwi.example.test", "Bearer "+testKey, []byte("{}"))
+			if got := stub.Requests()[0].At; !got.Equal(fixedNow) {
+				t.Fatalf("recorded At = %v, want the clock of WithClock %v", got, fixedNow)
+			}
+		})
+	}
+}
+
 // TestStartRefusesWhenAStepFails checks that each failing step returns its error, and that nothing is left started.
 func TestStartRefusesWhenAStepFails(t *testing.T) {
 	t.Parallel()

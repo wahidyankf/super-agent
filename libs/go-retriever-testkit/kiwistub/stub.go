@@ -202,6 +202,9 @@ type Stub struct {
 	// holdHook runs once for each held socket request, before the wait. Nil means no hook.
 	holdHook func()
 
+	// certNow dates the certificate of Start. Nil means the clock of the stub, sys.now.
+	certNow func() time.Time
+
 	// Start sets these three: the HTTP server, its base URL, and the leaf certificate that the CA file holds.
 	server *http.Server
 	url    string
@@ -234,8 +237,8 @@ func WithDataset(d Dataset) Option {
 	return func(s *Stub) { s.data = d }
 }
 
-// WithClock sets the clock that stamps each request and dates the TLS certificate. The unit level passes its fake clock,
-// so pacing is seen without a real wait. The default is time.Now.
+// WithClock sets the clock that stamps each request and, without WithCertificateClock, dates the TLS certificate. The
+// unit level passes its fake clock, so pacing is seen without a real wait. The default is time.Now.
 func WithClock(now func() time.Time) Option {
 	return func(s *Stub) { s.sys.now = now }
 }

@@ -38,6 +38,13 @@ upgrade.
   the CLI module, so no caller outside it is affected. Their base address rule is checked by the configuration
   adapter, in `internal/adapters/out/host/seams.go`, before the wiring builds the client.
 
+### Added
+
+- The Kiwi stub takes `kiwistub.WithCertificateClock`, as the Outline stub does, so a test can stamp requests on a fake
+  clock and date the TLS certificate from the clock its client verifies at. Without the option, `WithClock` still dates
+  the certificate. The `retriever` behaviour tests use it: their disk levels dated certificates from a fixed 2026
+  instant, which expired on 1 January 2027.
+
 ### Changed
 
 - Go: the minimum Go of every module rises from 1.27.0 to 1.27.5. Each `go.mod`, and `go.work`, declares `go 1.27.5`

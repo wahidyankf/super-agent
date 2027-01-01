@@ -84,8 +84,9 @@ type backend interface { //nolint:interfacebloat // the one seam between the sce
 	seamClient(c *http.Client) *http.Client
 	// httpClient returns the client a scenario uses to query the served endpoint.
 	httpClient() *http.Client
-	// clockOf returns the clock a stub dates its certificate and replies with, given the scenario clock.
-	clockOf(c *fakeClock) func() time.Time
+	// certificateClock returns the clock a stub dates its certificate with, given the scenario clock. It is the clock that
+	// the client of the level verifies with, which is not always the clock that stamps the requests.
+	certificateClock(c *fakeClock) func() time.Time
 }
 
 // errNoProcess is the error of a process at a level that runs commands in this process.
@@ -351,5 +352,5 @@ func (m *memoryBackend) seamClient(c *http.Client) *http.Client { return m.net.s
 // httpClient returns a client that dials only the in-memory network.
 func (m *memoryBackend) httpClient() *http.Client { return m.net.client() }
 
-// clockOf returns the scenario clock, which the in-memory level uses for every stub.
-func (m *memoryBackend) clockOf(c *fakeClock) func() time.Time { return c.Now }
+// certificateClock returns the scenario clock: the client of the in-memory level verifies at it.
+func (m *memoryBackend) certificateClock(c *fakeClock) func() time.Time { return c.Now }
