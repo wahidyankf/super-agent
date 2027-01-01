@@ -5,18 +5,18 @@
 set -euo pipefail
 
 if [[ "$#" -ne 1 ]]; then
-  printf '[public-safety] blocked scan-error commit-message adapter needs one typed message\n' >&2
-  exit 2
+	printf '[public-safety] blocked scan-error commit-message adapter needs one typed message\n' >&2
+	exit 2
 fi
 
 case "${RHINO_GATE_SURFACE:-}" in
 commit-msg) leaf_surface=commit ;;
 pull-request) leaf_surface=pull-request ;;
 *)
-  printf '[public-safety] blocked scan-error RHINO_GATE_SURFACE is not a message surface\n' >&2
-  exit 2
-  ;;
+	printf '[public-safety] blocked scan-error RHINO_GATE_SURFACE is not a message surface\n' >&2
+	exit 2
+	;;
 esac
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-exec "$here/outbound-preflight.sh" --surface "$leaf_surface" --text "$1"
+exec "${here}/outbound-preflight.sh" --surface "${leaf_surface}" --text "$1"
