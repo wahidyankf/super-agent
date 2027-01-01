@@ -10,20 +10,12 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/configpaths"
 )
 
-// isolatedEnv points HOME at home and clears the variables the rules read, so the run sees only what the test sets.
-func isolatedEnv(t *testing.T, home string) {
-	t.Helper()
-	t.Setenv("HOME", home)
-	for _, name := range []string{"XDG_CONFIG_HOME", "RETRIEVER_CATALOG", "RETRIEVER_ENV_FILE", "RETRIEVER_PROFILE"} {
-		unsetEnv(t, name)
-	}
-}
-
-// realInputs returns the resolver inputs over the real environment, working directory, and file metadata. Each check
-// follows no symbolic link, so a link is seen as a link.
-func realInputs() configpaths.Inputs {
+// realInputs returns the resolver inputs over the real working directory and file metadata. The variables are the ones of
+// env and no others, so no variable of the caller's environment reaches the resolver. Each check follows no symbolic
+// link, so a link is seen as a link.
+func realInputs(env map[string]string) configpaths.Inputs {
 	return configpaths.Inputs{
-		Getenv: os.Getenv,
+		Getenv: func(name string) string { return env[name] },
 		Getwd:  os.Getwd,
 		Exists: func(path string) bool {
 			info, err := os.Lstat(path)
@@ -70,15 +62,15 @@ func TestTheFirstRuleThatAppliesSetsTheCatalogPath(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			home := t.TempDir()
 			workDir := t.TempDir()
-			isolatedEnv(t, home)
 			t.Chdir(workDir)
+			env := map[string]string{"HOME": home}
 			if testCase.env != "" {
-				t.Setenv("RETRIEVER_CATALOG", testCase.env)
+				env["RETRIEVER_CATALOG"] = testCase.env
 			}
 			if testCase.atCwd {
 				writeFiles(t, workDir, map[string]string{"sources.yml": outlineDocsYAML})
 			}
-			in := realInputs()
+			in := realInputs(env)
 			in.CatalogFlag = testCase.flag
 			paths, err := configpaths.Resolve(in)
 			if err != nil {
@@ -93,16 +85,16 @@ func TestTheFirstRuleThatAppliesSetsTheCatalogPath(t *testing.T) {
 
 // @scenario specs/libs/go-retriever-runtime/behaviours/config-paths.feature: A profile flag wins over the profile variable
 func TestAProfileFlagWinsOverTheProfileVariable(t *testing.T) {
+	t.Parallel()
+
 	home := t.TempDir()
-	isolatedEnv(t, home)
 	profiles := filepath.Join(home, ".config", "retriever", "profiles")
 	for _, name := range []string{"work", "home"} {
 		if err := os.MkdirAll(filepath.Join(profiles, name), 0o750); err != nil {
 			t.Fatalf("make profile %s: %v", name, err)
 		}
 	}
-	t.Setenv("RETRIEVER_PROFILE", "home")
-	in := realInputs()
+	in := realInputs(map[string]string{"HOME": home, "RETRIEVER_PROFILE": "home"})
 	in.ProfileFlag = "work"
 	paths, err := configpaths.Resolve(in)
 	if err != nil {
@@ -117,11 +109,10 @@ func TestAProfileFlagWinsOverTheProfileVariable(t *testing.T) {
 }
 
 // @scenario specs/libs/go-retriever-runtime/behaviours/config-paths.feature: A profile folder that is a symbolic link is refused
-//
-//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestAProfileFolderThatIsASymbolicLinkIsRefused(t *testing.T) {
+	t.Parallel()
+
 	home := t.TempDir()
-	isolatedEnv(t, home)
 	profiles := filepath.Join(home, ".config", "retriever", "profiles")
 	target := t.TempDir()
 	if err := os.MkdirAll(profiles, 0o750); err != nil {
@@ -130,7 +121,7 @@ func TestAProfileFolderThatIsASymbolicLinkIsRefused(t *testing.T) {
 	if err := os.Symlink(target, filepath.Join(profiles, "work")); err != nil {
 		t.Fatalf("symlink: %v", err)
 	}
-	in := realInputs()
+	in := realInputs(map[string]string{"HOME": home})
 	in.ProfileFlag = "work"
 	_, err := configpaths.Resolve(in)
 	wantContains(t, err, "the profile folder is a symbolic link, which is refused")

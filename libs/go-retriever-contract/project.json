@@ -11,7 +11,14 @@
         "cwd": "libs/go-retriever-contract"
       },
       "cache": true,
-      "inputs": ["{projectRoot}/**/*.go", "{projectRoot}/go.mod", "{projectRoot}/go.sum"]
+      "inputs": [
+        "{projectRoot}/**/*.go",
+        "{projectRoot}/go.mod",
+        "{projectRoot}/go.sum",
+        "{projectRoot}/.golangci.yml",
+        "{workspaceRoot}/go.work",
+        "{workspaceRoot}/go.work.sum"
+      ]
     },
     "typecheck": {
       "executor": "nx:run-commands",
@@ -62,7 +69,8 @@
         "{projectRoot}/scripts/**",
         "{projectRoot}/go.mod",
         "{projectRoot}/go.sum",
-        "{workspaceRoot}/scripts/go-coverage-gate.sh"
+        "{workspaceRoot}/scripts/go-coverage-gate.sh",
+        "{workspaceRoot}/specs/**"
       ]
     },
     "format": {
@@ -103,7 +111,23 @@
         "forwardAllArgs": false
       },
       "cache": true,
-      "inputs": ["{projectRoot}/**/*.go", "{projectRoot}/go.mod", "{projectRoot}/go.sum"]
+      "inputs": [
+        "{projectRoot}/**/*.go",
+        "{projectRoot}/go.mod",
+        "{projectRoot}/go.sum",
+        "{projectRoot}/.golangci.yml",
+        "{projectRoot}/scripts/**",
+        "{workspaceRoot}/go.work",
+        "{workspaceRoot}/go.work.sum",
+        "{workspaceRoot}/scripts/go-coverage-gate.sh",
+        "{workspaceRoot}/scripts/go-coverage-gate_test.sh",
+        "{workspaceRoot}/scripts/go-placeholder-check.sh",
+        "{workspaceRoot}/specs/**",
+        "{workspaceRoot}/repo-config.yml",
+        "{workspaceRoot}/rhino",
+        "{workspaceRoot}/apps/**/*.go",
+        "{workspaceRoot}/libs/**/*.go"
+      ]
     }
   },
   "tags": ["type:contract", "lang:go", "domain:retriever"],

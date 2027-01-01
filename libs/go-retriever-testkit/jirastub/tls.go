@@ -1,6 +1,7 @@
 package jirastub
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -34,7 +35,8 @@ var stubCertificate = sync.OnceValues(produceStubCertificate)
 //
 //nolint:gochecknoglobals // a test seam: a unit test replaces it to reach a failure path without the real effect
 var listenLoopback = func() (net.Listener, error) {
-	return net.Listen("tcp", "127.0.0.1:0")
+	var lc net.ListenConfig
+	return lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
 }
 
 // stubClock is the clock that dates the process certificate. A unit test replaces it, so the certificate is dated without

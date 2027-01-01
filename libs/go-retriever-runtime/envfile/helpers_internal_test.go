@@ -40,19 +40,11 @@ func mustSymlink(t *testing.T, target, link string) {
 	}
 }
 
-// unsetEnv removes a process variable for the rest of the test. t.Setenv restores the original value afterwards.
-func unsetEnv(t *testing.T, name string) {
+// newCredentials builds Credentials over root, with the variables of values as the only environment, and fails the test
+// when the root is refused.
+func newCredentials(t *testing.T, root string, values map[string]string) *Credentials {
 	t.Helper()
-	t.Setenv(name, "")
-	if err := os.Unsetenv(name); err != nil {
-		t.Fatalf("unset %s: %v", name, err)
-	}
-}
-
-// newCredentials builds Credentials over root and fails the test when the root is refused.
-func newCredentials(t *testing.T, root string) *Credentials {
-	t.Helper()
-	c, err := newReal(filepath.Join(root, envFileName))
+	c, err := newReal(filepath.Join(root, envFileName), values)
 	if err != nil {
 		t.Fatalf("New(%q): %v", root, err)
 	}

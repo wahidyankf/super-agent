@@ -28,8 +28,8 @@ minimum="${COVERAGE_MINIMUM:-99}"
 test_timeout="${GO_TEST_TIMEOUT:-20m}"
 root="${COVERAGE_ROOT:-$(pwd)}"
 packages="${COVERAGE_PACKAGES:-./internal/... ./cmd/...}"
-exclusions="${COVERAGE_EXCLUSIONS:-$root/scripts/coverage-exclusions.tsv}"
-cd "$root"
+exclusions="${COVERAGE_EXCLUSIONS:-${root}/scripts/coverage-exclusions.tsv}"
+cd "${root}"
 
 problems=0
 fail() {
@@ -40,58 +40,63 @@ fail() {
 # check_exclusions reads the exclusion file. Each line is kind, path, and reason, separated by tabs. A tab is a field
 # separator for read, so an empty reason field leaves reason empty, and the line fails the reason check.
 check_exclusions() {
-	if [ ! -f "$exclusions" ]; then
-		fail "the exclusion file $exclusions is missing"
+	if test ! -f "${exclusions}"; then
+		fail "the exclusion file ${exclusions} is missing"
 		return 0
 	fi
 	line_no=0
-	while IFS='	' read -r kind path reason extra || [ -n "${kind:-}" ]; do
+	while IFS='	' read -r kind path reason extra || test -n "${kind:-}"; do
 		line_no=$((line_no + 1))
-		case "$kind" in
+		case "${kind}" in
 		'' | '#'*) continue ;;
+		*) ;;
 		esac
-		where="$exclusions:$line_no"
-		case "$kind" in
+		where="${exclusions}:${line_no}"
+		case "${kind}" in
 		generated) ;;
 		*)
-			fail "$where: kind '$kind' is not allowed; only generated may be excluded"
+			fail "${where}: kind '${kind}' is not allowed; only generated may be excluded"
 			continue
 			;;
 		esac
-		if [ -n "${extra:-}" ]; then
-			fail "$where: an entry has four fields; the form is kind, path, reason"
+		if test -n "${extra:-}"; then
+			fail "${where}: an entry has four fields; the form is kind, path, reason"
 			continue
 		fi
-		if [ -z "$(printf '%s' "${reason:-}" | tr -d ' ')" ]; then
-			fail "$where: $path has no reason; each exclusion needs its reason in the third field"
+		trimmed=$(printf '%s' "${reason:-}" | tr -d ' ' || true)
+		if test -z "${trimmed}"; then
+			fail "${where}: ${path} has no reason; each exclusion needs its reason in the third field"
 			continue
 		fi
-		case "$path" in
+		case "${path}" in
 		'' | /* | *..* | *'*'* | *'?'* | *'['*)
-			fail "$where: '$path' is not a plain relative path; a path pattern is never an exclusion"
+			fail "${where}: '${path}' is not a plain relative path; a path pattern is never an exclusion"
 			continue
 			;;
+		*) ;;
 		esac
-		case "$kind" in
+		case "${kind}" in
 		generated)
-			case "$path" in
+			case "${path}" in
 			*.go) ;;
 			*)
-				fail "$where: generated entry $path is not a Go file"
+				fail "${where}: generated entry ${path} is not a Go file"
 				continue
 				;;
 			esac
-			if [ ! -f "$path" ]; then
-				fail "$where: $path does not exist"
+			if test ! -f "${path}"; then
+				fail "${where}: ${path} does not exist"
 				continue
 			fi
 			# Go's convention: the generated-code line must come before the package clause.
-			if ! sed '/^package /q' "$path" | grep -q '^// Code generated .* DO NOT EDIT\.$'; then
-				fail "$where: $path has no 'Code generated ... DO NOT EDIT.' header before its package clause, so it is not generated"
+			header=$(sed '/^package /q' "${path}" || true)
+			if ! printf '%s\n' "${header}" | grep -q '^// Code generated .* DO NOT EDIT\.$'; then
+				fail "${where}: ${path} has no 'Code generated ... DO NOT EDIT.' header before its package clause, so it is not generated"
 			fi
 			;;
+		*) ;;
 		esac
-	done <"$exclusions"
+	done <"${exclusions}"
 	return 0
 }
 
@@ -99,25 +104,25 @@ check_exclusions() {
 # measure its statements.
 check_packages() {
 	# shellcheck disable=SC2086 # the package list is split into go list arguments on purpose.
-	if ! listed=$(go list -f '{{if and .GoFiles (not .TestGoFiles)}}{{.ImportPath}}{{end}}' $packages); then
+	if ! listed=$(go list -f '{{if and .GoFiles (not .TestGoFiles)}}{{.ImportPath}}{{end}}' ${packages}); then
 		fail "go list could not read the production packages"
 		return 0
 	fi
-	unmeasured=$(printf '%s\n' "$listed" | sed '/^$/d')
-	if [ -n "$unmeasured" ]; then
+	unmeasured=$(printf '%s\n' "${listed}" | sed '/^$/d')
+	if test -n "${unmeasured}"; then
 		fail "these production packages have no test file, so nothing measures them:"
-		echo "$unmeasured" >&2
+		echo "${unmeasured}" >&2
 	fi
 	return 0
 }
 
 check_exclusions
 check_packages
-if [ "$problems" -gt 0 ]; then
-	echo "coverage gate: $problems problem(s) with the exclusions or the package list" >&2
+if test "${problems}" -gt 0; then
+	echo "coverage gate: ${problems} problem(s) with the exclusions or the package list" >&2
 	exit 1
 fi
-if [ "${1:-}" = "--check-only" ]; then
+if test "${1:-}" = "--check-only"; then
 	echo "coverage gate: the exclusions and the package list are valid"
 	exit 0
 fi
@@ -127,16 +132,17 @@ needles=$(mktemp)
 profile=$(mktemp)
 trap 'rm -f "$needles" "$profile"' EXIT
 while IFS='	' read -r kind path reason _; do
-	case "$kind" in
+	case "${kind}" in
 	'' | '#'*) continue ;;
-	generated) printf '/%s:\n' "$path" >>"$needles" ;;
+	generated) printf '/%s:\n' "${path}" >>"${needles}" ;;
+	*) ;;
 	esac
-done <"$exclusions"
+done <"${exclusions}"
 
-coverpkg=$(printf '%s' "$packages" | tr ' ' ',')
-go test -race -count=1 -timeout "$test_timeout" -coverpkg="$coverpkg" -coverprofile="$profile" ./...
+coverpkg=$(printf '%s' "${packages}" | tr ' ' ',')
+go test -race -count=1 -timeout "${test_timeout}" -coverpkg="${coverpkg}" -coverprofile="${profile}" ./...
 
-awk -v minimum="$minimum" -v needles="$needles" '
+awk -v minimum="${minimum}" -v needles="${needles}" '
   FILENAME == needles { needle[++n] = $0; next }
   # A profile line is "file:start.col,end.col numStatements count". The first line is the mode.
   FNR == 1 { next }
@@ -166,4 +172,4 @@ awk -v minimum="$minimum" -v needles="$needles" '
       exit 1
     }
   }
-' "$needles" "$profile"
+' "${needles}" "${profile}"
