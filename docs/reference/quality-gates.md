@@ -71,8 +71,23 @@ schedule. Its result can fail with no change to the code. Each row names who act
 
 ## Network-denied run
 
-The caller records the network-denied run here: the command, the commit it ran on, and the exit status of each
-live-evidence check. Until that record is added, no network-denied result is claimed.
+Run on 2027-01-02 on the pull request commit `adf72bce71da98dd7ea1cc551bb7491f8eec758c`, on a clean tree, on Linux.
+Every command ran inside `bwrap --dev-bind / / --unshare-net`, which leaves only a loopback interface.
+
+The gate run, `pnpm exec nx run-many -t test:quick --all --skip-nx-cache`, exited 0 for all eight projects. It ran the
+type check, the lint, the unit tests with the coverage floor, and the behaviour corpus check with no network.
+
+| Live-evidence check  | Command                                                      | Exit status |
+| -------------------- | ------------------------------------------------------------ | ----------- |
+| `js-audit`           | `pnpm audit --audit-level=low`                               | 1           |
+| `deps:audit`         | `pnpm exec nx run-many -t deps:audit --all --skip-nx-cache`  | 1           |
+| `pip-audit`          | `python3 -I -B scripts/pip_audit.py`                         | 1           |
+| daily consumer smoke | `./rhino version --json` with an empty `RHINO_INSTALL_CACHE` | 6           |
+| daily consumer smoke | `./hippo version --json` with an empty `HIPPO_INSTALL_CACHE` | 6           |
+| scheduled end-to-end | `pnpm exec nx run-many -t test:e2e --all --skip-nx-cache`    | 0           |
+
+The three audits and the smoke checks failed on name resolution, so none of them passes without its outside data.
+The end-to-end suite passed, so it needs no outside network.
 
 ## Exempt layers and reasons
 
@@ -92,7 +107,7 @@ Exemptions](../../specs/README.md#bindings-and-exemptions).
 - **Hermetic unit tests.** The architecture guard in `apps/retriever-cli/tests/architecture/hermetic_internal_test.go`
   reads each untagged test file and flags calls to the environment, the disk, processes, sockets, and the real clock.
 - **Network denial.** No gate runs the unit tests with the network denied. The architecture guard above checks the
-  source of each untagged test for sockets, dialers, and servers, and no run denies the network.
+  source of each untagged test for sockets, dialers, and servers. The one run with the network denied is recorded above.
 
 ## Coverage floor
 
