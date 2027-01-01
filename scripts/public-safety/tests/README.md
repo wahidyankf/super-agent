@@ -12,6 +12,9 @@ set or a real repository.
 - [`run.sh`](./run.sh) runs every case, or only the cases whose names match the arguments you give it. It gives each
   case a private temporary directory and fails the suite when any case fails.
 - [`cases/`](./cases/README.md) holds one file per case, numbered in run order.
+- [`lib.sh`](./lib.sh) holds the helpers that each case calls: the assertions, which print a claim rather than data,
+  and the writers of a synthetic term set and an inert credential. `run.sh` sources it before each case. Sourcing it
+  runs nothing.
 
 Run the suite from the repository root:
 

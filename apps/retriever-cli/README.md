@@ -11,7 +11,7 @@ requires the libraries under [libs/](../../libs/README.md) at `v0.4.0`, and it r
 
 ## Prerequisites
 
-- A Go toolchain that can build the module. The `go` and `toolchain` lines of `go.mod` name the version.
+- A Go toolchain that can build the module. The `go` line of `go.mod` names the version.
 - Node.js and npm, when you run the targets through Nx from the repository root.
 - A sources catalog and an API key for a service you may read. The repository ships no real catalog and no key.
 - macOS or Linux. Windows is not supported. See
@@ -79,8 +79,7 @@ Read [architecture.md](./architecture.md) for the dependency rule of each packag
 - `tests/` holds the behaviour tests, the conformance tests, and the architecture tests. See [tests](./tests/README.md).
 - `scripts/` holds the release build, its self-test, and the coverage exclusions of the app. See
   [scripts](./scripts/README.md). The shared coverage gate is `scripts/go-coverage-gate.sh` at the repository root.
-- `.golangci.yml` is the strict lint configuration that the `lint` target loads. `.golangci-broad.yml` records an
-  earlier broad rule set, and no target loads it.
+- `.golangci.yml` is the strict lint configuration that the `lint` target loads.
 - `architecture.md` describes the packages, their dependency rule, and the checks that hold it. `architecture_test.go`
   is the unit test that holds the rule.
 - `.gitignore` ignores `dist/`, `sources.yml`, and the env files.

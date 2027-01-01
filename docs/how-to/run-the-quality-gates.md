@@ -82,7 +82,7 @@ push never waits on it.
 | commit-msg | `commit-msg`  | `ephemeral`, `light`        |
 | pre-push   | `pre-push`    | `ephemeral`, `heavy`        |
 
-The gate ids, their surfaces, scopes, and commands are listed in [Quality gates](../reference/quality-gates.md). The
+The gate ids, their surfaces, scopes, and commands are listed in [Gate inventory](../reference/gate-inventory.md). The
 test levels that run in the workflows are in [Retriever test gates](../reference/retriever-cli-test-gates.md).
 
 ## When a gate fails

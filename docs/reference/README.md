@@ -20,7 +20,11 @@ walkthrough, start with the [how-to guides](../how-to/).
 - [Public contract](./public-contract.md) lists the surfaces that do not change without a recorded, versioned break.
 - [Environment variables](./environment-variables.md) lists variable names and says where values belong. It lists no
   values.
-- [Quality gates](./quality-gates.md) lists every gate id in `repo-config.yml`, with the surfaces it runs on.
+- [Quality gates](./quality-gates.md) explains how the gates run on each surface, how to read a failure, and how the
+  live-evidence checks fail.
+- [Gate inventory](./gate-inventory.md) lists every gate id in `repo-config.yml`, with its surface, scope, command, and
+  test location, and the security rules.
+- [Stack](./stack.md) records each tool and package pin with its release date, and each deviation.
 - [Security waivers](./security-waivers.md) lists each dependency version taken under a waiver, with its approval and
   review date.
 - [Scripts overview](./scripts-overview.md) summarises the wrapper scripts and points to their full annotations.

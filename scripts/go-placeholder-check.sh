@@ -20,37 +20,37 @@ report() {
 }
 
 skips=$(grep -rn --include='*_test.go' -E '\.Skip(Now|f)?\(' . || true)
-if [ -n "$skips" ]; then
+if test -n "${skips}"; then
 	report "a testing skip is a placeholder (C18); remove it:"
-	echo "$skips" >&2
+	echo "${skips}" >&2
 fi
 
 focus=$(grep -rn --include='*_test.go' -E '\bF(It|Describe|Context|When|Specify|Entry|DescribeTable)\(' . || true)
-if [ -n "$focus" ]; then
+if test -n "${focus}"; then
 	report "a focus marker is a placeholder (C18); remove it:"
-	echo "$focus" >&2
+	echo "${focus}" >&2
 fi
 
 pending=$(grep -rn --include='*_test.go' 'ErrPending' . || true)
-if [ -n "$pending" ]; then
+if test -n "${pending}"; then
 	report "a pending godog step is a placeholder (C18); implement the step:"
-	echo "$pending" >&2
+	echo "${pending}" >&2
 fi
 
 trivial=$(grep -rn --include='*_test.go' -E '(assert|require)\.True\(t, true\)' . || true)
-if [ -n "$trivial" ]; then
+if test -n "${trivial}"; then
 	report "an assertion that is always true checks nothing; remove it:"
-	echo "$trivial" >&2
+	echo "${trivial}" >&2
 fi
 
 # -z reads each file as one record, so a body that spans lines still matches. -l names the file.
 empty=$(grep -rlPz --include='*_test.go' 'func Test\w+\(\w+ \*testing\.T\) \{\s*\}' . || true)
-if [ -n "$empty" ]; then
+if test -n "${empty}"; then
 	report "a test with an empty body checks nothing; give it a check:"
-	echo "$empty" >&2
+	echo "${empty}" >&2
 fi
 
-if [ "$found" -ne 0 ]; then
+if test "${found}" -ne 0; then
 	exit 1
 fi
 echo "placeholder check: no skip, focus, pending step, trivial assertion, or empty test body"

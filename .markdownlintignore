@@ -1,5 +1,6 @@
 # Dependencies
 node_modules/
+.venv/
 
 # Build outputs
 dist/
@@ -16,5 +17,4 @@ local-tmp/
 worktrees/
 
 # Archived content: internal links may be stale; do not validate
-plans/done/
 archived/

@@ -72,6 +72,11 @@ tmp/
 local-tmp/*
 !local-tmp/.gitkeep
 
+# Python tooling: the uv environment and the tool caches of the Python gates.
+.venv/
+__pycache__/
+.ruff_cache/
+
 # Git worktrees: only worktrees/<task> is used
 /worktrees/*
 !/worktrees/.gitkeep

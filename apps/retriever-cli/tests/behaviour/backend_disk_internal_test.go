@@ -362,11 +362,6 @@ func (d *diskBackend) seamClient(c *http.Client) *http.Client { return c }
 // httpClient returns a client with the reply timeout, which queries the real served endpoint.
 func (d *diskBackend) httpClient() *http.Client { return &http.Client{Timeout: replyTimeout} }
 
-// clockOf returns the scenario clock for an in-process level. The end-to-end level runs the built binary against stubs in
-// this process, so its stubs date their certificates from the real clock the binary also reads.
-func (d *diskBackend) clockOf(c *fakeClock) func() time.Time {
-	if d.inProc {
-		return c.Now
-	}
-	return time.Now
-}
+// certificateClock returns the real clock: the client of a disk level verifies at it, both in process and in the built
+// binary. The stubs of an in-process level still stamp their requests with the scenario clock.
+func (d *diskBackend) certificateClock(*fakeClock) func() time.Time { return time.Now }

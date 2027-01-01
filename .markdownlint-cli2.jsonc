@@ -3,6 +3,9 @@
   "ignores": [
     "node_modules/**",
     "**/node_modules/**",
+    // The uv environment of the Python gates holds third-party files, and Git ignores it.
+    ".venv/**",
+    "**/.venv/**",
     "dist/**",
     "build/**",
     "**/build/**",
@@ -12,7 +15,6 @@
     "worktrees/**",
     ".claude/worktrees/**",
     // Archived content: internal links may be stale; do not validate
-    "plans/done/**",
     "archived/**",
     // Agent adapters are generated on each machine and ignored by Git.
     ".claude/agents/**",

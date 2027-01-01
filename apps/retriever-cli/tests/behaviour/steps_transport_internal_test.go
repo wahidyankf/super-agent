@@ -150,13 +150,15 @@ func (w *world) checkNeverOverlapped(kind string) error {
 	})
 }
 
-// stubClockOutline returns the clock option of the Outline stub: the fake clock at the in-process levels, and none at the
-// end-to-end level, where the stub stamps real time.
+// stubClockOutline returns the clock options of the Outline stub. The requests are stamped by the fake clock at the
+// in-process levels and by real time at the end-to-end level. The certificate is dated by the clock that the client of the
+// level verifies at.
 func (w *world) stubClockOutline() []outlinestub.Option {
-	if !w.inProcess() {
-		return nil
+	opts := []outlinestub.Option{outlinestub.WithCertificateClock(w.be.certificateClock(w.clock))}
+	if w.inProcess() {
+		opts = append(opts, outlinestub.WithClock(w.clock.Now))
 	}
-	return []outlinestub.Option{outlinestub.WithClock(w.clock.Now), outlinestub.WithCertificateClock(w.clock.Now)}
+	return opts
 }
 
 // registerTransportSteps binds the steps about the transport of each stub: the TLS, host, and name of each request, the

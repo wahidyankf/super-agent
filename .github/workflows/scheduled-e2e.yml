@@ -71,13 +71,14 @@ jobs:
 
       - uses: ./.github/actions/setup-node
 
-      # The setup-go action checks the installed Go against the toolchain line of every go.mod, and keys the module
-      # cache on every go.sum, so a library's dependencies are cached as the app's are.
+      # The setup-go action checks the installed Go against the go line of every go.mod and of go.work, and keys the
+      # module cache on every go.sum and on go.work.sum, so a library's dependencies are cached as the app's are.
       - uses: ./.github/actions/setup-go
         with:
           cache-dependency-path: |
             apps/**/go.sum
             libs/**/go.sum
+            go.work.sum
 
       - name: End-to-end tests
         run: ./hippo run --class ephemeral --resource-tier heavy --disk-path . -- pnpm exec nx run "${PROJECT}:test:e2e"
@@ -109,6 +110,7 @@ jobs:
           cache-dependency-path: |
             apps/**/go.sum
             libs/**/go.sum
+            go.work.sum
 
       - name: End-to-end tests on macOS
         run: ./hippo run --class ephemeral --resource-tier standard --disk-path . -- pnpm exec nx run "${PROJECT}:test:e2e"

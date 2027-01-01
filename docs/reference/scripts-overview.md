@@ -29,7 +29,11 @@ short version.
 - `check-env-template.mjs` runs the `env-template` gate. It checks that `.env.example` declares exactly the names of the
   environment contract in `repo-config.yml`, each with an empty value. `check-env-template.test.mjs` is its self-test,
   run by the `env-template-tests` gate.
-- `lint-shell` runs the `shellcheck` gate over the shell scripts it is given.
+- `check-tool-versions.mjs` runs the `tool-versions` gate. It checks that each pinned tool on `PATH` reports the
+  version that `.mise.toml` pins. `check-tool-versions.test.mjs` is its self-test, run by the `tool-versions-tests`
+  gate.
+- `lint-shell` runs the `shellcheck` gate over every tracked shell file, with `shellcheck --enable=all` and `shfmt -d`.
+  It takes no path argument. `lint-shell.test.sh` is its self-test, run by the `lint-shell-tests` gate.
 - `go-coverage-gate.sh` is the coverage gate of one Go module. The app and each library run it from their own module
   root, and each module is held to its own 99 percent floor. It reads that module's `scripts/coverage-exclusions.tsv`.
   Its `go test` run has a timeout of `GO_TEST_TIMEOUT`, `20m` by default.
@@ -39,6 +43,10 @@ short version.
   a step pending, asserts a trivial truth, or has an empty body. Each module's `lint` target runs it after `go vet`,
   `gofmt`, and `golangci-lint`.
 - `lint-workflows` runs the `actionlint` gate over every GitHub Actions workflow when one changes.
+- `pip_audit.py` runs the `pip-audit` gate. It exports the locked Python tools with their hashes from `uv.lock`, then
+  audits that export.
+- `security-scanners/` holds the local Semgrep rules, their rule tests, and the scan's ignore list. The `semgrep` and
+  `semgrep-rule-tests` gates read it.
 - `public-safety/` holds the public-safety gate: the tree, commit-message, and range screens, plus their tests.
 
 Read the [public-safety README](../../scripts/public-safety/README.md) before you change anything in

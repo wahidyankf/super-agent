@@ -1,6 +1,6 @@
 ---
 title: Quality gates
-description: The gate inventory of super-agent: every gate, its level, its surface, its scope, and its command.
+description: How super-agent's gates run on each surface, how to read a failure, and how the live-evidence checks fail.
 category: reference
 tags:
   - reference
@@ -15,8 +15,8 @@ end-to-end level also runs in a scheduled workflow. The registry in `repo-config
 surfaces that run it. RHINO runs the gates. The Git hooks call one surface and copy no command. See [Run the quality
 gates](../how-to/run-the-quality-gates.md) to run them yourself.
 
-This page is the gate inventory. Each row gives the gate, the surface or workflow, the scope, and the command. A gate
-on two surfaces has one row per surface.
+The gate list, with each command and test location, is in [Gate inventory](./gate-inventory.md). This page explains
+how the gates behave; it does not repeat the list.
 
 ## Local hooks
 
@@ -39,92 +39,55 @@ surface, so a commit or a push never waits on it.
 - `scripts/check-hooks-installed.sh` is a bootstrap check that the three gate hooks are installed and executable. No
   workflow runs it.
 
-## Registry gates
+## Where the pull-request gates run
 
-These gates are declared in the `gates` section of `repo-config.yml`, including the regression tests for the checkers.
+The `repository-policy` job runs every pull-request entry of the registry under the pinned RHINO, in one command, so
+no job copies a gate's command. The Go, behaviour, and cross-compile jobs run Nx targets and the behaviour corpus check.
+The `quality-gate` job is the one required status check. It fails unless every other job succeeded.
 
-| Gate                           | Surface      | Scope         | Command                                            |
-| ------------------------------ | ------------ | ------------- | -------------------------------------------------- |
-| `public-safety-tree`           | pull-request | whole tree    | `bash scripts/public-safety/check.sh`              |
-| `public-safety-range`          | pre-push     | pushed range  | `bash scripts/public-safety/check.sh`              |
-| `public-safety-range`          | pull-request | commit range  | `bash scripts/public-safety/check.sh`              |
-| `public-safety-commit-message` | pull-request | each message  | `./scripts/public-safety/check-commit-message`     |
-| `commit-message`               | commit-msg   | the message   | `bash scripts/check-commit-message.sh`             |
-| `commit-message`               | pull-request | each message  | `bash scripts/check-commit-message.sh`             |
-| `commit-history`               | pull-request | commit range  | `bash scripts/check-commit-range.sh <base> <head>` |
-| `format-staged`                | pre-commit   | staged files  | `./scripts/format-staged`                          |
-| `format-staged`                | pull-request | changed files | `./scripts/format-staged`                          |
-| `tracked-paths`                | pre-commit   | the index     | `bash scripts/check-tracked-paths.sh`              |
-| `tracked-paths`                | pull-request | the index     | `bash scripts/check-tracked-paths.sh`              |
-| `tracked-paths-tests`          | pull-request | whole tree    | `bash scripts/check-tracked-paths.test.sh`         |
-| `repo-config`                  | pull-request | whole tree    | `./rhino repo-config validate`                     |
-| `governance-vendor`            | pull-request | whole tree    | `./rhino governance vendor validate`               |
-| `env-validate`                 | pull-request | whole tree    | `./rhino env validate`                             |
-| `env-template`                 | pull-request | whole tree    | `node scripts/check-env-template.mjs`              |
-| `env-template-tests`           | pull-request | fixtures      | `node --test scripts/check-env-template.test.mjs`  |
-| `convention-emoji`             | pull-request | whole tree    | `./rhino convention emoji validate`                |
-| `markdownlint`                 | pull-request | whole tree    | `pnpm exec markdownlint-cli2 "**/*.md"`            |
-| `js-toolchain`                 | pull-request | whole tree    | `node scripts/check-js-toolchain.mjs`              |
-| `js-toolchain-tests`           | pull-request | fixtures      | `node --test scripts/check-js-toolchain.test.mjs`  |
-| `format-staged-tests`          | pull-request | fixtures      | `pnpm exec bash scripts/format-staged.test.sh`     |
-| `js-lint`                      | pull-request | whole tree    | Strict type-aware Oxlint command below             |
-| `js-typecheck`                 | pull-request | whole tree    | `pnpm exec tsc -p tsconfig.json`                   |
-| `js-audit`                     | pull-request | locked graph  | `pnpm audit --audit-level=low`                     |
-| `format-check`                 | pull-request | whole tree    | `pnpm exec ./scripts/format-safe --check .`        |
-| `md-readme-index`              | pull-request | whole tree    | `./rhino md readme-index validate`                 |
-| `md-internal-link`             | pull-request | whole tree    | `./rhino md internal-link validate`                |
-| `md-heading-hierarchy`         | pull-request | whole tree    | `./rhino md heading-hierarchy validate`            |
-| `md-naming`                    | pull-request | whole tree    | `./rhino md naming validate`                       |
-| `md-frontmatter`               | pull-request | whole tree    | `./rhino md frontmatter validate`                  |
-| `word-budget`                  | pull-request | whole tree    | `./rhino governance word-budget validate`          |
-| `shellcheck`                   | pull-request | changed files | `./scripts/lint-shell`                             |
-| `actionlint`                   | pull-request | changed files | `./scripts/lint-workflows`                         |
-| `check-hooks-installed-tests`  | pull-request | whole tree    | `bash scripts/check-hooks-installed_test.sh`       |
-| `protected-paths-ignore-tests` | pull-request | whole tree    | `bash scripts/protected-paths-ignore.test.sh`      |
+Gates that call a pinned tool check its version first. The `tool-versions` gate runs before the others and refuses a
+binary that reports any version other than the one `.mise.toml` pins. `mise` installs the pins in CI. The four lint
+binaries come from upstream release assets with a SHA-256 check, in `setup-lint-tools`.
 
-- `format-staged` on `pre-commit` applies the change to the index. On `pull-request`, CI runs the same formatter and
-  verifies that the tree is clean.
-- `public-safety-range` on `pre-push` screens the commits that the push publishes. On `pull-request` it screens the
-  commit range from `--base` to `--head`.
-- `js-lint` runs Oxlint with `-c .oxlintrc.json --deny-warnings --type-aware --report-unused-disable-directives .`.
-- `commit-history` lints each commit of the range on its own. `commit-message` on `pull-request` runs once for each
-  message in the range.
-- `shellcheck` and `actionlint` lint the changed shell scripts and workflows.
-- `check-hooks-installed-tests` is the self-test of `scripts/check-hooks-installed.sh`. It builds its own fixture
-  repositories.
+The `shellcheck` gate lints every tracked shell file itself and takes no path argument, so a change cannot narrow its
+scope. The `lint-shell-tests` gate proves that each seeded defect fails it.
 
-## Workflow and project checks
+## Live-evidence checks
 
-These checks are Nx targets, not registry gates. The workflows find every project that declares a target and run one
-job for it, so a project joins a check by declaring the target. The pull-request jobs are in
-`.github/workflows/pr-quality-gate.yml`. The end-to-end job is in `.github/workflows/scheduled-e2e.yml`.
+A live-evidence check reads data that changes outside the repository: an advisory database, a release, or a running
+schedule. Its result can fail with no change to the code. Each row names who acts on a failure and how.
 
-| Check                     | Runs in                       | Command                               | Level       |
-| ------------------------- | ----------------------------- | ------------------------------------- | ----------- |
-| `lint`                    | `go-static`, every Go project | `nx run <project>:lint`               | static      |
-| `typecheck`               | `go-static`, every Go project | `nx run <project>:typecheck`          | static      |
-| `deps:audit`              | `go-static`, where declared   | `go tool govulncheck ./...`           | static      |
-| `test:unit`               | `go-unit` and `go-unit-macos` | `nx run <project>:test:unit`          | unit        |
-| `test:integration`        | `go-integration`              | `nx run <project>:test:integration`   | integration |
-| `test:conformance`        | `go-conformance` and macOS    | `nx run <app>:test:conformance`       | integration |
-| `test:behaviour:coverage` | `behaviour-coverage`, once    | `./rhino behaviour coverage validate` | static      |
-| cross-compile             | `cross-compile`, the app      | four `go build` targets               | build       |
-| `test:e2e`                | `scheduled-e2e.yml`           | `nx run <project>:test:e2e`           | end-to-end  |
-| `quality-gate`            | aggregate, one required check | passes when required jobs pass        | none        |
-| `test:quick`              | no hook and no workflow       | `nx run <project>:test:quick`         | mixed       |
-| RHINO identity            | `rhino-consumer-smoke.yml`    | check the pinned release              | smoke       |
-| HIPPO identity            | `hippo-consumer-smoke.yml`    | check the pinned release              | smoke       |
+| Check                | Owner            | Scope                     | Failure handling                       |
+| -------------------- | ---------------- | ------------------------- | -------------------------------------- |
+| `js-audit`           | repository owner | Node lock, npm advisories | Blocks merge; upgrade, override, waive |
+| `deps:audit`         | repository owner | Go modules, Go vuln DB    | Blocks merge; fix before next release  |
+| `pip-audit`          | repository owner | locked Python tools, PyPA | Blocks merge; upgrade, override, waive |
+| daily consumer smoke | repository owner | pinned RHINO and HIPPO    | Failed run: re-pin or fix the release  |
+| scheduled end-to-end | repository owner | end-to-end suite, weekly  | Fix on main before the next release    |
 
-- `test:unit` on macOS runs for the app only, and so does `test:conformance` on macOS.
-- `test:integration` runs for every Go project that declares it. `go-retriever-contract` and `go-retriever-spec` declare
-  none, because they have no integration-tagged test. `test:conformance` runs for the app only.
-- `test:behaviour:coverage` is declared by every project. The workflow runs the command once for the repository.
-- `test:e2e` runs weekly, on manual dispatch, and on each push to `main`. The app's suite also runs on macOS. No
-  pull-request job runs it.
-- `quality-gate` is the one required status check. A failed job fails it.
-- `test:quick` runs `typecheck`, `lint`, `test:unit`, and `test:behaviour:coverage`, in that order. Every project
-  declares it. The pull-request template asks the author to run it, and no workflow does.
-- The two consumer smoke checks run on pull requests that change their pin, and every day.
+- A waiver for an advisory goes in [Security waivers](./security-waivers.md) with a revisit date. No check is skipped.
+- `js-audit` runs `pnpm audit --audit-level=low`, so every severity blocks.
+- The daily consumer smoke checks reinstall the pinned release from an empty cache, so a withdrawn release is found.
+
+## Network-denied run
+
+Run on 2027-01-02 on the pull request commit `adf72bce71da98dd7ea1cc551bb7491f8eec758c`, on a clean tree, on Linux.
+Every command ran inside `bwrap --dev-bind / / --unshare-net`, which leaves only a loopback interface.
+
+The gate run, `pnpm exec nx run-many -t test:quick --all --skip-nx-cache`, exited 0 for all eight projects. It ran the
+type check, the lint, the unit tests with the coverage floor, and the behaviour corpus check with no network.
+
+| Live-evidence check  | Command                                                      | Exit status |
+| -------------------- | ------------------------------------------------------------ | ----------- |
+| `js-audit`           | `pnpm audit --audit-level=low`                               | 1           |
+| `deps:audit`         | `pnpm exec nx run-many -t deps:audit --all --skip-nx-cache`  | 1           |
+| `pip-audit`          | `python3 -I -B scripts/pip_audit.py`                         | 1           |
+| daily consumer smoke | `./rhino version --json` with an empty `RHINO_INSTALL_CACHE` | 6           |
+| daily consumer smoke | `./hippo version --json` with an empty `HIPPO_INSTALL_CACHE` | 6           |
+| scheduled end-to-end | `pnpm exec nx run-many -t test:e2e --all --skip-nx-cache`    | 0           |
+
+The three audits and the smoke checks failed on name resolution, so none of them passes without its outside data.
+The end-to-end suite passed, so it needs no outside network.
 
 ## Exempt layers and reasons
 
@@ -138,12 +101,13 @@ Exemptions](../../specs/README.md#bindings-and-exemptions).
   suite never blocks a merge.
 - **End-to-end for libraries.** Most library feature files carry `@e2e-exempt` tags. The comment states that the
   library is built into the `retriever` binary and has no process, network, or file boundary of its own at that level.
-  The alternative proof is `retriever-cli:test:e2e`. Only `go-retriever-testkit` declares `test:e2e`. Its five e2e-tagged test
-  files under `libs/go-retriever-testkit/behaviour/e2e/` run in the scheduled end-to-end workflow, not on pull requests.
+  The alternative proof is `retriever-cli:test:e2e`. Only `go-retriever-testkit` declares `test:e2e`. Its five
+  e2e-tagged test files under `libs/go-retriever-testkit/behaviour/e2e/` run in the scheduled end-to-end workflow,
+  not on pull requests.
 - **Hermetic unit tests.** The architecture guard in `apps/retriever-cli/tests/architecture/hermetic_internal_test.go`
   reads each untagged test file and flags calls to the environment, the disk, processes, sockets, and the real clock.
-- **Network denial.** No gate runs the unit tests with the network denied. The architecture guard above checks the source
-  of each untagged test for sockets, dialers, and servers, and no run denies the network.
+- **Network denial.** No gate runs the unit tests with the network denied. The architecture guard above checks the
+  source of each untagged test for sockets, dialers, and servers. The one run with the network denied is recorded above.
 
 ## Coverage floor
 

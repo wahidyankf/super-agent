@@ -45,6 +45,10 @@ jobs:
 
       - uses: ./.github/actions/setup-node
 
+      # The jq call below reads Nx's JSON, so the pinned jq is checked before it runs.
+      - name: Check the pinned jq
+        run: node scripts/check-tool-versions.mjs jq
+
       # Each affected project's lang:* tag decides whether the Go jobs run. With no affected Go project, every Go
       # job is skipped. The aggregate below still requires detection to succeed.
       #
@@ -149,13 +153,14 @@ jobs:
 
       - uses: ./.github/actions/setup-node
 
-      # The setup-go action checks the installed Go against the toolchain line of every go.mod, and keys the module
-      # cache on every go.sum, so a library's dependencies are cached as the app's are.
+      # The setup-go action checks the installed Go against the go line of every go.mod and of go.work, and keys the
+      # module cache on every go.sum and on go.work.sum, so a library's dependencies are cached as the app's are.
       - uses: ./.github/actions/setup-go
         with:
           cache-dependency-path: |
             apps/**/go.sum
             libs/**/go.sum
+            go.work.sum
 
       - name: Lint
         run: ./hippo run --class ephemeral --resource-tier heavy --disk-path . -- pnpm exec nx run "${PROJECT}:lint"
@@ -200,6 +205,7 @@ jobs:
           cache-dependency-path: |
             apps/**/go.sum
             libs/**/go.sum
+            go.work.sum
 
       # The unit level is hermetic, and its coverage floor is read from this run alone.
       - name: Unit tests
@@ -231,6 +237,7 @@ jobs:
           cache-dependency-path: |
             apps/**/go.sum
             libs/**/go.sum
+            go.work.sum
 
       - name: Integration tests
         run: |
@@ -263,6 +270,7 @@ jobs:
           cache-dependency-path: |
             apps/**/go.sum
             libs/**/go.sum
+            go.work.sum
 
       - name: Conformance and architecture tests
         run: |
@@ -299,6 +307,7 @@ jobs:
           cache-dependency-path: |
             apps/**/go.sum
             libs/**/go.sum
+            go.work.sum
 
       - name: Unit tests on macOS
         run: ./hippo run --class ephemeral --resource-tier standard --disk-path . -- pnpm exec nx run "${PROJECT}:test:unit"
@@ -329,6 +338,7 @@ jobs:
           cache-dependency-path: |
             apps/**/go.sum
             libs/**/go.sum
+            go.work.sum
 
       - name: Conformance and architecture tests on macOS
         run: |
@@ -375,6 +385,7 @@ jobs:
           cache-dependency-path: |
             apps/**/go.sum
             libs/**/go.sum
+            go.work.sum
 
       # Builds only. Binaries go under the runner's temporary directory, and nothing is uploaded or published. The app
       # is the only package built. Its go.mod replace directives name the libraries' folders in this checkout, so the
@@ -395,7 +406,7 @@ jobs:
           done
 
   quality-gate:
-    name: Quality gate
+    name: quality-gate
     # Only an explicit success from every required job may open the merge button. A skipped Go job is a pass only
     # when detection found no affected Go project; every other result fails the aggregate, including a skip caused
     # by a failed dependency.

@@ -270,10 +270,11 @@ conformance suites run the built binary, which includes the libraries, so they c
 libraries' integration tests use the real file system and processes, and they run on Ubuntu only, as the application's
 integration tests do.
 
-The Go toolchain is pinned by the `toolchain` line of each `go.mod`, which is `go1.27.5` in all eight modules. The `go`
-line sets the minimum language version, `1.27.0`. The Go setup fails when the installed toolchain differs from any
-module's `toolchain` line, or when two modules declare different `go` lines. The module cache is keyed on every
-`go.sum`.
+The Go toolchain is pinned by the `go` line of each `go.mod` and of `go.work`, which is `1.27.5` in all eight modules.
+No `toolchain` line is needed, because the go command drops one that only repeats the `go` line. The Go setup fails
+when the installed toolchain or any `go` line differs from the pin, when a `toolchain` line names another release, or
+when `go.work` does not use exactly the modules under `apps` and `libs`. The module cache is keyed on every `go.sum`
+and on `go.work.sum`.
 
 Windows is not supported. See the [exit codes](./retriever-cli-exit-codes.md#supported-platforms).
 

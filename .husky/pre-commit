@@ -7,4 +7,4 @@ set -eu
 # Every other check, test, and scan runs at the pull-request surface.
 export RHINO_GATE_SURFACE=pre-commit
 exec ./hippo run --class transactional --resource-tier standard --disk-path . -- \
-  ./rhino gate run --surface pre-commit
+	./rhino gate run --surface pre-commit

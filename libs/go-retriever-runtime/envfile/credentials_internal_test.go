@@ -29,44 +29,46 @@ func missingKey(err error) bool {
 }
 
 func TestAPIKeyPrefersTheProcessEnvironment(t *testing.T) {
+	t.Parallel()
+
 	root := newRoot(t, outlineVariable+"=file-value\n")
-	t.Setenv(outlineVariable, "env-value")
-	if got := outlineKey(t, newCredentials(t, root)); got != "env-value" {
+	if got := outlineKey(t, newCredentials(t, root, map[string]string{outlineVariable: "env-value"})); got != "env-value" {
 		t.Fatalf("key = %q, want the process value %q", got, "env-value")
 	}
 }
 
-//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestAPIKeyReadsTheRepositoryEnvFileWhenTheEnvironmentIsUnset(t *testing.T) {
+	t.Parallel()
+
 	root := newRoot(t, outlineVariable+"=file-value\n")
-	unsetEnv(t, outlineVariable)
-	if got := outlineKey(t, newCredentials(t, root)); got != "file-value" {
+	if got := outlineKey(t, newCredentials(t, root, nil)); got != "file-value" {
 		t.Fatalf("key = %q, want the file value %q", got, "file-value")
 	}
 }
 
 func TestAPIKeyReadsTheFileWhenTheEnvironmentValueIsEmpty(t *testing.T) {
+	t.Parallel()
+
 	root := newRoot(t, outlineVariable+"=file-value\n")
-	t.Setenv(outlineVariable, "")
-	if got := outlineKey(t, newCredentials(t, root)); got != "file-value" {
+	if got := outlineKey(t, newCredentials(t, root, map[string]string{outlineVariable: ""})); got != "file-value" {
 		t.Fatalf("key = %q, want the file value %q", got, "file-value")
 	}
 }
 
-//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestAPIKeyReadsAQuotedFileValue(t *testing.T) {
+	t.Parallel()
+
 	root := newRoot(t, "# local settings\nexport "+outlineVariable+`="file-value" # note`+"\n")
-	unsetEnv(t, outlineVariable)
-	if got := outlineKey(t, newCredentials(t, root)); got != "file-value" {
+	if got := outlineKey(t, newCredentials(t, root, nil)); got != "file-value" {
 		t.Fatalf("key = %q, want %q", got, "file-value")
 	}
 }
 
-//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestAPIKeyNamesTheVariableWhenMissingEverywhere(t *testing.T) {
+	t.Parallel()
+
 	root := newRoot(t, "")
-	unsetEnv(t, outlineVariable)
-	_, err := newCredentials(t, root).APIKey(outlineRef(t))
+	_, err := newCredentials(t, root, nil).APIKey(outlineRef(t))
 	if !missingKey(err) {
 		t.Fatalf("APIKey error = %v, want a MissingKeyError for %s", err, outlineVariable)
 	}
@@ -75,20 +77,20 @@ func TestAPIKeyNamesTheVariableWhenMissingEverywhere(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestAPIKeyTreatsAnEmptyFileValueAsMissing(t *testing.T) {
+	t.Parallel()
+
 	root := newRoot(t, outlineVariable+"=\n")
-	unsetEnv(t, outlineVariable)
-	if _, err := newCredentials(t, root).APIKey(outlineRef(t)); !missingKey(err) {
+	if _, err := newCredentials(t, root, nil).APIKey(outlineRef(t)); !missingKey(err) {
 		t.Fatalf("APIKey error = %v, want a MissingKeyError", err)
 	}
 }
 
-//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestAPIKeyTreatsAFileWithoutTheVariableAsMissing(t *testing.T) {
+	t.Parallel()
+
 	root := newRoot(t, "OTHER_SETTING=x\n")
-	unsetEnv(t, outlineVariable)
-	if _, err := newCredentials(t, root).APIKey(outlineRef(t)); !missingKey(err) {
+	if _, err := newCredentials(t, root, nil).APIKey(outlineRef(t)); !missingKey(err) {
 		t.Fatalf("APIKey error = %v, want a MissingKeyError", err)
 	}
 }
@@ -97,33 +99,34 @@ func TestAPIKeyRefusesTheZeroReference(t *testing.T) {
 	t.Parallel()
 
 	root := newRoot(t, "")
-	if _, err := newCredentials(t, root).APIKey(domain.CredentialRef{}); !errors.Is(err, domain.ErrInvalidCredentialRef) {
+	if _, err := newCredentials(t, root, nil).APIKey(domain.CredentialRef{}); !errors.Is(err, domain.ErrInvalidCredentialRef) {
 		t.Fatalf("APIKey(zero) error = %v, want ErrInvalidCredentialRef", err)
 	}
 }
 
 func TestAPIKeyReadsOnlyTheNamedVariable(t *testing.T) {
-	t.Setenv("OTHER_API_KEY", "other-value")
+	t.Parallel()
+
 	ref, err := domain.NewCredentialRef("NAMED_API_KEY")
 	if err != nil {
 		t.Fatalf("NewCredentialRef: %v", err)
 	}
-	_, err = newCredentials(t, newRoot(t, "")).APIKey(ref)
+	_, err = newCredentials(t, newRoot(t, ""), map[string]string{"OTHER_API_KEY": "other-value"}).APIKey(ref)
 	var missing domain.MissingKeyError
 	if !errors.As(err, &missing) || missing.Variable != "NAMED_API_KEY" {
 		t.Fatalf("APIKey error = %v, want the named variable reported missing", err)
 	}
 }
 
-//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestAPIKeyRefusesAnEnvFileThatIsASymlinkOutsideTheRoot(t *testing.T) {
+	t.Parallel()
+
 	root := newRoot(t, "")
 	outside := filepath.Join(t.TempDir(), "outside.env")
 	mustWrite(t, outside, outlineVariable+"="+sentinel+"\n")
 	mustSymlink(t, outside, filepath.Join(root, envFileName))
-	unsetEnv(t, outlineVariable)
 
-	_, err := newCredentials(t, root).APIKey(outlineRef(t))
+	_, err := newCredentials(t, root, nil).APIKey(outlineRef(t))
 	if err == nil || missingKey(err) {
 		t.Fatalf("APIKey error = %v, want a refusal of the symlinked file", err)
 	}
@@ -132,23 +135,23 @@ func TestAPIKeyRefusesAnEnvFileThatIsASymlinkOutsideTheRoot(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestAPIKeyRefusesAnEnvFileThatIsAFolder(t *testing.T) {
+	t.Parallel()
+
 	root := newRoot(t, "")
 	mustMkdir(t, filepath.Join(root, envFileName))
-	unsetEnv(t, outlineVariable)
-	if _, err := newCredentials(t, root).APIKey(outlineRef(t)); err == nil || missingKey(err) {
+	if _, err := newCredentials(t, root, nil).APIKey(outlineRef(t)); err == nil || missingKey(err) {
 		t.Fatalf("APIKey error = %v, want a refusal of a folder", err)
 	}
 }
 
-//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestAPIKeyReportsAnUnreadableEnvFileWithoutItsContent(t *testing.T) {
+	t.Parallel()
+
 	// A path under a regular file fails to stat with ENOTDIR for every user, root included, so the read fails without a
 	// permission bit. The file holds the sentinel, which the error must not echo.
 	root := newRoot(t, outlineVariable+"="+sentinel+"\n")
-	unsetEnv(t, outlineVariable)
-	blocked, err := newReal(filepath.Join(root, envFileName, "unreadable"))
+	blocked, err := newReal(filepath.Join(root, envFileName, "unreadable"), nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -163,13 +166,12 @@ func TestAPIKeyReportsAnUnreadableEnvFileWithoutItsContent(t *testing.T) {
 }
 
 // TestAPIKeyErrorsNeverShowTheValue proves that a malformed file holding the sentinel fails without echoing it.
-//
-//nolint:paralleltest // it sets the process environment with t.Setenv, which a parallel test may not
 func TestAPIKeyErrorsNeverShowTheValue(t *testing.T) {
-	root := newRoot(t, outlineVariable+"="+sentinel+"\nbroken "+sentinel+"\n")
-	unsetEnv(t, outlineVariable)
+	t.Parallel()
 
-	_, err := newCredentials(t, root).APIKey(outlineRef(t))
+	root := newRoot(t, outlineVariable+"="+sentinel+"\nbroken "+sentinel+"\n")
+
+	_, err := newCredentials(t, root, nil).APIKey(outlineRef(t))
 	if err == nil {
 		t.Fatal("APIKey accepted a malformed file, want an error")
 	}
@@ -183,9 +185,10 @@ func TestAPIKeyErrorsNeverShowTheValue(t *testing.T) {
 // TestAPIKeyFormattingNeverShowsTheValue proves the key stays redacted in every formatting path,
 // including when it comes from the process environment.
 func TestAPIKeyFormattingNeverShowsTheValue(t *testing.T) {
+	t.Parallel()
+
 	root := newRoot(t, "")
-	t.Setenv(outlineVariable, sentinel)
-	key, err := newCredentials(t, root).APIKey(outlineRef(t))
+	key, err := newCredentials(t, root, map[string]string{outlineVariable: sentinel}).APIKey(outlineRef(t))
 	if err != nil {
 		t.Fatalf("APIKey: %v", err)
 	}

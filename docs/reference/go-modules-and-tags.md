@@ -13,14 +13,15 @@ tags:
 
 # Go modules and tags
 
-Eight Go modules sit in this repository: the app and seven libraries. Each module has its own `go.mod`. No
-`go.work` file joins them. This page states the facts. The rules for imports are in
-[library layering](../explanation/library-layering.md).
+Eight Go modules sit in this repository: the app and seven libraries. Each module has its own `go.mod`. The
+`go.work` file at the repository root joins them: it declares `go 1.27.5`, and its `use` block names all eight module
+directories. A release build sets `GOWORK=off`, so each module resolves on its own `go.mod` and `go.sum`. This page
+states the facts. The rules for imports are in [library layering](../explanation/library-layering.md).
 
 ## Modules
 
 Every module path is `github.com/wahidyankf/super-agent/` followed by the module's directory. Every module declares
-`go 1.27.0` and `toolchain go1.27.5`.
+`go 1.27.5` and no `toolchain` line.
 
 | Directory                          | Nx project                    | Type tag         | Source tag    |
 | ---------------------------------- | ----------------------------- | ---------------- | ------------- |

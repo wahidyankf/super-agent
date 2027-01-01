@@ -54,8 +54,8 @@ Work and personal contexts stay separate in the design. Each has its own catalog
 
 ## What exists today
 
-The repository holds the quality gates, the repository rules, this documentation, and an empty plans folder. It also
-holds the first command-line tool, `retriever`, in `apps/retriever-cli`. The tool includes an MCP server and a
+The repository holds the quality gates, the repository rules, and this documentation. It also holds the first
+command-line tool, `retriever`, in `apps/retriever-cli`. The tool includes an MCP server and a
 read-only GraphQL service, and it reads three kinds of source. Its interfaces are alpha, so read the
 [changelog](../../CHANGELOG.md) before you depend on them.
 

@@ -43,15 +43,6 @@ func wantError(t *testing.T, err error, message string) {
 	}
 }
 
-// unsetEnv makes the process variable name unset for the test. t.Setenv restores the old value when the test ends.
-func unsetEnv(t *testing.T, name string) {
-	t.Helper()
-	t.Setenv(name, "")
-	if err := os.Unsetenv(name); err != nil {
-		t.Fatalf("unset %s: %v", name, err)
-	}
-}
-
 // padToSize returns the YAML with a comment that fills it to exactly size bytes. The parser ignores a comment.
 func padToSize(yaml string, size int) string {
 	base := yaml + "# "

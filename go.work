@@ -1,0 +1,12 @@
+go 1.27.5
+
+use (
+	./apps/retriever-cli
+	./libs/go-retriever-connector-kiwi
+	./libs/go-retriever-contract
+	./libs/go-retriever-engine
+	./libs/go-retriever-plugin
+	./libs/go-retriever-runtime
+	./libs/go-retriever-spec
+	./libs/go-retriever-testkit
+)

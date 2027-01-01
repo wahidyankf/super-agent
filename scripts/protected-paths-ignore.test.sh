@@ -7,26 +7,28 @@
 set -euo pipefail
 
 while IFS= read -r name; do
-	unset "$name"
-done < <(git rev-parse --local-env-vars)
+	unset "${name}"
+done < <(git rev-parse --local-env-vars || true)
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1
 
 repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+# The ripgrep probe below is checked against .mise.toml first, so a wrong rg on PATH fails this test.
+(cd "${repo}" && node scripts/check-tool-versions.mjs rg)
 work=$(mktemp -d "${TMPDIR:-/tmp}/protected-paths-ignore.XXXXXX")
-work=$(CDPATH='' cd -- "$work" && pwd -P)
+work=$(CDPATH='' cd -- "${work}" && pwd -P)
 trap 'rm -rf -- "$work"' EXIT HUP INT TERM
 
 for required in scripts/protected-paths.json .gitignore; do
-	[[ -f "$repo/$required" ]] || {
-		printf 'FAIL: %s is missing\n' "$required" >&2
+	[[ -f "${repo}/${required}" ]] || {
+		printf 'FAIL: %s is missing\n' "${required}" >&2
 		exit 1
 	}
 done
 
 # A version manager may resolve `node` only inside the checkout, so name the real binary before leaving it.
-node_binary=$(cd "$repo" && node -p 'process.execPath')
+node_binary=$(cd "${repo}" && node -p 'process.execPath')
 
-"$node_binary" --input-type=module - "$repo" "$work" <<'JS'
+"${node_binary}" --input-type=module - "${repo}" "${work}" <<'JS'
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
