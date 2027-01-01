@@ -11,7 +11,7 @@ requires the libraries under [libs/](../../libs/README.md) at `v0.4.0`, and it r
 
 ## Prerequisites
 
-- A Go toolchain that can build the module. The `go` and `toolchain` lines of `go.mod` name the version.
+- A Go toolchain that can build the module. The `go` line of `go.mod` names the version.
 - Node.js and npm, when you run the targets through Nx from the repository root.
 - A sources catalog and an API key for a service you may read. The repository ships no real catalog and no key.
 - macOS or Linux. Windows is not supported. See

@@ -63,7 +63,10 @@ class Sandbox {
     }
   }
 
-  /** @param {readonly string[]} names - The tools to check. */
+  /**
+   * @param {readonly string[]} names - The tools to check.
+   * @returns {import("node:child_process").SpawnSyncReturns<string>} The finished run.
+   */
   run(names) {
     return spawnSync(process.execPath, [SCRIPT, ...names], {
       cwd: this.project,
@@ -73,7 +76,7 @@ class Sandbox {
   }
 }
 
-test("matching versions on PATH pass for the named tools", (t) => {
+await test("matching versions on PATH pass for the named tools", (t) => {
   const sandbox = new Sandbox(t);
   sandbox.allMatching();
   const result = sandbox.run(["shellcheck", "shfmt"]);
@@ -82,7 +85,7 @@ test("matching versions on PATH pass for the named tools", (t) => {
   assert.match(result.stdout, /shfmt 3\.14\.1/u);
 });
 
-test("a wrong version on PATH fails and names the pin", (t) => {
+await test("a wrong version on PATH fails and names the pin", (t) => {
   const sandbox = new Sandbox(t);
   sandbox.allMatching();
   sandbox.fake("shellcheck", "version: 0.10.0");
@@ -91,7 +94,7 @@ test("a wrong version on PATH fails and names the pin", (t) => {
   assert.match(result.stderr, /shellcheck reports 0\.10\.0, but \.mise\.toml pins shellcheck 0\.11\.0/u);
 });
 
-test("a tool missing from PATH fails", (t) => {
+await test("a tool missing from PATH fails", (t) => {
   const sandbox = new Sandbox(t);
   sandbox.allMatching();
   rmSync(path.join(sandbox.bin, "shfmt"));
@@ -100,7 +103,7 @@ test("a tool missing from PATH fails", (t) => {
   assert.match(result.stderr, /shfmt is not available on PATH/u);
 });
 
-test("a tool with no pin fails", (t) => {
+await test("a tool with no pin fails", (t) => {
   const sandbox = new Sandbox(t);
   sandbox.allMatching();
   sandbox.writePins(PINS.replace('shfmt = "3.14.1"\n', ""));
@@ -109,7 +112,7 @@ test("a tool with no pin fails", (t) => {
   assert.match(result.stderr, /\.mise\.toml does not pin shfmt/u);
 });
 
-test("a name that is not a checked tool fails", (t) => {
+await test("a name that is not a checked tool fails", (t) => {
   const sandbox = new Sandbox(t);
   sandbox.allMatching();
   const result = sandbox.run(["bogus"]);

@@ -71,8 +71,8 @@ jobs:
 
       - uses: ./.github/actions/setup-node
 
-      # The setup-go action checks the installed Go against the toolchain line of every go.mod, and keys the module
-      # cache on every go.sum and on go.work.sum, so a library's dependencies are cached as the app's are.
+      # The setup-go action checks the installed Go against the go line of every go.mod and of go.work, and keys the
+      # module cache on every go.sum and on go.work.sum, so a library's dependencies are cached as the app's are.
       - uses: ./.github/actions/setup-go
         with:
           cache-dependency-path: |

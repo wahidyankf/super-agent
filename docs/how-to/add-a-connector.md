@@ -43,14 +43,18 @@ validator and a test for it, as the package comment asks.
 
 Create `libs/go-retriever-connector-<name>/` with these files:
 
-- `go.mod`: the module path `github.com/wahidyankf/super-agent/libs/go-retriever-connector-<name>`, `go 1.27.0`,
-  `toolchain go1.27.5`, and requirements on the contract and the testkit at the current version. Each requirement gets a
+- `go.mod`: the module path `github.com/wahidyankf/super-agent/libs/go-retriever-connector-<name>`, `go 1.27.5`,
+  no `toolchain` line, and requirements on the contract and the testkit at the current version. Each requirement gets a
   `replace` to `../go-retriever-contract` or `../go-retriever-testkit`. Copy `libs/go-retriever-connector-kiwi/go.mod`.
 - `project.json`: copy `libs/go-retriever-connector-kiwi/project.json`. Change the names and paths, set the tags to
   `type:connector`, `lang:go`, `domain:retriever`, and `source:<name>`, and list `go-retriever-contract` and
   `go-retriever-testkit` in `implicitDependencies`.
 - `scripts/coverage-exclusions.tsv`: a header with no entry. Copy the kiwi file.
 - `README.md` and `scripts/README.md`. Copy the kiwi pages and change them.
+
+Then add the module's directory, `./libs/go-retriever-connector-<name>`, to the `use` block of `go.work` at the
+repository root. The `setup-go` check in continuous integration refuses a module under `apps` or `libs` that `go.work`
+does not use.
 
 ## 4. Write the source
 

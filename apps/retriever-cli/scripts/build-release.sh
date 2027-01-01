@@ -64,10 +64,15 @@ git clone --quiet --no-checkout --no-local "${repo}" "${work}/source"
 git -C "${work}/source" checkout --detach --quiet "${tag}"
 module="${work}/source/apps/retriever-cli"
 
-# The module names the Go release it is built with. The build uses that exact release, whatever Go the host has.
-toolchain=$(sed -n 's/^toolchain[[:space:]][[:space:]]*\(go[^[:space:]]*\)[[:space:]]*$/\1/p' "${module}/go.mod")
+# The module names the Go release it is built with. The build uses that exact release, whatever Go the host has. The
+# toolchain line names it. The go command drops a toolchain line that repeats the go line, so without one the go line
+# names the release.
+toolchain=$(sed -n 's/^toolchain[[:space:]][[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$/\1/p' "${module}/go.mod")
+if test -z "${toolchain}"; then
+	toolchain=go$(sed -n 's/^go[[:space:]][[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' "${module}/go.mod")
+fi
 if ! printf '%s\n' "${toolchain}" | grep -Eq '^go[0-9]+\.[0-9]+\.[0-9]+$'; then
-	echo "go.mod must name an exact Go release in its toolchain line" >&2
+	echo "go.mod must name an exact Go release in its toolchain line, or in its go line when it has none" >&2
 	exit 1
 fi
 # A go.work in the clone, such as the repository's workspace file, must not change the build: each module resolves on its

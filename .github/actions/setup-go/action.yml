@@ -2,7 +2,7 @@ name: "Setup Go"
 description: "Install the pinned Go toolchain for Go projects, then check it against every Go module"
 inputs:
   go-version:
-    description: "Go toolchain version. Keep it equal to the toolchain line of each Go module."
+    description: "Go toolchain version. Keep it equal to the go line of each Go module and of go.work."
     required: false
     default: "1.27.5"
   cache-dependency-path:
@@ -21,10 +21,11 @@ runs:
         cache: ${{ inputs.cache-dependency-path != '' }}
         cache-dependency-path: ${{ inputs.cache-dependency-path }}
 
-    # The go command downloads any other release that a toolchain line names, so the installed Go must be the pin, and
-    # every go.mod under apps and libs must name that pin on its go and toolchain lines. The workspace file go.work must
-    # name the pin too, and must use exactly the modules under apps and libs, so a module added later is held to the
-    # same pin, and left out of the workspace only by an edit that this check refuses.
+    # The installed Go must be the pin, and the go line of every go.mod under apps and libs, and of the workspace
+    # file go.work, must declare it. A toolchain line may be absent, because the go command drops one that only
+    # repeats the go line. A toolchain line that names any other release is refused, because the go command would
+    # download that release. go.work must also use exactly the modules under apps and libs, so a module added later
+    # is held to the same pin, and left out of the workspace only by an edit that this check refuses.
     - name: Check that the installed Go, every go.mod, and go.work hold the pin
       shell: bash
       env:
@@ -38,14 +39,14 @@ runs:
         fi
         checked=0
         while IFS= read -r gomod; do
-          toolchain="$(sed -n 's/^toolchain //p' "$gomod")"
           go_line="$(sed -n 's/^go //p' "$gomod")"
-          if [ "$toolchain" != "go${PIN}" ]; then
-            echo "${gomod} names toolchain ${toolchain:-nothing}, but the pin is go${PIN}" >&2
-            exit 1
-          fi
           if [ "$go_line" != "${PIN}" ]; then
             echo "${gomod} declares go ${go_line:-nothing}, but the pin is ${PIN}" >&2
+            exit 1
+          fi
+          toolchain="$(sed -n 's/^[[:space:]]*toolchain[[:space:]][[:space:]]*//p' "$gomod")"
+          if [ -n "$toolchain" ] && [ "$toolchain" != "go${PIN}" ]; then
+            echo "${gomod} names toolchain ${toolchain}, but the pin is go${PIN}" >&2
             exit 1
           fi
           checked=$((checked + 1))
@@ -56,6 +57,11 @@ runs:
         fi
         if [ "$(go work edit -json | sed -n 's/.*"Go": *"\([^"]*\)".*/\1/p')" != "${PIN}" ]; then
           echo "go.work does not declare go ${PIN}" >&2
+          exit 1
+        fi
+        toolchain="$(sed -n 's/^[[:space:]]*toolchain[[:space:]][[:space:]]*//p' go.work)"
+        if [ -n "$toolchain" ] && [ "$toolchain" != "go${PIN}" ]; then
+          echo "go.work names toolchain ${toolchain}, but the pin is go${PIN}" >&2
           exit 1
         fi
         used="$(go work edit -json | sed -n 's/.*"DiskPath": *"\([^"]*\)".*/\1/p' | sed 's#^\./##' | sort)"

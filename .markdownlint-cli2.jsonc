@@ -3,6 +3,9 @@
   "ignores": [
     "node_modules/**",
     "**/node_modules/**",
+    // The uv environment of the Python gates holds third-party files, and Git ignores it.
+    ".venv/**",
+    "**/.venv/**",
     "dist/**",
     "build/**",
     "**/build/**",

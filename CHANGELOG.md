@@ -40,6 +40,9 @@ upgrade.
 
 ### Changed
 
+- Go: the minimum Go of every module rises from 1.27.0 to 1.27.5. Each `go.mod`, and `go.work`, declares `go 1.27.5`
+  and no `toolchain` line, because the go command drops one that only repeats the `go` line. Migration: build with Go
+  1.27.5 or later. With `GOTOOLCHAIN=auto`, an older go command downloads it.
 - The Outline and Jira test seams refuse an unreadable CA file with `RETRIEVER_OUTLINE_TEST_CA_FILE names a file that
   cannot be read` (and the Jira variable name), as the Kiwi seam already does. The old text, `read
   RETRIEVER_OUTLINE_TEST_CA_FILE: open <path>: ...`, printed the file path. Migration: a script that matches the old

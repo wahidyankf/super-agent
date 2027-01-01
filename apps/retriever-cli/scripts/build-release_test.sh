@@ -40,6 +40,7 @@ for arg in "$@"; do
 done
 printf '%s %s %s %s\n' "$GOOS" "$GOARCH" "$CGO_ENABLED" "$*" >>"$FAKE_GO_LOG"
 printf 'GOWORK=%s\n' "${GOWORK-unset}" >>"$FAKE_GO_LOG"
+printf 'GOTOOLCHAIN=%s\n' "${GOTOOLCHAIN-unset}" >>"$FAKE_GO_LOG"
 {
 	printf '#!/bin/sh\n'
 	printf 'echo "retriever %s"\n' "$FAKE_VERSION"
@@ -124,7 +125,9 @@ module_ok='module example.test/fixture\n\ngo 1.27.0\n\ntoolchain go1.27.5\n'
 make_repo tagged "${module_ok}" annotated
 make_repo light "${module_ok}" light
 make_repo untagged "${module_ok}" none
-make_repo no-toolchain 'module example.test/fixture\n\ngo 1.27.0\n' annotated
+make_repo go-line-only 'module example.test/fixture\n\ngo 1.27.5\n' annotated
+make_repo inexact-go-line 'module example.test/fixture\n\ngo 1.27\n' annotated
+make_repo inexact-toolchain 'module example.test/fixture\n\ngo 1.27.5\n\ntoolchain default\n' annotated
 tagged=${work}/tagged
 fake_version=0.1.0
 
@@ -135,8 +138,16 @@ check "a missing tag is refused" 1 "tag v0.1.0 does not exist" \
 	release_run "${work}/untagged" v0.1.0 "${work}/refused-missing"
 check "a lightweight tag is refused" 1 "tag v0.1.0 must be annotated" \
 	release_run "${work}/light" v0.1.0 "${work}/refused-light"
-check "a go.mod without a toolchain line is refused" 1 "toolchain line" \
-	release_run "${work}/no-toolchain" v0.1.0 "${work}/refused-toolchain"
+check "a go.mod that names no exact Go release is refused" 1 "exact Go release" \
+	release_run "${work}/inexact-go-line" v0.1.0 "${work}/refused-go-line"
+check "an inexact toolchain line is refused, whatever the go line names" 1 "exact Go release" \
+	release_run "${work}/inexact-toolchain" v0.1.0 "${work}/refused-toolchain"
+
+: >"${log}"
+check "a go.mod with only a full go line builds" 0 "wrote the four platform archives" \
+	release_run "${work}/go-line-only" v0.1.0 "${work}/go-line-only-assets"
+assert "without a toolchain line, each platform builds with the go line's release" "4" \
+	"$(grep -c -- '^GOTOOLCHAIN=go1\.27\.5$' "${log}" || true)"
 
 mkdir -p "${work}/not-empty"
 printf 'stale\n' >"${work}/not-empty/stale.txt"
@@ -176,6 +187,9 @@ assert "SHA256SUMS lists one line per archive" "4" "${sums_lines}"
 
 assert "each platform builds with CGO disabled, trimmed paths, and no VCS stamp" "4" \
 	"$(grep -c -- '^[a-z]* [a-z0-9]* 0 build -trimpath -buildvcs=false -o ' "${log}" || true)"
+
+assert "a toolchain line takes precedence over the go line" "4" \
+	"$(grep -c -- '^GOTOOLCHAIN=go1\.27\.5$' "${log}" || true)"
 
 # A go.work in the release clone must not change the build: the release resolves each module on its own.
 assert "each platform builds with the workspace off" "4" "$(grep -c -- '^GOWORK=off$' "${log}" || true)"

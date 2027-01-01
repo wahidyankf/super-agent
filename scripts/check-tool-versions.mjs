@@ -21,6 +21,7 @@ const TOOLS = [
   { args: ["--version"], command: "uv", pin: "uv", report: /^uv (?<version>\S+)/mu },
 ];
 
+const FIRST_ARGUMENT = 2;
 const TABLE = /^\[(?<table>[^\]]+)\]\s*(?:#.*)?$/u;
 const PIN = /^(?<name>[A-Za-z0-9_-]+)\s*=\s*"(?<version>[^"]*)"\s*(?:#.*)?$/u;
 
@@ -85,7 +86,7 @@ function fail(problems) {
  * Checks one tool against its pin.
  * @param {{ args: readonly string[], command: string, pin: string, report: RegExp }} tool - The tool.
  * @param {Map<string, string>} pins - The pins read from .mise.toml.
- * @returns {string | undefined} The problem, or undefined when the tool matches its pin.
+ * @returns {string | null} The problem, or null when the tool matches its pin.
  */
 function checkTool(tool, pins) {
   const version = pins.get(tool.pin);
@@ -111,7 +112,7 @@ function checkTool(tool, pins) {
   if (found !== version) {
     return `${tool.command} reports ${found}, but .mise.toml pins ${tool.pin} ${version}`;
   }
-  return undefined;
+  return null;
 }
 
 /**
@@ -143,7 +144,7 @@ function main(names) {
   const matched = [];
   for (const tool of selected) {
     const problem = checkTool(tool, pins);
-    if (problem === undefined) {
+    if (problem === null) {
       matched.push(`${tool.command} ${pins.get(tool.pin)}`);
     } else {
       problems.push(problem);
@@ -156,4 +157,4 @@ function main(names) {
   return 0;
 }
 
-process.exitCode = main(process.argv.slice(2));
+process.exitCode = main(process.argv.slice(FIRST_ARGUMENT));
