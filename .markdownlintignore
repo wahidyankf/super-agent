@@ -16,5 +16,4 @@ local-tmp/
 worktrees/
 
 # Archived content: internal links may be stale; do not validate
-plans/done/
 archived/

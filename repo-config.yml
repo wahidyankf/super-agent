@@ -123,6 +123,8 @@ toolchains:
     - { id: shellcheck, executable: shellcheck, probe: [--version], required: true }
     - { id: actionlint, executable: actionlint, probe: [--version], required: true }
     - { id: ripgrep, executable: rg, probe: [--version], required: true }
+    - { id: uv, executable: uv, probe: [--version], required: true }
+    - { id: python3, executable: python3, probe: [--version], required: true }
 
 # Where this machine's own agent context lives. The file is never committed; `./rhino context list` reads it.
 context:
@@ -132,22 +134,15 @@ context:
 policies:
   markdown:
     frontmatter:
-      surfaces:
-        - glob: "plans/**/*.md"
-          require: []
-          forbid: [updated]
+      surfaces: []
     heading-hierarchy:
       surfaces:
         - glob: "docs/**"
         - glob: "specs/**"
-        - glob: "plans/**"
         - glob: "AGENTS.md"
         - glob: "README.md"
       single-h1: true
       max-level-jump: 1
-    internal-link:
-      exclude-sources:
-        - "plans/done/**"
     # Every Mermaid block is validated under the `rendered` rule. The exclusions repeat the scan's standard directories
     # and the worktree and temporary folders.
     mermaid:
@@ -177,6 +172,7 @@ policies:
         - "**/generated-reports/**"
         - "**/local-tmp/**"
         - "**/worktrees/**"
+    internal-link: {}
     naming:
       surfaces:
         - glob: "**/*.md"
@@ -203,8 +199,6 @@ policies:
         - path: docs
           require-direct-children: true
         - path: specs
-          require-direct-children: true
-        - path: plans
           require-direct-children: true
         - path: apps
           require-direct-children: true
@@ -297,7 +291,7 @@ gates:
       directory: .github/workflows
     local-surfaces:
       # The staged-path guard is the one check this formatting surface also holds (C6).
-      pre-commit: [format-staged, tracked-paths]
+      pre-commit: [tool-versions, format-staged, tracked-paths]
       commit-msg: [commit-message]
       pre-push: [public-safety-range]
   entries:
@@ -398,6 +392,19 @@ gates:
             range:
               source: explicit-range
               range: explicit
+    # The version check runs before any gate that calls a pinned tool (shellcheck, shfmt, actionlint, jq, uv, python3,
+    # ripgrep), so a wrong binary on PATH fails here first. It runs at pre-commit and pull-request.
+    - id: tool-versions
+      type: check
+      command:
+        executable: node
+        args:
+          - literal: scripts/check-tool-versions.mjs
+      run-on:
+        pre-commit:
+          reason: "C6: a wrong formatter binary fails before the staged files are formatted."
+        pull-request:
+          reason: "Each pinned lint, format, and Python tool reports the version that .mise.toml pins."
     - id: format-staged
       type: mutation
       inputs:
@@ -600,23 +607,24 @@ gates:
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    # The shell gate lints every tracked shell file itself, so it takes no path from the caller.
     - id: shellcheck
       type: check
-      inputs:
-        staged:
-          kind: files
       command:
         executable: ./scripts/lint-shell
-        args:
-          - input: staged.paths
-            expand: repeat
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
-          bind:
-            staged:
-              source: explicit-range
-              range: explicit
+    # The self-test of the shell gate. It runs the gate against seeded defects in temporary repositories.
+    - id: lint-shell-tests
+      type: check
+      command:
+        executable: bash
+        args:
+          - literal: scripts/lint-shell.test.sh
+      run-on:
+        pull-request:
+          reason: "Verify the shell gate lints the whole tree and fails closed on each seeded defect."
     - id: actionlint
       type: check
       inputs:
@@ -679,6 +687,29 @@ gates:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
     # The self-test of the hook health check. It builds its own fixture repositories, so it needs no installed hook.
+    # The self-test of the tool-version check. It runs the checker against fake commands, so it needs no installed tool.
+    - id: tool-versions-tests
+      type: check
+      command:
+        executable: node
+        args:
+          - literal: --test
+          - literal: scripts/check-tool-versions.test.mjs
+      run-on:
+        pull-request:
+          reason: "Verify the tool-version check refuses a wrong version, a missing tool, a missing pin, and an unknown name."
+    # The markdown gate for Mermaid diagrams: every block is validated under the rendered rule.
+    - id: md-mermaid
+      type: check
+      command:
+        executable: ./rhino
+        args:
+          - literal: md
+          - literal: mermaid
+          - literal: validate
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
     - id: check-hooks-installed-tests
       type: check
       command:
@@ -688,6 +719,116 @@ gates:
       run-on:
         pull-request:
           reason: "C2: the self-test of the hook health check runs where the check is wired, so it cannot rot."
+
+    - id: python-format
+      type: check
+      command:
+        executable: uv
+        args:
+          - literal: run
+          - literal: --locked
+          - literal: ruff
+          - literal: format
+          - literal: --check
+          - literal: .
+      run-on:
+        pull-request:
+          reason: "The Python sources match the pinned ruff formatter."
+    - id: python-lint
+      type: check
+      command:
+        executable: uv
+        args:
+          - literal: run
+          - literal: --locked
+          - literal: ruff
+          - literal: check
+          - literal: .
+      run-on:
+        pull-request:
+          reason: "The Python sources pass every ruff rule that the project keeps on."
+    - id: python-typecheck
+      type: check
+      command:
+        executable: uv
+        args:
+          - literal: run
+          - literal: --locked
+          - literal: pyright
+      run-on:
+        pull-request:
+          reason: "The Python sources pass pyright in strict mode, with no unnecessary ignore comment."
+    - id: python-tests
+      type: check
+      command:
+        executable: uv
+        args:
+          - literal: run
+          - literal: --locked
+          - literal: python
+          - literal: -I
+          - literal: -B
+          - literal: scripts/test_ci_node_npm.py
+      run-on:
+        pull-request:
+          reason: "Each test of the npm retirement helper passes against isolated fixture installations."
+    - id: semgrep
+      type: check
+      command:
+        executable: uv
+        args:
+          - literal: run
+          - literal: --locked
+          - literal: semgrep
+          - literal: scan
+          - literal: --config
+          - literal: scripts/security-scanners/semgrep/rules
+          - literal: --error
+          - literal: --metrics=off
+          - literal: --disable-version-check
+          - literal: .
+      run-on:
+        pull-request:
+          reason: "Static scan of the JavaScript and TypeScript sources with the local rules; any finding fails the gate."
+    - id: semgrep-rule-tests
+      type: check
+      command:
+        executable: uv
+        args:
+          - literal: run
+          - literal: --locked
+          - literal: semgrep
+          - literal: --test
+          - literal: --metrics=off
+          - literal: --disable-version-check
+          - literal: --config
+          - literal: scripts/security-scanners/semgrep/rules
+          - literal: scripts/security-scanners/semgrep/tests
+      run-on:
+        pull-request:
+          reason: "Each Semgrep rule matches its ruleid lines and none of its ok lines."
+    - id: pip-audit
+      type: check
+      command:
+        executable: python3
+        args:
+          - literal: -I
+          - literal: -B
+          - literal: scripts/pip_audit.py
+      run-on:
+        pull-request:
+          reason: "Blocking audit of every locked Python tool against the advisory database."
+    - id: gate-wiring
+      type: check
+      command:
+        executable: ./rhino
+        args:
+          - literal: gate
+          - literal: wiring
+          - literal: validate
+      run-on:
+        pull-request:
+          reason: "Each registry entry sits on the local hook or the workflow that runs it, and no other."
 
 extensions:
   # The inventory is informational. The pull-request gate picks the Go job from the lang:go tag in each Nx project.json.

@@ -7,17 +7,21 @@
 # PATH over every `run:` block.
 set -euo pipefail
 
+# actionlint runs shellcheck on every run: block, so both release pins are checked before either runs.
+node scripts/check-tool-versions.mjs actionlint shellcheck
+
 triggered=false
 for path in "$@"; do
-  case "$path" in
-    .github/workflows/*.yml | .github/workflows/*.yaml | .github/actions/*)
-      triggered=true
-      break
-      ;;
-  esac
+	case "${path}" in
+	.github/workflows/*.yml | .github/workflows/*.yaml | .github/actions/*)
+		triggered=true
+		break
+		;;
+	*) ;;
+	esac
 done
-[[ "$triggered" == true ]] || exit 0
+[[ "${triggered}" == true ]] || exit 0
 
 shopt -s nullglob
 workflows=(.github/workflows/*.yml .github/workflows/*.yaml)
-(( ${#workflows[@]} == 0 )) || actionlint "${workflows[@]}"
+((${#workflows[@]} == 0)) || actionlint "${workflows[@]}"

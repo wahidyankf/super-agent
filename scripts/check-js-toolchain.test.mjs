@@ -27,7 +27,7 @@ const root = path.resolve(import.meta.dirname, "..");
 const mergeFile = (...lines) => `${["name: Test", "on: push", ...lines].join("\n")}\n`;
 
 await test("the managed CI Node retirement handles npm, recovery, and untrusted paths", () => {
-  const result = spawnSync("python3", ["-I", "-B", "scripts/test-ci-node-npm.py"], { cwd: root, encoding: "utf8" });
+  const result = spawnSync("python3", ["-I", "-B", "scripts/test_ci_node_npm.py"], { cwd: root, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
 });
 
@@ -41,7 +41,7 @@ const setupStep = [
 /** @type {[string, string]} */
 const retireStep = [
   "      - name: Retire bundled npm from managed Node",
-  '        run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"',
+  '        run: python3 -I -B scripts/retire_ci_node_npm.py "$(command -v mise)"',
 ];
 /** @type {string[]} */
 const installStep = ["      - run: pnpm install --frozen-lockfile --ignore-scripts"];
@@ -185,7 +185,7 @@ function assertNodeProvisioning(runChecker) {
         jobText(
           "test",
           setupStep,
-          [retireStep[0], '        run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)" || true'],
+          [retireStep[0], '        run: python3 -I -B scripts/retire_ci_node_npm.py "$(command -v mise)" || true'],
           installStep,
         ),
       ),
@@ -730,7 +730,7 @@ function assertNodeProvisioning(runChecker) {
   const retireAnchor = [
     "x-retire: &retire",
     "  name: Retire bundled npm from managed Node",
-    '  run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"',
+    '  run: python3 -I -B scripts/retire_ci_node_npm.py "$(command -v mise)"',
   ];
   /** @type {[string, string, number][]} */
   const mergeCases = [
@@ -742,7 +742,7 @@ function assertNodeProvisioning(runChecker) {
         "    with:",
         "      install_args: node pnpm",
         "  - name: Retire bundled npm from managed Node",
-        '    run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"',
+        '    run: python3 -I -B scripts/retire_ci_node_npm.py "$(command -v mise)"',
         "  - run: pnpm install --frozen-lockfile",
         "jobs:",
         "  test:",
@@ -829,7 +829,7 @@ function assertNodeProvisioning(runChecker) {
         "  steps:",
         "    - uses: jdx/mise-action@1234",
         "    - name: Retire bundled npm from managed Node",
-        '      run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"',
+        '      run: python3 -I -B scripts/retire_ci_node_npm.py "$(command -v mise)"',
         "      shell: bash",
         "    - run: pnpm install --frozen-lockfile",
         "      shell: bash",
@@ -863,7 +863,7 @@ function assertNodeProvisioning(runChecker) {
         "    - uses: jdx/mise-action@1234",
         "    - name: Retire bundled npm from managed Node",
         "      shell: bash",
-        '      run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"',
+        '      run: python3 -I -B scripts/retire_ci_node_npm.py "$(command -v mise)"',
         "    - name: Install locked dependencies",
         "      if: inputs.run-pnpm-install == 'true'",
         "      shell: bash",
@@ -880,7 +880,7 @@ function assertNodeProvisioning(runChecker) {
         "    - uses: jdx/mise-action@1234",
         "    - name: Retire bundled npm from managed Node",
         "      shell: echo {0}",
-        '      run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"',
+        '      run: python3 -I -B scripts/retire_ci_node_npm.py "$(command -v mise)"',
         "    - run: pnpm install --frozen-lockfile",
         "      shell: bash",
       ),
@@ -2026,7 +2026,7 @@ function hasRetirementBinding(action) {
     install === retire + 1 &&
     !/^ {6}if:/mu.test(steps[retire] ?? "") &&
     /^ {6}shell: bash$/mu.test(steps[retire] ?? "") &&
-    /^ {6}run: python3 -I -B scripts\/retire-ci-node-npm\.py "\$\(command -v mise\)"$/mu.test(steps[retire] ?? "")
+    /^ {6}run: python3 -I -B scripts\/retire_ci_node_npm\.py "\$\(command -v mise\)"$/mu.test(steps[retire] ?? "")
   );
 }
 
@@ -2044,7 +2044,7 @@ await test("the shared Node setup retires npm unconditionally before dependency 
 await test("the canonical npm retirement helper passes its isolated fixtures", () => {
   const previous = process.umask(FIXTURE_UMASK);
   try {
-    const run = spawnSync("python3", ["-I", "-B", "scripts/test-ci-node-npm.py"], { cwd: root, encoding: "utf8" });
+    const run = spawnSync("python3", ["-I", "-B", "scripts/test_ci_node_npm.py"], { cwd: root, encoding: "utf8" });
     assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
   } finally {
     process.umask(previous);

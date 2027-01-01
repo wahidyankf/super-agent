@@ -66,12 +66,19 @@ polling, run the full pull-request gate locally through HIPPO and RHINO. Stop po
 
 ## 6. Merge only when every condition holds
 
-Squash-merge into `main` only when all three conditions hold:
+Squash-merge into `main` only when all of these hold:
 
-1. Every CI check is green.
-2. The leak scan is clean over the tree and over the full diff. The `public-safety-tree` and `public-safety-range`
-   gates pass.
-3. The RHINO gate passes for the `pull-request` surface.
+1. The `quality-gate` check is green on the current head. It is the one aggregate job of the pull-request workflow, and
+   it needs every other job.
+2. The branch is up to date with `main`, and every review conversation is resolved. Required status checks on `main` are
+   strict, so a branch that is behind `main` cannot merge.
+3. The leak review of that head passed. The `public-safety-tree` and `public-safety-range` gates pass over the tree and
+   the full diff.
+4. The RHINO gate passes for the `pull-request` surface.
+
+**Pipeline outage:** a run that is missing, cancelled, or failing because the CI service itself is down is not a pass.
+Check the service status, record what you saw, wait, and rerun. Never bypass the required check. A failure that persists
+across unrelated changes is a defect to fix, not an outage.
 
 ```sh
 gh pr merge <number> --squash

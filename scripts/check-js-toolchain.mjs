@@ -2265,7 +2265,7 @@ function checkNodeInput(inputs, name) {
 }
 
 // The retirement step of rule 4 runs the repository's script as its only command.
-const RETIREMENT_RUN = 'python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"';
+const RETIREMENT_RUN = 'python3 -I -B scripts/retire_ci_node_npm.py "$(command -v mise)"';
 // Keys that skip the retirement step or run it elsewhere, so the step carries none of them.
 const RETIREMENT_SKIP_KEYS = ["if", "continue-on-error", "working-directory"];
 // The frozen install follows the retirement step, which follows the provisioning step.

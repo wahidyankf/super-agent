@@ -1,45 +1,59 @@
 #!/usr/bin/env bash
-# Run shellcheck at the warning threshold over the shell scripts among the paths
-# Rhino selected. Rhino hands every staged or changed path, so this wrapper owns
-# the selection: *.sh and *.bash files, plus extensionless files whose shebang
-# names a shell shellcheck understands. The root .shellcheckrc supplies dialect
-# and source-following settings; severity is set here, at the call site.
+# Lint every tracked shell file of this repository with the pinned ShellCheck and shfmt.
+#
+# The file list is the repository's own tracked set. The paths a caller hands in are ignored on purpose, so one
+# change cannot hide a finding in another file. A shell file is a tracked regular file whose name ends in .sh or
+# .bash, or whose first line is a shell shebang. ShellCheck runs with every check enabled at every severity, and
+# shfmt reports each file whose formatting differs from its output. A wrong tool version, a failed or empty listing,
+# an unreadable tracked file, and any finding each fail the gate.
 set -euo pipefail
 
-# Print the interpreter a shebang line names, looking through `env` and its options.
-shebang_interpreter() {
-  local line=$1 word
-  local -a words
-  [[ "$line" == '#!'* ]] || return 0
-  read -r -a words <<<"${line#\#!}"
-  for word in "${words[@]}"; do
-    case "$word" in
-      */env | env | -*) continue ;;
-      *) printf '%s\n' "${word##*/}" ; return 0 ;;
-    esac
-  done
-}
+repo_root=$(git rev-parse --show-toplevel)
+cd -- "${repo_root}"
 
-scripts=()
-for path in "$@"; do
-  # Deleted paths are intentional in a change set and have no bytes to lint.
-  [[ -f "$path" ]] || continue
+# The tools are checked against .mise.toml before they lint anything, so a wrong binary on PATH fails the gate.
+node scripts/check-tool-versions.mjs shellcheck shfmt
 
-  case "$path" in
-    *.sh | *.bash)
-      scripts+=("$path")
-      continue
-      ;;
-  esac
+listing=$(mktemp "${TMPDIR:-/tmp}/lint-shell.XXXXXX")
+trap 'rm -f -- "$listing"' EXIT
 
-  # Only an extensionless file can be a shell script by shebang alone; any other
-  # extension already names its own language.
-  name=${path##*/}
-  [[ "$name" == *.* ]] && continue
-  first_line=$(head -n 1 -- "$path" 2>/dev/null || true)
-  case "$(shebang_interpreter "$first_line")" in
-    sh | bash | dash | ksh) scripts+=("$path") ;;
-  esac
-done
+# A failed listing fails the gate here. It must never fall through to an empty list that lints nothing.
+if ! git ls-files -z >"${listing}"; then
+	echo "lint-shell: cannot list the tracked files" >&2
+	exit 1
+fi
 
-(( ${#scripts[@]} == 0 )) || shellcheck --severity=warning -- "${scripts[@]}"
+shell_files=()
+while IFS= read -r -d '' path; do
+	# A tracked path that is gone from the working tree has no bytes to lint.
+	[[ -f "${path}" ]] || continue
+	case "${path}" in
+	*.sh | *.bash)
+		shell_files+=("${path}")
+		continue
+		;;
+	*) ;;
+	esac
+	# An unreadable tracked file is a failure, never a silent skip.
+	if ! first_line=$(head -n 1 -- "${path}"); then
+		echo "lint-shell: cannot read ${path}" >&2
+		exit 1
+	fi
+	if [[ "${first_line}" =~ ^#!.*[[:space:]/](ba|da|z|k)?sh([[:space:]]|$) ]]; then
+		shell_files+=("${path}")
+	fi
+done <"${listing}"
+
+if ((${#shell_files[@]} == 0)); then
+	echo "lint-shell: no tracked shell file was found" >&2
+	exit 1
+fi
+
+status=0
+shellcheck --enable=all -- "${shell_files[@]}" || status=1
+shfmt -d -- "${shell_files[@]}" || status=1
+if ((status != 0)); then
+	echo "lint-shell: shellcheck or shfmt reported a finding" >&2
+	exit 1
+fi
+printf 'lint-shell: %d tracked shell files pass shellcheck --enable=all and shfmt -d\n' "${#shell_files[@]}"

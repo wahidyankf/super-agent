@@ -8,6 +8,9 @@ build/
 **/build/
 .nx/
 
+# Semgrep rule test inputs are intentionally insecure and must keep their bad patterns byte for byte.
+scripts/security-scanners/semgrep/tests/
+
 # Generated files
 generated-reports/
 local-tmp/

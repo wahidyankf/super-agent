@@ -1,0 +1,61 @@
+[project]
+name = "super-agent-tooling"
+version = "0.0.0"
+description = "Python tooling of the super-agent repository: the bundled npm retirement helper, its tests, and the Python quality gates."
+requires-python = "==3.14.11"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pip-audit==2.10.1",
+    "pyright==1.1.414",
+    "ruff==0.17.6",
+    "semgrep==1.182.0",
+]
+
+[tool.uv]
+# Pinned: the lock is resolved and read by this one uv release, and no dependency is younger than seven days.
+required-version = "==0.13.15"
+exclude-newer = "7 days"
+package = false
+# Transitive overrides: pip-audit finds mcp 1.29.0, opentelemetry-api 1.37.0, and wcmatch 8.5.2 vulnerable, each pulled in
+# by semgrep. Each override names the first fixed release; stack.md and security-waivers.md record them.
+override-dependencies = [
+    "mcp==1.30.0",
+    "wcmatch==13.0.0",
+    "opentelemetry-api==1.45.2",
+    "opentelemetry-sdk==1.45.2",
+    "opentelemetry-exporter-otlp-proto-http==1.45.2",
+    "opentelemetry-exporter-otlp-proto-common==1.45.2",
+    "opentelemetry-proto==1.45.2",
+    "opentelemetry-semantic-conventions==0.66b2",
+    "opentelemetry-instrumentation==0.66b2",
+    "opentelemetry-instrumentation-requests==0.66b2",
+    "opentelemetry-instrumentation-threading==0.66b2",
+    "opentelemetry-util-http==0.66b2",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["scripts"]
+# The scripts directory has no package marker, and its files are run as programs, not imported.
+namespace-packages = ["scripts"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+# Ruff reports these as incompatible with the formatter or with each other; the formatter's layout wins.
+ignore = [
+    # Conflicts with ruff format: the formatter owns the trailing comma of a multi-line call.
+    "COM812",
+    # D203 and D211 contradict each other; D211 (no blank line before a class docstring) is kept.
+    "D203",
+    # D212 and D213 contradict each other; D212 (summary on the first line) is kept.
+    "D213",
+]
+
+[tool.pyright]
+include = ["scripts"]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+reportUnnecessaryTypeIgnoreComment = "error"

@@ -92,7 +92,7 @@ commit, pull request, issue, or log.
 ### Merge
 
 - Every merge needs all of these:
-  - the `Quality gate` check is green on the current head;
+  - the `quality-gate` check is green on the current head, and it is a strict required status check on `main`;
   - the branch is up to date with `main`, and every review conversation is resolved; and
   - the leak review of that head passed.
 - Only the code owner's account merges without the code owner's approval.

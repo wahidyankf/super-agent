@@ -3,20 +3,17 @@
 set -euo pipefail
 source ./scripts/format-path-check.sh
 for argument in "$@"; do
-	case "$argument" in
+	case "${argument}" in
 	--check | --write | --list-different) ;;
 	-*)
 		printf 'Unsupported formatter option\n' >&2
 		exit 1
 		;;
-	*) validate_format_path "$argument" || {
-		printf 'Unsafe formatter path\n' >&2
-		exit 1
-	} ;;
+	*) validate_format_path "${argument}" ;;
 	esac
 done
 format_dir=$(mktemp -d "${TMPDIR:-/tmp}/super-oxfmt.XXXXXX")
-format_config="$format_dir/config.json"
+format_config="${format_dir}/config.json"
 trap 'rm -f -- "$format_config"; rmdir -- "$format_dir"' EXIT
 node -e '
 const fs = require("node:fs");
@@ -33,20 +30,20 @@ if (!config || Array.isArray(config) || typeof config !== "object" ||
   throw new Error("Unsafe formatter configuration");
 }
 process.stdout.write(JSON.stringify(config));
-' >"$format_config"
+' >"${format_config}"
 ignore_args=()
 for ignore_file in .gitignore .oxfmtignore; do
-	[[ ! -L "$ignore_file" ]] || {
+	[[ ! -L "${ignore_file}" ]] || {
 		printf 'Unsafe formatter ignore file\n' >&2
 		exit 1
 	}
-	if [[ -e "$ignore_file" ]]; then
-		[[ -f "$ignore_file" ]] || {
+	if [[ -e "${ignore_file}" ]]; then
+		[[ -f "${ignore_file}" ]] || {
 			printf 'Unsafe formatter ignore file\n' >&2
 			exit 1
 		}
-		ignore_args+=(--ignore-path "$ignore_file")
+		ignore_args+=(--ignore-path "${ignore_file}")
 	fi
 done
-oxfmt --config "$format_config" --disable-nested-config --no-error-on-unmatched-pattern \
+oxfmt --config "${format_config}" --disable-nested-config --no-error-on-unmatched-pattern \
 	"${ignore_args[@]}" "$@"

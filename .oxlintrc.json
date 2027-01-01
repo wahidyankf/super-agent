@@ -128,5 +128,11 @@
       }
     }
   ],
-  "ignorePatterns": ["node_modules/**", "worktrees/**", "local-tmp/**"]
+  "ignorePatterns": [
+    "node_modules/**",
+    "worktrees/**",
+    "local-tmp/**",
+    // The Semgrep rule test inputs are intentionally insecure, so they are linted by no gate.
+    "scripts/security-scanners/semgrep/tests/**"
+  ]
 }

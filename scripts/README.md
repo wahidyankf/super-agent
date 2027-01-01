@@ -46,9 +46,14 @@ that only renames a working command does not belong here.
   declares exactly the names of the environment contract in `repo-config.yml`, each with an empty value.
 - [`check-env-template.test.mjs`](./check-env-template.test.mjs) exercises that check on fixtures: a missing, valued,
   or undeclared name must fail. The `env-template-tests` gate runs it at pull-request.
-- [`retire-ci-node-npm.py`](./retire-ci-node-npm.py) removes bundled npm and npx from the selected mise-managed CI Node
+- [`check-tool-versions.mjs`](./check-tool-versions.mjs) checks that each lint tool on `PATH` reports the version that
+  `.mise.toml` pins. A gate names the tools it calls and runs the check first, so a wrong binary fails before the lint.
+- [`check-tool-versions.test.mjs`](./check-tool-versions.test.mjs) exercises that check with fake commands: a wrong
+  version, a missing tool, a missing pin, and an unknown name.
+- [`retire_ci_node_npm.py`](./retire_ci_node_npm.py) removes bundled npm and npx from the selected mise-managed CI Node
   installation. The setup-node action runs it.
-- [`test-ci-node-npm.py`](./test-ci-node-npm.py) tests npm retirement using isolated fixture installations.
+- [`test_ci_node_npm.py`](./test_ci_node_npm.py) tests npm retirement using isolated fixture installations. The
+  `python-tests` gate runs it at pull-request, through the locked uv environment.
 - [`go-coverage-gate.sh`](./go-coverage-gate.sh) is the coverage gate of one Go module. The `test:unit`
   targets of the app and of each library run it from their own module root. It measures the untagged
   tests of that module against a 99 percent floor, and it reads that module's `scripts/coverage-exclusions.tsv`. Its
@@ -60,10 +65,17 @@ that only renames a working command does not belong here.
   test file skips, focuses, or marks a step pending, when an assertion is a placeholder such as `assert.True(t, true)`,
   or when a test function has an empty body. It reads tagged test files too. The `lint` target of each Go module runs
   it from the module root, after `golangci-lint`.
-- [`lint-shell`](./lint-shell) runs the `shellcheck` gate. It runs `shellcheck` at warning severity over the shell
-  scripts among the paths it is given: `*.sh` and `*.bash` files, plus extensionless files whose shebang names a
-  shell.
+- [`lint-shell`](./lint-shell) runs the `shellcheck` gate. It lints every tracked shell file with `shellcheck
+  --enable=all` and `shfmt -d`, and it ignores any path it is given. A shell file is a `*.sh` or `*.bash` file, or an
+  extensionless file whose shebang names a shell. It checks the pinned tool versions first.
 - [`lint-workflows`](./lint-workflows) runs the `actionlint` gate. It lints every GitHub Actions workflow whenever a
   workflow or a local composite action changes, because a change to one workflow can break a caller of another.
 - [`public-safety/`](./public-safety/) holds the public-safety gate. It has the tree, commit-message, and range
   screens, the shape set they read, and the tests that prove them. Its own README explains each file.
+
+- [`pip_audit.py`](./pip_audit.py) runs the `pip-audit` gate. It exports the locked Python tools with their hashes from
+  `uv.lock`, then audits that export, so the audit sees exactly the versions that uv installs.
+- [`security-scanners/`](./security-scanners/) holds the local Semgrep rules, their rule tests, and the scan's ignore
+  list. The `semgrep` and `semgrep-rule-tests` gates read it.
+- [`lint-shell.test.sh`](./lint-shell.test.sh) is the self-test of [`lint-shell`](./lint-shell): a clean tree passes,
+  and each seeded defect fails with a non-zero status. The `lint-shell-tests` gate runs it at pull-request.

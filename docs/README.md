@@ -1,7 +1,7 @@
 # Documentation
 
-super-agent is in alpha. The repository holds its skeleton: quality gates, repository rules, this documentation, and an
-empty plans folder. It also holds the first command-line tool, `retriever`, in `apps/retriever-cli`. Read the pages
+super-agent is in alpha. The repository holds its skeleton: quality gates, repository rules, and this documentation.
+It also holds the first command-line tool, `retriever`, in `apps/retriever-cli`. Read the pages
 below to learn the project and to use the tool.
 
 ## Start here
@@ -95,6 +95,5 @@ same change. The markdown gates check headings, links, naming, and the index of 
 ## Related
 
 - [Specifications](../specs/README.md) hold the executable description of the command-line tool's behaviour.
-- [Plans](../plans/README.md) record planned work.
 - [AGENTS.md](../AGENTS.md) gives the rules for coding agents and contributors.
 - [CHANGELOG.md](../CHANGELOG.md) lists each release and its breaking changes.

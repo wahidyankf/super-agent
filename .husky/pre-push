@@ -6,4 +6,4 @@ set -eu
 # surface runs those, so a push never waits on them.
 export RHINO_GATE_SURFACE=pre-push
 exec ./hippo run --class ephemeral --resource-tier heavy --disk-path . -- \
-  ./rhino gate run --surface pre-push --push-updates-stdin
+	./rhino gate run --surface pre-push --push-updates-stdin

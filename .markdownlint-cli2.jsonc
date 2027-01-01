@@ -12,7 +12,6 @@
     "worktrees/**",
     ".claude/worktrees/**",
     // Archived content: internal links may be stale; do not validate
-    "plans/done/**",
     "archived/**",
     // Agent adapters are generated on each machine and ignored by Git.
     ".claude/agents/**",

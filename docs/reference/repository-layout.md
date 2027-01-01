@@ -28,7 +28,6 @@ super-agent/
 ├── libs/                    shared Go libraries: contract, runtime, testkit, spec, engine, plugin, Kiwi connector
 ├── local-tmp/               local working state; ignored by Git
 ├── node_modules/            npm packages; ignored by Git
-├── plans/                   planned work: ideas, backlog, in-progress, done
 ├── scripts/                 wrapper scripts and the public-safety gate
 ├── specs/                   specifications: behaviours, fixtures, and the libraries' corpora
 ├── worktrees/               one checkout per task; ignored by Git
@@ -46,7 +45,9 @@ super-agent/
 ├── package.json             pnpm scripts and exact package manager pin
 ├── pnpm-workspace.yaml      workspace and supply-chain policy
 ├── pnpm-lock.yaml           frozen dependency graph
-├── .mise.toml               exact Node.js and pnpm versions
+├── .mise.toml               exact versions of Node.js, pnpm, Python, uv, and the lint tools
+├── pyproject.toml           Python tools and their Ruff, Pyright, and Semgrep settings
+├── uv.lock                  the hashed, locked Python tools
 ├── nx.json                  Nx configuration
 ├── Brewfile                 Homebrew tools for `brew bundle`
 ├── .editorconfig            editor rules: UTF-8, LF line endings, final newline
@@ -77,7 +78,7 @@ the root one, so keep no README there.
 
 ## Where to look
 
-- Gate ids and the surfaces they run on: [Quality gates](./quality-gates.md).
+- Gate ids and the surfaces they run on: [Gate inventory](./gate-inventory.md).
 - Variable names: [Environment variables](./environment-variables.md).
 - Wrapper scripts: [Scripts overview](./scripts-overview.md).
 - Why the repository is organised this way: [Explanation](../explanation/README.md).

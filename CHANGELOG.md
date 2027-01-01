@@ -44,6 +44,13 @@ upgrade.
   cannot be read` (and the Jira variable name), as the Kiwi seam already does. The old text, `read
   RETRIEVER_OUTLINE_TEST_CA_FILE: open <path>: ...`, printed the file path. Migration: a script that matches the old
   text should match the new text, and the path is no longer printed.
+- Toolchain pins: ripgrep moves to 15.2.0, mise's minimum version to 2026.12.17, and uv, Python, and jq join the pins
+  in `.mise.toml`. The pins and their release dates are in [Stack](docs/reference/stack.md). The `tool-versions` gate
+  refuses a lint or Python tool that reports any other version than its pin.
+- Python: the npm retirement helper and its tests run under a root uv project with Ruff and strict Pyright. The
+  `python-format`, `python-lint`, `python-typecheck`, and `python-tests` gates run them on pull requests.
+- Security scans: Semgrep runs local JavaScript rules, and `pip-audit` audits the locked Python tools. Both block
+  pull requests, as `js-audit` already did. The gate list is in [Gate inventory](docs/reference/gate-inventory.md).
 
 ### Fixed
 
