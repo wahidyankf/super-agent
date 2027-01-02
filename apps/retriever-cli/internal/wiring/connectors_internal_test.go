@@ -8,14 +8,14 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/specfolder"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/connectorspec"
 )
 
 // minimalSpec is a valid spec of one read operation, with one example. It is the smallest spec that the run can list and
@@ -286,25 +286,25 @@ func TestASpecEngineWithoutItsPortsIsRefused(t *testing.T) {
 }
 
 // testSource returns a source of kind whose endpoint is the example host and whose key variable is the example's.
-func testSource(t *testing.T, kind domain.SourceKind) domain.Source {
+func testSource(t *testing.T, kind contract.SourceKind) contract.Source {
 	t.Helper()
-	srcID, err := domain.NewSourceID("wiki")
+	srcID, err := contract.NewSourceID("wiki")
 	if err != nil {
 		t.Fatalf("NewSourceID: %v", err)
 	}
-	endpoint, err := domain.NewEndpoint("https://wiki.example.test")
+	endpoint, err := contract.NewEndpoint("https://wiki.example.test")
 	if err != nil {
 		t.Fatalf("NewEndpoint: %v", err)
 	}
-	ref, err := domain.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
+	ref, err := contract.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
 	if err != nil {
 		t.Fatalf("NewCredentialRef: %v", err)
 	}
-	tags, err := domain.NewTagSet()
+	tags, err := contract.NewTagSet()
 	if err != nil {
 		t.Fatalf("NewTagSet: %v", err)
 	}
-	return domain.NewSource(srcID, kind, tags, endpoint, ref)
+	return contract.NewSource(srcID, kind, tags, endpoint, ref)
 }
 
 // TestTheSpecFileCapIsTheSpecModuleCap checks that the folder reader caps each file at the spec module's size, so the two
@@ -324,7 +324,7 @@ func TestTheSpecFileCapIsTheSpecModuleCap(t *testing.T) {
 func TestWithBundledPassesALoadFailureThrough(t *testing.T) {
 	t.Parallel()
 	want := errors.New("no folder")
-	_, err := withBundled(connectorspec.Set{Specs: nil, Kinds: domain.KindSet{}, Operations: operations.Catalog{}, CLIRows: nil, Digests: nil}, want)
+	_, err := withBundled(connectorspec.Set{Specs: nil, Kinds: contract.KindSet{}, Operations: operations.Catalog{}, CLIRows: nil, Digests: nil}, want)
 	if !errors.Is(err, want) {
 		t.Fatalf("withBundled = %v, want the load failure", err)
 	}

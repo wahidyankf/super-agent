@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-connector-kiwi/kiwi"
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
@@ -25,14 +25,14 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/specfolder"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/graphql"
-	mcpadapter "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/mcp"
-	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/outlineattach"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/jiraseam"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/outlineseam"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/cli"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/graphql"
+	mcpadapter "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/mcp"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/connectorspec"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/jiraseam"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/outlineattach"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/outlineseam"
 )
 
 // The in-process levels mirror the composition root in internal/wiring (run.go and wiring.go). The root keeps its host
@@ -60,7 +60,7 @@ type seamConfig struct {
 }
 
 // seamSet holds the seam of every kind. A kind's variables never reach another kind's gateway.
-type seamSet map[domain.SourceKind]seamConfig
+type seamSet map[contract.SourceKind]seamConfig
 
 // readSeams reads the seam of every kind through the configuration adapter, then builds each enabled seam's client from its
 // CA bytes. One bad seam fails the whole set, as it stops every command at startup.
@@ -84,13 +84,13 @@ func readSeams(getenv func(string) string, readFile func(string) ([]byte, error)
 }
 
 // seamClientOf returns the client of one kind's seam from its CA bytes.
-func seamClientOf(kind domain.SourceKind, baseURL string, pemBytes []byte) (*http.Client, error) {
+func seamClientOf(kind contract.SourceKind, baseURL string, pemBytes []byte) (*http.Client, error) {
 	switch kind {
-	case domain.KindOutline:
+	case contract.KindOutline:
 		return outlineseam.ClientFromPEM(pemBytes)
-	case domain.KindKiwi:
+	case contract.KindKiwi:
 		return kiwi.ClientFromPEM(baseURL, pemBytes)
-	case domain.KindJira:
+	case contract.KindJira:
 		return jiraseam.ClientFromPEM(pemBytes)
 	}
 	return nil, fmt.Errorf("no test seam for the %s kind", kind)
@@ -98,17 +98,17 @@ func seamClientOf(kind domain.SourceKind, baseURL string, pemBytes []byte) (*htt
 
 // checkSeams checks each seam that is on, so a bad base fails the wiring and not the first source call.
 func checkSeams(seams seamSet) error {
-	if seam := seams[domain.KindOutline]; seam.on {
+	if seam := seams[contract.KindOutline]; seam.on {
 		if err := outlineseam.CheckBaseURL(seam.base); err != nil {
 			return err
 		}
 	}
-	if seam := seams[domain.KindKiwi]; seam.on {
+	if seam := seams[contract.KindKiwi]; seam.on {
 		if err := kiwi.CheckBaseURL(seam.base); err != nil {
 			return err
 		}
 	}
-	if seam := seams[domain.KindJira]; seam.on {
+	if seam := seams[contract.KindJira]; seam.on {
 		if err := jiraseam.CheckBaseURL(seam.base); err != nil {
 			return err
 		}
@@ -178,9 +178,9 @@ func (w *world) wireSources(paths configpaths.Paths, seams seamSet, set connecto
 	if err != nil {
 		return sources.Service{}, err
 	}
-	builders := map[domain.SourceKind]registry.Builder{
-		domain.KindKiwi: func(src domain.Source) (ports.SourceGateway, error) {
-			return wireKiwi(src, creds, seams[domain.KindKiwi], w.clock)
+	builders := map[contract.SourceKind]registry.Builder{
+		contract.KindKiwi: func(src contract.Source) (ports.SourceGateway, error) {
+			return wireKiwi(src, creds, seams[contract.KindKiwi], w.clock)
 		},
 	}
 	for _, s := range set.Specs {
@@ -189,16 +189,16 @@ func (w *world) wireSources(paths configpaths.Paths, seams seamSet, set connecto
 	// The bundled Outline spec runs on its engine gateway, as the root wires it: every Outline operation runs on
 	// the bundled-spec engine, with the not-found translation the retired Go gateway mapped.
 	if model := bundledOutlineModel(set); model != nil {
-		seam := seams[domain.KindOutline]
-		builders[domain.KindOutline] = func(src domain.Source) (ports.SourceGateway, error) {
+		seam := seams[contract.KindOutline]
+		builders[contract.KindOutline] = func(src contract.Source) (ports.SourceGateway, error) {
 			return w.buildOutlineGateway(model, src, creds, seam, specRT)
 		}
 	}
 	// The bundled Jira spec runs on its engine gateway, as the root wires it: every Jira operation runs on
 	// the bundled-spec engine, with the document-not-found translation the retired Go gateway mapped.
 	if model := bundledJiraModel(set); model != nil {
-		seam := seams[domain.KindJira]
-		builders[domain.KindJira] = func(src domain.Source) (ports.SourceGateway, error) {
+		seam := seams[contract.KindJira]
+		builders[contract.KindJira] = func(src contract.Source) (ports.SourceGateway, error) {
 			return w.buildJiraGateway(model, src, creds, seam, specRT)
 		}
 	}
@@ -207,7 +207,7 @@ func (w *world) wireSources(paths configpaths.Paths, seams seamSet, set connecto
 	plug := w.be.pluginSeams(w)
 	for kind, built := range builders {
 		inner := built
-		builders[kind] = func(src domain.Source) (ports.SourceGateway, error) {
+		builders[kind] = func(src contract.Source) (ports.SourceGateway, error) {
 			if src.HasPlugin() {
 				return buildPluginGateway(src, creds, plug)
 			}
@@ -221,13 +221,13 @@ func (w *world) wireSources(paths configpaths.Paths, seams seamSet, set connecto
 		Operations:  &ops,
 		Profile:     paths.Profile,
 		ReadOnly:    mirrorReadOnly(w.getenv),
-		Attachments: harnessAttachments{creds: creds, seam: seams[domain.KindOutline]},
+		Attachments: harnessAttachments{creds: creds, seam: seams[contract.KindOutline]},
 	}, nil
 }
 
 // buildPluginGateway returns the gateway of one plugin source, mirroring buildPlugin in the composition root: the pinned
 // program serves the source, with the secrets that the credentials and identities resolve.
-func buildPluginGateway(src domain.Source, creds *envfile.Credentials, s plugin.Seams) (ports.SourceGateway, error) {
+func buildPluginGateway(src contract.Source, creds *envfile.Credentials, s plugin.Seams) (ports.SourceGateway, error) {
 	return &plugin.Gateway{Source: src, Credentials: creds, Identities: creds, Seams: s}, nil
 }
 
@@ -235,7 +235,7 @@ func buildPluginGateway(src domain.Source, creds *envfile.Credentials, s plugin.
 // bundledOutline in the composition root, which package main holds and this package cannot import.
 func bundledOutlineModel(set connectorspec.Set) *spec.Spec {
 	for _, s := range set.Specs {
-		if s.Model.Kind == domain.KindOutline.String() {
+		if s.Model.Kind == contract.KindOutline.String() {
 			return s.Model
 		}
 	}
@@ -247,19 +247,19 @@ func bundledOutlineModel(set connectorspec.Set) *spec.Spec {
 //
 //nolint:gochecknoglobals // a read-only fixture table the tests share; nothing assigns it after package load.
 var (
-	outlineCollectionNotFoundReads = map[domain.OperationID]bool{
-		domain.OpCollectionsInfo:         true,
-		domain.OpCollectionsDocuments:    true,
-		domain.OpCollectionsMemberships:  true,
-		domain.OpCollectionsGroupMembers: true,
+	outlineCollectionNotFoundReads = map[contract.OperationID]bool{
+		contract.OpCollectionsInfo:         true,
+		contract.OpCollectionsDocuments:    true,
+		contract.OpCollectionsMemberships:  true,
+		contract.OpCollectionsGroupMembers: true,
 	}
-	outlineDocumentNotFoundReads = map[domain.OperationID]bool{
-		domain.OpDocumentsGet:              true,
-		domain.OpDocumentsChildren:         true,
-		domain.OpDocumentsInsights:         true,
-		domain.OpDocumentsMemberships:      true,
-		domain.OpDocumentsGroupMemberships: true,
-		domain.OpDocumentsUsers:            true,
+	outlineDocumentNotFoundReads = map[contract.OperationID]bool{
+		contract.OpDocumentsGet:              true,
+		contract.OpDocumentsChildren:         true,
+		contract.OpDocumentsInsights:         true,
+		contract.OpDocumentsMemberships:      true,
+		contract.OpDocumentsGroupMemberships: true,
+		contract.OpDocumentsUsers:            true,
 	}
 )
 
@@ -274,7 +274,7 @@ type harnessOutlineGateway struct {
 // the composition root. The engine reaches the stub Outline server through the seam: the transport rewrites the
 // request to the seam base and round-trips with the seam client, so the unit and integration levels need no socket of
 // their own. A source whose engine cannot be built stops the scenario.
-func (w *world) buildOutlineGateway(model *spec.Spec, src domain.Source, creds *envfile.Credentials, seam seamConfig,
+func (w *world) buildOutlineGateway(model *spec.Spec, src contract.Source, creds *envfile.Credentials, seam seamConfig,
 	specRT specRuntime,
 ) (ports.SourceGateway, error) {
 	var opts []engine.Option
@@ -323,65 +323,65 @@ func (t seamTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // outlineSpecOperationID returns the engine operation of a catalog operation, mirroring specOperationID in the
 // composition root.
-func outlineSpecOperationID(op domain.OperationID) domain.OperationID {
-	return domain.OperationID(domain.KindOutline.String() + "." + string(op))
+func outlineSpecOperationID(op contract.OperationID) contract.OperationID {
+	return contract.OperationID(contract.KindOutline.String() + "." + string(op))
 }
 
 // Read runs one catalog operation of a scenario against the stub on the engine, restoring the collection or
 // document not-found sentinel.
-func (g *harnessOutlineGateway) Read(ctx context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
+func (g *harnessOutlineGateway) Read(ctx context.Context, op contract.OperationID, args contract.Args) (contract.Record, error) {
 	rec, err := g.engine.Read(ctx, outlineSpecOperationID(op), args)
 	return rec, translateOutlineNotFound(op, err)
 }
 
 // translateOutlineNotFound restores the not-found sentinel of an engine-served read, mirroring the composition root.
-func translateOutlineNotFound(opID domain.OperationID, err error) error {
+func translateOutlineNotFound(opID contract.OperationID, err error) error {
 	if err == nil {
 		return nil
 	}
-	if !errors.Is(err, domain.ErrNotFound) ||
-		errors.Is(err, domain.ErrCollectionNotFound) || errors.Is(err, domain.ErrDocumentNotFound) {
+	if !errors.Is(err, contract.ErrNotFound) ||
+		errors.Is(err, contract.ErrCollectionNotFound) || errors.Is(err, contract.ErrDocumentNotFound) {
 		return err
 	}
 	if outlineCollectionNotFoundReads[opID] {
-		return domain.ErrCollectionNotFound
+		return contract.ErrCollectionNotFound
 	}
 	if outlineDocumentNotFoundReads[opID] {
-		return domain.ErrDocumentNotFound
+		return contract.ErrDocumentNotFound
 	}
 	return err
 }
 
 // Write runs one change operation of a scenario against the stub on the engine.
-func (g *harnessOutlineGateway) Write(ctx context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
+func (g *harnessOutlineGateway) Write(ctx context.Context, op contract.OperationID, args contract.Args) (contract.Record, error) {
 	rec, err := g.engine.Write(ctx, outlineSpecOperationID(op), args)
 	return rec, err
 }
 
 // ListCollections returns the collections of the source from the bundled-spec engine, mirroring the composition
 // root: the page-all rule pages every page and fails at the page cap.
-func (g *harnessOutlineGateway) ListCollections(ctx context.Context) ([]domain.Collection, error) {
+func (g *harnessOutlineGateway) ListCollections(ctx context.Context) ([]contract.Collection, error) {
 	return g.engine.ListCollections(ctx)
 }
 
 // CollectionTree returns the documents of one collection from the engine's tree read, mirroring CollectionTree in
 // the composition root: the flat nodes with the parent ID of every child and the depth from 0. A missing collection
 // keeps the collection-not-found sentinel of the tree read.
-func (g *harnessOutlineGateway) CollectionTree(ctx context.Context, id domain.CollectionID) ([]domain.TreeNode, error) {
-	rec, err := g.engine.Read(ctx, outlineSpecOperationID(domain.OpCollectionsDocuments),
-		domain.NewArgs(map[string]any{"collectionId": id.String()}))
+func (g *harnessOutlineGateway) CollectionTree(ctx context.Context, id contract.CollectionID) ([]contract.TreeNode, error) {
+	rec, err := g.engine.Read(ctx, outlineSpecOperationID(contract.OpCollectionsDocuments),
+		contract.NewArgs(map[string]any{"collectionId": id.String()}))
 	if err != nil {
-		return nil, translateOutlineNotFound(domain.OpCollectionsDocuments, err)
+		return nil, translateOutlineNotFound(contract.OpCollectionsDocuments, err)
 	}
 	return harnessTreeNodes(rec)
 }
 
 // harnessTreeNodes maps the items of a tree read to flat nodes, mirroring treeNodes in the composition root. The
 // parent of a top node is null, so its ParentID stays nil, and the depth counts from 0.
-func harnessTreeNodes(rec domain.Record) ([]domain.TreeNode, error) {
-	out := make([]domain.TreeNode, 0, len(rec.Items()))
+func harnessTreeNodes(rec contract.Record) ([]contract.TreeNode, error) {
+	out := make([]contract.TreeNode, 0, len(rec.Items()))
 	for _, item := range rec.Items() {
-		node := domain.TreeNode{ID: item.Str("id"), Title: item.Str("title"), URL: item.Str("url"), ParentID: nil, Depth: 0}
+		node := contract.TreeNode{ID: item.Str("id"), Title: item.Str("title"), URL: item.Str("url"), ParentID: nil, Depth: 0}
 		if depth, ok := item.Get("depth"); ok {
 			if d, isInt := depth.(int); isInt {
 				node.Depth = d
@@ -399,13 +399,13 @@ func harnessTreeNodes(rec domain.Record) ([]domain.TreeNode, error) {
 
 // Document returns one document from the engine's get read, mirroring Document in the composition root, with its
 // Markdown body. A missing document keeps the document-not-found sentinel of the get read.
-func (g *harnessOutlineGateway) Document(ctx context.Context, id domain.DocumentID) (domain.SourceDocument, error) {
-	rec, err := g.engine.Read(ctx, outlineSpecOperationID(domain.OpDocumentsGet),
-		domain.NewArgs(map[string]any{"documentId": id.String()}))
+func (g *harnessOutlineGateway) Document(ctx context.Context, id contract.DocumentID) (contract.SourceDocument, error) {
+	rec, err := g.engine.Read(ctx, outlineSpecOperationID(contract.OpDocumentsGet),
+		contract.NewArgs(map[string]any{"documentId": id.String()}))
 	if err != nil {
-		return domain.SourceDocument{}, translateOutlineNotFound(domain.OpDocumentsGet, err)
+		return contract.SourceDocument{}, translateOutlineNotFound(contract.OpDocumentsGet, err)
 	}
-	return domain.SourceDocument{
+	return contract.SourceDocument{
 		ID:           rec.Str("id"),
 		Title:        rec.Str("title"),
 		URL:          rec.Str("url"),
@@ -415,7 +415,7 @@ func (g *harnessOutlineGateway) Document(ctx context.Context, id domain.Document
 }
 
 // wireKiwi returns the gateway of one Kiwi source: the seam, when it is on, replaces only the connection base.
-func wireKiwi(src domain.Source, creds ports.Credentials, seam seamConfig, clk *fakeClock) (ports.SourceGateway, error) {
+func wireKiwi(src contract.Source, creds ports.Credentials, seam seamConfig, clk *fakeClock) (ports.SourceGateway, error) {
 	opts := []kiwi.Option{kiwi.WithClock(clk.Now), kiwi.WithSleep(clk.Sleep)}
 	if !seam.on {
 		return kiwi.New(src, creds, opts...), nil
@@ -435,7 +435,7 @@ func wireKiwi(src domain.Source, creds ports.Credentials, seam seamConfig, clk *
 // bundledJira in the composition root, which package main holds and this package cannot import.
 func bundledJiraModel(set connectorspec.Set) *spec.Spec {
 	for _, s := range set.Specs {
-		if s.Model.Kind == domain.KindJira.String() {
+		if s.Model.Kind == contract.KindJira.String() {
 			return s.Model
 		}
 	}
@@ -446,21 +446,21 @@ func bundledJiraModel(set connectorspec.Set) *spec.Spec {
 // plain not found, and the gateway restores the document sentinel the retired Go gateway mapped.
 //
 //nolint:gochecknoglobals // a read-only fixture table the tests share; nothing assigns it after package load.
-var jiraDocumentNotFoundReads = map[domain.OperationID]bool{
-	domain.OpJiraIssuesGet:    true,
-	domain.OpJiraCommentsList: true,
+var jiraDocumentNotFoundReads = map[contract.OperationID]bool{
+	contract.OpJiraIssuesGet:    true,
+	contract.OpJiraCommentsList: true,
 }
 
 // jiraSpecOperations mirrors the operation map of the composition root: each catalog operation runs as the bundled
 // operation the map names. A spec operation never repeats a catalog row name, as the root documents.
 //
 //nolint:gochecknoglobals // a read-only fixture table the tests share; nothing assigns it after package load.
-var jiraSpecOperations = map[domain.OperationID]domain.OperationID{
-	domain.OpJiraWhoami:       "jira.auth.whoami",
-	domain.OpJiraProjectsList: "jira.projects.page",
-	domain.OpJiraIssuesSearch: "jira.issues.query",
-	domain.OpJiraIssuesGet:    "jira.issues.read",
-	domain.OpJiraCommentsList: "jira.comments.page",
+var jiraSpecOperations = map[contract.OperationID]contract.OperationID{
+	contract.OpJiraWhoami:       "jira.auth.whoami",
+	contract.OpJiraProjectsList: "jira.projects.page",
+	contract.OpJiraIssuesSearch: "jira.issues.query",
+	contract.OpJiraIssuesGet:    "jira.issues.read",
+	contract.OpJiraCommentsList: "jira.comments.page",
 }
 
 // harnessJiraGateway is the Jira gateway of a scenario: the engine of the bundled jira.yml, mirroring jiraGateway
@@ -474,7 +474,7 @@ type harnessJiraGateway struct {
 // composition root. The engine reaches the stub Jira server through the seam: the transport rewrites the request to
 // the seam base and round-trips with the seam client, so the unit and integration levels need no socket of their
 // own. A source whose engine cannot be built stops the scenario.
-func (w *world) buildJiraGateway(model *spec.Spec, src domain.Source, creds *envfile.Credentials, seam seamConfig,
+func (w *world) buildJiraGateway(model *spec.Spec, src contract.Source, creds *envfile.Credentials, seam seamConfig,
 	specRT specRuntime,
 ) (ports.SourceGateway, error) {
 	var opts []engine.Option
@@ -525,16 +525,16 @@ func hardenHarnessSeamTransport(rt http.RoundTripper, host string) http.RoundTri
 
 // Read runs one catalog operation of a scenario against the stub on the engine, restoring the document sentinel
 // and setting the search page, mirroring Read in the composition root.
-func (g *harnessJiraGateway) Read(ctx context.Context, opID domain.OperationID, args domain.Args) (domain.Record, error) {
+func (g *harnessJiraGateway) Read(ctx context.Context, opID contract.OperationID, args contract.Args) (contract.Record, error) {
 	specOp, ok := jiraSpecOperations[opID]
 	if !ok {
-		return domain.Record{}, domain.ErrUnsupportedOperation
+		return contract.Record{}, contract.ErrUnsupportedOperation
 	}
 	rec, err := g.engine.Read(ctx, specOp, args)
 	if err != nil {
-		return domain.Record{}, restoreHarnessJiraError(opID, err)
+		return contract.Record{}, restoreHarnessJiraError(opID, err)
 	}
-	if opID == domain.OpJiraIssuesSearch {
+	if opID == contract.OpJiraIssuesSearch {
 		rec = withHarnessSearchPage(rec)
 	}
 	return rec, nil
@@ -542,32 +542,32 @@ func (g *harnessJiraGateway) Read(ctx context.Context, opID domain.OperationID, 
 
 // translateJiraNotFound restores the document-not-found sentinel of an engine-served read, mirroring the composition
 // root.
-func translateJiraNotFound(opID domain.OperationID, err error) error {
+func translateJiraNotFound(opID contract.OperationID, err error) error {
 	if err == nil {
 		return nil
 	}
-	if !errors.Is(err, domain.ErrNotFound) ||
-		errors.Is(err, domain.ErrCollectionNotFound) || errors.Is(err, domain.ErrDocumentNotFound) {
+	if !errors.Is(err, contract.ErrNotFound) ||
+		errors.Is(err, contract.ErrCollectionNotFound) || errors.Is(err, contract.ErrDocumentNotFound) {
 		return err
 	}
 	if jiraDocumentNotFoundReads[opID] {
-		return domain.ErrDocumentNotFound
+		return contract.ErrDocumentNotFound
 	}
 	return err
 }
 
 // restoreHarnessJiraError restores the bare sentinel of an unreachable source, mirroring restoreJiraError in the
 // composition root. Every other error keeps the document translation of the operation.
-func restoreHarnessJiraError(op domain.OperationID, err error) error {
-	if errors.Is(err, domain.ErrUnreachable) {
-		return domain.ErrUnreachable
+func restoreHarnessJiraError(op contract.OperationID, err error) error {
+	if errors.Is(err, contract.ErrUnreachable) {
+		return contract.ErrUnreachable
 	}
 	return translateJiraNotFound(op, err)
 }
 
 // withHarnessSearchPage sets the page of an issue search from the truncated flag of its items, mirroring
 // withSearchPage in the composition root.
-func withHarnessSearchPage(rec domain.Record) domain.Record {
+func withHarnessSearchPage(rec contract.Record) contract.Record {
 	items := rec.Items()
 	more := false
 	if len(items) > 0 {
@@ -575,23 +575,23 @@ func withHarnessSearchPage(rec domain.Record) domain.Record {
 			more = asOrZero[bool](flag)
 		}
 	}
-	return rec.WithPage(domain.Page{Paged: true, HasMore: more, NextOffset: len(items), Offset: 0})
+	return rec.WithPage(contract.Page{Paged: true, HasMore: more, NextOffset: len(items), Offset: 0})
 }
 
 // ListCollections returns the projects of the source from the bundled-spec engine, mirroring ListCollections in
 // the composition root: the spec maps the raw project key, and the gateway prefixes it.
-func (g *harnessJiraGateway) ListCollections(ctx context.Context) ([]domain.Collection, error) {
-	rec, err := g.engine.Read(ctx, "jira.projects.all", domain.NewArgs(nil))
+func (g *harnessJiraGateway) ListCollections(ctx context.Context) ([]contract.Collection, error) {
+	rec, err := g.engine.Read(ctx, "jira.projects.all", contract.NewArgs(nil))
 	if err != nil {
-		return nil, restoreHarnessJiraError(domain.OpJiraProjectsList, err)
+		return nil, restoreHarnessJiraError(contract.OpJiraProjectsList, err)
 	}
-	out := make([]domain.Collection, 0, len(rec.Items()))
+	out := make([]contract.Collection, 0, len(rec.Items()))
 	for _, item := range rec.Items() {
 		id, err := jiraseam.ProjectCollectionID(item.Str("id"))
 		if err != nil {
-			return nil, domain.ErrUnexpectedResponse
+			return nil, contract.ErrUnexpectedResponse
 		}
-		out = append(out, domain.Collection{ID: id.String(), Name: item.Str("name")})
+		out = append(out, contract.Collection{ID: id.String(), Name: item.Str("name")})
 	}
 	return out, nil
 }
@@ -599,18 +599,18 @@ func (g *harnessJiraGateway) ListCollections(ctx context.Context) ([]domain.Coll
 // CollectionTree returns the issues of one project from the engine's cursor walk of the bundled spec, mirroring
 // CollectionTree in the composition root: the flat nodes with the parent ID of every child and the depth from 0.
 // A project the server refuses keeps the collection-not-found sentinel of the tree walk.
-func (g *harnessJiraGateway) CollectionTree(ctx context.Context, id domain.CollectionID) ([]domain.TreeNode, error) {
+func (g *harnessJiraGateway) CollectionTree(ctx context.Context, id contract.CollectionID) ([]contract.TreeNode, error) {
 	key, err := jiraseam.ProjectKey(id)
 	if err != nil {
 		return nil, err
 	}
 	rec, err := g.engine.Read(ctx, "jira.issues.tree",
-		domain.NewArgs(map[string]any{"jql": `project = "` + key + `" ORDER BY key ASC`}))
+		contract.NewArgs(map[string]any{"jql": `project = "` + key + `" ORDER BY key ASC`}))
 	if err != nil {
-		if errors.Is(err, domain.ErrBadRequest) {
-			return nil, domain.ErrCollectionNotFound
+		if errors.Is(err, contract.ErrBadRequest) {
+			return nil, contract.ErrCollectionNotFound
 		}
-		return nil, restoreHarnessJiraError(domain.OpJiraIssuesSearch, err)
+		return nil, restoreHarnessJiraError(contract.OpJiraIssuesSearch, err)
 	}
 	return harnessJiraTreeNodes(rec)
 }
@@ -619,7 +619,7 @@ func (g *harnessJiraGateway) CollectionTree(ctx context.Context, id domain.Colle
 // root. The parent of a top node is null, so its ParentID stays nil, and the depth counts from 0.
 // harnessJiraParentIndex is jiraParentIndex of the composition root: the index in the list of an issue's parent and the
 // parent's key. ok is false when the issue names no parent, names one with a malformed key, or names one outside the list.
-func harnessJiraParentIndex(item domain.Record, index map[string]int) (int, string, bool) {
+func harnessJiraParentIndex(item contract.Record, index map[string]int) (int, string, bool) {
 	parent, ok := item.Get("parent")
 	if !ok {
 		return 0, "", false
@@ -635,7 +635,7 @@ func harnessJiraParentIndex(item domain.Record, index map[string]int) (int, stri
 	return j, text, found
 }
 
-func harnessJiraTreeNodes(rec domain.Record) ([]domain.TreeNode, error) {
+func harnessJiraTreeNodes(rec contract.Record) ([]contract.TreeNode, error) {
 	items := rec.Items()
 	index := make(map[string]int, len(items))
 	keys := make([]string, len(items))
@@ -644,9 +644,9 @@ func harnessJiraTreeNodes(rec domain.Record) ([]domain.TreeNode, error) {
 		index[keys[i]] = i
 	}
 	parentOf := make([]int, len(items))
-	nodes := make([]domain.TreeNode, len(items))
+	nodes := make([]contract.TreeNode, len(items))
 	for idx, item := range items {
-		node := domain.TreeNode{
+		node := contract.TreeNode{
 			ID:       "issue-" + keys[idx],
 			Title:    item.Str("title"),
 			URL:      item.Str("url"),
@@ -666,7 +666,7 @@ func harnessJiraTreeNodes(rec domain.Record) ([]domain.TreeNode, error) {
 		for j := parentOf[idx]; j >= 0; j = parentOf[j] {
 			depth++
 			if depth > len(nodes) {
-				return nil, domain.ErrUnexpectedResponse
+				return nil, contract.ErrUnexpectedResponse
 			}
 		}
 		nodes[idx].Depth = depth
@@ -676,17 +676,17 @@ func harnessJiraTreeNodes(rec domain.Record) ([]domain.TreeNode, error) {
 
 // Document returns one issue from the engine's get read, mirroring Document in the composition root, with its
 // Markdown body. A missing issue keeps the document-not-found sentinel of the get read.
-func (g *harnessJiraGateway) Document(ctx context.Context, id domain.DocumentID) (domain.SourceDocument, error) {
+func (g *harnessJiraGateway) Document(ctx context.Context, id contract.DocumentID) (contract.SourceDocument, error) {
 	key, err := jiraseam.IssueKey(id)
 	if err != nil {
-		return domain.SourceDocument{}, err
+		return contract.SourceDocument{}, err
 	}
-	rec, err := g.engine.Read(ctx, jiraSpecOperations[domain.OpJiraIssuesGet],
-		domain.NewArgs(map[string]any{"issueKey": key}))
+	rec, err := g.engine.Read(ctx, jiraSpecOperations[contract.OpJiraIssuesGet],
+		contract.NewArgs(map[string]any{"issueKey": key}))
 	if err != nil {
-		return domain.SourceDocument{}, restoreHarnessJiraError(domain.OpJiraIssuesGet, err)
+		return contract.SourceDocument{}, restoreHarnessJiraError(contract.OpJiraIssuesGet, err)
 	}
-	return domain.SourceDocument{
+	return contract.SourceDocument{
 		ID:           rec.Str("id"),
 		Title:        rec.Str("title"),
 		URL:          rec.Str("url"),
@@ -763,17 +763,18 @@ func mcpFunc(svc sources.Service) cli.MCPFunc {
 func (w *world) protocolDeps(ctx context.Context, stdin io.Reader, stdout io.Writer, argv []string) cli.Deps {
 	w.be.adoptEnv(w.env)
 	deps := cli.Deps{
-		Ports:    ports.Ports{},
-		Stdin:    stdin,
-		Stdout:   stdout,
-		Stderr:   io.Discard,
-		Getenv:   w.getenv,
-		Now:      w.clock.Now,
-		Notify:   noSignalNotify,
-		Stop:     noSignalStop,
-		Sink:     w.be.sink,
-		Context:  ctx,
-		LoadSpec: loadSpec,
+		Ports:     ports.Ports{},
+		Stdin:     stdin,
+		Stdout:    stdout,
+		Stderr:    io.Discard,
+		Getenv:    w.getenv,
+		Now:       w.clock.Now,
+		Notify:    noSignalNotify,
+		Stop:      noSignalStop,
+		Sink:      w.be.sink,
+		Context:   ctx,
+		LoadSpec:  loadSpec,
+		ToolsText: mcpadapter.ToolsJSON,
 	}
 	seams, err := w.readSeamSet()
 	if err != nil {

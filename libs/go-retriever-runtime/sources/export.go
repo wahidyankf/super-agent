@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -16,7 +16,7 @@ func ExportDocument(
 	ctx context.Context,
 	svc Service,
 	sink ports.ExportSink,
-	kind domain.SourceKind,
+	kind contract.SourceKind,
 	source *string,
 	documentID string,
 ) (string, error) {
@@ -24,7 +24,7 @@ func ExportDocument(
 	if err != nil {
 		return "", err
 	}
-	docID, err := domain.NewDocumentID(documentID)
+	docID, err := contract.NewDocumentID(documentID)
 	if err != nil {
 		return "", err
 	}
@@ -38,7 +38,7 @@ func ExportDocument(
 	}
 	location, err := sink.Write(ctx, docID.String()+".md", []byte(doc.Markdown))
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", domain.ErrExportWriteFailed, err)
+		return "", fmt.Errorf("%w: %w", contract.ErrExportWriteFailed, err)
 	}
 	return location, nil
 }

@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -47,7 +47,7 @@ type Gateway struct {
 	endpoint   string
 	client     *http.Client
 	creds      ports.Credentials
-	credential domain.CredentialRef
+	credential contract.CredentialRef
 	minDelay   time.Duration
 	timeout    time.Duration
 	now        func() time.Time
@@ -97,7 +97,7 @@ func WithLimit(limit func(context.Context, time.Duration) (context.Context, cont
 
 // New returns a gateway for the endpoint of src. Its transport never reads proxy settings from the environment, so the
 // key goes straight to the endpoint host of the source.
-func New(src domain.Source, creds ports.Credentials, opts ...Option) *Gateway {
+func New(src contract.Source, creds ports.Credentials, opts ...Option) *Gateway {
 	return build(src, src.Endpoint().String(), &http.Client{Transport: productionTransport()}, creds, opts)
 }
 
@@ -137,7 +137,7 @@ func transportFrom(base http.RoundTripper) *http.Transport {
 // NewWithBase returns a gateway for src that connects to connectBase, which must be HTTPS. The Host header and the TLS
 // name still come from the endpoint of src, so the connection base is the only thing that changes. The client is copied,
 // and its redirect policy is replaced so no redirect is followed.
-func NewWithBase(src domain.Source, connectBase string, httpClient *http.Client, creds ports.Credentials, opts ...Option) (*Gateway, error) {
+func NewWithBase(src contract.Source, connectBase string, httpClient *http.Client, creds ports.Credentials, opts ...Option) (*Gateway, error) {
 	if err := CheckBaseURL(connectBase); err != nil {
 		return nil, err
 	}
@@ -159,7 +159,7 @@ func parseConnectBase(baseURL string) (*url.URL, error) {
 	case err != nil:
 		return nil, errInvalidBaseURL
 	case parsed.Scheme != "https":
-		return nil, domain.ErrHTTPSRequired
+		return nil, contract.ErrHTTPSRequired
 	case parsed.Host == "" || parsed.User != nil:
 		return nil, errInvalidBaseURL
 	}
@@ -170,7 +170,7 @@ func parseConnectBase(baseURL string) (*url.URL, error) {
 // caller. The copy of the caller's client has no cookie jar and refuses every redirect, and its transport has no proxy
 // and the endpoint host as the TLS name, so the certificate is checked against the source's own host even when the
 // connection goes elsewhere.
-func build(src domain.Source, base string, httpClient *http.Client, creds ports.Credentials, opts []Option) *Gateway {
+func build(src contract.Source, base string, httpClient *http.Client, creds ports.Credentials, opts []Option) *Gateway {
 	client := &http.Client{}
 	if httpClient != nil {
 		copied := *httpClient

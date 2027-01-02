@@ -7,17 +7,17 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-connector-kiwi/kiwi"
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
-	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/jiraseam"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/outlineseam"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/jiraseam"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/outlineseam"
 )
 
 // seamTestKinds lists the kinds that have a test seam, in the order the adapter checks them.
 //
 //nolint:gochecknoglobals // a read-only list; nothing assigns it after package load.
-var seamTestKinds = []domain.SourceKind{domain.KindOutline, domain.KindKiwi, domain.KindJira}
+var seamTestKinds = []contract.SourceKind{contract.KindOutline, contract.KindKiwi, contract.KindJira}
 
 // testEnv returns the adapter's environment over a fake lookup, the value the composition root passes inward.
 func testEnv(get func(string) string) oshost.Environment {
@@ -40,7 +40,7 @@ func lookupOfValues(values map[string]string) func(string) string {
 func TestSeamChecksRunInTheAdapterOrder(t *testing.T) {
 	t.Parallel()
 	garbage := func(string) ([]byte, error) { return []byte("not a certificate"), nil }
-	kiwiHTTP := fmt.Sprintf("RETRIEVER_KIWI_TEST_BASE_URL must be an https URL: %v", domain.ErrHTTPSRequired)
+	kiwiHTTP := fmt.Sprintf("RETRIEVER_KIWI_TEST_BASE_URL must be an https URL: %v", contract.ErrHTTPSRequired)
 	cases := []struct {
 		name   string
 		values map[string]string
@@ -108,12 +108,12 @@ func TestSeamVariableNamesMatchTheSeamPackages(t *testing.T) {
 	t.Parallel()
 	const base = "https://127.0.0.1:9443"
 	cases := []struct {
-		kind                       domain.SourceKind
+		kind                       contract.SourceKind
 		baseEnv, caEnv, timeoutEnv string
 	}{
-		{domain.KindOutline, outlineseam.BaseURLEnv, outlineseam.CAFileEnv, outlineseam.TimeoutEnv},
-		{domain.KindKiwi, kiwi.BaseURLEnv, kiwi.CAFileEnv, kiwi.TimeoutEnv},
-		{domain.KindJira, jiraseam.BaseURLEnv, jiraseam.CAFileEnv, jiraseam.TimeoutEnv},
+		{contract.KindOutline, outlineseam.BaseURLEnv, outlineseam.CAFileEnv, outlineseam.TimeoutEnv},
+		{contract.KindKiwi, kiwi.BaseURLEnv, kiwi.CAFileEnv, kiwi.TimeoutEnv},
+		{contract.KindJira, jiraseam.BaseURLEnv, jiraseam.CAFileEnv, jiraseam.TimeoutEnv},
 	}
 	pemBytes := seamTestCA(t)
 	for _, testCase := range cases {

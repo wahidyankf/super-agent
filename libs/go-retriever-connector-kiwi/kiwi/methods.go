@@ -3,7 +3,7 @@ package kiwi
 import (
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // The ten Kiwi JSON-RPC methods the adapter may call. The list is closed: a method outside it never
@@ -68,7 +68,7 @@ func guardArguments(params any) error {
 	case map[string]any:
 		for key, value := range typed {
 			if forbiddenKeys()[strings.ToLower(key)] {
-				return domain.ErrBadRequest
+				return contract.ErrBadRequest
 			}
 			if err := guardArguments(value); err != nil {
 				return err

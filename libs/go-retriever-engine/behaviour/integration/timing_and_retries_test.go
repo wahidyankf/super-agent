@@ -3,34 +3,27 @@
 package integration_test
 
 import (
-	"context"
 	"net/http"
-	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
-
-	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
-// TestTimingAndRetries_RealStallTimesOutWithOneRequest binds a read whose request stalls on a real connection under a one-second
-// spec limit to the timeout exit status, with exactly one request received by the server. The server answers only when the
-// test ends, so the wait is real.
-// @scenario specs/libs/go-retriever-engine/behaviours/timing-and-retries.feature: A stalled read stops at its time limit with the timeout exit status and sends no second request
-func TestTimingAndRetries_RealStallTimesOutWithOneRequest(t *testing.T) {
-	t.Parallel()
+// registerTimingSteps binds the steps of timing-and-retries.feature that run at this level.
+func (w *world) registerTimingSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated read whose spec lowers the time limit and a request that stalls$`, w.aReadWithALoweredLimitThatStalls)
+	bind.Then(`^the read fails as timed out with exit status 124$`, w.theReadExitsTimedOut)
+}
 
+// aReadWithALoweredLimitThatStalls starts a server that holds each request until the scenario ends.
+func (w *world) aReadWithALoweredLimitThatStalls() error {
 	release := make(chan struct{})
-	loopback := reintgStart(t, func(http.ResponseWriter, *http.Request) {
-		<-release
+	if err := w.serveAllowed("1", func(http.ResponseWriter, *http.Request) { <-release }); err != nil {
+		return err
+	}
+	// The release runs before the server closes, which waits for its handlers.
+	w.undo = append(w.undo, func() error {
+		close(release)
+		return nil
 	})
-	t.Cleanup(func() { close(release) })
-	s := reintgSpecFrom(t, reintgTimeoutHeader(), reintgObjectOp)
-	eng := reintgEngine(t, s, loopback, engine.AllowPrivateNetwork())
-	_, err := eng.Read(context.Background(), "example-wiki.docs.one", domain.NewArgs(map[string]any{"id": "doc-1"}))
-	if got := engine.ExitStatus(err); got != engine.ExitTimedOut {
-		t.Fatalf("the error is %v with exit status %d, want the timeout exit status 124", err, got)
-	}
-	if n := loopback.hits.Load(); n != 1 {
-		t.Fatalf("the server received %d requests, want exactly one", n)
-	}
+	return nil
 }

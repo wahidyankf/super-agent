@@ -50,9 +50,11 @@ build in this repository uses the working tree.
   `libs/retriever-connector-jira` and removed its directory; the architecture test fails on any new import of either.
   Its Nx `implicitDependencies` lists the same libraries.
 - `libs/go-retriever-contract` requires no sibling.
-- `libs/go-retriever-spec` requires `go-retriever-contract` alone.
+- `libs/go-retriever-spec` requires `go-retriever-contract`, and `go-retriever-testkit` for its tests only.
 - `libs/go-retriever-engine` requires `go-retriever-contract` and `go-retriever-spec`.
-- `libs/go-retriever-runtime` and `libs/go-retriever-testkit` each require `go-retriever-contract`.
+- `libs/go-retriever-runtime` requires `go-retriever-contract`, and `go-retriever-testkit` for its tests only.
+- `libs/go-retriever-testkit` requires `go-retriever-contract` alone.
+- `libs/go-retriever-plugin` requires `go-retriever-contract`, and `go-retriever-testkit` for its tests only.
 - The Kiwi connector requires `go-retriever-contract` and `go-retriever-testkit`. It requires the testkit for its tests
   only. Its production code imports the contract alone.
 

@@ -35,8 +35,8 @@ reset_fixture() {
 	cp "${guard}" "${fixture}/scripts/"
 	cp "${repo}/repo-config.yml" "${repo}/rhino" "${repo}/rhino.lock" "${fixture}/"
 	# The environment contract checks its names against the one file its detector lists, so the fixture carries that file.
-	mkdir -p "${fixture}/apps/retriever-cli/internal/adapters/out/host"
-	cp "${repo}/apps/retriever-cli/internal/adapters/out/host/environment.go" "${fixture}/apps/retriever-cli/internal/adapters/out/host/"
+	mkdir -p "${fixture}/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
+	cp "${repo}/apps/retriever-cli/internal/retrieval/adapters/outbound/host/environment.go" "${fixture}/apps/retriever-cli/internal/retrieval/adapters/outbound/host/"
 	git init -q "${fixture}"
 	put README.md
 	in_fixture add -A
@@ -178,7 +178,7 @@ grep -Fq 'judged no file' "${work}/output" || fail 'an index whose only file is 
 
 # An unstaged edit to the file that the contract reads does not block a commit: the guard judges the index, not the tree.
 reset_fixture
-printf 'package host\n' >"${fixture}/apps/retriever-cli/internal/adapters/out/host/environment.go"
+printf 'package host\n' >"${fixture}/apps/retriever-cli/internal/retrieval/adapters/outbound/host/environment.go"
 run_guard
 [[ ${status} == 0 ]] || fail "an unstaged edit to a contract file: exit ${status}, expected 0: $(head -n 3 "${work}/output" || true || true)"
 

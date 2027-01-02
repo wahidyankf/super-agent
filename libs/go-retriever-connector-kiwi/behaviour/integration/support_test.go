@@ -14,24 +14,24 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
 	"net/http"
 	"sync"
-	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-connector-kiwi/kiwi"
 )
 
-// The support of the integration bindings. Each binding serves the testkit's Kiwi stub on a real TLS listener of the loopback
+// The servers and builders of the integration steps. Each scenario serves the testkit's Kiwi stub on a real TLS listener of the loopback
 // address. The certificate is valid for the endpoint host and for 127.0.0.1, so the adapter's TLS name check runs against a
-// real handshake. No binding reaches a host outside the machine, and no binding needs a real secret.
+// real handshake. No step reaches a host outside the machine, and no step needs a real secret.
 
 const (
 	testHost    = "kiwi.example.test"
@@ -41,39 +41,30 @@ const (
 	serverHeaderTimeout = 10 * time.Second
 )
 
-func must(t *testing.T, err error) {
-	t.Helper()
-	if err != nil {
-		t.Fatalf("setup: %v", err)
+// kiwiSource returns the Kiwi source of the steps, whose endpoint is the test host.
+func kiwiSource() (contract.Source, error) {
+	sourceID, idErr := contract.NewSourceID("kiwi")
+	endpoint, endpointErr := contract.NewEndpoint("https://" + testHost)
+	ref, refErr := contract.NewCredentialRef(keyVariable)
+	tags, tagsErr := contract.NewTagSet()
+	if err := errors.Join(idErr, endpointErr, refErr, tagsErr); err != nil {
+		return contract.Source{}, fmt.Errorf("setup: %w", err)
 	}
-}
-
-// kiwiSource returns the Kiwi source of the bindings, whose endpoint is the test host.
-func kiwiSource(t *testing.T) domain.Source {
-	t.Helper()
-	sourceID, err := domain.NewSourceID("kiwi")
-	must(t, err)
-	endpoint, err := domain.NewEndpoint("https://" + testHost)
-	must(t, err)
-	ref, err := domain.NewCredentialRef(keyVariable)
-	must(t, err)
-	tags, err := domain.NewTagSet()
-	must(t, err)
-	return domain.NewSource(sourceID, domain.KindKiwi, tags, endpoint, ref)
+	return contract.NewSource(sourceID, contract.KindKiwi, tags, endpoint, ref), nil
 }
 
 // staticCreds returns the fake key for every request.
 type staticCreds struct{}
 
-func (staticCreds) APIKey(domain.CredentialRef) (domain.ApiKey, error) {
-	return domain.NewApiKey(keyVariable, sentinelKey)
+func (staticCreds) APIKey(contract.CredentialRef) (contract.ApiKey, error) {
+	return contract.NewApiKey(keyVariable, sentinelKey)
 }
 
 // missingCreds reports an unset key variable.
 type missingCreds struct{}
 
-func (missingCreds) APIKey(domain.CredentialRef) (domain.ApiKey, error) {
-	return domain.NewApiKey(keyVariable, "")
+func (missingCreds) APIKey(contract.CredentialRef) (contract.ApiKey, error) {
+	return contract.NewApiKey(keyVariable, "")
 }
 
 // recorder is a wait that records each pause and returns at once, so a Retry-After is seen without a real wait.
@@ -97,7 +88,7 @@ func (r *recorder) Waits() []time.Duration {
 	return append([]time.Duration(nil), r.waits...)
 }
 
-// sampleDataset is the small Kiwi server most bindings read: two products, two plans, two cases, and the lookup tables.
+// sampleDataset is the small Kiwi server most scenarios read: two products, two plans, two cases, and the lookup tables.
 func sampleDataset() kiwistub.Dataset {
 	return kiwistub.Dataset{
 		Products: []kiwistub.Product{{ID: 1, Name: "Example Portal"}, {ID: 2, Name: "Empty"}},
@@ -122,10 +113,11 @@ func newStub(d kiwistub.Dataset) *kiwistub.Stub {
 
 // loopbackCertificate returns a self-signed certificate for the endpoint host and for the loopback address, with its PEM form,
 // which a client trusts.
-func loopbackCertificate(t *testing.T) (tls.Certificate, []byte) {
-	t.Helper()
+func loopbackCertificate() (tls.Certificate, []byte, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	must(t, err)
+	if err != nil {
+		return tls.Certificate{}, nil, fmt.Errorf("GenerateKey: %w", err)
+	}
 	now := time.Now()
 	tmpl := &x509.Certificate{
 		SerialNumber:          big.NewInt(1),
@@ -140,8 +132,10 @@ func loopbackCertificate(t *testing.T) (tls.Certificate, []byte) {
 		IPAddresses:           []net.IP{net.IPv4(127, 0, 0, 1)},
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	must(t, err)
-	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	if err != nil {
+		return tls.Certificate{}, nil, fmt.Errorf("CreateCertificate: %w", err)
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), nil
 }
 
 // wireSeen is what the server saw of one request: its TLS name, its Host header, and its Cookie header.
@@ -190,23 +184,25 @@ func seenOf(r *http.Request) wireSeen {
 }
 
 // kiwiServer is a running TLS listener over the stub. Base is its connection base on the loopback address, Client trusts its
-// certificate, CA is the PEM a client trusts, and Log keeps what it saw.
+// certificate, CA is the PEM a client trusts, and Log keeps what it saw. Close stops the listener.
 type kiwiServer struct {
 	Base   string
 	Client *http.Client
 	CA     []byte
 	Stub   *kiwistub.Stub
 	Log    *wireLog
+	Close  func() error
 }
 
-// serveKiwi serves the stub, or the handler that wrap builds around it, on a loopback TLS listener. The server closes when the
-// test ends.
-func serveKiwi(t *testing.T, stub *kiwistub.Stub, wrap func(http.Handler) http.Handler) kiwiServer {
-	t.Helper()
-	cert, caPEM := loopbackCertificate(t)
+// serveKiwi serves the stub, or the handler that wrap builds around it, on a loopback TLS listener.
+func serveKiwi(ctx context.Context, stub *kiwistub.Stub, wrap func(http.Handler) http.Handler) (kiwiServer, error) {
+	cert, caPEM, err := loopbackCertificate()
+	if err != nil {
+		return kiwiServer{}, err
+	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(caPEM) {
-		t.Fatal("the test certificate did not parse")
+		return kiwiServer{}, errors.New("the test certificate did not parse")
 	}
 	var inner http.Handler = stub
 	if wrap != nil {
@@ -217,8 +213,10 @@ func serveKiwi(t *testing.T, stub *kiwistub.Stub, wrap func(http.Handler) http.H
 		log.add(seenOf(r))
 		inner.ServeHTTP(w, r)
 	})
-	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	must(t, err)
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:0")
+	if err != nil {
+		return kiwiServer{}, fmt.Errorf("listen: %w", err)
+	}
 	srv := &http.Server{
 		Handler:           handler,
 		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
@@ -227,16 +225,11 @@ func serveKiwi(t *testing.T, stub *kiwistub.Stub, wrap func(http.Handler) http.H
 	go func() {
 		_ = srv.Serve(tls.NewListener(listener, srv.TLSConfig)) //nolint:errcheck // Serve returns ErrServerClosed once the test closes the server
 	}()
-	t.Cleanup(func() {
-		if err := srv.Close(); err != nil {
-			t.Errorf("close the test server: %v", err)
-		}
-	})
 	client := &http.Client{Transport: &http.Transport{
 		Proxy:           nil,
 		TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
 	}}
-	return kiwiServer{Base: "https://" + listener.Addr().String(), Client: client, CA: caPEM, Stub: stub, Log: log}
+	return kiwiServer{Base: "https://" + listener.Addr().String(), Client: client, CA: caPEM, Stub: stub, Log: log, Close: srv.Close}, nil
 }
 
 // rpcMux records the method of each call the server receives. It answers the methods named in results with the JSON-RPC result
@@ -306,59 +299,77 @@ func breakBody(_ http.Handler) http.Handler {
 }
 
 // gatewayAt returns a gateway that connects to the server, with no pacing delay unless opts set one.
-func gatewayAt(t *testing.T, srv kiwiServer, creds ports.Credentials, opts ...kiwi.Option) *kiwi.Gateway {
-	t.Helper()
+func gatewayAt(srv kiwiServer, creds ports.Credentials, opts ...kiwi.Option) (*kiwi.Gateway, error) {
 	all := append([]kiwi.Option{kiwi.WithMinDelay(0)}, opts...)
-	gw, err := kiwi.NewWithBase(kiwiSource(t), srv.Base, srv.Client, creds, all...)
-	must(t, err)
-	return gw
+	return newGateway(srv.Base, srv.Client, creds, all...)
 }
 
 // untrustingGateway returns a gateway that trusts only the system roots, so the stub's certificate fails its handshake.
-func untrustingGateway(t *testing.T, base string) *kiwi.Gateway {
-	t.Helper()
-	gw, err := kiwi.NewWithBase(kiwiSource(t), base, &http.Client{}, staticCreds{}, kiwi.WithMinDelay(0))
-	must(t, err)
-	return gw
+func untrustingGateway(base string) (*kiwi.Gateway, error) {
+	return newGateway(base, &http.Client{}, staticCreds{}, kiwi.WithMinDelay(0))
 }
 
-// treeOf reads the collection tree of a product the way a caller holds the text: the domain check comes first.
-func treeOf(gw *kiwi.Gateway, raw string) ([]domain.TreeNode, error) {
-	id, err := domain.NewCollectionID(raw)
+// newGateway returns a gateway of the Kiwi source that connects to base with client.
+func newGateway(base string, client *http.Client, creds ports.Credentials, opts ...kiwi.Option) (*kiwi.Gateway, error) {
+	source, err := kiwiSource()
 	if err != nil {
 		return nil, err
 	}
-	return gw.CollectionTree(context.Background(), id)
+	gateway, err := kiwi.NewWithBase(source, base, client, creds, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("NewWithBase: %w", err)
+	}
+	return gateway, nil
+}
+
+// treeOf reads the collection tree of a product the way a caller holds the text: the domain check comes first.
+func treeOf(ctx context.Context, gateway *kiwi.Gateway, raw string) ([]contract.TreeNode, error) {
+	id, err := contract.NewCollectionID(raw)
+	if err != nil {
+		return nil, err
+	}
+	return gateway.CollectionTree(ctx, id)
 }
 
 // docOf reads the document of a plan or a case the way a caller holds the text: the domain check comes first.
-func docOf(gw *kiwi.Gateway, raw string) (domain.SourceDocument, error) {
-	id, err := domain.NewDocumentID(raw)
+func docOf(ctx context.Context, gateway *kiwi.Gateway, raw string) (contract.SourceDocument, error) {
+	id, err := contract.NewDocumentID(raw)
 	if err != nil {
-		return domain.SourceDocument{}, err
+		return contract.SourceDocument{}, err
 	}
-	return gw.Document(context.Background(), id)
+	return gateway.Document(ctx, id)
 }
 
-// callOf runs one call of a kind: a read of the product list, or a write that adds a case to a plan.
-func callOf(gateway *kiwi.Gateway, kind string) error {
-	ctx := context.Background()
-	if kind == "read" {
-		_, err := gateway.ListCollections(ctx)
-		return err
-	}
-	_, err := gateway.Write(ctx, domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{"planId": "plan-2", "caseId": "case-12"}))
+// listProducts is the plainest call: a read of the product list.
+func listProducts(ctx context.Context, gateway *kiwi.Gateway) error {
+	_, err := gateway.ListCollections(ctx)
 	return err
 }
 
+// addCase is the plainest write: case 12 added to plan 2.
+func addCase(ctx context.Context, gateway *kiwi.Gateway) error {
+	_, err := gateway.Write(ctx, contract.OpKiwiPlansAddCase, contract.NewArgs(map[string]any{"planId": "plan-2", "caseId": "case-12"}))
+	return err
+}
+
+// createArgs returns the arguments of a create of the case "New case" in product-1, with the given category name.
+func createArgs(category string) contract.Args {
+	return contract.NewArgs(map[string]any{
+		"summary": "New case", "product": "product-1", "category": category, "priority": "P1",
+	})
+}
+
+// describe renders an error for a failure message. A nil error reads as such.
+func describe(err error) string { return fmt.Sprintf("%v", err) }
+
 // isKiwiKind reports whether err names the Kiwi kind.
 func isKiwiKind(err error) bool {
-	var ke domain.KindError
-	return errors.As(err, &ke) && ke.Kind == domain.KindKiwi
+	var ke contract.KindError
+	return errors.As(err, &ke) && ke.Kind == contract.KindKiwi
 }
 
 // nodeIDs returns the ID of each node, in order.
-func nodeIDs(nodes []domain.TreeNode) []string {
+func nodeIDs(nodes []contract.TreeNode) []string {
 	out := make([]string, 0, len(nodes))
 	for _, n := range nodes {
 		out = append(out, n.ID)

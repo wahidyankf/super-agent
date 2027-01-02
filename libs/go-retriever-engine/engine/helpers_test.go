@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -59,9 +59,9 @@ func replaceIn(t *testing.T, doc, from, to string) string {
 }
 
 // testSource returns a source of the fixture kind, on a documentation host, with the fixture credential name.
-func testSource(t *testing.T) domain.Source {
+func testSource(t *testing.T) contract.Source {
 	t.Helper()
-	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false})
+	kinds, err := contract.NewKindSet(contract.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,23 +69,23 @@ func testSource(t *testing.T) domain.Source {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sourceID, err := domain.NewSourceID("wiki-main")
+	sourceID, err := contract.NewSourceID("wiki-main")
 	if err != nil {
 		t.Fatal(err)
 	}
-	endpoint, err := domain.NewEndpoint("https://docs.example.test")
+	endpoint, err := contract.NewEndpoint("https://docs.example.test")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cred, err := domain.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
+	cred, err := contract.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
 	if err != nil {
 		t.Fatal(err)
 	}
-	tags, err := domain.NewTagSet()
+	tags, err := contract.NewTagSet()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return domain.NewSource(sourceID, kind, tags, endpoint, cred)
+	return contract.NewSource(sourceID, kind, tags, endpoint, cred)
 }
 
 // fakeCredentials is the credentials port of a test. It returns the fixture key for any name.
@@ -94,17 +94,17 @@ type fakeCredentials struct {
 }
 
 // APIKey returns the fixture key, and counts the calls.
-func (f *fakeCredentials) APIKey(ref domain.CredentialRef) (domain.ApiKey, error) {
+func (f *fakeCredentials) APIKey(ref contract.CredentialRef) (contract.ApiKey, error) {
 	f.calls++
-	return domain.NewApiKey(ref.Name(), fixtureKey)
+	return contract.NewApiKey(ref.Name(), fixtureKey)
 }
 
 // fakeIdentities is the identity port of a test. It returns a fixed address.
 type fakeIdentities struct{}
 
 // Identity returns a fixed documentation address.
-func (fakeIdentities) Identity(ref domain.IdentityRef) (domain.Identity, error) {
-	return domain.NewIdentity(ref.Name(), "reader@example.test")
+func (fakeIdentities) Identity(ref contract.IdentityRef) (contract.Identity, error) {
+	return contract.NewIdentity(ref.Name(), "reader@example.test")
 }
 
 // fakeClock is the clock of a test. It records each time limit and each wait, and it never reads the real clock or

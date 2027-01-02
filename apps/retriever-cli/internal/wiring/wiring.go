@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-connector-kiwi/kiwi"
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
@@ -20,14 +20,14 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/graphql"
-	mcpadapter "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/mcp"
-	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/outlineattach"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/jiraseam"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/outlineseam"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/cli"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/graphql"
+	mcpadapter "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/mcp"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/connectorspec"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/jiraseam"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/outlineattach"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/outlineseam"
 )
 
 // seamConfig is the loopback test seam for the connection base of one source kind. When it is off, each source's own
@@ -43,7 +43,7 @@ type seamConfig struct {
 
 // seamSet holds the test seam of each source kind: one seamConfig per kind. A kind with no entry has
 // its seam off. The variables of one kind never reach another kind's gateway.
-type seamSet map[domain.SourceKind]seamConfig
+type seamSet map[contract.SourceKind]seamConfig
 
 // kiwiSeamOptions returns the gateway options the Kiwi seam adds. Without a seam timeout it returns none.
 func kiwiSeamOptions(seam seamConfig) []kiwi.Option {
@@ -98,13 +98,13 @@ func seamConfigOf(res oshost.SeamResult) (seamConfig, error) {
 
 // seamClientOf returns the client of one kind's seam from its validated base and its CA bytes. Only the Kiwi package
 // takes the base, because its constructor applies the seam's base rule itself.
-func seamClientOf(kind domain.SourceKind, baseURL string, pemBytes []byte) (*http.Client, error) {
+func seamClientOf(kind contract.SourceKind, baseURL string, pemBytes []byte) (*http.Client, error) {
 	switch kind {
-	case domain.KindOutline:
+	case contract.KindOutline:
 		return outlineseam.ClientFromPEM(pemBytes)
-	case domain.KindKiwi:
+	case contract.KindKiwi:
 		return kiwi.ClientFromPEM(baseURL, pemBytes)
-	case domain.KindJira:
+	case contract.KindJira:
 		return jiraseam.ClientFromPEM(pemBytes)
 	}
 	return nil, fmt.Errorf("%w for the %s kind", errNoTestSeam, kind)
@@ -112,17 +112,17 @@ func seamClientOf(kind domain.SourceKind, baseURL string, pemBytes []byte) (*htt
 
 // checkSeams checks each seam that is on, at setup, so a bad base fails the wiring and not the first source call.
 func checkSeams(seams seamSet) error {
-	if seam := seams[domain.KindOutline]; seam.on {
+	if seam := seams[contract.KindOutline]; seam.on {
 		if err := outlineseam.CheckBaseURL(seam.base); err != nil {
 			return err
 		}
 	}
-	if seam := seams[domain.KindKiwi]; seam.on {
+	if seam := seams[contract.KindKiwi]; seam.on {
 		if err := kiwi.CheckBaseURL(seam.base); err != nil {
 			return err
 		}
 	}
-	if seam := seams[domain.KindJira]; seam.on {
+	if seam := seams[contract.KindJira]; seam.on {
 		if err := jiraseam.CheckBaseURL(seam.base); err != nil {
 			return err
 		}
@@ -133,15 +133,15 @@ func checkSeams(seams seamSet) error {
 // registeredKinds returns the kinds this composition root registers, which a catalog may name. The root registers the
 // three built-in kinds and no other. A kind that another build registers is passed to wireSources the same way, as a
 // value, so no package holds a registry.
-func registeredKinds() domain.KindSet {
-	return domain.BuiltinKinds()
+func registeredKinds() contract.KindSet {
+	return contract.BuiltinKinds()
 }
 
 // wireSources loads the sources catalog, builds the gateway registry, and returns the source service and the serve and
 // MCP functions for the configuration paths the caller resolved. The run registers the bundled specs, as a run that
 // loaded no connector folder does, so the Outline gateway is built. The catalog is read once here. A catalog error
 // stops the sources commands, and the process still starts for every other command.
-func wireSources(paths configpaths.Paths, seams seamSet, hostDeps host, kinds domain.KindSet) (sourceWiring, error) {
+func wireSources(paths configpaths.Paths, seams seamSet, hostDeps host, kinds contract.KindSet) (sourceWiring, error) {
 	set, err := withBundled(connectorspec.Set{
 		Kinds:      kinds,
 		Operations: operations.BuiltinCatalog(),
@@ -177,31 +177,31 @@ func wireSourcesWith(paths configpaths.Paths, seams seamSet, hostDeps host, set 
 	}
 	// The pins are known only now, so a POST read takes the read hints of a spec that every source pins.
 	set = set.WithPinned(loader.PinnedKinds())
-	builders := map[domain.SourceKind]registry.Builder{
-		domain.KindKiwi: func(src domain.Source) (ports.SourceGateway, error) {
-			return buildKiwi(src, creds, seams[domain.KindKiwi])
+	builders := map[contract.SourceKind]registry.Builder{
+		contract.KindKiwi: func(src contract.Source) (ports.SourceGateway, error) {
+			return buildKiwi(src, creds, seams[contract.KindKiwi])
 		},
 	}
 	maps.Copy(builders, specBuilders(set, hostDeps.engine, creds))
 	// The bundled Outline spec runs on its engine gateway: every Outline operation runs on the bundled-spec engine,
 	// with the not-found translation the retired Go gateway mapped.
 	if model := bundledOutline(set); model != nil {
-		builders[domain.KindOutline] = func(src domain.Source) (ports.SourceGateway, error) {
-			return buildOutlineGateway(model, src, creds, seams[domain.KindOutline], hostDeps.engine)
+		builders[contract.KindOutline] = func(src contract.Source) (ports.SourceGateway, error) {
+			return buildOutlineGateway(model, src, creds, seams[contract.KindOutline], hostDeps.engine)
 		}
 	}
 	// The bundled Jira spec runs on its engine gateway: every Jira operation runs on the bundled-spec engine,
 	// with the document-not-found translation the retired Go gateway mapped.
 	if model := bundledJira(set); model != nil {
-		builders[domain.KindJira] = func(src domain.Source) (ports.SourceGateway, error) {
-			return buildJiraGateway(model, src, creds, seams[domain.KindJira], hostDeps.engine)
+		builders[contract.KindJira] = func(src contract.Source) (ports.SourceGateway, error) {
+			return buildJiraGateway(model, src, creds, seams[contract.KindJira], hostDeps.engine)
 		}
 	}
 	// A source with a plugin block is served by its pinned plugin instead of its kind's gateway, whatever the kind.
 	// A source without one keeps its kind's builder and starts no process (threat P2).
 	for kind, built := range builders {
 		inner := built
-		builders[kind] = func(src domain.Source) (ports.SourceGateway, error) {
+		builders[kind] = func(src contract.Source) (ports.SourceGateway, error) {
 			if src.HasPlugin() {
 				return buildPlugin(src, creds, creds, hostDeps.plugin)
 			}
@@ -216,7 +216,7 @@ func wireSourcesWith(paths configpaths.Paths, seams seamSet, hostDeps host, set 
 		Operations:  &ops,
 		Profile:     paths.Profile,
 		ReadOnly:    readOnly,
-		Attachments: attachmentResolver{creds: creds, seam: seams[domain.KindOutline], eng: hostDeps.engine},
+		Attachments: attachmentResolver{creds: creds, seam: seams[contract.KindOutline], eng: hostDeps.engine},
 	}
 	// The GraphQL server serves the reads of the catalog only: its schema has no mutation.
 	return sourceWiring{
@@ -230,7 +230,7 @@ func wireSourcesWith(paths configpaths.Paths, seams seamSet, hostDeps host, set 
 // always holds it, because a user spec that shadows a bundled kind stops start-up.
 func bundledOutline(set connectorspec.Set) *spec.Spec {
 	for _, s := range set.Specs {
-		if s.Model.Kind == domain.KindOutline.String() {
+		if s.Model.Kind == contract.KindOutline.String() {
 			return s.Model
 		}
 	}
@@ -241,7 +241,7 @@ func bundledOutline(set connectorspec.Set) *spec.Spec {
 // holds it, because a user spec that shadows a bundled kind stops start-up.
 func bundledJira(set connectorspec.Set) *spec.Spec {
 	for _, s := range set.Specs {
-		if s.Model.Kind == domain.KindJira.String() {
+		if s.Model.Kind == contract.KindJira.String() {
 			return s.Model
 		}
 	}
@@ -251,13 +251,13 @@ func bundledJira(set connectorspec.Set) *spec.Spec {
 // buildPlugin returns the gateway of one plugin source: the pinned program serves the source through JSON-RPC,
 // with the secrets the credentials and identities resolve. The seams run the real file and process calls in
 // production, and fakes in a unit test.
-func buildPlugin(src domain.Source, creds ports.Credentials, idents ports.Identities, s plugin.Seams) (ports.SourceGateway, error) {
+func buildPlugin(src contract.Source, creds ports.Credentials, idents ports.Identities, s plugin.Seams) (ports.SourceGateway, error) {
 	return &plugin.Gateway{Source: src, Credentials: creds, Identities: idents, Seams: s}, nil
 }
 
 // buildKiwi returns the gateway of one Kiwi source: the source's endpoint receives its key, and the seam, when it
 // is on, replaces only the connection base.
-func buildKiwi(src domain.Source, creds ports.Credentials, seam seamConfig) (ports.SourceGateway, error) {
+func buildKiwi(src contract.Source, creds ports.Credentials, seam seamConfig) (ports.SourceGateway, error) {
 	if !seam.on {
 		return kiwi.New(src, creds), nil
 	}

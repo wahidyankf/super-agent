@@ -32,6 +32,10 @@ short version.
 - `check-tool-versions.mjs` runs the `tool-versions` gate. It checks that each pinned tool on `PATH` reports the
   version that `.mise.toml` pins. `check-tool-versions.test.mjs` is its self-test, run by the `tool-versions-tests`
   gate.
+- `check-script-tests.mjs` runs the `script-test-layers` gate. It keeps unit tests free of files, processes, and the
+  network, and every production script under a coverage floor. `check-script-tests.test.mjs` is its self-test.
+- Each `*.mjs` entry above keeps its logic in `lib/`. A `*.test.mjs` file is a unit test, and an
+  `*.integration.test.mjs` file runs on real files and processes, under the `script-integration-tests` gate.
 - `lint-shell` runs the `shellcheck` gate over every tracked shell file, with `shellcheck --enable=all` and `shfmt -d`.
   It takes no path argument. `lint-shell.test.sh` is its self-test, run by the `lint-shell-tests` gate.
 - `go-coverage-gate.sh` is the coverage gate of one Go module. The app and each library run it from their own module
@@ -45,6 +49,8 @@ short version.
 - `lint-workflows` runs the `actionlint` gate over every GitHub Actions workflow when one changes.
 - `pip_audit.py` runs the `pip-audit` gate. It exports the locked Python tools with their hashes from `uv.lock`, then
   audits that export.
+- The `test_*.py` files are the pytest tests of the Python scripts. `python-tests` runs the unit tests, and
+  `python-integration-tests` runs the `test_*_integration.py` files. `conftest.py` keeps the unit tests hermetic.
 - `security-scanners/` holds the local Semgrep rules, their rule tests, and the scan's ignore list. The `semgrep` and
   `semgrep-rule-tests` gates read it.
 - `public-safety/` holds the public-safety gate: the tree, commit-message, and range screens, plus their tests.

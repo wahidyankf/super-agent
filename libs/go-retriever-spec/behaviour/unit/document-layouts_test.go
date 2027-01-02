@@ -1,9 +1,11 @@
 package unit_test
 
 import (
+	"errors"
 	"fmt"
 	"strings"
-	"testing"
+
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
 // docLayoutOp is a single-object read at index zero whose document layout has ten metadata lines. The first nine are
@@ -58,65 +60,44 @@ func docLayoutOp() string {
 	return data.String()
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/document-layouts.feature: A single-object read with a title, metadata lines, and a description body is accepted
-func TestSingleObjectReadWithTitleMetadataLinesAndBodyIsAccepted(t *testing.T) {
-	t.Parallel()
-
-	requireAccepted(t, oneOp(docLayoutOp()))
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/document-layouts.feature: A document layout on a list read is refused at the document
-func TestDocumentLayoutOnListReadIsRefusedAtTheDocument(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, oneOp(docLayoutOp()), "    response:\n      fields:\n", "    response:\n      items: /items\n      fields:\n")
-	requireRefusedAt(t, doc, "/operations/0/response/document")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/document-layouts.feature: A document layout that sits beside a markdown output field is refused at the document
-func TestDocumentLayoutBesideMarkdownOutputFieldIsRefusedAtTheDocument(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, oneOp(docLayoutOp()), "      document:\n", "      markdown: body\n      document:\n")
-	requireRefusedAt(t, doc, "/operations/0/response/document")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/document-layouts.feature: A metadata line whose label is outside the closed form is refused at its label
-func TestMetadataLineWhoseLabelIsOutsideClosedFormIsRefusedAtItsLabel(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, oneOp(docLayoutOp()), "          - label: Field 0\n",
-		"          - label: "+strings.Repeat("L", 33)+"\n")
-	requireRefusedAt(t, doc, "/operations/0/response/document/lines/0/label")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/document-layouts.feature: A join on a verbatim metadata line is refused at the join
-func TestJoinOnVerbatimMetadataLineIsRefusedAtTheJoin(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, oneOp(docLayoutOp()), "          - label: Key\n            verbatim: key\n",
-		"          - label: Key\n            verbatim: key\n            join: \", \"\n")
-	requireRefusedAt(t, doc, "/operations/0/response/document/lines/9/join")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/document-layouts.feature: A description body whose converter does not match its field is refused at the converter
-func TestDescriptionBodyWhoseConverterDoesNotMatchItsFieldIsRefusedAtTheConverter(t *testing.T) {
-	t.Parallel()
-
-	// The body names the converter of its field. Here the body names another converter than the field uses.
-	doc := mutate(t, oneOp(docLayoutOp()), "        body:\n          field: body\n          convert: markdown-from-adf\n",
-		"        body:\n          field: body\n          convert: markdown-from-html\n")
-	requireRefusedAt(t, doc, "/operations/0/response/document/body/convert")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/document-layouts.feature: A document layout whose line names a field the operation does not declare is refused
-func TestDocumentLayoutWhoseLineNamesUndeclaredFieldIsRefused(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, oneOp(docLayoutOp()), "          - label: Field 0\n            field: f0\n",
-		"          - label: Field 0\n            field: missing\n")
-	r := requireRefused(t, doc)
-	if !hasFindingUnder(r, "/operations/0/response/document") {
-		t.Fatalf("no finding under the document of the first operation:\n%s", text(r))
+// layoutDocuments are the fixed Given sentences of the document layout, on a read of one document at index zero.
+func layoutDocuments() map[string]variant {
+	base := oneOp(docLayoutOp())
+	return map[string]variant{
+		"a connector spec whose single-object read renders a document with a title, metadata lines, and a body": change(
+			base),
+		"a connector spec whose list read declares a document layout": change(base,
+			"    response:\n      fields:\n", "    response:\n      items: /items\n      fields:\n"),
+		"a connector spec whose single-object read sets both a document layout and a markdown output field": change(base,
+			"      document:\n", "      markdown: body\n      document:\n"),
+		"a connector spec whose first metadata line has a label that is not in the closed form": change(base,
+			"          - label: Field 0\n", "          - label: "+strings.Repeat("L", 33)+"\n"),
+		"a connector spec whose verbatim metadata line also sets a join": change(base,
+			"          - label: Key\n            verbatim: key\n",
+			"          - label: Key\n            verbatim: key\n            join: \", \"\n"),
+		// The body names the converter of its field. Here the body names another converter than the field uses.
+		"a connector spec whose description body names a converter that its field does not use": change(base,
+			"        body:\n          field: body\n          convert: markdown-from-adf\n",
+			"        body:\n          field: body\n          convert: markdown-from-html\n"),
+		"a connector spec whose document layout names a field that the operation does not declare": change(base,
+			"          - label: Field 0\n            field: f0\n",
+			"          - label: Field 0\n            field: missing\n"),
 	}
+}
+
+// registerLayoutSteps binds the steps of the document layout.
+func (w *world) registerLayoutSteps(bind *bddsuite.Binder) {
+	w.givenEach(bind, layoutDocuments())
+	bind.Then(`^the finding names a path under the document of the first operation$`, w.findingUnderFirstDocument)
+}
+
+func (w *world) findingUnderFirstDocument() error {
+	result, err := w.refusedResult()
+	if err != nil {
+		return err
+	}
+	if !hasFindingUnder(result, "/operations/0/response/document") {
+		return errors.New("no finding under the document of the first operation:\n" + text(result))
+	}
+	return nil
 }

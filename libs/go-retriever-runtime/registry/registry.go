@@ -6,30 +6,30 @@ package registry
 import (
 	"sync"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
 // Builder makes the gateway for one source. The composition root supplies one per kind.
-type Builder func(source domain.Source) (ports.SourceGateway, error)
+type Builder func(source contract.Source) (ports.SourceGateway, error)
 
 // Resolver implements ports.GatewayResolver. Build it with New.
 type Resolver struct {
 	mu       sync.Mutex
-	builders map[domain.SourceKind]Builder
-	cache    map[domain.SourceID]ports.SourceGateway
+	builders map[contract.SourceKind]Builder
+	cache    map[contract.SourceID]ports.SourceGateway
 }
 
 var _ ports.GatewayResolver = (*Resolver)(nil)
 
 // New returns a resolver that uses builders, one per kind. A kind without a builder is unsupported.
-func New(builders map[domain.SourceKind]Builder) *Resolver {
-	return &Resolver{builders: builders, cache: map[domain.SourceID]ports.SourceGateway{}}
+func New(builders map[contract.SourceKind]Builder) *Resolver {
+	return &Resolver{builders: builders, cache: map[contract.SourceID]ports.SourceGateway{}}
 }
 
 // For returns the cached gateway of the source, and builds it on the first call. A failed build is not cached, so
 // a missing key for one source does not stop the others.
-func (r *Resolver) For(source domain.Source) (ports.SourceGateway, error) {
+func (r *Resolver) For(source contract.Source) (ports.SourceGateway, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if gw, ok := r.cache[source.ID()]; ok {
@@ -37,7 +37,7 @@ func (r *Resolver) For(source domain.Source) (ports.SourceGateway, error) {
 	}
 	build, ok := r.builders[source.Kind()]
 	if !ok {
-		return nil, domain.ErrUnsupportedSource
+		return nil, contract.ErrUnsupportedSource
 	}
 	gw, err := build(source)
 	if err != nil {
@@ -49,28 +49,28 @@ func (r *Resolver) For(source domain.Source) (ports.SourceGateway, error) {
 
 // Reader returns the source's gateway as a SourceReader. A gateway that cannot read operations is unsupported. The
 // gateway is the same one For returns, so the request lock and the pacing rule apply to every call.
-func (r *Resolver) Reader(source domain.Source) (ports.SourceReader, error) {
+func (r *Resolver) Reader(source contract.Source) (ports.SourceReader, error) {
 	gw, err := r.For(source)
 	if err != nil {
 		return nil, err
 	}
 	reader, ok := gw.(ports.SourceReader)
 	if !ok {
-		return nil, domain.ErrUnsupportedSource
+		return nil, contract.ErrUnsupportedSource
 	}
 	return reader, nil
 }
 
 // Writer returns the source's gateway as a SourceWriter. A gateway that cannot write operations is unsupported. As with
 // Reader, it is the gateway For returns, so the request lock and the pacing rule apply to every write too.
-func (r *Resolver) Writer(source domain.Source) (ports.SourceWriter, error) {
+func (r *Resolver) Writer(source contract.Source) (ports.SourceWriter, error) {
 	gw, err := r.For(source)
 	if err != nil {
 		return nil, err
 	}
 	writer, ok := gw.(ports.SourceWriter)
 	if !ok {
-		return nil, domain.ErrUnsupportedSource
+		return nil, contract.ErrUnsupportedSource
 	}
 	return writer, nil
 }

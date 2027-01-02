@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -146,7 +146,7 @@ func TestS5_TheRealDialerRefusesLoopbackWithoutTheCatalogSetting(t *testing.T) {
 		_, _ = w.Write([]byte(`{"items":[],"next_cursor":null}`)) //nolint:errcheck // the client sees a failed write as its own error
 	})
 	eng := realEngine(t, loadSpec(t), loopback)
-	_, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
+	_, err := eng.Read(context.Background(), "example-wiki.docs.list", contract.NewArgs(nil))
 	if !errors.Is(err, engine.ErrNetworkRefused) {
 		t.Fatalf("err = %v, want ErrNetworkRefused", err)
 	}
@@ -166,7 +166,7 @@ func TestS5_TheCatalogSettingConnectsOverRealTLS(t *testing.T) {
 		_, _ = w.Write([]byte(`{"items":[{"id":"doc-1","title":"First document"}],"next_cursor":null}`)) //nolint:errcheck // the client sees a failed write as its own error
 	})
 	eng := realEngine(t, loadSpec(t), loopback, engine.AllowPrivateNetwork())
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.list", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read over TLS: %v", err)
 	}
@@ -187,8 +187,8 @@ func TestS4_ARealRedirectIsNotFollowed(t *testing.T) {
 		w.WriteHeader(http.StatusFound)
 	})
 	eng := realEngine(t, loadSpec(t), loopback, engine.AllowPrivateNetwork())
-	_, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
-	if !errors.Is(err, domain.ErrRedirected) {
+	_, err := eng.Read(context.Background(), "example-wiki.docs.list", contract.NewArgs(nil))
+	if !errors.Is(err, contract.ErrRedirected) {
 		t.Fatalf("err = %v, want ErrRedirected", err)
 	}
 	if n := loopback.hits.Load(); n != 1 {
@@ -208,8 +208,8 @@ func TestS3_ARealStallHitsTheSpecTimeLimit(t *testing.T) {
 	t.Cleanup(func() { close(release) })
 	s := loadSpecFrom(t, replaceIn(t, wikiYAML, "timeout_seconds: 20", "timeout_seconds: 1"))
 	eng := realEngine(t, s, loopback, engine.AllowPrivateNetwork())
-	_, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
-	if !errors.Is(err, domain.ErrTimedOut) {
+	_, err := eng.Read(context.Background(), "example-wiki.docs.list", contract.NewArgs(nil))
+	if !errors.Is(err, contract.ErrTimedOut) {
 		t.Fatalf("err = %v, want ErrTimedOut", err)
 	}
 	if got := engine.ExitStatus(err); got != engine.ExitTimedOut {

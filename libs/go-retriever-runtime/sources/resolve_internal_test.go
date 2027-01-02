@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestResolveNamesTheSourceWithoutAGatewayCall checks that Resolve applies the default rule and reads no gateway.
@@ -13,7 +13,7 @@ func TestResolveNamesTheSourceWithoutAGatewayCall(t *testing.T) {
 
 	gw := &fakeGateway{}
 	svc, resolver := outlineService(t, gw)
-	src, err := Resolve(svc, domain.KindOutline, nil)
+	src, err := Resolve(svc, contract.KindOutline, nil)
 	if err != nil || src.ID().String() != "outline" {
 		t.Fatalf("Resolve(nil) = %v, %v", src.ID(), err)
 	}
@@ -27,10 +27,10 @@ func TestResolveRefusesABadOrUnknownSource(t *testing.T) {
 	t.Parallel()
 
 	svc, _ := outlineService(t, &fakeGateway{})
-	if _, err := Resolve(svc, domain.KindOutline, new("Outline")); !errors.Is(err, domain.ErrInvalidSourceID) {
+	if _, err := Resolve(svc, contract.KindOutline, new("Outline")); !errors.Is(err, contract.ErrInvalidSourceID) {
 		t.Fatalf("invalid ID error = %v", err)
 	}
-	if _, err := Resolve(svc, domain.KindOutline, new("rnd")); !errors.Is(err, domain.ErrUnknownSource) {
+	if _, err := Resolve(svc, contract.KindOutline, new("rnd")); !errors.Is(err, contract.ErrUnknownSource) {
 		t.Fatalf("unknown ID error = %v", err)
 	}
 }

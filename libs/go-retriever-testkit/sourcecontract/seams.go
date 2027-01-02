@@ -1,7 +1,7 @@
 package sourcecontract
 
 import (
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -32,6 +32,6 @@ func RunCheck(r Reporter, p Profile, name string, newGateway func(w Wiring) port
 }
 
 // PlainValue returns a Record as plain Go values, which is the form the contract compares with its literals.
-func PlainValue(rec domain.Record) any {
+func PlainValue(rec contract.Record) any {
 	return asValue(rec)
 }

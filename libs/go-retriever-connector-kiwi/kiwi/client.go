@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // rpcRequest is one JSON-RPC 2.0 request. Params is a named object, and the adapter sends one call per HTTP request.
@@ -69,7 +69,7 @@ func (g *Gateway) call(ctx context.Context, method string, params map[string]any
 			return raw, nil
 		}
 		if attempt >= maxRetries {
-			return nil, domain.ErrSourceRateLimited
+			return nil, contract.ErrSourceRateLimited
 		}
 		if err := g.sleep(ctx, wait); err != nil {
 			return nil, err
@@ -136,15 +136,15 @@ func (e exchange) outcome(ctx context.Context, method string, requestID int64, w
 	if e.readErr != nil {
 		// Kiwi answered its status before the body broke, so a write may already have run.
 		if write {
-			return nil, 0, false, domain.ErrWriteOutcomeUnknown
+			return nil, 0, false, contract.ErrWriteOutcomeUnknown
 		}
 		return nil, 0, false, transportError(ctx, e.readErr)
 	}
 	if len(e.raw) > maxBodyBytes {
 		if write {
-			return nil, 0, false, domain.ErrWriteOutcomeUnknown
+			return nil, 0, false, contract.ErrWriteOutcomeUnknown
 		}
-		return nil, 0, false, domain.ErrReplyTooLarge
+		return nil, 0, false, contract.ErrReplyTooLarge
 	}
 	if e.status == http.StatusTooManyRequests {
 		wait, retry, err := retryAfter(e.retryAfter)
@@ -160,9 +160,9 @@ func (e exchange) outcome(ctx context.Context, method string, requestID int64, w
 // decodeEnvelope reads a 2xx reply. The id must be the id of the request, and the reply must carry exactly the result or
 // the error of JSON-RPC. A reply to a write that cannot be read has an unknown outcome, so the caller never retries it.
 func decodeEnvelope(method string, raw []byte, requestID int64, write bool) (json.RawMessage, error) {
-	unreadable := domain.ErrUnexpectedResponse
+	unreadable := contract.ErrUnexpectedResponse
 	if write {
-		unreadable = domain.ErrWriteOutcomeUnknown
+		unreadable = contract.ErrWriteOutcomeUnknown
 	}
 	var env rpcEnvelope
 	if err := json.Unmarshal(raw, &env); err != nil {
@@ -187,9 +187,9 @@ func retryAfter(value string) (time.Duration, bool, error) {
 	seconds, ok := parseRetryAfter(value)
 	switch {
 	case !ok:
-		return 0, false, domain.ErrSourceRateLimited
+		return 0, false, contract.ErrSourceRateLimited
 	case seconds > maxRetryAfter:
-		return 0, false, domain.ErrRetryAfterTooLong
+		return 0, false, contract.ErrRetryAfterTooLong
 	}
 	return time.Duration(seconds) * time.Second, true, nil
 }
@@ -230,7 +230,7 @@ func (g *Gateway) finish() {
 // that failed, did not send the request, so its outcome is known and it maps as a read does.
 func failedExchange(ctx context.Context, err error, write, handshakeFailed bool) error {
 	if write && !notConnected(err) && !handshakeFailed {
-		return domain.ErrWriteOutcomeUnknown
+		return contract.ErrWriteOutcomeUnknown
 	}
 	return transportError(ctx, err)
 }
@@ -248,11 +248,11 @@ func transportError(parent context.Context, err error) error {
 		return perr //nolint:wrapcheck // a cancelled caller gets its own context error back, unchanged
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return domain.ErrTimedOut
+		return contract.ErrTimedOut
 	}
 	var netErr net.Error
 	if errors.As(err, &netErr) && netErr.Timeout() {
-		return domain.ErrTimedOut
+		return contract.ErrTimedOut
 	}
-	return domain.ErrUnreachable
+	return contract.ErrUnreachable
 }

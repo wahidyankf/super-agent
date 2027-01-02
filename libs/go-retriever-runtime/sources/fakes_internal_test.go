@@ -5,31 +5,31 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
 // fakeGateway is an in-memory ports.SourceGateway. It returns the configured
 // values and records every call as "collections", "tree:<id>", or "doc:<id>".
 type fakeGateway struct {
-	collections []domain.Collection
-	tree        []domain.TreeNode
-	doc         domain.SourceDocument
+	collections []contract.Collection
+	tree        []contract.TreeNode
+	doc         contract.SourceDocument
 	err         error
 	calls       []string
 }
 
-func (g *fakeGateway) ListCollections(context.Context) ([]domain.Collection, error) {
+func (g *fakeGateway) ListCollections(context.Context) ([]contract.Collection, error) {
 	g.calls = append(g.calls, "collections")
 	return g.collections, g.err
 }
 
-func (g *fakeGateway) CollectionTree(_ context.Context, id domain.CollectionID) ([]domain.TreeNode, error) {
+func (g *fakeGateway) CollectionTree(_ context.Context, id contract.CollectionID) ([]contract.TreeNode, error) {
 	g.calls = append(g.calls, "tree:"+id.String())
 	return g.tree, g.err
 }
 
-func (g *fakeGateway) Document(_ context.Context, id domain.DocumentID) (domain.SourceDocument, error) {
+func (g *fakeGateway) Document(_ context.Context, id contract.DocumentID) (contract.SourceDocument, error) {
 	g.calls = append(g.calls, "doc:"+id.String())
 	return g.doc, g.err
 }
@@ -37,15 +37,15 @@ func (g *fakeGateway) Document(_ context.Context, id domain.DocumentID) (domain.
 // fakeReader is an in-memory ports.SourceReader. It returns the configured reply and records every operation it
 // was asked to run.
 type fakeReader struct {
-	reply domain.Record
+	reply contract.Record
 	err   error
-	ops   []domain.OperationID
-	args  []domain.Args
+	ops   []contract.OperationID
+	args  []contract.Args
 	// byOp, when set, answers the operations it names with their own reply, and every other operation with reply.
-	byOp map[domain.OperationID]domain.Record
+	byOp map[contract.OperationID]contract.Record
 }
 
-func (r *fakeReader) Read(_ context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
+func (r *fakeReader) Read(_ context.Context, op contract.OperationID, args contract.Args) (contract.Record, error) {
 	r.ops = append(r.ops, op)
 	r.args = append(r.args, args)
 	if rec, ok := r.byOp[op]; ok {
@@ -57,13 +57,13 @@ func (r *fakeReader) Read(_ context.Context, op domain.OperationID, args domain.
 // fakeWriter is an in-memory ports.SourceWriter. It returns the configured reply and records every operation it
 // was asked to run, so a test can prove that a refused or dry-run call never reached it.
 type fakeWriter struct {
-	reply domain.Record
+	reply contract.Record
 	err   error
-	ops   []domain.OperationID
-	args  []domain.Args
+	ops   []contract.OperationID
+	args  []contract.Args
 }
 
-func (w *fakeWriter) Write(_ context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
+func (w *fakeWriter) Write(_ context.Context, op contract.OperationID, args contract.Args) (contract.Record, error) {
 	w.ops = append(w.ops, op)
 	w.args = append(w.args, args)
 	return w.reply, w.err
@@ -79,31 +79,31 @@ type fakeResolver struct {
 	writer   *fakeWriter
 }
 
-func (r *fakeResolver) For(src domain.Source) (ports.SourceGateway, error) {
+func (r *fakeResolver) For(src contract.Source) (ports.SourceGateway, error) {
 	r.asked = append(r.asked, src.ID().String())
 	gw, ok := r.gateways[src.ID().String()]
 	if !ok || gw == nil {
-		return nil, domain.ErrUnsupportedSource
+		return nil, contract.ErrUnsupportedSource
 	}
 	return gw, nil
 }
 
-func (r *fakeResolver) Reader(src domain.Source) (ports.SourceReader, error) {
+func (r *fakeResolver) Reader(src contract.Source) (ports.SourceReader, error) {
 	if _, err := r.For(src); err != nil {
 		return nil, err
 	}
 	if r.reader == nil {
-		return nil, domain.ErrUnsupportedSource
+		return nil, contract.ErrUnsupportedSource
 	}
 	return r.reader, nil
 }
 
-func (r *fakeResolver) Writer(src domain.Source) (ports.SourceWriter, error) {
+func (r *fakeResolver) Writer(src contract.Source) (ports.SourceWriter, error) {
 	if _, err := r.For(src); err != nil {
 		return nil, err
 	}
 	if r.writer == nil {
-		return nil, domain.ErrUnsupportedSource
+		return nil, contract.ErrUnsupportedSource
 	}
 	return r.writer, nil
 }
@@ -131,26 +131,26 @@ func (s *fakeSink) Write(_ context.Context, name string, data []byte) (string, e
 
 // testCatalog builds a catalog of outline sources with the given IDs. The first ID is read-only, and the rest
 // get distinct hosts and keys, so the catalog invariants hold.
-func testCatalog(t *testing.T, ids ...string) domain.Catalog {
+func testCatalog(t *testing.T, ids ...string) contract.Catalog {
 	t.Helper()
-	list := make([]domain.Source, 0, len(ids))
+	list := make([]contract.Source, 0, len(ids))
 	for index, raw := range ids {
-		ident, err := domain.NewSourceID(raw)
+		ident, err := contract.NewSourceID(raw)
 		if err != nil {
 			t.Fatalf("NewSourceID(%q): %v", raw, err)
 		}
-		endpoint, err := domain.NewEndpoint(fmt.Sprintf("https://wiki%d.example.com", index))
+		endpoint, err := contract.NewEndpoint(fmt.Sprintf("https://wiki%d.example.com", index))
 		if err != nil {
 			t.Fatalf("NewEndpoint: %v", err)
 		}
-		ref, err := domain.NewCredentialRef(fmt.Sprintf("KEY%d_API_KEY", index))
+		ref, err := contract.NewCredentialRef(fmt.Sprintf("KEY%d_API_KEY", index))
 		if err != nil {
 			t.Fatalf("NewCredentialRef: %v", err)
 		}
 		tags := mustTagSet(t)
-		list = append(list, domain.NewSource(ident, domain.KindOutline, tags, endpoint, ref))
+		list = append(list, contract.NewSource(ident, contract.KindOutline, tags, endpoint, ref))
 	}
-	cat, err := domain.NewCatalog(list)
+	cat, err := contract.NewCatalog(list)
 	if err != nil {
 		t.Fatalf("NewCatalog: %v", err)
 	}
@@ -175,9 +175,9 @@ func outlineService(t *testing.T, gw ports.SourceGateway) (Service, *fakeResolve
 }
 
 // mustTagSet returns the tag set of tags, failing the test on an invalid tag.
-func mustTagSet(t *testing.T, tags ...string) domain.TagSet {
+func mustTagSet(t *testing.T, tags ...string) contract.TagSet {
 	t.Helper()
-	set, err := domain.NewTagSet(tags...)
+	set, err := contract.NewTagSet(tags...)
 	if err != nil {
 		t.Fatalf("NewTagSet(%v): %v", tags, err)
 	}

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/cli"
 )
 
 // envOf returns a lookup over the given values, so a test sets variables without changing the process environment.

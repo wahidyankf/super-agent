@@ -3,7 +3,7 @@ package engine
 import (
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
@@ -13,7 +13,7 @@ func TestRenderRequestRefusesABodyWithNoJSONForm(t *testing.T) {
 	t.Parallel()
 
 	o := spec.Operation{Method: "POST", Path: "/docs", Body: map[string]any{"x": make(chan int)}}
-	if _, err := renderRequest("/v1", o, domain.NewArgs(nil), nil); err == nil {
+	if _, err := renderRequest("/v1", o, contract.NewArgs(nil), nil); err == nil {
 		t.Fatal("a body with no JSON form was rendered")
 	}
 }

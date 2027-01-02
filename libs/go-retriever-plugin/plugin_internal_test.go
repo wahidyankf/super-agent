@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-plugin/internal/osfiles"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-plugin/internal/process"
@@ -34,7 +34,7 @@ func pinOf(data []byte) string {
 // error. The credential and identity values are sentinels: no output of any kind may contain them unredacted.
 func mustPluginConfig(t *testing.T) Config {
 	t.Helper()
-	ref, err := domain.NewPluginRef("/opt/plugins/wiki", pinOf(pluginBytesV1()))
+	ref, err := contract.NewPluginRef("/opt/plugins/wiki", pinOf(pluginBytesV1()))
 	if err != nil {
 		t.Fatalf("NewPluginRef: %v", err)
 	}
@@ -299,7 +299,7 @@ func TestCallFailsClosedWhenTheBytesDifferFromThePin(t *testing.T) {
 	t.Parallel()
 
 	cfg := mustPluginConfig(t)
-	ref, err := domain.NewPluginRef("/opt/plugins/wiki", pinOf(pluginBytesV2()))
+	ref, err := contract.NewPluginRef("/opt/plugins/wiki", pinOf(pluginBytesV2()))
 	if err != nil {
 		t.Fatalf("NewPluginRef: %v", err)
 	}
@@ -370,7 +370,7 @@ func TestCallKillsTheProcessGroupOnTimeout(t *testing.T) {
 	if timeout.Limit != time.Second {
 		t.Fatalf("TimeoutError.Limit = %s, want the configured bound", timeout.Limit)
 	}
-	if !errors.Is(err, domain.ErrTimedOut) {
+	if !errors.Is(err, contract.ErrTimedOut) {
 		t.Fatalf("TimeoutError does not unwrap to ErrTimedOut: %v", err)
 	}
 	if proc.killed == 0 {
@@ -535,7 +535,7 @@ func TestTimeoutErrorUnwrapsToTheBoundedWait(t *testing.T) {
 	t.Parallel()
 
 	err := TimeoutError{Limit: 2 * time.Second}
-	if !errors.Is(err, domain.ErrTimedOut) {
+	if !errors.Is(err, contract.ErrTimedOut) {
 		t.Fatalf("TimeoutError does not match ErrTimedOut: %v", err)
 	}
 	if got := err.Error(); got != "the plugin call timed out after 2s" {

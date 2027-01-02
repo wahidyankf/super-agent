@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay"
@@ -79,7 +79,7 @@ func TestPageAllReadsEveryPageUntilAShortPage(t *testing.T) {
 		page(fullPageAllPage(0)),
 		page(fullPageAllPage(1)),
 		page(`{"items":[{"id":"doc-5"}]}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.all", domain.NewArgs(map[string]any{}))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.all", contract.NewArgs(map[string]any{}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -112,8 +112,8 @@ func TestPageAllFailsAtTheCapWithAPageCapError(t *testing.T) {
 		page(fullPageAllPage(1)),
 		page(fullPageAllPage(2)),
 		page(fullPageAllPage(3)))
-	_, err := eng.Read(context.Background(), "example-wiki.docs.all", domain.NewArgs(map[string]any{}))
-	if !errors.Is(err, domain.ErrPageCapReached) {
+	_, err := eng.Read(context.Background(), "example-wiki.docs.all", contract.NewArgs(map[string]any{}))
+	if !errors.Is(err, contract.ErrPageCapReached) {
 		t.Fatalf("err = %v, want ErrPageCapReached", err)
 	}
 	if got := len(stub.Requests()); got != 3 {
@@ -130,7 +130,7 @@ func TestPageAllSendsItsPagingKeysInTheQuery(t *testing.T) {
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, doc))
 	stub.Script("POST", "/v1/docs/query?limit=2&offset=0", page(fullPageAllPage(0)))
 	stub.Script("POST", "/v1/docs/query?limit=2&offset=2", page(`{"items":[{"id":"doc-3"}]}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.query", domain.NewArgs(map[string]any{}))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.query", contract.NewArgs(map[string]any{}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -208,7 +208,7 @@ func TestPageAllKeepsDeclaredBodyKeysAndBeatsPagingNames(t *testing.T) {
 		page(fullPageAllPage(0)),
 		page(`{"items":[{"id":"doc-5"}]}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.docs.filtered",
-		domain.NewArgs(map[string]any{"filter": "handbook", "limit": "once"}))
+		contract.NewArgs(map[string]any{"filter": "handbook", "limit": "once"}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -235,8 +235,8 @@ func TestPageAllStopsAFailedPage(t *testing.T) {
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, doc))
 	stub.Script("POST", "/v1/docs/query?limit=2&offset=0", page(fullPageAllPage(0)))
 	stub.Script("POST", "/v1/docs/query?limit=2&offset=2", replay.Reply{Status: http.StatusInternalServerError, Header: nil, Body: nil})
-	_, err := eng.Read(context.Background(), "example-wiki.docs.query", domain.NewArgs(map[string]any{}))
-	if !errors.Is(err, domain.ErrUpstreamFailure) {
+	_, err := eng.Read(context.Background(), "example-wiki.docs.query", contract.NewArgs(map[string]any{}))
+	if !errors.Is(err, contract.ErrUpstreamFailure) {
 		t.Fatalf("err = %v, want ErrUpstreamFailure", err)
 	}
 	if got := len(stub.Requests()); got != 2 {
@@ -254,7 +254,7 @@ func TestPageAllSpacesItsPagesByTheMinDelay(t *testing.T) {
 		page(fullPageAllPage(0)),
 		page(fullPageAllPage(1)),
 		page(`{"items":[{"id":"doc-5"}]}`))
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.all", domain.NewArgs(map[string]any{})); err != nil {
+	if _, err := eng.Read(context.Background(), "example-wiki.docs.all", contract.NewArgs(map[string]any{})); err != nil {
 		t.Fatalf("Read: %v", err)
 	}
 	want := []time.Duration{100 * time.Millisecond, 100 * time.Millisecond}
@@ -272,7 +272,7 @@ func TestPageAllTopsAShortRetryWaitUpToTheMinDelay(t *testing.T) {
 	stub.Script("POST", "/v1/docs/all",
 		replay.Reply{Status: http.StatusTooManyRequests, Header: map[string][]string{"Retry-After": {"0"}}, Body: nil},
 		page(`{"items":[{"id":"doc-1"}]}`))
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.all", domain.NewArgs(map[string]any{})); err != nil {
+	if _, err := eng.Read(context.Background(), "example-wiki.docs.all", contract.NewArgs(map[string]any{})); err != nil {
 		t.Fatalf("Read: %v", err)
 	}
 	want := []time.Duration{100 * time.Millisecond}
@@ -290,7 +290,7 @@ func TestPageAllKeepsALongerRetryWait(t *testing.T) {
 	stub.Script("POST", "/v1/docs/all",
 		replay.Reply{Status: http.StatusTooManyRequests, Header: map[string][]string{"Retry-After": {"1"}}, Body: nil},
 		page(`{"items":[{"id":"doc-1"}]}`))
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.all", domain.NewArgs(map[string]any{})); err != nil {
+	if _, err := eng.Read(context.Background(), "example-wiki.docs.all", contract.NewArgs(map[string]any{})); err != nil {
 		t.Fatalf("Read: %v", err)
 	}
 	want := []time.Duration{time.Second}
@@ -308,8 +308,8 @@ func TestPageAllRefusesAnUnmappablePage(t *testing.T) {
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, doc))
 	stub.Script("POST", "/v1/docs/query?limit=2&offset=0", page(fullPageAllPage(0)))
 	stub.Script("POST", "/v1/docs/query?limit=2&offset=2", page(`{"items":{}}`))
-	_, err := eng.Read(context.Background(), "example-wiki.docs.query", domain.NewArgs(map[string]any{}))
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
+	_, err := eng.Read(context.Background(), "example-wiki.docs.query", contract.NewArgs(map[string]any{}))
+	if !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 	if got := len(stub.Requests()); got != 2 {
@@ -335,8 +335,8 @@ func TestPageAllRefusesAnOutOfRangePageSizeBeforeAnyRequest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("engine.New: %v", err)
 	}
-	_, err = eng.Read(context.Background(), "example-wiki.docs.all", domain.NewArgs(map[string]any{}))
-	if !errors.Is(err, domain.ErrInvalidLimit) {
+	_, err = eng.Read(context.Background(), "example-wiki.docs.all", contract.NewArgs(map[string]any{}))
+	if !errors.Is(err, contract.ErrInvalidLimit) {
 		t.Fatalf("err = %v, want ErrInvalidLimit", err)
 	}
 	if n := len(stub.Requests()); n != 0 {

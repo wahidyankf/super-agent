@@ -4,9 +4,9 @@ Feature: Bundled specs and the built-in catalog
   catalog_id against the built-in catalog. A user document can never take the bundled path.
 
   # Behaviour: SPC-037
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The bundled loader accepts a bundled spec whose kind is the built-in source kind jira
     Given a bundled connector spec of the built-in kind jira with three operations
@@ -15,9 +15,9 @@ Feature: Bundled specs and the built-in catalog
     And the model has the kind jira and three operations
 
   # Behaviour: SPC-037
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The user loader refuses the same bundled jira spec at its kind
     Given a bundled connector spec of the built-in kind jira with three operations
@@ -26,9 +26,9 @@ Feature: Bundled specs and the built-in catalog
     And the finding names the path /kind
 
   # Behaviour: SPC-037
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The user loader refuses a catalog_id on an operation of a user spec
     Given a user connector spec of an ordinary kind whose first operation names a catalog_id
@@ -37,9 +37,9 @@ Feature: Bundled specs and the built-in catalog
     And the finding names the path /operations/0/catalog_id
 
   # Behaviour: SPC-038
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A bundled operation whose parameters match its catalog row is accepted
     Given a bundled connector spec whose operations name catalog rows with the same parameter names, types, and required flags
@@ -47,9 +47,9 @@ Feature: Bundled specs and the built-in catalog
     Then the spec is accepted
 
   # Behaviour: SPC-038
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: A bundled operation that differs from its catalog row is refused at the field that differs
     Given a bundled connector spec whose operation differs from its catalog row by <difference>
@@ -68,9 +68,9 @@ Feature: Bundled specs and the built-in catalog
       | a catalog_id that another operation claims | /operations/2/catalog_id        |
 
   # Behaviour: SPC-038
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A bundled operation with no catalog row that turns off both surfaces is accepted
     Given a bundled connector spec with a hidden operation that has no catalog row and turns off its command-line and MCP surfaces
@@ -78,9 +78,9 @@ Feature: Bundled specs and the built-in catalog
     Then the spec is accepted
 
   # Behaviour: SPC-038
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: A bundled operation with no catalog row that leaves one surface on is refused at that surface
     Given a bundled connector spec with a hidden operation that has no catalog row and leaves its <surface> surface on

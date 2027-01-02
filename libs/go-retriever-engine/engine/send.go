@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
@@ -75,7 +75,7 @@ func (e *Engine) sendFull(ctx context.Context, operation spec.Operation, r reque
 			return nil, 0, err
 		}
 		if unavailableMethod(operation, rep) {
-			return nil, rep.status, domain.OperationUnavailableError{Method: operation.Method}
+			return nil, rep.status, contract.OperationUnavailableError{Method: operation.Method}
 		}
 		wait, retry, err := classify(operation, rep.status, rep.retryAfter)
 		if retry {
@@ -89,7 +89,7 @@ func (e *Engine) sendFull(ctx context.Context, operation spec.Operation, r reque
 		}
 		root, err := decodeReplyFor(operation, rep.body)
 		if err != nil && write {
-			return nil, rep.status, domain.ErrWriteOutcomeUnknown
+			return nil, rep.status, contract.ErrWriteOutcomeUnknown
 		}
 		return root, rep.status, err
 	}
@@ -98,7 +98,7 @@ func (e *Engine) sendFull(ctx context.Context, operation spec.Operation, r reque
 // awaitRetry waits the retry delay of a rate limit. Once the retries are spent, it fails as rate limited instead.
 func (e *Engine) awaitRetry(ctx context.Context, attempt int, wait time.Duration) error {
 	if attempt >= maxRetries {
-		return domain.ErrSourceRateLimited
+		return contract.ErrSourceRateLimited
 	}
 	return e.ports.Clock.Sleep(ctx, retryWait(wait))
 }
@@ -107,7 +107,7 @@ func (e *Engine) awaitRetry(ctx context.Context, attempt int, wait time.Duration
 // unknown outcome.
 func failedReplyError(err error, write bool, status int) error {
 	if write && unusableWriteReply(status) {
-		return domain.ErrWriteOutcomeUnknown
+		return contract.ErrWriteOutcomeUnknown
 	}
 	return err
 }
@@ -139,7 +139,7 @@ func (e *Engine) exchange(ctx context.Context, operation spec.Operation, outgoin
 		// An injected transport stands for the network, so its failure follows the request. The guarded transport
 		// has made a connection only once the trace reports one.
 		if write && (connected.Load() || e.ports.Transport != nil) {
-			return reply{}, domain.ErrWriteOutcomeUnknown
+			return reply{}, contract.ErrWriteOutcomeUnknown
 		}
 		return reply{}, transportError(ctx, err, secret)
 	}
@@ -149,7 +149,7 @@ func (e *Engine) exchange(ctx context.Context, operation spec.Operation, outgoin
 
 // newRequest builds the request of one exchange: the method, the target on the base of the source, the body, the
 // fixed headers, and the key.
-func (e *Engine) newRequest(ctx context.Context, outgoing request, key domain.ApiKey) (*http.Request, error) {
+func (e *Engine) newRequest(ctx context.Context, outgoing request, key contract.ApiKey) (*http.Request, error) {
 	var body io.Reader
 	if outgoing.body != nil {
 		body = bytes.NewReader(outgoing.body)
@@ -179,7 +179,7 @@ func (e *Engine) readReply(ctx context.Context, operation spec.Operation, resp *
 	case write:
 		raw, err := readCapped(resp.Body, e.maxReply)
 		if err != nil {
-			return reply{}, domain.ErrWriteOutcomeUnknown
+			return reply{}, contract.ErrWriteOutcomeUnknown
 		}
 		rep.body = raw
 		return rep, nil
@@ -187,7 +187,7 @@ func (e *Engine) readReply(ctx context.Context, operation spec.Operation, resp *
 		return e.readFailedReply(ctx, operation, resp.Body, rep, secret)
 	}
 	raw, err := readCapped(resp.Body, e.maxReply)
-	if errors.Is(err, domain.ErrReplyTooLarge) {
+	if errors.Is(err, contract.ErrReplyTooLarge) {
 		return reply{}, err
 	}
 	if err != nil {
@@ -213,7 +213,7 @@ func (e *Engine) readFailedReply(ctx context.Context, operation spec.Operation, 
 
 // authenticate sets the key on a request in the form the spec names. The key goes only in the one header that the auth
 // type uses, and a basic identity is read from its own port.
-func (e *Engine) authenticate(req *http.Request, key domain.ApiKey) error {
+func (e *Engine) authenticate(req *http.Request, key contract.ApiKey) error {
 	secret := key.Reveal()
 	switch e.model.Auth.Type {
 	case "basic":
@@ -238,7 +238,7 @@ func readCapped(r io.Reader, limit int) ([]byte, error) {
 		return nil, err //nolint:wrapcheck // the callers map it with errors.Is and redact its text
 	}
 	if len(raw) > limit {
-		return nil, domain.ErrReplyTooLarge
+		return nil, contract.ErrReplyTooLarge
 	}
 	return raw, nil
 }
@@ -249,7 +249,7 @@ func readCapped(r io.Reader, limit int) ([]byte, error) {
 func classify(operation spec.Operation, status int, retryAfter string) (time.Duration, bool, error) {
 	switch {
 	case status >= 300 && status < 400:
-		return 0, false, domain.ErrRedirected
+		return 0, false, contract.ErrRedirected
 	case status == http.StatusTooManyRequests:
 		return rateLimitWait(retryAfter)
 	case status >= 200 && status < 300:
@@ -266,10 +266,10 @@ func classify(operation spec.Operation, status int, retryAfter string) (time.Dur
 func rateLimitWait(retryAfter string) (time.Duration, bool, error) {
 	seconds, ok := parseRetryAfter(retryAfter)
 	if !ok {
-		return 0, false, domain.ErrSourceRateLimited
+		return 0, false, contract.ErrSourceRateLimited
 	}
 	if seconds > maxRetryAfter {
-		return 0, false, domain.ErrRetryAfterTooLong
+		return 0, false, contract.ErrRetryAfterTooLong
 	}
 	return time.Duration(seconds) * time.Second, true, nil
 }
@@ -278,17 +278,17 @@ func rateLimitWait(retryAfter string) (time.Duration, bool, error) {
 func statusError(status int) error {
 	switch {
 	case status == http.StatusUnauthorized:
-		return domain.ErrKeyRejected
+		return contract.ErrKeyRejected
 	case status == http.StatusForbidden:
-		return domain.ErrAccessDenied
+		return contract.ErrAccessDenied
 	case status == http.StatusBadRequest:
-		return domain.ErrBadRequest
+		return contract.ErrBadRequest
 	case status == http.StatusNotFound:
-		return domain.ErrNotFound
+		return contract.ErrNotFound
 	case status >= 500 && status < 600:
-		return domain.ErrUpstreamFailure
+		return contract.ErrUpstreamFailure
 	}
-	return domain.ErrUnexpectedResponse
+	return contract.ErrUnexpectedResponse
 }
 
 // reasonError returns the closed error that a spec names for a status. A reason the engine does not know is an
@@ -296,23 +296,23 @@ func statusError(status int) error {
 func reasonError(reason, method string) error {
 	switch reason {
 	case "key_rejected":
-		return domain.ErrKeyRejected
+		return contract.ErrKeyRejected
 	case "access_denied":
-		return domain.ErrAccessDenied
+		return contract.ErrAccessDenied
 	case "rate_limited":
-		return domain.ErrSourceRateLimited
+		return contract.ErrSourceRateLimited
 	case "not_found":
-		return domain.ErrNotFound
+		return contract.ErrNotFound
 	case "document_conflict":
-		return domain.ErrDocumentConflict
+		return contract.ErrDocumentConflict
 	case "upstream_failure":
-		return domain.ErrUpstreamFailure
+		return contract.ErrUpstreamFailure
 	case "operation_unavailable":
-		return domain.OperationUnavailableError{Method: method}
+		return contract.OperationUnavailableError{Method: method}
 	case "unresolved_name":
-		return domain.ErrUnresolvedName
+		return contract.ErrUnresolvedName
 	default:
-		return domain.ErrUnexpectedResponse
+		return contract.ErrUnexpectedResponse
 	}
 }
 
@@ -340,13 +340,13 @@ func parseRetryAfter(value string) (int, bool) {
 func transportError(ctx context.Context, err error, secret string) error {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
-		return domain.ErrTimedOut
+		return contract.ErrTimedOut
 	case errors.Is(err, ErrNetworkRefused):
 		return err
 	case ctx.Err() != nil:
 		return ctx.Err() //nolint:wrapcheck // the caller's own cancellation is returned as it is
 	default:
-		return fmt.Errorf("%w: %s", domain.ErrUnreachable, redact(err.Error(), secret))
+		return fmt.Errorf("%w: %s", contract.ErrUnreachable, redact(err.Error(), secret))
 	}
 }
 

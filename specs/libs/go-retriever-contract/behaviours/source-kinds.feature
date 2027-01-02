@@ -5,9 +5,9 @@ Feature: Source kinds
   A failure of one kind names that kind, and never another.
 
   # Behaviour: CON-048
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A built-in kind name is accepted with its display name and identity rule
     Given the kind name "<kind>"
@@ -21,9 +21,9 @@ Feature: Source kinds
       | jira    | Jira    | required     |
 
   # Behaviour: CON-049
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A name that is not a built-in kind is refused and the kinds are listed
     Given the kind name "<kind>"
@@ -38,9 +38,9 @@ Feature: Source kinds
       |        |
 
   # Behaviour: CON-050
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: A registered kind takes its name as its display name when it has none
     Given a kind set built from the definition "acme-wiki" with no display name
@@ -48,9 +48,9 @@ Feature: Source kinds
     Then the kind is found, its name is "acme-wiki", and its display name is "acme-wiki"
 
   # Behaviour: CON-050
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: A registered kind keeps the display name it was given
     Given a kind set built from the definition "acme-wiki" with the display name "Acme Wiki"
@@ -58,9 +58,9 @@ Feature: Source kinds
     Then the kind is found, and its display name is "Acme Wiki"
 
   # Behaviour: CON-051
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A kind set refuses a kind name that breaks the slug rule or is used twice
     Given a kind set built from the names "<names>"
@@ -75,9 +75,9 @@ Feature: Source kinds
       | acme-wiki, acme-wiki | duplicate kind name                                                |
 
   # Behaviour: CON-051
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: A kind set refuses an empty list of definitions
     Given a kind set built from no definitions
@@ -85,9 +85,9 @@ Feature: Source kinds
     Then the call returns the error "a kind set needs at least one kind" and no kind set
 
   # Behaviour: CON-051
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: A kind name of 33 characters is refused
     Given a kind set built from a name of 33 lowercase letter a characters
@@ -95,9 +95,9 @@ Feature: Source kinds
     Then the call returns the error "invalid kind name: use a lowercase slug of at most 32 characters" and no kind set
 
   # Behaviour: CON-052
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: A kind set finds a registered kind by name
     Given a kind set with the kinds "kiwi" and "acme-wiki"
@@ -105,9 +105,9 @@ Feature: Source kinds
     Then the kind is found, and its name is "kiwi"
 
   # Behaviour: CON-052
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: A kind set names the registered kinds when it does not know a name
     Given a kind set with the kinds "kiwi" and "acme-wiki"
@@ -115,9 +115,9 @@ Feature: Source kinds
     Then the call returns the error "unknown source kind (known: acme-wiki, kiwi)" and no kind
 
   # Behaviour: CON-053
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A failure of a kind never shows the word Outline for another kind
     Given a failure of the kind "<kind>" whose text is "<failure>"

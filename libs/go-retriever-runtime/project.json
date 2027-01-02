@@ -17,7 +17,8 @@
         "{projectRoot}/go.sum",
         "{projectRoot}/.golangci.yml",
         "{workspaceRoot}/go.work",
-        "{workspaceRoot}/go.work.sum"
+        "{workspaceRoot}/go.work.sum",
+        "{workspaceRoot}/libs/go-retriever-testkit/**/*.go"
       ]
     },
     "typecheck": {
@@ -27,7 +28,12 @@
         "cwd": "libs/go-retriever-runtime"
       },
       "cache": true,
-      "inputs": ["{projectRoot}/**/*.go", "{projectRoot}/go.mod", "{projectRoot}/go.sum"]
+      "inputs": [
+        "{projectRoot}/**/*.go",
+        "{projectRoot}/go.mod",
+        "{projectRoot}/go.sum",
+        "{workspaceRoot}/libs/go-retriever-testkit/**/*.go"
+      ]
     },
     "install": {
       "executor": "nx:run-commands",
@@ -70,7 +76,8 @@
         "{projectRoot}/go.mod",
         "{projectRoot}/go.sum",
         "{workspaceRoot}/scripts/go-coverage-gate.sh",
-        "{workspaceRoot}/specs/**"
+        "{workspaceRoot}/specs/**",
+        "{workspaceRoot}/libs/go-retriever-testkit/**/*.go"
       ]
     },
     "test:integration": {
@@ -139,5 +146,5 @@
     }
   },
   "tags": ["type:runtime", "lang:go", "domain:retriever"],
-  "implicitDependencies": ["go-retriever-contract"]
+  "implicitDependencies": ["go-retriever-contract", "go-retriever-testkit"]
 }

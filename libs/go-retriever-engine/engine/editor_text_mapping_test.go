@@ -5,7 +5,7 @@ import (
 	_ "embed"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // editorTextYAML is a comment read and a comment write whose text field converts editor data to plain text. It names
@@ -105,7 +105,7 @@ func TestEditorConverterMapsEditorDataThroughARead(t *testing.T) {
 	stub.Script("POST", "/v1/comments/info", page(`{"data":{"id":"c1","data":{"type":"doc","content":[`+
 		`{"type":"paragraph","content":[{"type":"text","text":"Hello"}]},`+
 		`{"type":"paragraph","content":[{"type":"text","text":"World"}]}]}}}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.comments.get", domain.NewArgs(map[string]any{"id": "c1"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.comments.get", contract.NewArgs(map[string]any{"id": "c1"}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestEditorConverterKeepsRawTextWithoutEditorData(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, editorTextYAML))
 	stub.Script("POST", "/v1/comments/info", page(`{"data":{"id":"c1","text":"Nice"}}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.comments.get", domain.NewArgs(map[string]any{"id": "c1"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.comments.get", contract.NewArgs(map[string]any{"id": "c1"}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -138,7 +138,7 @@ func TestEditorConverterIsServedForAWrite(t *testing.T) {
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, editorTextYAML))
 	stub.Script("POST", "/v1/comments/update", page(`{"data":{"id":"c1","text":"Nice"}}`))
 	rec, err := eng.Write(context.Background(), "example-wiki.comments.update",
-		domain.NewArgs(map[string]any{"id": "c1", "text": "Nice"}))
+		contract.NewArgs(map[string]any{"id": "c1", "text": "Nice"}))
 	if err != nil {
 		t.Fatalf("Write: %v", err)
 	}

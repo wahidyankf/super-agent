@@ -3,16 +3,17 @@ package unit_test
 import (
 	"bytes"
 	"context"
-	"encoding/pem"
 	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"net" //nolint:depguard // only the net.Listener and net.Conn types and net.Pipe: no socket opens
 	"os"
 	"strings"
 	"sync"
-	"testing"
 
-	kiwicmd "github.com/wahidyankf/super-agent/libs/go-retriever-testkit/stubcmd/kiwi"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
+	kiwicmd "github.com/wahidyankf/super-agent/libs/go-retriever-testkit/internal/stubcmd/kiwi"
 )
 
 // kcmdListener is a listening socket that opens no connection. Its Close is recorded, so a test sees that the stub stopped.
@@ -100,30 +101,6 @@ func (f *kcmdHost) host() kiwicmd.Host {
 	}
 }
 
-// kcmdOrdered is the standard output of a run. It notes whether the CA file was already written when the first byte was
-// printed, which is the order the scenario states.
-type kcmdOrdered struct {
-	host    *kcmdHost
-	printed bytes.Buffer
-	first   bool
-	seen    bool
-}
-
-func (w *kcmdOrdered) Write(p []byte) (int, error) {
-	if !w.seen {
-		w.seen = true
-		w.first = len(w.host.written) > 0
-	}
-	return w.printed.Write(p)
-}
-
-// kcmdRun runs the Kiwi command with args and host h, with both streams in memory, and returns its status and streams.
-func kcmdRun(args []string, h kiwicmd.Host) (int, string, string) {
-	var out, errOut bytes.Buffer
-	status := kiwicmd.Run(args, &out, &errOut, h)
-	return status, out.String(), errOut.String()
-}
-
 // kcmdStart runs the Kiwi command in a goroutine. It returns once the command waits for its stop signal, which it does
 // after it has printed its address. The returned function sends the stop signal and returns the status of the run.
 func kcmdStart(args []string, host *kcmdHost) (func() int, *bytes.Buffer, *bytes.Buffer) {
@@ -145,102 +122,86 @@ func kcmdStart(args []string, host *kcmdHost) (func() int, *bytes.Buffer, *bytes
 	}, out, errOut
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub-command.feature: The command refuses to start without a certificate file path
-func TestKiwiCommandRefusesToStartWithoutCertificatePath(t *testing.T) {
-	t.Parallel()
-
-	kcmdHost := newKcmdHost()
-	status, out, errOut := kcmdRun(nil, kcmdHost.host())
-	if status != 1 || !strings.Contains(errOut, "the -ca-file flag is required") {
-		t.Fatalf("status %d and stderr %q, want 1 with the -ca-file message", status, errOut)
-	}
-	if out != "" || kcmdHost.listens != 0 {
-		t.Fatalf("the command printed %q and listened %d times, want no port", out, kcmdHost.listens)
-	}
+// kiwiCommandState is the fake host of the Kiwi command.
+type kiwiCommandState struct {
+	host *kcmdHost
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub-command.feature: The command refuses to start when the key variable is not set
-func TestKiwiCommandRefusesToStartWhenKeyVariableIsNotSet(t *testing.T) {
-	t.Parallel()
-
-	kcmdHost := newKcmdHost()
-	delete(kcmdHost.env, "KIWISTUB_API_KEY")
-	status, out, errOut := kcmdRun([]string{"-ca-file", "ca.pem"}, kcmdHost.host())
-	if status != 1 || !strings.Contains(errOut, "KIWISTUB_API_KEY must hold the synthetic key") {
-		t.Fatalf("status %d and stderr %q, want 1 with the key message", status, errOut)
+// kiwiCommand prepares the Kiwi command with a fresh fake host and the arguments.
+func (w *world) kiwiCommand(args ...string) *kcmdHost {
+	host := newKcmdHost()
+	w.command.args = args
+	w.command.run = func(args []string, stdout, stderr io.Writer) int {
+		return kiwicmd.Run(args, stdout, stderr, host.host())
 	}
-	if out != "" || kcmdHost.listens != 0 {
-		t.Fatalf("the command printed %q and listened %d times, want no port", out, kcmdHost.listens)
-	}
+	w.command.ports = func() int { return host.listens }
+	w.command.written = host.written
+	return host
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub-command.feature: The command refuses a flag that it does not know and names the flag
-func TestKiwiCommandRefusesAnUnknownFlagAndNamesIt(t *testing.T) {
-	t.Parallel()
-
-	kcmdHost := newKcmdHost()
-	status, out, errOut := kcmdRun([]string{"-no-such-flag"}, kcmdHost.host())
-	if status != 1 || !strings.Contains(errOut, "-no-such-flag") {
-		t.Fatalf("status %d and stderr %q, want 1 with the flag named", status, errOut)
-	}
-	if out != "" || kcmdHost.listens != 0 {
-		t.Fatalf("the command printed %q and listened %d times, want no port", out, kcmdHost.listens)
-	}
+// registerKiwiCommandSteps binds the steps of the Kiwi stub command.
+func (w *world) registerKiwiCommandSteps(bind *bddsuite.Binder) {
+	w.registerKiwiCommandGivens(bind)
+	bind.When(`^the command runs and the stop signal arrives$`, w.kiwiRunsUntilStopped)
+	bind.Then(`^the command exits with status (\d+) and prints a diagnostic that names the flag and listens on no port$`, w.namesTheFlag)
+	bind.Then(`^the stub is stopped, the command exits with status (\d+), and the failure is printed on standard error$`, w.stopsAndPrintsTheFailure)
+	bind.Then(`^the command exits with status (\d+)$`, w.exitsCleanly)
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub-command.feature: The command writes the certificate and then prints its listening address
-func TestKiwiCommandWritesTheCertificateAndThenPrintsItsAddress(t *testing.T) {
-	t.Parallel()
-
-	kcmdHost := newKcmdHost()
-	printed := &kcmdOrdered{host: kcmdHost}
-	var errOut bytes.Buffer
-	status := kiwicmd.Run([]string{"-ca-file", "ca.pem"}, printed, &errOut, kcmdHost.host())
-	if status != 0 {
-		t.Fatalf("status %d, stderr %q; want a clean run", status, errOut.String())
-	}
-	if got, want := printed.printed.String(), "kiwi stub listening on https://127.0.0.1:9443\n"; got != want {
-		t.Fatalf("printed %q, want %q", got, want)
-	}
-	if !printed.first {
-		t.Fatal("the address was printed before the certificate file was written")
-	}
-	block, _ := pem.Decode(kcmdHost.written["ca.pem"])
-	if block == nil || block.Type != "CERTIFICATE" {
-		t.Fatalf("the certificate file holds no PEM certificate: %q", kcmdHost.written["ca.pem"])
-	}
+func (w *world) registerKiwiCommandGivens(bind *bddsuite.Binder) {
+	bind.Given(`^the Kiwi stub command with no -ca-file flag and the key set$`, func() { w.kiwiCommand() })
+	bind.Given(`^the Kiwi stub command with the -ca-file flag and no key set$`, func() {
+		delete(w.kiwiCommand("-ca-file", "ca.pem").env, "KIWISTUB_API_KEY")
+	})
+	bind.Given(`^the Kiwi stub command with the flag "([^"]*)"$`, func(flag string) {
+		w.kiwiCommand(flag)
+		w.command.flag = flag
+	})
+	bind.Given(`^the Kiwi stub command with the -ca-file flag and the key set$`, func() { w.kiwiCommand("-ca-file", "ca.pem") })
+	bind.Given(`^the Kiwi stub command whose certificate file cannot be written$`, func() {
+		w.kiwi.command.host = w.kiwiCommand("-ca-file", "ca.pem")
+		w.kiwi.command.host.writeErr = errors.New("disk full")
+		w.command.failure = "write the CA file: disk full"
+	})
+	bind.Given(`^the Kiwi stub command with the -ca-file flag and the key set that runs until its stop signal$`, func() {
+		w.kiwi.command.host = w.kiwiCommand("-ca-file", "ca.pem")
+	})
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub-command.feature: A failure after start stops the stub and prints to standard error
-func TestKiwiCommandFailureAfterStartStopsTheStubAndPrintsToStandardError(t *testing.T) {
-	t.Parallel()
-
-	kcmdHost := newKcmdHost()
-	kcmdHost.writeErr = errors.New("disk full")
-	status, out, errOut := kcmdRun([]string{"-ca-file", "ca.pem"}, kcmdHost.host())
-	if status != 1 || !strings.Contains(errOut, "write the CA file: disk full") {
-		t.Fatalf("status %d and stderr %q, want 1 with the write error", status, errOut)
-	}
-	// The serving goroutine closes the listener once the stub is closed, so the test waits for that close.
-	<-kcmdHost.listener.closed
-	if out != "" {
-		t.Fatalf("the command printed %q before the failure", out)
-	}
+// kiwiRunsUntilStopped starts the command, and sends its stop signal once it waits for it.
+func (w *world) kiwiRunsUntilStopped() {
+	stop, out, errOut := kcmdStart(w.command.args, w.kiwi.command.host)
+	w.command.status = stop()
+	w.command.stdout, w.command.stderr = out.String(), errOut.String()
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub-command.feature: A clean run exits with status 0
-func TestKiwiCleanRunExitsWithStatusZeroOnItsStopSignal(t *testing.T) {
-	t.Parallel()
+func (w *world) namesTheFlag(status int) error {
+	if w.command.status != status || !strings.Contains(w.command.stderr, w.command.flag) {
+		return fmt.Errorf("status %d and stderr %q, want %d with the flag named", w.command.status, w.command.stderr, status)
+	}
+	return w.printedNothingAndOpenedNoPort()
+}
 
-	kcmdHost := newKcmdHost()
-	stop, out, errOut := kcmdStart([]string{"-ca-file", "ca.pem"}, kcmdHost)
-	status := stop()
-	if status != 0 {
-		t.Fatalf("status %d after the stop signal, stderr %q; want 0", status, errOut.String())
+func (w *world) stopsAndPrintsTheFailure(status int) error {
+	if w.command.status != status || !strings.Contains(w.command.stderr, w.command.failure) {
+		return fmt.Errorf("status %d and stderr %q, want %d with the write error", w.command.status, w.command.stderr, status)
 	}
-	if !strings.HasPrefix(out.String(), "kiwi stub listening on ") {
-		t.Fatalf("printed %q, want the listening line", out.String())
+	// The serving goroutine closes the listener once the stub is closed, so the step waits for that close.
+	<-w.kiwi.command.host.listener.closed
+	if w.command.stdout != "" {
+		return fmt.Errorf("the command printed %q before the failure", w.command.stdout)
 	}
-	// The serving goroutine closes the listener once the stub is closed, so the test waits for that close.
-	<-kcmdHost.listener.closed
+	return nil
+}
+
+func (w *world) exitsCleanly(status int) error {
+	if err := w.exited(status); err != nil {
+		return err
+	}
+	if !strings.HasPrefix(w.command.stdout, "kiwi stub listening on ") {
+		return fmt.Errorf("printed %q, want the listening line", w.command.stdout)
+	}
+	// The serving goroutine closes the listener once the stub is closed, so the step waits for that close.
+	<-w.kiwi.command.host.listener.closed
+	return nil
 }

@@ -5,13 +5,13 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
 // ListCollections returns every product of the server as a collection. Kiwi has no pagination, so one
 // Product.filter request returns them all.
-func (g *Gateway) ListCollections(ctx context.Context) ([]domain.Collection, error) {
+func (g *Gateway) ListCollections(ctx context.Context) ([]contract.Collection, error) {
 	cols, err := g.listCollections(ctx)
 	if err != nil {
 		return nil, kindErr(err)
@@ -20,23 +20,23 @@ func (g *Gateway) ListCollections(ctx context.Context) ([]domain.Collection, err
 }
 
 // listCollections is ListCollections without the kind wrap, for the callers inside the package.
-func (g *Gateway) listCollections(ctx context.Context) ([]domain.Collection, error) {
+func (g *Gateway) listCollections(ctx context.Context) ([]contract.Collection, error) {
 	products, err := filterRows[wireProduct](ctx, g, methodProductFilter, map[string]any{})
 	if err != nil {
 		return nil, err
 	}
-	out := make([]domain.Collection, 0, len(products))
+	out := make([]contract.Collection, 0, len(products))
 	for _, p := range products {
 		if !validNumber(p.ID) {
-			return nil, domain.ErrUnexpectedResponse
+			return nil, contract.ErrUnexpectedResponse
 		}
-		out = append(out, domain.Collection{ID: productID(p.ID), Name: title(p.Name)})
+		out = append(out, contract.Collection{ID: productID(p.ID), Name: title(p.Name)})
 	}
 	return out, nil
 }
 
 // CollectionTree returns the test plans and test cases of one product as a flat list, depth first.
-func (g *Gateway) CollectionTree(ctx context.Context, id domain.CollectionID) ([]domain.TreeNode, error) {
+func (g *Gateway) CollectionTree(ctx context.Context, id contract.CollectionID) ([]contract.TreeNode, error) {
 	nodes, err := g.collectionTree(ctx, id)
 	if err != nil {
 		return nil, kindErr(err)
@@ -45,97 +45,97 @@ func (g *Gateway) CollectionTree(ctx context.Context, id domain.CollectionID) ([
 }
 
 // Document returns one test plan (plan-<n>) or one test case (case-<n>) with its Markdown.
-func (g *Gateway) Document(ctx context.Context, id domain.DocumentID) (domain.SourceDocument, error) {
+func (g *Gateway) Document(ctx context.Context, id contract.DocumentID) (contract.SourceDocument, error) {
 	doc, err := g.document(ctx, id.String())
 	if err != nil {
-		return domain.SourceDocument{}, kindErr(err)
+		return contract.SourceDocument{}, kindErr(err)
 	}
 	return doc, nil
 }
 
 // Read runs one of the three Kiwi read operations and returns its Record. The use case has checked
 // the source already.
-func (g *Gateway) Read(ctx context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
+func (g *Gateway) Read(ctx context.Context, op contract.OperationID, args contract.Args) (contract.Record, error) {
 	rec, err := g.read(ctx, op, args)
 	if err != nil {
-		return domain.Record{}, kindErr(err)
+		return contract.Record{}, kindErr(err)
 	}
 	return rec, nil
 }
 
 // read binds the arguments with the catalog's rules, so a value that reaches a request has passed them, then runs the
 // operation.
-func (g *Gateway) read(ctx context.Context, operation domain.OperationID, args domain.Args) (domain.Record, error) {
+func (g *Gateway) read(ctx context.Context, operation contract.OperationID, args contract.Args) (contract.Record, error) {
 	row, ok := operations.Lookup(operation)
 	if !ok {
-		return domain.Record{}, domain.ErrUnsupportedOperation
+		return contract.Record{}, contract.ErrUnsupportedOperation
 	}
-	if row.Effect != domain.EffectRead {
-		return domain.Record{}, domain.ErrWrongOperationClass
+	if row.Effect != contract.EffectRead {
+		return contract.Record{}, contract.ErrWrongOperationClass
 	}
 	bound, err := operations.Bind(row, args.Values())
 	if err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
 	switch operation { //nolint:exhaustive // the Kiwi read rows only; the default refuses every other operation
-	case domain.OpKiwiProductsList:
+	case contract.OpKiwiProductsList:
 		return g.productsList(ctx)
-	case domain.OpKiwiProductsTree:
+	case contract.OpKiwiProductsTree:
 		return g.productsTree(ctx, bound.String("collectionId"))
-	case domain.OpKiwiDocumentsGet:
+	case contract.OpKiwiDocumentsGet:
 		return g.documentsGet(ctx, bound.String("documentId"))
 	}
-	return domain.Record{}, domain.ErrUnsupportedOperation
+	return contract.Record{}, contract.ErrUnsupportedOperation
 }
 
 // productsList is the record of kiwi.products.list: one object per product, with its ID and name.
-func (g *Gateway) productsList(ctx context.Context) (domain.Record, error) {
+func (g *Gateway) productsList(ctx context.Context) (contract.Record, error) {
 	cols, err := g.listCollections(ctx)
 	if err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
-	items := make([]domain.Record, 0, len(cols))
+	items := make([]contract.Record, 0, len(cols))
 	for _, c := range cols {
-		items = append(items, domain.NewRecord(field("id", c.ID), field("name", c.Name)))
+		items = append(items, contract.NewRecord(field("id", c.ID), field("name", c.Name)))
 	}
-	return domain.NewList(items), nil
+	return contract.NewList(items), nil
 }
 
 // productsTree is the record of kiwi.products.tree: one object per plan or case, with its parent and depth.
-func (g *Gateway) productsTree(ctx context.Context, rawID string) (domain.Record, error) {
-	id, err := domain.NewCollectionID(rawID)
+func (g *Gateway) productsTree(ctx context.Context, rawID string) (contract.Record, error) {
+	id, err := contract.NewCollectionID(rawID)
 	if err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
 	nodes, err := g.collectionTree(ctx, id)
 	if err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
-	items := make([]domain.Record, 0, len(nodes))
+	items := make([]contract.Record, 0, len(nodes))
 	for _, node := range nodes {
 		var parent any
 		if node.ParentID != nil {
 			parent = *node.ParentID
 		}
-		items = append(items, domain.NewRecord(
+		items = append(items, contract.NewRecord(
 			field("id", node.ID), field("title", node.Title), field("url", node.URL),
 			field("parentId", parent), field("depth", node.Depth),
 		))
 	}
-	return domain.NewList(items), nil
+	return contract.NewList(items), nil
 }
 
 // documentsGet is the record of kiwi.documents.get: the ID, title, URL, Markdown, and product of one document.
-func (g *Gateway) documentsGet(ctx context.Context, rawID string) (domain.Record, error) {
-	id, err := domain.NewDocumentID(rawID)
+func (g *Gateway) documentsGet(ctx context.Context, rawID string) (contract.Record, error) {
+	id, err := contract.NewDocumentID(rawID)
 	if err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
 	doc, err := g.document(ctx, id.String())
 	if err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
-	return domain.NewRecord(
+	return contract.NewRecord(
 		field("id", doc.ID), field("title", doc.Title), field("url", doc.URL),
 		field("markdown", doc.Markdown), field("collectionId", doc.CollectionID),
 	), nil
@@ -143,7 +143,7 @@ func (g *Gateway) documentsGet(ctx context.Context, rawID string) (domain.Record
 
 // collectionTree reads the plans of one product, then the cases of each plan, and flattens them depth first. The product
 // must exist, and a product with more than planCap plans is refused before any case is read.
-func (g *Gateway) collectionTree(ctx context.Context, id domain.CollectionID) ([]domain.TreeNode, error) {
+func (g *Gateway) collectionTree(ctx context.Context, id contract.CollectionID) ([]contract.TreeNode, error) {
 	productNumber, err := parseProductID(id.String())
 	if err != nil {
 		return nil, err
@@ -163,26 +163,26 @@ func (g *Gateway) productPlans(ctx context.Context, productNumber int) ([]wirePl
 		return nil, err
 	}
 	if len(products) == 0 {
-		return nil, domain.ErrCollectionNotFound
+		return nil, contract.ErrCollectionNotFound
 	}
 	plans, err := filterRows[wirePlan](ctx, g, methodTestPlanFilter, map[string]any{"product": productNumber})
 	if err != nil {
 		return nil, err
 	}
 	if len(plans) > planCap {
-		return nil, domain.ErrPageCapReached
+		return nil, contract.ErrPageCapReached
 	}
 	for _, p := range plans {
 		if !validNumber(p.ID) {
-			return nil, domain.ErrUnexpectedResponse
+			return nil, contract.ErrUnexpectedResponse
 		}
 	}
 	return plans, nil
 }
 
 // flattenPlans walks the tree depth first from each root, then from each plan that no root reached.
-func (g *Gateway) flattenPlans(ctx context.Context, tree planTree) ([]domain.TreeNode, error) {
-	var out []domain.TreeNode
+func (g *Gateway) flattenPlans(ctx context.Context, tree planTree) ([]contract.TreeNode, error) {
+	var out []contract.TreeNode
 	visited := map[int]bool{}
 	for _, root := range tree.roots {
 		if err := g.walkPlan(ctx, tree, root, 0, nil, visited, &out); err != nil {
@@ -229,21 +229,21 @@ func newPlanTree(plans []wirePlan) planTree {
 
 // walkPlan appends a plan, then its cases in sort order, then its child plans. A plan is visited once, so a loop of parent
 // links cannot repeat it.
-func (g *Gateway) walkPlan(ctx context.Context, tree planTree, planNumber, depth int, parent *string, visited map[int]bool, out *[]domain.TreeNode) error {
+func (g *Gateway) walkPlan(ctx context.Context, tree planTree, planNumber, depth int, parent *string, visited map[int]bool, out *[]contract.TreeNode) error {
 	if visited[planNumber] {
 		return nil
 	}
 	visited[planNumber] = true
 	plan := tree.plans[planNumber]
 	pid := planID(planNumber)
-	*out = append(*out, domain.TreeNode{ID: pid, Title: title(plan.Name), URL: g.planURL(planNumber), ParentID: parent, Depth: depth})
+	*out = append(*out, contract.TreeNode{ID: pid, Title: title(plan.Name), URL: g.planURL(planNumber), ParentID: parent, Depth: depth})
 	cases, err := g.planCases(ctx, planNumber)
 	if err != nil {
 		return err
 	}
 	for _, c := range cases {
 		under := pid
-		*out = append(*out, domain.TreeNode{ID: caseID(c.ID), Title: title(c.Summary), URL: g.caseURL(c.ID), ParentID: &under, Depth: depth + 1})
+		*out = append(*out, contract.TreeNode{ID: caseID(c.ID), Title: title(c.Summary), URL: g.caseURL(c.ID), ParentID: &under, Depth: depth + 1})
 	}
 	for _, child := range tree.children[planNumber] {
 		under := pid
@@ -263,7 +263,7 @@ func (g *Gateway) planCases(ctx context.Context, plan int) ([]wireCase, error) {
 	}
 	for _, c := range cases {
 		if !validNumber(c.ID) {
-			return nil, domain.ErrUnexpectedResponse
+			return nil, contract.ErrUnexpectedResponse
 		}
 	}
 	rawKeys, err := g.call(ctx, methodTestCaseSortkeys, map[string]any{"query": map[string]any{"plan": plan}})
@@ -284,10 +284,10 @@ func (g *Gateway) planCases(ctx context.Context, plan int) ([]wireCase, error) {
 }
 
 // document returns the plan or case that an ID names, with its Markdown.
-func (g *Gateway) document(ctx context.Context, rawID string) (domain.SourceDocument, error) {
+func (g *Gateway) document(ctx context.Context, rawID string) (contract.SourceDocument, error) {
 	kind, number, err := parseDocumentID(rawID)
 	if err != nil {
-		return domain.SourceDocument{}, err
+		return contract.SourceDocument{}, err
 	}
 	if kind == docPlan {
 		return g.readPlan(ctx, number)
@@ -296,21 +296,21 @@ func (g *Gateway) document(ctx context.Context, rawID string) (domain.SourceDocu
 }
 
 // readPlan reads one plan, its cases, and its parent into a plan document.
-func (g *Gateway) readPlan(ctx context.Context, planNumber int) (domain.SourceDocument, error) {
+func (g *Gateway) readPlan(ctx context.Context, planNumber int) (contract.SourceDocument, error) {
 	plans, err := filterRows[wirePlan](ctx, g, methodTestPlanFilter, map[string]any{"id": planNumber})
 	if err != nil {
-		return domain.SourceDocument{}, err
+		return contract.SourceDocument{}, err
 	}
 	if len(plans) == 0 {
-		return domain.SourceDocument{}, domain.ErrDocumentNotFound
+		return contract.SourceDocument{}, contract.ErrDocumentNotFound
 	}
 	plan := plans[0]
 	if !validNumber(plan.Product) {
-		return domain.SourceDocument{}, domain.ErrUnexpectedResponse
+		return contract.SourceDocument{}, contract.ErrUnexpectedResponse
 	}
 	cases, err := g.planCases(ctx, planNumber)
 	if err != nil {
-		return domain.SourceDocument{}, err
+		return contract.SourceDocument{}, err
 	}
 	lines := make([]caseLine, 0, len(cases))
 	for _, c := range cases {
@@ -320,7 +320,7 @@ func (g *Gateway) readPlan(ctx context.Context, planNumber int) (domain.SourceDo
 	if plan.Parent != nil && validNumber(*plan.Parent) {
 		parent = planID(*plan.Parent)
 	}
-	return domain.SourceDocument{
+	return contract.SourceDocument{
 		ID:    planID(planNumber),
 		Title: title(plan.Name),
 		URL:   g.planURL(planNumber),
@@ -337,25 +337,25 @@ func (g *Gateway) readPlan(ctx context.Context, planNumber int) (domain.SourceDo
 
 // readCase reads one case and resolves its category, priority, and status names from the lookup tables. The product
 // of a case is the product of its category.
-func (g *Gateway) readCase(ctx context.Context, caseNumber int) (domain.SourceDocument, error) {
+func (g *Gateway) readCase(ctx context.Context, caseNumber int) (contract.SourceDocument, error) {
 	cases, err := filterRows[wireCase](ctx, g, methodTestCaseFilter, map[string]any{"id": caseNumber})
 	if err != nil {
-		return domain.SourceDocument{}, err
+		return contract.SourceDocument{}, err
 	}
 	if len(cases) == 0 {
-		return domain.SourceDocument{}, domain.ErrDocumentNotFound
+		return contract.SourceDocument{}, contract.ErrDocumentNotFound
 	}
 	testCase := cases[0]
 	tables, err := g.loadLookups(ctx)
 	if err != nil {
-		return domain.SourceDocument{}, err
+		return contract.SourceDocument{}, err
 	}
 	category := tables.categories[testCase.Category]
 	var collection string
 	if validNumber(category.Product) {
 		collection = productID(category.Product)
 	}
-	return domain.SourceDocument{
+	return contract.SourceDocument{
 		ID:    caseID(caseNumber),
 		Title: title(testCase.Summary),
 		URL:   g.caseURL(caseNumber),

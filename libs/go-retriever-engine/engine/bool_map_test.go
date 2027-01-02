@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay"
@@ -153,7 +153,7 @@ func TestBoolMapKeepsEveryKeySorted(t *testing.T) {
 			`"notificationSettings":{"documents.update":true,"comments.create":false,"emails.features":true}}}`),
 		Header: nil,
 	})
-	rec, err := eng.Read(context.Background(), "example-wiki.users.get", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.users.get", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read = %v, want nil", err)
 	}
@@ -190,7 +190,7 @@ func TestBoolMapEmptyMapOk(t *testing.T) {
 		Body:   []byte(`{"data":{"id":"123e4567-e89b-12d3-a456-426614174000","notificationSettings":{}}}`),
 		Header: nil,
 	})
-	rec, err := eng.Read(context.Background(), "example-wiki.users.get", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.users.get", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read = %v, want nil", err)
 	}
@@ -212,8 +212,8 @@ func TestBoolMapNonBoolFailsNamingPath(t *testing.T) {
 			`"notificationSettings":{"documents.update":"yes"}}}`),
 		Header: nil,
 	})
-	_, err := eng.Read(context.Background(), "example-wiki.users.get", domain.NewArgs(nil))
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
+	_, err := eng.Read(context.Background(), "example-wiki.users.get", contract.NewArgs(nil))
+	if !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 	if got := err.Error(); !strings.Contains(got, "notificationSettings.documents.update") {
@@ -234,8 +234,8 @@ func TestBoolMapNonBoolWriteIsAnUnknownOutcomeAndIsNotSentAgain(t *testing.T) {
 			`"notificationSettings":{"documents.update":"yes"}}}`),
 		Header: nil,
 	})
-	_, err := eng.Write(context.Background(), "example-wiki.users.notifications-subscribe", domain.NewArgs(nil))
-	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	_, err := eng.Write(context.Background(), "example-wiki.users.notifications-subscribe", contract.NewArgs(nil))
+	if !errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatalf("err = %v, want ErrWriteOutcomeUnknown", err)
 	}
 	if got := engine.Code("example-wiki", err); got != "retriever.example-wiki.write_outcome_unknown" {
@@ -257,7 +257,7 @@ func TestBoolMapMissingKeyAnswersAnEmptyRecord(t *testing.T) {
 		Body:   []byte(`{"data":{"id":"123e4567-e89b-12d3-a456-426614174000"}}`),
 		Header: nil,
 	})
-	rec, err := eng.Read(context.Background(), "example-wiki.users.get", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.users.get", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read = %v, want nil", err)
 	}
@@ -277,8 +277,8 @@ func TestBoolMapMissingRequiredKeyFails(t *testing.T) {
 		Body:   []byte(`{"data":{"id":"123e4567-e89b-12d3-a456-426614174000"}}`),
 		Header: nil,
 	})
-	_, err := eng.Read(context.Background(), "example-wiki.users.get", domain.NewArgs(nil))
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
+	_, err := eng.Read(context.Background(), "example-wiki.users.get", contract.NewArgs(nil))
+	if !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 	if got := err.Error(); !strings.Contains(got, "notificationSettings") {
@@ -297,8 +297,8 @@ func TestBoolMapWrongShapeFailsNamingTheField(t *testing.T) {
 		Body:   []byte(`{"data":{"id":"123e4567-e89b-12d3-a456-426614174000","notificationSettings":["x"]}}`),
 		Header: nil,
 	})
-	_, err := eng.Read(context.Background(), "example-wiki.users.get", domain.NewArgs(nil))
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
+	_, err := eng.Read(context.Background(), "example-wiki.users.get", contract.NewArgs(nil))
+	if !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 	if got := err.Error(); !strings.Contains(got, "notificationSettings") {
@@ -318,7 +318,7 @@ func TestBoolMapFallbackPointerReadsTheSecondShape(t *testing.T) {
 			`"settings":{"documents.update":true}}}`),
 		Header: nil,
 	})
-	rec, err := eng.Read(context.Background(), "example-wiki.users.get", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.users.get", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read = %v, want nil", err)
 	}

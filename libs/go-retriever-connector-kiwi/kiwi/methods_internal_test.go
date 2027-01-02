@@ -5,7 +5,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestAllowlistHoldsExactlyTheTenMethods checks the closed method table. A method outside it never
@@ -66,7 +66,7 @@ func TestArgumentGuardRefusesForbiddenKeysAtAnyDepth(t *testing.T) {
 		{"query": map[string]any{"nested": []any{map[string]any{"TOKEN": "x"}}}},
 	}
 	for _, params := range bad {
-		if err := guardArguments(params); !errors.Is(err, domain.ErrBadRequest) {
+		if err := guardArguments(params); !errors.Is(err, contract.ErrBadRequest) {
 			t.Errorf("guardArguments(%v) = %v, want ErrBadRequest", params, err)
 		}
 	}

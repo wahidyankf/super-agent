@@ -87,8 +87,8 @@ func effectPackages() []string {
 // moduleRules is the architecture of the testkit module, a test-support library. Each stub is a fake server for one
 // source kind and stands alone, so no stub imports another. Each stub command package is the composition root of one
 // stub binary and imports only its own stub, and each main package imports only its stub command package. The
-// in-memory file tree, the embedded fixtures, and the shared gateway contract suite reach no disk, network, process,
-// or clock. The stubs and their commands may name the real clock, because they are the outermost layer of a test.
+// in-memory file tree, the embedded fixtures, the shared gateway contract suite, and the behaviour suite runner reach
+// no disk, network, process, or clock of their own, and the runner imports no module of the repository. The stubs and their commands may name the real clock, because they are the outermost layer of a test.
 func moduleRules() ruleSet {
 	stubNetwork := []string{"net", "net/http", "net/http/httptest", "crypto/tls", "crypto/x509", "crypto/rand"}
 	command := []string{"os", "os/signal", "syscall", "io/fs"}
@@ -97,6 +97,7 @@ func moduleRules() ruleSet {
 		effects:  append(effectPackages(), "path/filepath", "io/fs"),
 		skipDirs: []string{"behaviour", "scripts", "outlinestub/testdata"},
 		packages: map[string]layerRule{
+			"bddsuite":    {role: "behaviour suite runner", effects: []string{"io/fs"}},
 			"jirastub":    {role: "Jira fake server", effects: stubNetwork, clock: true},
 			"kiwistub":    {role: "Kiwi fake server", effects: append(stubNetwork, "os", "io/fs"), clock: true},
 			"outlinestub": {role: "Outline fake server", effects: append(stubNetwork, "os", "path/filepath", "io/fs"), clock: true},
@@ -106,27 +107,27 @@ func moduleRules() ruleSet {
 				role:     "shared gateway contract suite",
 				siblings: []string{"libs/go-retriever-contract"},
 			},
-			"stubcmd/jira": {
+			"internal/stubcmd/jira": {
 				role:        "Jira stub composition root",
 				ownPackages: []string{"jirastub"},
 				effects:     append(command, "net/http"),
 				clock:       true,
 			},
-			"stubcmd/kiwi": {
+			"internal/stubcmd/kiwi": {
 				role:        "Kiwi stub composition root",
 				ownPackages: []string{"kiwistub"},
 				effects:     append(command, "net", "crypto/rand"),
 				clock:       true,
 			},
-			"stubcmd/outline": {
+			"internal/stubcmd/outline": {
 				role:        "Outline stub composition root",
 				ownPackages: []string{"outlinestub"},
 				effects:     append(command, "net", "net/http"),
 				clock:       true,
 			},
-			"jirastubcmd":    {role: "Jira stub main", ownPackages: []string{"stubcmd/jira"}, effects: []string{"os"}},
-			"kiwistubcmd":    {role: "Kiwi stub main", ownPackages: []string{"stubcmd/kiwi"}, effects: []string{"os"}},
-			"outlinestubcmd": {role: "Outline stub main", ownPackages: []string{"stubcmd/outline"}, effects: []string{"os"}},
+			"internal/jirastubcmd":    {role: "Jira stub main", ownPackages: []string{"internal/stubcmd/jira"}, effects: []string{"os"}},
+			"internal/kiwistubcmd":    {role: "Kiwi stub main", ownPackages: []string{"internal/stubcmd/kiwi"}, effects: []string{"os"}},
+			"internal/outlinestubcmd": {role: "Outline stub main", ownPackages: []string{"internal/stubcmd/outline"}, effects: []string{"os"}},
 		},
 	}
 }
@@ -135,22 +136,26 @@ func moduleRules() ruleSet {
 func violationFixtures() []violationFixture {
 	return []violationFixture{
 		{"a stub imports another stub", sourceFile{dir: "jirastub", name: "stub.go", imports: []string{modulePath + "/kiwistub"}}},
-		{"a stub imports a stub command", sourceFile{dir: "outlinestub", name: "stub.go", imports: []string{modulePath + "/stubcmd/outline"}}},
+		{"a stub imports a stub command", sourceFile{dir: "outlinestub", name: "stub.go", imports: []string{modulePath + "/internal/stubcmd/outline"}}},
 		{"a stub imports the runtime", sourceFile{dir: "kiwistub", name: "stub.go", imports: []string{repositoryPrefix + "libs/go-retriever-runtime/sources"}}},
 		{"a stub starts a process", sourceFile{dir: "outlinestub", name: "stub.go", imports: []string{"os/exec"}}},
 		{"the Jira stub reads a file", sourceFile{dir: "jirastub", name: "stub.go", imports: []string{"os"}}},
-		{"a stub command imports another stub", sourceFile{dir: "stubcmd/jira", name: "run.go", imports: []string{modulePath + "/kiwistub"}}},
-		{"a stub command imports another command", sourceFile{dir: "stubcmd/kiwi", name: "run.go", imports: []string{modulePath + "/stubcmd/outline"}}},
-		{"a main package imports its stub", sourceFile{dir: "jirastubcmd", name: "main.go", imports: []string{modulePath + "/jirastub"}}},
-		{"a main package imports another command", sourceFile{dir: "outlinestubcmd", name: "main.go", imports: []string{modulePath + "/stubcmd/kiwi"}}},
-		{"a main package opens a socket", sourceFile{dir: "kiwistubcmd", name: "main.go", imports: []string{"net"}}},
-		{"a main package reads the clock", sourceFile{dir: "kiwistubcmd", name: "main.go", clockRefs: []string{"main.go:1:1"}}},
+		{"a stub command imports another stub", sourceFile{dir: "internal/stubcmd/jira", name: "run.go", imports: []string{modulePath + "/kiwistub"}}},
+		{"a stub command imports another command", sourceFile{dir: "internal/stubcmd/kiwi", name: "run.go", imports: []string{modulePath + "/internal/stubcmd/outline"}}},
+		{"a main package imports its stub", sourceFile{dir: "internal/jirastubcmd", name: "main.go", imports: []string{modulePath + "/jirastub"}}},
+		{"a main package imports another command", sourceFile{dir: "internal/outlinestubcmd", name: "main.go", imports: []string{modulePath + "/internal/stubcmd/kiwi"}}},
+		{"a main package opens a socket", sourceFile{dir: "internal/kiwistubcmd", name: "main.go", imports: []string{"net"}}},
+		{"a main package reads the clock", sourceFile{dir: "internal/kiwistubcmd", name: "main.go", clockRefs: []string{"main.go:1:1"}}},
 		{"the file tree double reads the disk", sourceFile{dir: "memfs", name: "memfs.go", imports: []string{"os"}}},
 		{"the file tree double reads the clock", sourceFile{dir: "memfs", name: "memfs.go", clockRefs: []string{"memfs.go:1:1"}}},
 		{"the fixtures open a socket", sourceFile{dir: "synthetic", name: "synthetic.go", imports: []string{"net/http"}}},
 		{"the contract suite imports the engine", sourceFile{dir: "sourcecontract", name: "contract.go", imports: []string{repositoryPrefix + "libs/go-retriever-engine/engine"}}},
 		{"the contract suite imports a stub", sourceFile{dir: "sourcecontract", name: "contract.go", imports: []string{modulePath + "/outlinestub"}}},
 		{"the contract suite walks a path", sourceFile{dir: "sourcecontract", name: "contract.go", imports: []string{"path/filepath"}}},
+		{"the suite runner imports the contract", sourceFile{dir: "bddsuite", name: "bddsuite.go", imports: []string{repositoryPrefix + "libs/go-retriever-contract"}}},
+		{"the suite runner imports a stub", sourceFile{dir: "bddsuite", name: "bddsuite.go", imports: []string{modulePath + "/outlinestub"}}},
+		{"the suite runner reads the disk", sourceFile{dir: "bddsuite", name: "bddsuite.go", imports: []string{"os"}}},
+		{"the suite runner reads the clock", sourceFile{dir: "bddsuite", name: "bddsuite.go", clockRefs: []string{"bddsuite.go:1:1"}}},
 	}
 }
 

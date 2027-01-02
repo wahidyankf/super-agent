@@ -5,7 +5,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // oneParamRow is a row with one parameter of the given kind, for checking how Bind converts one value.
@@ -21,10 +21,10 @@ func TestBindConvertsAColorAndRefusesAnythingElse(t *testing.T) {
 	if _, err := Bind(row, map[string]any{"value": "#fa0"}); err != nil {
 		t.Fatalf("Bind of #fa0 = %v, want nil", err)
 	}
-	if _, err := Bind(row, map[string]any{"value": "orange"}); !errors.Is(err, domain.ErrInvalidColor) {
+	if _, err := Bind(row, map[string]any{"value": "orange"}); !errors.Is(err, contract.ErrInvalidColor) {
 		t.Fatalf("Bind of orange = %v, want ErrInvalidColor", err)
 	}
-	if _, err := Bind(row, map[string]any{"value": 7}); !errors.Is(err, domain.ErrInvalidColor) {
+	if _, err := Bind(row, map[string]any{"value": 7}); !errors.Is(err, contract.ErrInvalidColor) {
 		t.Fatalf("Bind of a number = %v, want ErrInvalidColor", err)
 	}
 }
@@ -37,10 +37,10 @@ func TestBindConvertsAnIconAndRefusesAnythingElse(t *testing.T) {
 	if _, err := Bind(row, map[string]any{"value": "calendar"}); err != nil {
 		t.Fatalf("Bind of calendar = %v, want nil", err)
 	}
-	if _, err := Bind(row, map[string]any{"value": ""}); !errors.Is(err, domain.ErrInvalidIcon) {
+	if _, err := Bind(row, map[string]any{"value": ""}); !errors.Is(err, contract.ErrInvalidIcon) {
 		t.Fatalf("Bind of an empty icon = %v, want ErrInvalidIcon", err)
 	}
-	if _, err := Bind(row, map[string]any{"value": true}); !errors.Is(err, domain.ErrInvalidIcon) {
+	if _, err := Bind(row, map[string]any{"value": true}); !errors.Is(err, contract.ErrInvalidIcon) {
 		t.Fatalf("Bind of a bool icon = %v, want ErrInvalidIcon", err)
 	}
 }
@@ -68,7 +68,7 @@ func TestBindConvertsAScoreFromANumberOrItsText(t *testing.T) {
 	}
 	bad := []any{2, -1.5, "2", "x", "NaN", "Inf", math.NaN(), true}
 	for _, raw := range bad {
-		if _, err := Bind(row, map[string]any{"value": raw}); !errors.Is(err, domain.ErrInvalidScore) {
+		if _, err := Bind(row, map[string]any{"value": raw}); !errors.Is(err, contract.ErrInvalidScore) {
 			t.Fatalf("Bind of %v = %v, want ErrInvalidScore", raw, err)
 		}
 	}

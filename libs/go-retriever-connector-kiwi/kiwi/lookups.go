@@ -3,7 +3,7 @@ package kiwi
 import (
 	"context"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // lookupTables holds the category, priority, and status tables of one Kiwi server, keyed by ID. A case names its
@@ -69,11 +69,11 @@ func resolveName[T any](ctx context.Context, g *Gateway, method string, query ma
 		return 0, err
 	}
 	if len(rows) != 1 {
-		return 0, domain.ErrUnresolvedName
+		return 0, contract.ErrUnresolvedName
 	}
 	n := idOf(rows[0])
 	if !validNumber(n) {
-		return 0, domain.ErrUnexpectedResponse
+		return 0, contract.ErrUnexpectedResponse
 	}
 	return n, nil
 }

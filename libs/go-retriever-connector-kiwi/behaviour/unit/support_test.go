@@ -3,26 +3,31 @@ package unit_test
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"net/http"
 	"net/http/httptrace"
 	"strings"
 	"sync"
-	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-connector-kiwi/kiwi"
 )
 
-// The support of the unit bindings. Every double is in memory: no clock, file, environment variable, socket, or process
+// The doubles and builders of the unit steps. Every double is in memory: no clock, file, environment variable, socket, or process
 // is read. A gateway is built with NewWithBase, so its connection is a round tripper of this package or of the Kiwi stub.
 
 const (
@@ -44,40 +49,30 @@ func epoch() time.Time {
 // errHandshake is the failure of a TLS handshake that the server's certificate does not pass.
 var errHandshake = errors.New("x509: certificate signed by unknown authority")
 
-// must stops the binding when a fixture cannot be built.
-func must(t *testing.T, err error) {
-	t.Helper()
-	if err != nil {
-		t.Fatalf("setup: %v", err)
+// kiwiSource returns the Kiwi source of the steps, whose endpoint is the test host.
+func kiwiSource() (contract.Source, error) {
+	sourceID, idErr := contract.NewSourceID("kiwi")
+	endpoint, endpointErr := contract.NewEndpoint("https://" + testHost)
+	ref, refErr := contract.NewCredentialRef(keyVariable)
+	tags, tagsErr := contract.NewTagSet()
+	if err := errors.Join(idErr, endpointErr, refErr, tagsErr); err != nil {
+		return contract.Source{}, fmt.Errorf("setup: %w", err)
 	}
-}
-
-// kiwiSource returns the Kiwi source of the bindings, whose endpoint is the test host.
-func kiwiSource(t *testing.T) domain.Source {
-	t.Helper()
-	sourceID, err := domain.NewSourceID("kiwi")
-	must(t, err)
-	endpoint, err := domain.NewEndpoint("https://" + testHost)
-	must(t, err)
-	ref, err := domain.NewCredentialRef(keyVariable)
-	must(t, err)
-	tags, err := domain.NewTagSet()
-	must(t, err)
-	return domain.NewSource(sourceID, domain.KindKiwi, tags, endpoint, ref)
+	return contract.NewSource(sourceID, contract.KindKiwi, tags, endpoint, ref), nil
 }
 
 // staticCreds returns the fake key for every request.
 type staticCreds struct{}
 
-func (staticCreds) APIKey(domain.CredentialRef) (domain.ApiKey, error) {
-	return domain.NewApiKey(keyVariable, sentinelKey)
+func (staticCreds) APIKey(contract.CredentialRef) (contract.ApiKey, error) {
+	return contract.NewApiKey(keyVariable, sentinelKey)
 }
 
 // missingCreds reports an unset key variable, as the environment adapter does.
 type missingCreds struct{}
 
-func (missingCreds) APIKey(domain.CredentialRef) (domain.ApiKey, error) {
-	return domain.NewApiKey(keyVariable, "")
+func (missingCreds) APIKey(contract.CredentialRef) (contract.ApiKey, error) {
+	return contract.NewApiKey(keyVariable, "")
 }
 
 // fakeClock is a clock the binding moves. A wait moves it past the wait and is recorded, so pacing and Retry-After are
@@ -122,36 +117,24 @@ func (c *fakeClock) Sleeps() []time.Duration {
 	return append([]time.Duration(nil), c.sleeps...)
 }
 
-// gateway returns a gateway for the source whose connection is rt.
-func gateway(t *testing.T, rt http.RoundTripper, creds ports.Credentials, opts ...kiwi.Option) *kiwi.Gateway {
-	t.Helper()
-	gw, err := kiwi.NewWithBase(kiwiSource(t), testBase, &http.Client{Transport: rt}, creds, opts...)
+// gatewayOver returns a gateway for the source whose connection is transport.
+func gatewayOver(transport http.RoundTripper, creds ports.Credentials, opts ...kiwi.Option) (*kiwi.Gateway, error) {
+	source, err := kiwiSource()
 	if err != nil {
-		t.Fatalf("NewWithBase: %v", err)
+		return nil, err
 	}
-	return gw
+	gateway, err := kiwi.NewWithBase(source, testBase, &http.Client{Transport: transport}, creds, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("NewWithBase: %w", err)
+	}
+	return gateway, nil
 }
 
 // hermeticGateway returns a gateway whose pacing delay is zero, and whose stamps and waits go to the fake clock. No real
-// time passes through it.
-func hermeticGateway(t *testing.T, rt http.RoundTripper, creds ports.Credentials, clock *fakeClock) *kiwi.Gateway {
-	t.Helper()
-	return gateway(t, rt, creds, kiwi.WithMinDelay(0), kiwi.WithClock(clock.Now), kiwi.WithSleep(clock.Sleep))
-}
-
-// rig is a gateway over an in-process Kiwi stub, with a fake clock.
-type rig struct {
-	stub  *kiwistub.Stub
-	clock *fakeClock
-	gw    *kiwi.Gateway
-}
-
-// newRig builds a gateway over the dataset, answered in process by the stub.
-func newRig(t *testing.T, d kiwistub.Dataset) rig {
-	t.Helper()
-	clock := newFakeClock()
-	stub := kiwistub.New(sentinelKey, kiwistub.WithDataset(d), kiwistub.WithClock(clock.Now))
-	return rig{stub: stub, clock: clock, gw: hermeticGateway(t, stub.RoundTripper(), staticCreds{}, clock)}
+// time passes through it. The options in more replace those.
+func hermeticGateway(transport http.RoundTripper, creds ports.Credentials, clock *fakeClock, more ...kiwi.Option) (*kiwi.Gateway, error) {
+	opts := append([]kiwi.Option{kiwi.WithMinDelay(0), kiwi.WithClock(clock.Now), kiwi.WithSleep(clock.Sleep)}, more...)
+	return gatewayOver(transport, creds, opts...)
 }
 
 // sampleDataset is the small Kiwi server most bindings read: one product with two plans, two cases, and the lookup tables.
@@ -173,42 +156,53 @@ func sampleDataset() kiwistub.Dataset {
 }
 
 // treeOf reads the collection tree of a product the way a caller holds the text: the domain check comes first.
-func treeOf(gw *kiwi.Gateway, raw string) ([]domain.TreeNode, error) {
-	id, err := domain.NewCollectionID(raw)
+func treeOf(ctx context.Context, gateway *kiwi.Gateway, raw string) ([]contract.TreeNode, error) {
+	id, err := contract.NewCollectionID(raw)
 	if err != nil {
 		return nil, err
 	}
-	return gw.CollectionTree(context.Background(), id)
+	return gateway.CollectionTree(ctx, id)
 }
 
 // docOf reads the document of a plan or a case the way a caller holds the text: the domain check comes first.
-func docOf(gw *kiwi.Gateway, raw string) (domain.SourceDocument, error) {
-	id, err := domain.NewDocumentID(raw)
+func docOf(ctx context.Context, gateway *kiwi.Gateway, raw string) (contract.SourceDocument, error) {
+	id, err := contract.NewDocumentID(raw)
 	if err != nil {
-		return domain.SourceDocument{}, err
+		return contract.SourceDocument{}, err
 	}
-	return gw.Document(context.Background(), id)
+	return gateway.Document(ctx, id)
 }
 
-// callOf runs one call of a kind: a read of the product list, or a write that adds a case to a plan.
-func callOf(gateway *kiwi.Gateway, kind string) error {
-	ctx := context.Background()
-	if kind == "read" {
-		_, err := gateway.ListCollections(ctx)
-		return err
-	}
-	_, err := gateway.Write(ctx, domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{"planId": "plan-2", "caseId": "case-12"}))
+// listProducts is the plainest call: a read of the product list.
+func listProducts(ctx context.Context, gateway *kiwi.Gateway) error {
+	_, err := gateway.ListCollections(ctx)
 	return err
 }
 
+// addCase is the plainest write: case 12 added to plan 2.
+func addCase(ctx context.Context, gateway *kiwi.Gateway) error {
+	_, err := gateway.Write(ctx, contract.OpKiwiPlansAddCase, contract.NewArgs(map[string]any{"planId": "plan-2", "caseId": "case-12"}))
+	return err
+}
+
+// createArgs returns the arguments of a create of the case "New case" in product-1, with the given category name.
+func createArgs(category string) contract.Args {
+	return contract.NewArgs(map[string]any{
+		"summary": "New case", "product": "product-1", "category": category, "priority": "P1",
+	})
+}
+
+// describe renders an error for a failure message. A nil error reads as such.
+func describe(err error) string { return fmt.Sprintf("%v", err) }
+
 // isKiwiKind reports whether err names the Kiwi kind.
 func isKiwiKind(err error) bool {
-	var ke domain.KindError
-	return errors.As(err, &ke) && ke.Kind == domain.KindKiwi
+	var ke contract.KindError
+	return errors.As(err, &ke) && ke.Kind == contract.KindKiwi
 }
 
 // nodeIDs returns the ID of each node, in order.
-func nodeIDs(nodes []domain.TreeNode) []string {
+func nodeIDs(nodes []contract.TreeNode) []string {
 	out := make([]string, 0, len(nodes))
 	for _, n := range nodes {
 		out = append(out, n.ID)
@@ -225,42 +219,42 @@ func setOf(list []string) map[string]bool {
 	return set
 }
 
-// mustContain fails the binding for each wanted text that the text does not hold.
-func mustContain(t *testing.T, text string, wants ...string) {
-	t.Helper()
+// containsAll reports each wanted text that the text does not hold.
+func containsAll(text string, wants ...string) error {
+	var errs []error
 	for _, want := range wants {
 		if !strings.Contains(text, want) {
-			t.Errorf("the text does not contain %q:\n%s", want, text)
+			errs = append(errs, fmt.Errorf("the text does not contain %q:\n%s", want, text))
 		}
 	}
+	return errors.Join(errs...)
 }
 
-// mustNotContain fails the binding for each unwanted text that the text holds.
-func mustNotContain(t *testing.T, text string, unwanted ...string) {
-	t.Helper()
+// containsNone reports each unwanted text that the text holds.
+func containsNone(text string, unwanted ...string) error {
+	var errs []error
 	for _, bad := range unwanted {
 		if strings.Contains(text, bad) {
-			t.Errorf("the text holds %q:\n%s", bad, text)
+			errs = append(errs, fmt.Errorf("the text holds %q:\n%s", bad, text))
 		}
 	}
+	return errors.Join(errs...)
 }
 
-// inOrder fails the binding unless each part appears in the text, after the one before it.
-func inOrder(t *testing.T, text string, parts ...string) {
-	t.Helper()
+// inOrder reports an error unless each part appears in the text, after the one before it.
+func inOrder(text string, parts ...string) error {
 	last := -1
 	for _, part := range parts {
 		index := strings.Index(text, part)
 		if index < 0 {
-			t.Errorf("the text does not contain %q:\n%s", part, text)
-			return
+			return fmt.Errorf("the text does not contain %q:\n%s", part, text)
 		}
 		if index < last {
-			t.Errorf("%q comes before the part that should precede it:\n%s", part, text)
-			return
+			return fmt.Errorf("%q comes before the part that should precede it:\n%s", part, text)
 		}
 		last = index
 	}
+	return nil
 }
 
 // call is one request as an in-memory server receives it: the JSON-RPC method and id, and the headers the adapter sets.
@@ -333,6 +327,17 @@ func (s *scripted) requests() []call {
 	return append([]call(nil), s.seen...)
 }
 
+// countMethod returns how many recorded calls named the method.
+func countMethod(calls []call, method string) int {
+	count := 0
+	for _, c := range calls {
+		if c.method == method {
+			count++
+		}
+	}
+	return count
+}
+
 // shaped answers the methods it names with the given result, and passes every other call to next. It shapes a reply
 // that the stub cannot produce, such as a list where an object is expected.
 type shaped struct {
@@ -375,4 +380,36 @@ func (handshakeRT) RoundTrip(req *http.Request) (*http.Response, error) {
 		tr.TLSHandshakeDone(tls.ConnectionState{}, errHandshake)
 	}
 	return nil, errHandshake
+}
+
+// deterministicReader feeds key generation from a counter, so the certificate is the same on every run.
+type deterministicReader struct{ n byte }
+
+// Read fills buf with a counter stream.
+func (r *deterministicReader) Read(buf []byte) (int, error) {
+	for i := range buf {
+		r.n++
+		buf[i] = r.n
+	}
+	return len(buf), nil
+}
+
+// trustedCertificatePEM returns a self-signed certificate in PEM form for a client to trust. It names no host and
+// touches no network.
+func trustedCertificatePEM() ([]byte, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), &deterministicReader{})
+	if err != nil {
+		return nil, fmt.Errorf("GenerateKey: %w", err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "kiwi.example.test"},
+		NotBefore:    time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC),
+		NotAfter:     time.Date(2100, time.January, 1, 0, 0, 0, 0, time.UTC),
+	}
+	der, err := x509.CreateCertificate(&deterministicReader{}, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		return nil, fmt.Errorf("CreateCertificate: %w", err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), nil
 }

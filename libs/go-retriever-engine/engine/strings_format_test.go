@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // stringsYAML is a read whose reply holds a list of strings, mapped with the
@@ -62,7 +62,7 @@ func TestAStringsFieldMapsAListOfStrings(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, stringsYAML))
 	stub.Script("GET", "/v1/hooks", page(`{"items":[{"id":"h1","events":["documents.update","documents.create"],"settings":{"channel":"#gen","aliases":["a","b"]}}]}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.hooks.list", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.hooks.list", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read() error = %v, want nil", err)
 	}
@@ -80,13 +80,13 @@ func TestAStringsFieldMapsAListOfStrings(t *testing.T) {
 
 // checkStringsSettings checks the nested settings record of the hook: its channel text, and its aliases as a list of
 // strings in order.
-func checkStringsSettings(t *testing.T, item domain.Record) {
+func checkStringsSettings(t *testing.T, item contract.Record) {
 	t.Helper()
 	settings, found := item.Get("settings")
 	if !found {
 		t.Fatal("settings is missing")
 	}
-	settingsRec, found := settings.(domain.Record)
+	settingsRec, found := settings.(contract.Record)
 	if !found {
 		t.Fatalf("settings = %#v, want a record", settings)
 	}
@@ -108,7 +108,7 @@ func TestAStringsFieldWithANonStringElementFailsTheRead(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, stringsYAML))
 	stub.Script("GET", "/v1/hooks", page(`{"items":[{"id":"h1","events":["documents.update",7]}]}`))
-	if _, err := eng.Read(context.Background(), "example-wiki.hooks.list", domain.NewArgs(nil)); !errors.Is(err, domain.ErrUnexpectedResponse) {
+	if _, err := eng.Read(context.Background(), "example-wiki.hooks.list", contract.NewArgs(nil)); !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 }
@@ -120,7 +120,7 @@ func TestAStringsFieldHoldingNoListFailsTheRead(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, stringsYAML))
 	stub.Script("GET", "/v1/hooks", page(`{"items":[{"id":"h1","events":{"name":"documents.update"}}]}`))
-	if _, err := eng.Read(context.Background(), "example-wiki.hooks.list", domain.NewArgs(nil)); !errors.Is(err, domain.ErrUnexpectedResponse) {
+	if _, err := eng.Read(context.Background(), "example-wiki.hooks.list", contract.NewArgs(nil)); !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 }
@@ -133,7 +133,7 @@ func TestAStringsFieldMissingMapsToNull(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, stringsYAML))
 	stub.Script("GET", "/v1/hooks", page(`{"items":[{"id":"h1"}]}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.hooks.list", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.hooks.list", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read() error = %v, want nil", err)
 	}

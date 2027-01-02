@@ -6,9 +6,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/outlineattach"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/outlineattach"
 )
 
 // storageBody is the file that the storage host holds in the default answer.
@@ -91,7 +91,7 @@ func (w *world) attachStorage(seams seamSet) {
 	if w.storage == nil {
 		return
 	}
-	seam := seams[domain.KindOutline]
+	seam := seams[contract.KindOutline]
 	seam.redirect = &outlineattach.RedirectSeam{Transport: w.storage} //nolint:exhaustruct // the network is the storage stub; no plain HTTP is allowed.
-	seams[domain.KindOutline] = seam
+	seams[contract.KindOutline] = seam
 }

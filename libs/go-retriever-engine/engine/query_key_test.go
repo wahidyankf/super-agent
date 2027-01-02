@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -170,7 +170,7 @@ func TestQueryKeyTravelsUnderTheAliasServesTheExample(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, queryKeyOffsetYAML))
 	rec, err := eng.Read(context.Background(), "example-wiki.issues.search",
-		domain.NewArgs(map[string]any{"limit": 2, "offset": 0}))
+		contract.NewArgs(map[string]any{"limit": 2, "offset": 0}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -192,7 +192,7 @@ func TestQueryKeyAliasServesOffsetPaging(t *testing.T) {
 		page(`{"issues":[{"key":"EXAMPLE-1"},{"key":"EXAMPLE-2"}]}`))
 	stub.Script("GET", "/v1/issues/search?maxResults=2&startAt=2",
 		page(`{"issues":[{"key":"EXAMPLE-3"}]}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.issues.search", domain.NewArgs(map[string]any{"limit": 2}))
+	rec, err := eng.Read(context.Background(), "example-wiki.issues.search", contract.NewArgs(map[string]any{"limit": 2}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -217,7 +217,7 @@ func TestQueryKeyAliasServesCursorPaging(t *testing.T) {
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, queryKeyCursorYAML))
 	stub.Script("GET", "/v1/docs?limit=20", page(`{"items":[{"id":"doc-1"}],"next_cursor":"c2"}`))
 	stub.Script("GET", "/v1/docs?limit=20&nextPage=c2", page(`{"items":[{"id":"doc-2"}],"next_cursor":null}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.list", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -240,7 +240,7 @@ func TestQueryKeyAliasServesPageAllFilters(t *testing.T) {
 	stub.Script("GET", "/v1/docs/all?jql=project+%3D+EXAMPLE&limit=2&offset=2",
 		page(`{"items":[{"id":"doc-3"}]}`))
 	rec, err := eng.Read(context.Background(), "example-wiki.docs.all",
-		domain.NewArgs(map[string]any{"query": "project = EXAMPLE"}))
+		contract.NewArgs(map[string]any{"query": "project = EXAMPLE"}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}

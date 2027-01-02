@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-plugin/internal/process"
 )
@@ -50,7 +50,7 @@ func pinFile(t *testing.T, path string) string {
 // helperConfig returns the Config of the fixture plugin at path, pinned by its real bytes, with the sentinel credential.
 func helperConfig(t *testing.T, path, identity string) Config {
 	t.Helper()
-	ref, err := domain.NewPluginRef(path, pinFile(t, path))
+	ref, err := contract.NewPluginRef(path, pinFile(t, path))
 	if err != nil {
 		t.Fatalf("NewPluginRef: %v", err)
 	}
@@ -143,7 +143,7 @@ func TestIntegrationSilentPluginIsKilled(t *testing.T) {
 //nolint:paralleltest // it forks go build, which can hold a parallel test's freshly written plugin open: ETXTBSY.
 func TestIntegrationPinMismatchStartsNoProcess(t *testing.T) {
 	helper := buildHelper(t)
-	ref, err := domain.NewPluginRef(helper, strings.Repeat("0", 64))
+	ref, err := contract.NewPluginRef(helper, strings.Repeat("0", 64))
 	if err != nil {
 		t.Fatalf("NewPluginRef: %v", err)
 	}
@@ -178,7 +178,7 @@ func TestIntegrationDeadChildExitsTwo(t *testing.T) {
 	if err := os.WriteFile(script, []byte("#!/bin/sh\nexit 127\n"), 0o700); err != nil {
 		t.Fatalf("write the dying plugin: %v", err)
 	}
-	ref, err := domain.NewPluginRef(script, pinFile(t, script))
+	ref, err := contract.NewPluginRef(script, pinFile(t, script))
 	if err != nil {
 		t.Fatalf("NewPluginRef: %v", err)
 	}
@@ -211,29 +211,29 @@ func TestIntegrationGatewayServesASource(t *testing.T) {
 }
 
 // integrationPluginSource returns the outline source whose plugin is the helper at path, pinned by its bytes.
-func integrationPluginSource(t *testing.T, helper string) domain.Source {
+func integrationPluginSource(t *testing.T, helper string) contract.Source {
 	t.Helper()
-	ref, err := domain.NewPluginRef(helper, pinFile(t, helper))
+	ref, err := contract.NewPluginRef(helper, pinFile(t, helper))
 	if err != nil {
 		t.Fatalf("NewPluginRef: %v", err)
 	}
-	ident, err := domain.NewSourceID("docs")
+	ident, err := contract.NewSourceID("docs")
 	if err != nil {
 		t.Fatalf("NewSourceID: %v", err)
 	}
-	endpoint, err := domain.NewEndpoint("https://docs.example.test")
+	endpoint, err := contract.NewEndpoint("https://docs.example.test")
 	if err != nil {
 		t.Fatalf("NewEndpoint: %v", err)
 	}
-	credential, err := domain.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
+	credential, err := contract.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
 	if err != nil {
 		t.Fatalf("NewCredentialRef: %v", err)
 	}
-	tags, err := domain.NewTagSet()
+	tags, err := contract.NewTagSet()
 	if err != nil {
 		t.Fatalf("NewTagSet: %v", err)
 	}
-	return domain.NewSource(ident, domain.KindOutline, tags, endpoint, credential).WithPlugin(ref)
+	return contract.NewSource(ident, contract.KindOutline, tags, endpoint, credential).WithPlugin(ref)
 }
 
 // laggingCommand is the production command read by a host that falls behind: every read of the error output waits
@@ -343,13 +343,13 @@ func newIntegrationCredentials(name, value string) (*integrationCredentials, err
 	return &integrationCredentials{name: name, value: value}, nil
 }
 
-func (c *integrationCredentials) APIKey(ref domain.CredentialRef) (domain.ApiKey, error) {
+func (c *integrationCredentials) APIKey(ref contract.CredentialRef) (contract.ApiKey, error) {
 	if ref.Name() != c.name {
-		return domain.ApiKey{}, domain.MissingKeyError{Variable: ref.Name()}
+		return contract.ApiKey{}, contract.MissingKeyError{Variable: ref.Name()}
 	}
-	return domain.NewApiKey(ref.Name(), c.value)
+	return contract.NewApiKey(ref.Name(), c.value)
 }
 
-func (c *integrationCredentials) Identity(ref domain.IdentityRef) (domain.Identity, error) {
-	return domain.Identity{}, domain.MissingKeyError{Variable: ref.Name()}
+func (c *integrationCredentials) Identity(ref contract.IdentityRef) (contract.Identity, error) {
+	return contract.Identity{}, contract.MissingKeyError{Variable: ref.Name()}
 }

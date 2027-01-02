@@ -7,7 +7,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // FuzzRenderADF checks RenderADF on arbitrary input. The seed corpus runs on every go test. A run of the fuzzer
@@ -34,7 +34,7 @@ func FuzzRenderADF(f *testing.F) {
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		out, err := RenderADF(json.RawMessage(raw))
 		if err != nil {
-			if !errors.Is(err, domain.ErrUnexpectedResponse) {
+			if !errors.Is(err, contract.ErrUnexpectedResponse) {
 				t.Fatalf("RenderADF error = %v, want ErrUnexpectedResponse", err)
 			}
 			return

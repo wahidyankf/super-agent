@@ -10,13 +10,13 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/configpaths"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/graphql"
-	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/cli"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/graphql"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
 )
 
 // seamFixture is a loopback HTTPS server and the PEM file that trusts it. A test turns a seam on with these two values.
@@ -59,7 +59,7 @@ func (l *memListener) Addr() net.Addr {
 // default.
 func TestReadSeamRefusesAKindWithNoSeam(t *testing.T) {
 	t.Parallel()
-	zero := []oshost.SeamResult{{Kind: domain.SourceKind{}, Settings: oshost.SeamSettings{Enabled: true, BaseURL: "https://127.0.0.1:9443"}}}
+	zero := []oshost.SeamResult{{Kind: contract.SourceKind{}, Settings: oshost.SeamSettings{Enabled: true, BaseURL: "https://127.0.0.1:9443"}}}
 	if _, err := seamSetOf(zero); err == nil {
 		t.Fatal("seamSetOf for a kind with no seam returned no error")
 	}
@@ -68,7 +68,7 @@ func TestReadSeamRefusesAKindWithNoSeam(t *testing.T) {
 // TestCheckSeamsRejectsAnOnSeamWithABadBase checks that a seam that is on is validated per kind at setup.
 func TestCheckSeamsRejectsAnOnSeamWithABadBase(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []domain.SourceKind{domain.KindOutline, domain.KindKiwi, domain.KindJira} {
+	for _, kind := range []contract.SourceKind{contract.KindOutline, contract.KindKiwi, contract.KindJira} {
 		seams := seamSet{kind: seamConfig{on: true, base: "http://127.0.0.1:1"}}
 		if err := checkSeams(seams); err == nil {
 			t.Fatalf("checkSeams accepted an http base for the %s seam", kind)

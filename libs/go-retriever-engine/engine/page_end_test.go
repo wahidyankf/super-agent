@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // pageEndYAML is an offset read with the page-end rule: the isLast flag decides last, and a page holding more than
@@ -149,7 +149,7 @@ func TestLastPointerFullPageIsLast(t *testing.T) {
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, pageEndYAML))
 	stub.Script("GET", "/v1/projects?limit=2&offset=0",
 		page(`{"values":[{"key":"EXAMPLE-1","name":"First"},{"key":"EXAMPLE-2","name":"Second"}],"isLast":true}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.projects.list", domain.NewArgs(map[string]any{"limit": 2}))
+	rec, err := eng.Read(context.Background(), "example-wiki.projects.list", contract.NewArgs(map[string]any{"limit": 2}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -173,8 +173,8 @@ func TestLastPointerMissingIsUnexpected(t *testing.T) {
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, pageEndYAML))
 	stub.Script("GET", "/v1/projects?limit=2&offset=0",
 		page(`{"values":[{"key":"EXAMPLE-1","name":"First"}]}`))
-	_, err := eng.Read(context.Background(), "example-wiki.projects.list", domain.NewArgs(map[string]any{"limit": 2}))
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
+	_, err := eng.Read(context.Background(), "example-wiki.projects.list", contract.NewArgs(map[string]any{"limit": 2}))
+	if !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 	if !strings.Contains(err.Error(), "/isLast") {
@@ -195,7 +195,7 @@ func TestCutToLimitKeepsFirstN(t *testing.T) {
 		page(`{"values":[{"key":"EXAMPLE-1","name":"First"},{"key":"EXAMPLE-2","name":"Second"},{"key":"EXAMPLE-3","name":"Third"}],"isLast":true}`))
 	stub.Script("GET", "/v1/projects?limit=2&offset=2",
 		page(`{"values":[{"key":"EXAMPLE-4","name":"Fourth"}],"isLast":true}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.projects.list", domain.NewArgs(map[string]any{"limit": 2}))
+	rec, err := eng.Read(context.Background(), "example-wiki.projects.list", contract.NewArgs(map[string]any{"limit": 2}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -217,7 +217,7 @@ func TestTruncatedNeedsTokenAndNotLast(t *testing.T) {
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, truncatedYAML))
 	stub.Script("POST", "/v1/search?limit=2",
 		page(`{"issues":[{"key":"EXAMPLE-1"},{"key":"EXAMPLE-2"}],"nextPageToken":"token-1","isLast":false}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.issues.search", domain.NewArgs(map[string]any{"limit": 2, "jql": "project = EXAMPLE"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.issues.search", contract.NewArgs(map[string]any{"limit": 2, "jql": "project = EXAMPLE"}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -244,7 +244,7 @@ func TestTruncatedMissingTokenIsFalse(t *testing.T) {
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, truncatedYAML))
 	stub.Script("POST", "/v1/search?limit=2",
 		page(`{"issues":[{"key":"EXAMPLE-1"}],"isLast":false}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.issues.search", domain.NewArgs(map[string]any{"limit": 2, "jql": "project = EXAMPLE"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.issues.search", contract.NewArgs(map[string]any{"limit": 2, "jql": "project = EXAMPLE"}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -264,17 +264,17 @@ func TestTruncatedRefusesAWrongShape(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, truncatedYAML))
-	args := domain.NewArgs(map[string]any{"limit": 2, "jql": "project = EXAMPLE"})
+	args := contract.NewArgs(map[string]any{"limit": 2, "jql": "project = EXAMPLE"})
 	stub.Script("POST", "/v1/search?limit=2",
 		page(`{"issues":[{"key":"EXAMPLE-1"}],"nextPageToken":7,"isLast":false}`))
 	_, err := eng.Read(context.Background(), "example-wiki.issues.search", args)
-	if !errors.Is(err, domain.ErrUnexpectedResponse) || !strings.Contains(err.Error(), "/nextPageToken") {
+	if !errors.Is(err, contract.ErrUnexpectedResponse) || !strings.Contains(err.Error(), "/nextPageToken") {
 		t.Fatalf("a non-string token must fail naming its path: %v", err)
 	}
 	stub.Script("POST", "/v1/search?limit=2",
 		page(`{"issues":[{"key":"EXAMPLE-1"}],"nextPageToken":"token-1","isLast":"yes"}`))
 	_, err = eng.Read(context.Background(), "example-wiki.issues.search", args)
-	if !errors.Is(err, domain.ErrUnexpectedResponse) || !strings.Contains(err.Error(), "/isLast") {
+	if !errors.Is(err, contract.ErrUnexpectedResponse) || !strings.Contains(err.Error(), "/isLast") {
 		t.Fatalf("a non-bool last flag must fail naming its path: %v", err)
 	}
 }
@@ -285,17 +285,17 @@ func TestLastPointerRefusesAWrongShape(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, pageEndYAML))
-	args := domain.NewArgs(map[string]any{"limit": 2})
+	args := contract.NewArgs(map[string]any{"limit": 2})
 	stub.Script("GET", "/v1/projects?limit=2&offset=0",
 		page(`{"values":[{"key":"EXAMPLE-1","name":"First"}],"isLast":"yes"}`))
 	_, err := eng.Read(context.Background(), "example-wiki.projects.list", args)
-	if !errors.Is(err, domain.ErrUnexpectedResponse) || !strings.Contains(err.Error(), "/isLast") {
+	if !errors.Is(err, contract.ErrUnexpectedResponse) || !strings.Contains(err.Error(), "/isLast") {
 		t.Fatalf("a non-bool last flag must fail naming its path: %v", err)
 	}
 	stub.Script("GET", "/v1/projects?limit=2&offset=0",
 		page(`{"values":[{"key":"EXAMPLE-1","name":"First"}],"isLast":null}`))
 	_, err = eng.Read(context.Background(), "example-wiki.projects.list", args)
-	if !errors.Is(err, domain.ErrUnexpectedResponse) || !strings.Contains(err.Error(), "/isLast") {
+	if !errors.Is(err, contract.ErrUnexpectedResponse) || !strings.Contains(err.Error(), "/isLast") {
 		t.Fatalf("a null last flag must fail naming its path: %v", err)
 	}
 }
@@ -308,7 +308,7 @@ func TestCutToLimitOnCursorKeepsFirstN(t *testing.T) {
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, truncatedCursorCutYAML(t)))
 	stub.Script("POST", "/v1/search?limit=2",
 		page(`{"issues":[{"key":"EXAMPLE-1"},{"key":"EXAMPLE-2"},{"key":"EXAMPLE-3"}],"isLast":true}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.issues.search", domain.NewArgs(map[string]any{"limit": 2, "jql": "project = EXAMPLE"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.issues.search", contract.NewArgs(map[string]any{"limit": 2, "jql": "project = EXAMPLE"}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}

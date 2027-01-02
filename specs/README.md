@@ -20,12 +20,15 @@ specs/
 │   ├── graphql/           the read-only GraphQL server started by `serve`
 │   └── mcp/               the MCP tool server started by `mcp`
 ├── libs/                  the behaviour corpora of the libraries, one folder for each library
+├── e2e-exemption-reasons.tsv  each end-to-end exemption reason with its review verdict
 └── fixtures/              synthetic data and conformance data that tests and feature files read
     └── cli-conformance/   the published contract checks that run before merge
 ```
 
 - [behaviours/](behaviours/) holds the feature files, and [fixtures/](fixtures/) holds the synthetic data they read.
 - [libs/](libs/) holds the behaviour corpora of the libraries under `libs/`, indexed by [its README](libs/README.md).
+- [e2e-exemption-reasons.tsv](e2e-exemption-reasons.tsv) holds one line for each distinct end-to-end exemption
+  reason: the reason, a tab, and the verdict of its last review against the code.
 - **Architecture specifications** are C4 diagrams with prose in `architecture/`. A pull request that records the
   architecture adds that folder.
 - **Feature files** cover one behaviour area each, and each file holds one `Feature:`. Every scenario runs at the unit
@@ -65,9 +68,10 @@ notices a break decides how a behaviour is proved:
 - **A developer detail** is noticed only by a developer: a branch, an internal helper, a configuration mapping, a
   structure rule. It must be a plain test beside the code, never a scenario.
 
-A detail written as a scenario buries the contract in noise. A contract left as a plain test can change unseen. A
-scenario that needs both an integration exemption and an end-to-end exemption is a detail: only the unit level proves
-it, so it becomes a plain test beside the code.
+A detail written as a scenario buries the contract in noise. A contract left as a plain test can change unseen. In
+`behaviours/`, a scenario that needs both an integration exemption and an end-to-end exemption is a detail: only the
+unit level proves it, so it becomes a plain test beside the code. A library scenario can carry both, because a library
+ships no command of its own and its exported API can be a pure in-memory rule. Its unit binding is then its proof.
 
 ## One corpus, three levels
 
@@ -117,12 +121,18 @@ documentation that claims to be a test.
   tag:
 
 ```gherkin
-# Exemption(e2e): <why>; alternative-proof: <target>
+# Exemption(e2e): <why>; alternative-proof: <reference>
 @e2e-exempt
 Scenario: <scenario name>
 ```
 
-- The reason and the target must not be empty. A tag without a valid comment fails, and so does a stale exemption
+- The reason names the boundary that the level cannot reach.
+- The alternative proof is one or more references, separated by a comma and a space. Each is `<project>:<target> <TestName>`: an Nx
+  project, `test:unit`, `test:integration`, or `test:e2e`, and a Go test function that the target runs at that level.
+  The build tag and the folder of a test file give its level. A bare target or a sentence is not a proof.
+- A library scenario names its own library's suite at the integration level when it runs there, and at the unit level
+  otherwise. An application scenario names the suite in `apps/retriever-cli/tests/behaviour` that runs it.
+- The reason and the reference must not be empty. A tag without a valid comment fails, and so does a stale exemption
   whose scenario already has a binding at the exempted level. There is no unit exemption tag.
 - A test covers a scenario with a comment line in its own language's comment syntax, `@scenario <feature-path>:
   <scenario name>`. The name is the scenario's name, verbatim. The level of a binding comes from the test file's
@@ -135,11 +145,26 @@ which needs review.
 
 The behaviour-coverage check is `rhino behaviour coverage validate`. It fails on each of these:
 
-- a scenario with no binding at a level it is not exempt from;
-- an exemption with no valid reason and target, and a stale exemption whose level is already bound; and
-- a scenario exempt at both the integration and end-to-end levels, which is a detail for a plain test.
+- a scenario with no binding at a level it is not exempt from; and
+- an exemption with no valid reason and target, and a stale exemption whose level is already bound.
 
-The check reads the feature files and the binding comments. It executes no scenario, and it does not judge whether a
+RHINO accepts a scenario that is exempt at both the integration and end-to-end levels. For `behaviours/` alone, the
+application's conformance test
+[`exemption_pairs_internal_test.go`](../apps/retriever-cli/tests/conformance/exemption_pairs_internal_test.go) fails on
+one, and `test:conformance` runs it. No check applies that rule to the library corpora under `libs/`.
+
+The alternative-proof check, `scripts/check-alternative-proofs.mjs`, reads every feature file under `specs/`. It
+fails on each of these:
+
+- an alternative proof that names no test;
+- a named test that the named project does not hold at the named level; and
+- a behaviour suite, whose file carries `@scenario` comments, that does not bind the scenario at that level. A suite
+  binds no scenario that is exempt at its own level.
+
+It also fails on an exemption comment that does not lead to a scenario. It is a pull-request gate with no input, so it
+reads the whole tree whatever projects a change affects.
+
+Neither check executes a scenario, and neither judges whether a
 binding tests what its sentence says. Review does that after a material change to scenarios or their implementation.
 Integration tests run on the pull request. End-to-end tests run in the scheduled or main workflow, so a slow suite
 never blocks a merge, and no commit hook runs either level.

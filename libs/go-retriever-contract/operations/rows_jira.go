@@ -1,15 +1,15 @@
 package operations
 
-import "github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+import contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 // jiraOperations is the closed list of the Jira Cloud operations that Supports runs for the Jira kind.
 // A new Jira row is one entry here and one row in jiraRows. The kind is read only, so the list holds no write.
-var jiraOperations = []domain.OperationID{
-	domain.OpJiraWhoami,
-	domain.OpJiraProjectsList,
-	domain.OpJiraIssuesSearch,
-	domain.OpJiraIssuesGet,
-	domain.OpJiraCommentsList,
+var jiraOperations = []contract.OperationID{
+	contract.OpJiraWhoami,
+	contract.OpJiraProjectsList,
+	contract.OpJiraIssuesSearch,
+	contract.OpJiraIssuesGet,
+	contract.OpJiraCommentsList,
 }
 
 // jiraRows are the five read operations of the Jira Cloud source. Jira has no write, admin, or destructive
@@ -17,20 +17,20 @@ var jiraOperations = []domain.OperationID{
 // is a document; the adapter maps the provider's words to the domain's.
 var jiraRows = []Row{
 	{
-		ID:          domain.OpJiraWhoami,
+		ID:          contract.OpJiraWhoami,
 		CLI:         "jira whoami",
 		Summary:     "show the Jira account that the source's credentials sign in as",
 		Description: "Shows the display name, the account type, and the active flag of the Jira account that answers. It does not show the e-mail address or the account ID. Use it to check the credentials.",
-		Effect:      domain.EffectRead,
+		Effect:      contract.EffectRead,
 		OpensWorld:  true,
 		Fields:      []string{"displayName", "accountType", "active"},
 	},
 	{
-		ID:          domain.OpJiraProjectsList,
+		ID:          contract.OpJiraProjectsList,
 		CLI:         "jira projects list",
 		Summary:     "list one page of the Jira projects of a Jira source, which Retriever shows as collections",
 		Description: "Lists one page of the projects of one Jira source. Pass query to filter them by name. Pass source when more than one jira source exists.",
-		Effect:      domain.EffectRead,
+		Effect:      contract.EffectRead,
 		OpensWorld:  true,
 		Params: []Param{
 			{Name: "query", Kind: KindQuery, Help: "a text to match against the project names, 1 to 1000 characters"},
@@ -43,11 +43,11 @@ var jiraRows = []Row{
 		Columns: []string{"key", "name", "type"},
 	},
 	{
-		ID:          domain.OpJiraIssuesSearch,
+		ID:          contract.OpJiraIssuesSearch,
 		CLI:         "jira issues search",
 		Summary:     "search the Jira issues that match a JQL query, one page of at most 100 issues",
 		Description: "Runs one search with the JQL text, which Retriever sends as data and never changes. The reply holds at most the number of issues asked for. When more issues match, truncated is true; narrow the JQL or raise the limit.",
-		Effect:      domain.EffectRead,
+		Effect:      contract.EffectRead,
 		OpensWorld:  true,
 		Params: []Param{
 			{Name: "jql", Kind: KindQuery, Required: true, Help: "the JQL query, such as project = EXAMPLE AND status = \"In Progress\""},
@@ -60,11 +60,11 @@ var jiraRows = []Row{
 		Notice:  "more issues match; narrow the JQL or raise --limit",
 	},
 	{
-		ID:          domain.OpJiraIssuesGet,
+		ID:          contract.OpJiraIssuesGet,
 		CLI:         "jira issues get",
 		Summary:     "print the Markdown of one Jira issue",
 		Description: "Returns the Markdown of one issue, with its title and URL. The key is an upper-case issue key, such as EXAMPLE-12. Comments are not included; use jira comments list.",
-		Effect:      domain.EffectRead,
+		Effect:      contract.EffectRead,
 		OpensWorld:  true,
 		Params: []Param{
 			{Name: "issueKey", Kind: KindIssueKey, Required: true, Help: "the issue key, such as EXAMPLE-12"},
@@ -73,11 +73,11 @@ var jiraRows = []Row{
 		Body:   "markdown",
 	},
 	{
-		ID:          domain.OpJiraCommentsList,
+		ID:          contract.OpJiraCommentsList,
 		CLI:         "jira comments list",
 		Summary:     "list one page of the comments of one Jira issue, as Markdown",
 		Description: "Lists one page of the comments of one issue, in the order Jira returns them (oldest first). One request is made.",
-		Effect:      domain.EffectRead,
+		Effect:      contract.EffectRead,
 		OpensWorld:  true,
 		Params: []Param{
 			{Name: "issueKey", Kind: KindIssueKey, Required: true, Help: "the issue key, such as EXAMPLE-12"},

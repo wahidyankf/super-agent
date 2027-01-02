@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestRowsOfReturnsTheRowsOfOneKind checks the kind filter of the catalog: the Kiwi kind holds exactly the six Kiwi rows, the
@@ -13,7 +13,7 @@ import (
 func TestRowsOfReturnsTheRowsOfOneKind(t *testing.T) {
 	t.Parallel()
 
-	kiwi := RowsOf(domain.KindKiwi)
+	kiwi := RowsOf(contract.KindKiwi)
 	if len(kiwi) != len(kiwiWants()) {
 		t.Fatalf("RowsOf(kiwi) holds %d rows, want %d", len(kiwi), len(kiwiWants()))
 	}
@@ -22,38 +22,38 @@ func TestRowsOfReturnsTheRowsOfOneKind(t *testing.T) {
 			t.Errorf("RowsOf(kiwi)[%d] = %s, want %s", i, kiwi[i].ID, want.id)
 		}
 	}
-	outline := RowsOf(domain.KindOutline)
-	jira := RowsOf(domain.KindJira)
+	outline := RowsOf(contract.KindOutline)
+	jira := RowsOf(contract.KindJira)
 	if len(outline)+len(kiwi)+len(jira) != len(Rows()) {
 		t.Fatalf("outline %d, kiwi %d, and jira %d rows do not add up to the %d catalog rows", len(outline), len(kiwi), len(jira), len(Rows()))
 	}
 	for _, row := range outline {
-		if k, ok := row.Kind(); !ok || k != domain.KindOutline {
+		if k, ok := row.Kind(); !ok || k != contract.KindOutline {
 			t.Fatalf("RowsOf(outline) holds %s", row.ID)
 		}
 	}
-	if got := RowsOf(domain.SourceKind{}); len(got) != 0 {
+	if got := RowsOf(contract.SourceKind{}); len(got) != 0 {
 		t.Fatalf("RowsOf(zero kind) holds %d rows, want none", len(got))
 	}
 }
 
 // kiwiWant is the expected shape of one Kiwi row.
 type kiwiWant struct {
-	id     domain.OperationID
+	id     contract.OperationID
 	cli    string
-	effect domain.Effect
+	effect contract.Effect
 	fields []string
 }
 
 // kiwiWants() are the six Kiwi rows, in the order of the spec table.
 func kiwiWants() []kiwiWant {
 	return []kiwiWant{
-		{domain.OpKiwiProductsList, "kiwi products list", domain.EffectRead, []string{"id", "name"}},
-		{domain.OpKiwiProductsTree, "kiwi products tree", domain.EffectRead, []string{"id", "title", "url", "parentId", "depth"}},
-		{domain.OpKiwiDocumentsGet, "kiwi documents get", domain.EffectRead, []string{"id", "title", "url", "markdown", "collectionId"}},
-		{domain.OpKiwiTestCasesCreate, "kiwi test-cases create", domain.EffectAdditive, []string{"id", "title", "url"}},
-		{domain.OpKiwiTestCasesUpdate, "kiwi test-cases update", domain.EffectUpdate, []string{"id", "title", "url"}},
-		{domain.OpKiwiPlansAddCase, "kiwi plans add-case", domain.EffectAdditive, []string{"planId", "caseId"}},
+		{contract.OpKiwiProductsList, "kiwi products list", contract.EffectRead, []string{"id", "name"}},
+		{contract.OpKiwiProductsTree, "kiwi products tree", contract.EffectRead, []string{"id", "title", "url", "parentId", "depth"}},
+		{contract.OpKiwiDocumentsGet, "kiwi documents get", contract.EffectRead, []string{"id", "title", "url", "markdown", "collectionId"}},
+		{contract.OpKiwiTestCasesCreate, "kiwi test-cases create", contract.EffectAdditive, []string{"id", "title", "url"}},
+		{contract.OpKiwiTestCasesUpdate, "kiwi test-cases update", contract.EffectUpdate, []string{"id", "title", "url"}},
+		{contract.OpKiwiPlansAddCase, "kiwi plans add-case", contract.EffectAdditive, []string{"planId", "caseId"}},
 	}
 }
 
@@ -62,14 +62,14 @@ func TestKiwiRowParameters(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		id       domain.OperationID
+		id       contract.OperationID
 		required string
 		kind     Kind
 	}{
-		{domain.OpKiwiProductsTree, "collectionId", KindCollectionID},
-		{domain.OpKiwiDocumentsGet, "documentId", KindDocumentID},
-		{domain.OpKiwiTestCasesUpdate, "documentId", KindDocumentID},
-		{domain.OpKiwiPlansAddCase, "planId", KindDocumentID},
+		{contract.OpKiwiProductsTree, "collectionId", KindCollectionID},
+		{contract.OpKiwiDocumentsGet, "documentId", KindDocumentID},
+		{contract.OpKiwiTestCasesUpdate, "documentId", KindDocumentID},
+		{contract.OpKiwiPlansAddCase, "planId", KindDocumentID},
 	}
 	for _, testCase := range cases {
 		row, _ := Lookup(testCase.id)
@@ -88,7 +88,7 @@ func TestKiwiRowParameters(t *testing.T) {
 func TestKiwiTestCaseCreateParameters(t *testing.T) {
 	t.Parallel()
 
-	create, _ := Lookup(domain.OpKiwiTestCasesCreate)
+	create, _ := Lookup(contract.OpKiwiTestCasesCreate)
 	for _, name := range []string{"summary", "product", "category", "priority"} {
 		if p, ok := create.Param(name); !ok || !p.Required {
 			t.Errorf("create param %s = %+v, want required", name, p)
@@ -122,13 +122,13 @@ func TestRowKindReadsTheFirstWordOfTheCLIPath(t *testing.T) {
 
 	cases := []struct {
 		cli  string
-		want domain.SourceKind
+		want contract.SourceKind
 		ok   bool
 	}{
-		{"outline documents get", domain.KindOutline, true},
-		{"kiwi products list", domain.KindKiwi, true},
-		{"notion pages list", domain.SourceKind{}, false},
-		{"", domain.SourceKind{}, false},
+		{"outline documents get", contract.KindOutline, true},
+		{"kiwi products list", contract.KindKiwi, true},
+		{"notion pages list", contract.SourceKind{}, false},
+		{"", contract.SourceKind{}, false},
 	}
 	for _, tc := range cases {
 		got, ok := Row{CLI: tc.cli}.Kind()
@@ -146,19 +146,19 @@ func TestSupportsIsAnExplicitStatementPerKind(t *testing.T) {
 	outline, kiwi := 0, 0
 	for _, row := range Rows() {
 		sourceKind, _ := row.Kind()
-		if sourceKind == domain.KindOutline {
+		if sourceKind == contract.KindOutline {
 			outline++
-			assertSupportedOnlyBy(t, row, domain.KindOutline, domain.KindKiwi)
+			assertSupportedOnlyBy(t, row, contract.KindOutline, contract.KindKiwi)
 		}
-		if sourceKind == domain.KindKiwi {
+		if sourceKind == contract.KindKiwi {
 			kiwi++
-			assertSupportedOnlyBy(t, row, domain.KindKiwi, domain.KindOutline)
+			assertSupportedOnlyBy(t, row, contract.KindKiwi, contract.KindOutline)
 		}
 	}
 	if kiwi != len(kiwiWants()) || outline == 0 {
 		t.Fatalf("rows by kind: outline %d, kiwi %d", outline, kiwi)
 	}
-	if Supports(domain.SourceKind{}, Row{ID: domain.OpKiwiProductsList}) {
+	if Supports(contract.SourceKind{}, Row{ID: contract.OpKiwiProductsList}) {
 		t.Fatal("the zero kind supports a row")
 	}
 }
@@ -182,17 +182,17 @@ func TestKiwiOperationListIsClosed(t *testing.T) {
 func TestAnyOfRequiresOneOfTheListedFields(t *testing.T) {
 	t.Parallel()
 
-	update, _ := Lookup(domain.OpKiwiTestCasesUpdate)
+	update, _ := Lookup(contract.OpKiwiTestCasesUpdate)
 	if !slices.Equal(update.AnyOf, []string{"summary", "text", "status", "priority"}) {
 		t.Fatalf("AnyOf = %v, want summary, text, status, priority", update.AnyOf)
 	}
-	if _, err := Bind(update, map[string]any{"documentId": "case-1"}); !errors.Is(err, domain.ErrMissingArgument) {
+	if _, err := Bind(update, map[string]any{"documentId": "case-1"}); !errors.Is(err, contract.ErrMissingArgument) {
 		t.Fatalf("update with no field error = %v, want ErrMissingArgument", err)
 	}
 	if _, err := Bind(update, map[string]any{"documentId": "case-1", "status": "Confirmed"}); err != nil {
 		t.Fatalf("update with one field error = %v, want nil", err)
 	}
-	if err := Validate(update, domain.NewArgs(map[string]any{"documentId": "case-1", "priority": "P1"})); err != nil {
+	if err := Validate(update, contract.NewArgs(map[string]any{"documentId": "case-1", "priority": "P1"})); err != nil {
 		t.Fatalf("Validate with one field error = %v, want nil", err)
 	}
 }
@@ -201,7 +201,7 @@ func TestAnyOfRequiresOneOfTheListedFields(t *testing.T) {
 func TestAnyOfIsEmptyOnRowsThatDoNotNeedIt(t *testing.T) {
 	t.Parallel()
 
-	get, _ := Lookup(domain.OpKiwiDocumentsGet)
+	get, _ := Lookup(contract.OpKiwiDocumentsGet)
 	if len(get.AnyOf) != 0 {
 		t.Fatalf("documents.get AnyOf = %v, want none", get.AnyOf)
 	}
@@ -226,7 +226,7 @@ func TestResourcesListOutlineRowsOnly(t *testing.T) {
 }
 
 // assertSupportedOnlyBy checks that row is supported by its own kind and not by the other kind.
-func assertSupportedOnlyBy(t *testing.T, row Row, own, other domain.SourceKind) {
+func assertSupportedOnlyBy(t *testing.T, row Row, own, other contract.SourceKind) {
 	t.Helper()
 	if !Supports(own, row) || Supports(other, row) {
 		t.Errorf("%s: %s row supported by %s=%v %s=%v", row.ID, own, own, Supports(own, row), other, Supports(other, row))

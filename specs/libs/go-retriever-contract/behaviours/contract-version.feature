@@ -4,9 +4,9 @@ Feature: Contract version
   The value matches the release tag of the libraries.
 
   # Behaviour: CON-001
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: The contract reports version 0.4.0
     Given the caller imports the contract library

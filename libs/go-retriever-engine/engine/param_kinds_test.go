@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // paramKindsYAML is the spec fixture of the parameter-kind tests: a write with an Icon parameter, one with a URLList
@@ -23,8 +23,8 @@ func TestAnInvalidIconValueIsRefusedBeforeAnyRequest(t *testing.T) {
 
 	eng, stub, _ := writeEngine(t, paramKindsYAML)
 	args := map[string]any{"title": "Weekly", "icon": "   "}
-	_, err := eng.Write(context.Background(), "example-wiki.templates.create", domain.NewArgs(args))
-	if !errors.Is(err, domain.ErrInvalidIcon) {
+	_, err := eng.Write(context.Background(), "example-wiki.templates.create", contract.NewArgs(args))
+	if !errors.Is(err, contract.ErrInvalidIcon) {
 		t.Fatalf("err = %v, want ErrInvalidIcon", err)
 	}
 	if n := len(stub.Requests()); n != 0 {
@@ -39,8 +39,8 @@ func TestAnInvalidURLListValueIsRefusedBeforeAnyRequest(t *testing.T) {
 
 	eng, stub, _ := writeEngine(t, paramKindsYAML)
 	args := map[string]any{"name": "App", "redirectUris": []any{"http://app.example.test/callback"}}
-	_, err := eng.Write(context.Background(), "example-wiki.clients.create", domain.NewArgs(args))
-	if !errors.Is(err, domain.ErrInvalidURL) {
+	_, err := eng.Write(context.Background(), "example-wiki.clients.create", contract.NewArgs(args))
+	if !errors.Is(err, contract.ErrInvalidURL) {
 		t.Fatalf("err = %v, want ErrInvalidURL", err)
 	}
 	if n := len(stub.Requests()); n != 0 {
@@ -55,8 +55,8 @@ func TestAnInvalidEventListValueIsRefusedBeforeAnyRequest(t *testing.T) {
 
 	eng, stub, _ := writeEngine(t, paramKindsYAML)
 	args := map[string]any{"name": "Hook", "events": []any{"bogus"}}
-	_, err := eng.Write(context.Background(), "example-wiki.hooks.create", domain.NewArgs(args))
-	if !errors.Is(err, domain.ErrInvalidName) {
+	_, err := eng.Write(context.Background(), "example-wiki.hooks.create", contract.NewArgs(args))
+	if !errors.Is(err, contract.ErrInvalidName) {
 		t.Fatalf("err = %v, want ErrInvalidName", err)
 	}
 	if n := len(stub.Requests()); n != 0 {
@@ -80,7 +80,7 @@ func TestValidIconURLListAndEventListValuesAreSent(t *testing.T) {
 		{"example-wiki.hooks.create", map[string]any{"name": "Hook", "events": []any{"*"}}, "doc-4"},
 	}
 	for _, item := range valid {
-		rec, err := eng.Write(context.Background(), domain.OperationID(item.op), domain.NewArgs(item.args))
+		rec, err := eng.Write(context.Background(), contract.OperationID(item.op), contract.NewArgs(item.args))
 		if err != nil {
 			t.Fatalf("Write %s: %v", item.op, err)
 		}

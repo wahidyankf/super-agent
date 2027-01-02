@@ -1,7 +1,7 @@
 package unit_test
 
 import (
-	"testing"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
 // echoOp is a single-object read whose reply echoes its key parameter at the pointer of its id field.
@@ -33,42 +33,24 @@ const echoOp = `  - id: example-wiki.docs.fetch
           id: doc-1
 `
 
-// @scenario specs/libs/go-retriever-spec/behaviours/key-echo.feature: A single-object read that echoes its key from a named parameter is accepted
-func TestSingleObjectReadThatEchoesItsKeyIsAccepted(t *testing.T) {
-	t.Parallel()
-
-	requireAccepted(t, oneOp(echoOp))
+// echoDocuments are the fixed Given sentences of the key echo.
+func echoDocuments() map[string]variant {
+	base := oneOp(echoOp)
+	return map[string]variant{
+		"a connector spec whose single-object read echoes the key parameter at a reply pointer": change(base),
+		"a connector spec whose list read declares a key echo": change(exampleWiki,
+			"    response:\n      items: /items\n",
+			"    response:\n      items: /items\n      echo:\n        param: cursor\n        pointer: /id\n"),
+		"a connector spec whose single-object read echoes a parameter named other that it does not declare": change(base,
+			"        param: id", "        param: other"),
+		"a connector spec whose single-object read echoes a key with no pointer": change(base,
+			"      echo:\n        param: id\n        pointer: /id\n", "      echo:\n        param: id\n"),
+		"a connector spec whose write declares a key echo": change(base,
+			"    access: read\n    method: GET\n", "    access: write\n    method: PUT\n"),
+	}
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/key-echo.feature: A key echo on a list read is refused at the response
-func TestKeyEchoOnListReadIsRefusedAtTheResponse(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, exampleWiki, "    response:\n      items: /items\n",
-		"    response:\n      items: /items\n      echo:\n        param: cursor\n        pointer: /id\n")
-	requireRefusedAt(t, doc, "/operations/0/response/echo")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/key-echo.feature: A key echo that names a parameter the operation does not declare is refused at the parameter
-func TestKeyEchoNamingUndeclaredParameterIsRefusedAtTheParameter(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, oneOp(echoOp), "        param: id", "        param: other")
-	requireRefusedAt(t, doc, "/operations/0/response/echo/param")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/key-echo.feature: A key echo with no pointer to read the reply value from is refused
-func TestKeyEchoWithNoPointerIsRefused(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, oneOp(echoOp), "      echo:\n        param: id\n        pointer: /id\n", "      echo:\n        param: id\n")
-	requireRefused(t, doc)
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/key-echo.feature: A key echo on a write is refused
-func TestKeyEchoOnWriteIsRefused(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, oneOp(echoOp), "    access: read\n    method: GET\n", "    access: write\n    method: PUT\n")
-	requireRefused(t, doc)
+// registerEchoSteps binds the steps of the key echo.
+func (w *world) registerEchoSteps(bind *bddsuite.Binder) {
+	w.givenEach(bind, echoDocuments())
 }

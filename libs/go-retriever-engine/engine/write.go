@@ -5,7 +5,7 @@ import (
 	"maps"
 	"net/http"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
@@ -19,38 +19,38 @@ var _ ports.SourceWriter = (*Engine)(nil)
 // the request leaves is a known failure. A failure after it is an unknown outcome, which is never retried, except that a
 // 429 reply is waited out and sent again, as a read is. A reply that reads as a success but holds no mappable field is an
 // unknown outcome too, as the Go connectors decide it.
-func (e *Engine) Write(ctx context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
+func (e *Engine) Write(ctx context.Context, op contract.OperationID, args contract.Args) (contract.Record, error) {
 	operation, ok := e.ops[op]
 	if !ok {
-		return domain.Record{}, domain.ErrUnsupportedOperation
+		return contract.Record{}, contract.ErrUnsupportedOperation
 	}
 	if operation.Access == accessRead {
-		return domain.Record{}, domain.ErrWrongOperationClass
+		return contract.Record{}, contract.ErrWrongOperationClass
 	}
 	if err := unsupportedWrite(operation); err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
 	raw := args.Values()
 	bound, err := operations.Bind(rowOf(operation), raw)
 	if err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
 	vals, err := e.resolveNames(ctx, operation, raw, bound.Values())
 	if err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
-	req, err := renderRequest(e.model.Endpoint.BasePath, operation, domain.NewArgs(vals), nil)
+	req, err := renderRequest(e.model.Endpoint.BasePath, operation, contract.NewArgs(vals), nil)
 	if err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
 	root, err := e.send(ctx, operation, req)
 	if err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
 	budget := e.maxReply
-	rec, err := mapReply(operation, domain.NewArgs(vals), root, &budget, e.base)
+	rec, err := mapReply(operation, contract.NewArgs(vals), root, &budget, e.base)
 	if err != nil {
-		return domain.Record{}, domain.ErrWriteOutcomeUnknown
+		return contract.Record{}, contract.ErrWriteOutcomeUnknown
 	}
 	return rec, nil
 }
@@ -59,7 +59,7 @@ func (e *Engine) Write(ctx context.Context, op domain.OperationID, args domain.A
 // do nothing and is refused. A reply that needs the unserved HTML converter is refused too.
 func unsupportedWrite(o spec.Operation) error {
 	if pagingStyle(o) != pagingNone {
-		return domain.ErrUnsupportedOperation
+		return contract.ErrUnsupportedOperation
 	}
 	return converterUnsupported(o)
 }
@@ -92,11 +92,11 @@ func (e *Engine) resolveNames(ctx context.Context, o spec.Operation, raw, vals m
 // declares one. An entry of the reply is a match when its field equals the name exactly. Only one match gives an ID, so
 // zero matches and two matches both fail with the unresolved-name error, and the write is never sent.
 func (e *Engine) lookup(ctx context.Context, resolve *spec.Resolve, raw map[string]any, name string) (any, error) {
-	read, ok := e.ops[domain.OperationID(resolve.Operation)]
+	read, ok := e.ops[contract.OperationID(resolve.Operation)]
 	if !ok || !lookupServable(read, resolve.Field) {
-		return nil, domain.ErrUnsupportedOperation
+		return nil, contract.ErrUnsupportedOperation
 	}
-	rec, err := e.Read(ctx, domain.OperationID(read.ID), domain.NewArgs(lookupArgs(read, resolve, raw, name)))
+	rec, err := e.Read(ctx, contract.OperationID(read.ID), contract.NewArgs(lookupArgs(read, resolve, raw, name)))
 	if err != nil {
 		return nil, err
 	}
@@ -120,19 +120,19 @@ func lookupArgs(read spec.Operation, resolve *spec.Resolve, raw map[string]any, 
 
 // matchedID returns the ID of the one item of a lookup reply whose field holds the name. No match or more than one
 // leaves the name unresolved, and an ID that is not usable is an unexpected response.
-func matchedID(rec domain.Record, field, name string) (any, error) {
-	var matches []domain.Record
+func matchedID(rec contract.Record, field, name string) (any, error) {
+	var matches []contract.Record
 	for _, item := range rec.Items() {
 		if item.Str(field) == name {
 			matches = append(matches, item)
 		}
 	}
 	if len(matches) != 1 {
-		return nil, domain.ErrUnresolvedName
+		return nil, contract.ErrUnresolvedName
 	}
 	id, _ := matches[0].Get("id")
 	if !usableID(id) {
-		return nil, domain.ErrUnexpectedResponse
+		return nil, contract.ErrUnexpectedResponse
 	}
 	return id, nil
 }

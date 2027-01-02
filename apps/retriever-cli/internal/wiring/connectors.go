@@ -3,7 +3,7 @@ package wiring
 import (
 	"errors"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
@@ -11,8 +11,8 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/specfolder"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/cli"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/connectorspec"
 )
 
 // connectorsFolderCode is the stable code of a connectors folder that the run cannot use: one that --connectors-dir names
@@ -75,11 +75,11 @@ func withBundled(set connectorspec.Set, err error) (connectorspec.Set, error) {
 
 // specBuilders returns one gateway builder for each spec kind of the set. Each builder runs the generic engine over the
 // validated spec of its kind, with the ports of the host and the credentials of the env file.
-func specBuilders(set connectorspec.Set, seam engineSeam, creds *envfile.Credentials) map[domain.SourceKind]registry.Builder {
-	builders := map[domain.SourceKind]registry.Builder{}
+func specBuilders(set connectorspec.Set, seam engineSeam, creds *envfile.Credentials) map[contract.SourceKind]registry.Builder {
+	builders := map[contract.SourceKind]registry.Builder{}
 	for _, s := range set.Specs {
 		model := s.Model
-		builders[s.Kind] = func(src domain.Source) (ports.SourceGateway, error) {
+		builders[s.Kind] = func(src contract.Source) (ports.SourceGateway, error) {
 			return buildSpec(model, src, seam, creds)
 		}
 	}
@@ -88,7 +88,7 @@ func specBuilders(set connectorspec.Set, seam engineSeam, creds *envfile.Credent
 
 // buildSpec returns the engine of one spec source. The credentials supply the key and the account address, and the seam
 // supplies the clock, the network, and the options.
-func buildSpec(model *spec.Spec, src domain.Source, seam engineSeam, creds *envfile.Credentials) (*engine.Engine, error) {
+func buildSpec(model *spec.Spec, src contract.Source, seam engineSeam, creds *envfile.Credentials) (*engine.Engine, error) {
 	eng, err := engine.New(model, src, engine.Ports{
 		Credentials: creds,
 		Identities:  creds,

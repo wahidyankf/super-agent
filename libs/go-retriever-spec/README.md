@@ -8,7 +8,8 @@ file, environment variable, clock, network, or process, so the app reads the spe
 - Nx project `go-retriever-spec`, with the tags `type:spec`, `lang:go`, and `domain:retriever`.
 - `go.mod` requires the contract at `v0.4.0`, through a `replace` to the sibling folder. It also requires the JSON
   Schema library and the YAML library named below. The production code imports the contract, those two libraries,
-  and the standard library.
+  and the standard library. The behaviour tests alone also require the testkit, for its
+  [suite runner](../go-retriever-testkit/bddsuite/README.md), and through it godog.
 
 ## Validation
 

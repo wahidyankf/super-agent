@@ -3,12 +3,13 @@ package behaviour
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/cucumber/godog"
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
-	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
 )
 
 // seamState is what the test seam steps of one scenario share: the variables the scenario sets, the CA reads that the
@@ -19,6 +20,8 @@ type seamState struct {
 	results     []oshost.SeamResult
 	kiwi        oshost.SeamResult
 	kiwiChecked bool
+	// refusal is the text that the checked seam refused with. It is empty when the seam was accepted.
+	refusal string
 }
 
 // lookup reads one variable of the scenario's environment.
@@ -91,9 +94,15 @@ func registerSeamCheckSteps(ctx *godog.ScenarioContext, cur func() *world) {
 		return nil
 	})
 	ctx.Step(`^the startup read checks the Kiwi seam$`, func() error {
+		if w := cur(); w.level == levelE2E {
+			return w.startBinaryWithSeam()
+		}
 		s := &cur().seamSteps
-		s.kiwi = oshost.CheckSeam(domain.KindKiwi, s.lookup, s.readFile)
+		s.kiwi = oshost.CheckSeam(contract.KindKiwi, s.lookup, s.readFile)
 		s.kiwiChecked = true
+		if s.kiwi.Err != nil {
+			s.refusal = s.kiwi.Err.Error()
+		}
 		return nil
 	})
 }
@@ -154,17 +163,49 @@ func registerSeamErrorSteps(ctx *godog.ScenarioContext, cur func() *world) {
 		return nil
 	})
 	ctx.Step(`^the message names the CA file variable$`, func() error {
-		s := cur().seamSteps
-		if s.kiwi.Err == nil || !strings.Contains(s.kiwi.Err.Error(), "RETRIEVER_KIWI_TEST_CA_FILE") {
-			return fmt.Errorf("the message %w does not name the CA file variable", s.kiwi.Err)
+		message, err := cur().refusalMessage()
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(message, "RETRIEVER_KIWI_TEST_CA_FILE") {
+			return fmt.Errorf("the message %q does not name the CA file variable", message)
 		}
 		return nil
 	})
 	ctx.Step(`^the message does not show the path of the file$`, func() error {
-		s := cur().seamSteps
-		if s.kiwi.Err != nil && strings.Contains(s.kiwi.Err.Error(), "/missing/ca.pem") {
-			return fmt.Errorf("the message %w shows the CA file path", s.kiwi.Err)
+		message, err := cur().refusalMessage()
+		if err != nil {
+			return err
+		}
+		if path := cur().seamSteps.env["RETRIEVER_KIWI_TEST_CA_FILE"]; strings.Contains(message, path) {
+			return fmt.Errorf("the message %q shows the CA file path", message)
 		}
 		return nil
 	})
+}
+
+// refusalMessage returns the text of the refusal. At the end-to-end level it is what the built binary printed on its
+// standard error, so the step fails when no command ran.
+func (w *world) refusalMessage() (string, error) {
+	if w.level != levelE2E {
+		return w.seamSteps.refusal, nil
+	}
+	last, err := w.lastRun()
+	if err != nil {
+		return "", err
+	}
+	return last.stderr, nil
+}
+
+// startBinaryWithSeam starts the built binary with the seam variables of the scenario, on the real disk. The binary makes
+// its startup read before it runs any command, so the command fails with the refusal of the read.
+func (w *world) startBinaryWithSeam() error {
+	maps.Copy(w.env, w.seamSteps.env)
+	if err := w.execute([]string{"sources", "list"}); err != nil {
+		return err
+	}
+	if w.last.exit != 2 {
+		return fmt.Errorf("the binary exited %d with %q on its standard error, want 2 from the startup read", w.last.exit, w.last.stderr)
+	}
+	return nil
 }

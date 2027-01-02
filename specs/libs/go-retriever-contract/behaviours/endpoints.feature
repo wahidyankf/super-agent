@@ -5,9 +5,9 @@ Feature: Source endpoints
   The refusal names the rule that the address broke.
 
   # Behaviour: CON-054
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: An HTTPS host name is accepted, and one trailing slash is dropped
     Given the address "<address>"
@@ -20,9 +20,9 @@ Feature: Source endpoints
       | https://docs.example.test/    |
 
   # Behaviour: CON-055
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A plain HTTP address is refused because HTTPS is required
     Given the address "<address>"
@@ -35,9 +35,9 @@ Feature: Source endpoints
       | http://docs.example.test/ |
 
   # Behaviour: CON-056
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A non-origin address is refused as an invalid endpoint
     Given the address "<address>"

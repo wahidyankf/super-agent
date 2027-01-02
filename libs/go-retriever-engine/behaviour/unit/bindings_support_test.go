@@ -2,23 +2,24 @@ package unit_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync"
-	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay"
 )
 
-// The support of the unit bindings. Every name carries the rebind prefix, so the bindings of the other features of this
-// package never collide with it. The doubles are in memory: no clock, file, environment, socket, or process is read.
+// The support of the unit bindings: the spec builders and the doubles. The doubles are in memory: no clock, file,
+// environment, socket, or process is read.
 
 const (
 	// rebindKind is the example kind of every spec the bindings build.
@@ -47,50 +48,49 @@ limits:
 operations:
 `
 
-// rebindSpec validates the header with the given operations, and fails the test when the document is refused.
-func rebindSpec(t *testing.T, operations string) *spec.Spec {
-	t.Helper()
-	return rebindDoc(t, rebindHeader+operations)
+// rebindSpec validates the header with the given operations, and fails when the document is refused.
+func rebindSpec(operations string) (*spec.Spec, error) {
+	return rebindDoc(rebindHeader + operations)
 }
 
-// rebindDoc validates a whole document, and fails the test when the document is refused.
-func rebindDoc(t *testing.T, doc string) *spec.Spec {
-	t.Helper()
+// rebindDoc validates a whole document, and fails when the document is refused.
+func rebindDoc(doc string) (*spec.Spec, error) {
 	res := spec.Validate([]byte(doc))
 	if !res.Valid() {
-		t.Fatalf("the bound spec is refused: %v", res.Err())
+		return nil, fmt.Errorf("the bound spec is refused: %w", res.Err())
 	}
-	return res.Spec
+	return res.Spec, nil
+}
+
+// wireReplace returns doc with the first occurrence of from changed to to. It fails when from is absent, so a document
+// edit can never silently do nothing.
+func wireReplace(doc, from, to string) (string, error) {
+	if !strings.Contains(doc, from) {
+		return "", fmt.Errorf("the document has no %q to change", from)
+	}
+	return strings.Replace(doc, from, to, 1), nil
 }
 
 // rebindSource returns a source of the example kind, on a documentation host, with the example credential name.
-func rebindSource(t *testing.T) domain.Source {
-	t.Helper()
-	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: rebindKind, Display: "", UsesIdentity: false})
-	if err != nil {
-		t.Fatal(err)
+func rebindSource() (contract.Source, error) {
+	return wireSource(rebindKind, "https://docs.example.test")
+}
+
+// wireSource returns a source of the named kind on the endpoint, with the example credential name.
+func wireSource(kindName, endpoint string) (contract.Source, error) {
+	kinds, kindsErr := contract.NewKindSet(contract.KindDefinition{Name: kindName, Display: "", UsesIdentity: false})
+	if kindsErr != nil {
+		return contract.Source{}, kindsErr
 	}
-	kind, err := kinds.Kind(rebindKind)
-	if err != nil {
-		t.Fatal(err)
+	kind, kindErr := kinds.Kind(kindName)
+	sourceID, idErr := contract.NewSourceID("wiki-main")
+	wantEndpoint, endpointErr := contract.NewEndpoint(endpoint)
+	cred, credErr := contract.NewCredentialRef(rebindCredential)
+	tags, tagsErr := contract.NewTagSet()
+	if err := errors.Join(kindErr, idErr, endpointErr, credErr, tagsErr); err != nil {
+		return contract.Source{}, err
 	}
-	sourceID, err := domain.NewSourceID("wiki-main")
-	if err != nil {
-		t.Fatal(err)
-	}
-	endpoint, err := domain.NewEndpoint("https://docs.example.test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cred, err := domain.NewCredentialRef(rebindCredential)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tags, err := domain.NewTagSet()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return domain.NewSource(sourceID, kind, tags, endpoint, cred)
+	return contract.NewSource(sourceID, kind, tags, wantEndpoint, cred), nil
 }
 
 // rebindCredentials is the credentials port of a binding. It returns the fake key for any name, and it counts the reads.
@@ -100,19 +100,19 @@ type rebindCredentials struct {
 }
 
 // APIKey returns the fake key and counts the call.
-func (c *rebindCredentials) APIKey(ref domain.CredentialRef) (domain.ApiKey, error) {
+func (c *rebindCredentials) APIKey(ref contract.CredentialRef) (contract.ApiKey, error) {
 	c.mu.Lock()
 	c.calls++
 	c.mu.Unlock()
-	return domain.NewApiKey(ref.Name(), rebindKey)
+	return contract.NewApiKey(ref.Name(), rebindKey)
 }
 
 // rebindIdentities is the identity port of a binding. It returns a documentation address.
 type rebindIdentities struct{}
 
 // Identity returns the documentation address.
-func (rebindIdentities) Identity(ref domain.IdentityRef) (domain.Identity, error) {
-	return domain.NewIdentity(ref.Name(), rebindIdentity)
+func (rebindIdentities) Identity(ref contract.IdentityRef) (contract.Identity, error) {
+	return contract.NewIdentity(ref.Name(), rebindIdentity)
 }
 
 // rebindClock is the clock of a binding. It records each time limit and each wait, and it never reads the real clock
@@ -280,34 +280,51 @@ func (tr *rebindTransport) seen() []rebindRequest {
 	return append([]rebindRequest(nil), tr.requests...)
 }
 
-// rebindEngine builds an engine for a spec over a round tripper and a clock, and fails the test when it is refused.
-func rebindEngine(t *testing.T, model *spec.Spec, transport http.RoundTripper, clock engine.Clock, opts ...engine.Option) *engine.Engine {
-	t.Helper()
-	ports := engine.Ports{
+// rebindStub builds the replay stub of a spec, and fails when an example of the spec does not bind.
+func rebindStub(model *spec.Spec) (*replay.Stub, error) {
+	stub, err := replay.New(model)
+	if err != nil {
+		return nil, fmt.Errorf("build the replay stub: %w", err)
+	}
+	return stub, nil
+}
+
+// wireExchange is one request as a scenario reads it, from the in-memory transport or from the replay stub.
+type wireExchange struct {
+	method   string
+	path     string
+	rawQuery string
+	// target is everything of the address that the request names.
+	target string
+	header http.Header
+	body   []byte
+}
+
+// wirePorts returns the ports of a binding that answers from an in-memory round tripper.
+func wirePorts(clock engine.Clock, rt http.RoundTripper) engine.Ports {
+	return engine.Ports{
 		Credentials: &rebindCredentials{},
 		Identities:  rebindIdentities{},
 		Clock:       clock,
-		Transport:   transport,
+		Transport:   rt,
 	}
-	eng, err := engine.New(model, rebindSource(t), ports, opts...)
-	if err != nil {
-		t.Fatalf("build the engine: %v", err)
-	}
-	return eng
 }
 
-// rebindStub builds the replay stub of a spec, and fails the test when an example of the spec does not bind.
-func rebindStub(t *testing.T, s *spec.Spec) *replay.Stub {
-	t.Helper()
-	stub, err := replay.New(s)
+// rebindEngine builds an engine for a spec over a round tripper and a clock.
+func rebindEngine(model *spec.Spec, transport http.RoundTripper, clock engine.Clock, opts ...engine.Option) (*engine.Engine, error) {
+	source, err := rebindSource()
 	if err != nil {
-		t.Fatalf("build the replay stub: %v", err)
+		return nil, err
 	}
-	return stub
+	eng, err := engine.New(model, source, wirePorts(clock, transport), opts...)
+	if err != nil {
+		return nil, fmt.Errorf("build the engine: %w", err)
+	}
+	return eng, nil
 }
 
 // rebindIDs returns the id field of each item of a list record, in order.
-func rebindIDs(rec domain.Record) []string {
+func rebindIDs(rec contract.Record) []string {
 	items := rec.Items()
 	ids := make([]string, 0, len(items))
 	for _, item := range items {

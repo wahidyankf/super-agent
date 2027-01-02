@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
@@ -52,7 +52,7 @@ func TestMergeOutputCap(t *testing.T) {
 		t.Fatalf("budget = %d, want 0 after the shared charge of 44", budget)
 	}
 	budget = 43
-	if _, err := mergeRecords(mergeOp(), mergeRoot(), &budget, "https://docs.example.test"); !errors.Is(err, domain.ErrReplyTooLarge) {
+	if _, err := mergeRecords(mergeOp(), mergeRoot(), &budget, "https://docs.example.test"); !errors.Is(err, contract.ErrReplyTooLarge) {
 		t.Fatalf("a merge past the shared cap = %v, want ErrReplyTooLarge", err)
 	}
 }
@@ -69,7 +69,7 @@ func TestMergeRefusesAMissingRequiredField(t *testing.T) {
 		"docs":  []any{map[string]any{"bio": "0123456789abcdef"}},
 	}
 	budget := 1000
-	if _, err := mergeRecords(operation, root, &budget, "https://docs.example.test"); !errors.Is(err, domain.ErrUnexpectedResponse) {
+	if _, err := mergeRecords(operation, root, &budget, "https://docs.example.test"); !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("a merge with a missing required field = %v, want ErrUnexpectedResponse", err)
 	}
 }

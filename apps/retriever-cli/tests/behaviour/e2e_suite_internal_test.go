@@ -11,9 +11,9 @@ import (
 	"testing"
 )
 
-// The end-to-end level runs the feature files against the built binary. spec-connectors.feature and outline-attachments.feature
-// carry end-to-end exemptions, so their non-exempt scenarios are named below one by one; a `*` there would also cover the exempt ones (B06).
-// Every other feature runs in full at this level.
+// The end-to-end level runs the feature files against the built binary. spec-connectors.feature, outline-attachments.feature,
+// and test-seam-settings.feature carry end-to-end exemptions, so their non-exempt scenarios are named below one by one; a
+// `*` there would also cover the exempt ones (B06). Every other feature runs in full at this level.
 //
 // @scenario specs/behaviours/catalog/config-discovery.feature: *
 // @scenario specs/behaviours/catalog/sources-catalog.feature: *
@@ -54,6 +54,7 @@ import (
 // @scenario specs/behaviours/outline/outline-redaction.feature: *
 // @scenario specs/behaviours/outline/outline-writes.feature: *
 // @scenario specs/behaviours/transport/https-and-limits.feature: *
+// @scenario specs/behaviours/transport/test-seam-settings.feature: A Kiwi CA file that is missing names only the variable and not its path
 
 // e2eBinary is the built retriever executable that the end-to-end scenarios run. TestMain builds it once per test run.
 //

@@ -2,373 +2,168 @@ package unit_test
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
+	"fmt"
 	"reflect"
-	"testing"
-	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
-
-	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
-// answering returns a builder of a fake process that answers every call with frame.
-func answering(frame string) func() *fakeCommand {
-	return func() *fakeCommand { return newFakeCommand(frame) }
+// registerMappingSteps binds the steps that read collections, a tree, and a document through the gateway.
+func (w *world) registerMappingSteps(bind *bddsuite.Binder) {
+	w.registerCollectionSteps(bind)
+	w.registerDocumentSteps(bind)
 }
 
-// collectionTreeOf returns the ID of the collection the tree tests read.
-func collectionTreeOf(t *testing.T) domain.CollectionID {
-	t.Helper()
-	id, err := domain.NewCollectionID("col-1")
-	if err != nil {
-		t.Fatalf("NewCollectionID: %v", err)
-	}
-	return id
+// registerCollectionSteps binds the steps about the collection list and the collection tree.
+func (w *world) registerCollectionSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a source whose plugin lists two collections$`, w.aPluginThatListsTwoCollections)
+	bind.Given(`^a plugin whose collection list reply is (.+)$`, w.aBadCollectionList)
+	bind.When(`^the caller lists the collections through the gateway$`, w.call)
+	bind.Then(`^the result holds the two collections in reply order$`, w.theTwoCollectionsInReplyOrder)
+	bind.Given(`^a plugin whose collection tree reply holds a root and a child with its depth$`, w.aTreeWithARootAndAChild)
+	bind.Given(`^a plugin whose collection tree reply is (.+)$`, w.aBadCollectionTree)
+	bind.When(`^the caller reads the collection tree through the gateway$`, w.readsTheTree)
+	bind.Then(`^the root has no parent$`, w.theRootHasNoParent)
+	bind.Then(`^each node carries its depth as a number$`, w.eachNodeCarriesItsDepth)
 }
 
-// documentOf returns the ID of the document the document tests read.
-func documentOf(t *testing.T) domain.DocumentID {
-	t.Helper()
-	id, err := domain.NewDocumentID("doc-1")
-	if err != nil {
-		t.Fatalf("NewDocumentID: %v", err)
-	}
-	return id
+// registerDocumentSteps binds the steps about the read of one document.
+func (w *world) registerDocumentSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a plugin whose document reply holds an object with its fields$`, w.aDocumentReply)
+	bind.Given(`^a plugin whose document reply is (.+)$`, w.aBadDocument)
+	bind.Given(`^a plugin whose reply holds a null result$`, w.aNullResult)
+	bind.When(`^the caller reads (?:a|the) document through the gateway$`, w.readsADocument)
+	bind.Then(`^the result is the document of the reply$`, w.theDocumentOfTheReply)
+	bind.Then(`^the gateway refuses the reply as a missing object$`, w.failsWithAProtocolError)
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/gateway-mapping.feature: The list of collections maps each collection onto a domain value in reply order
-func TestTheListOfCollectionsMapsInReplyOrder(t *testing.T) {
-	t.Parallel()
-
-	gw, _ := gatewayOver(t, false, newMemFiles(pluginBody()), never,
-		answering(okFrame(`{"collections":[{"id":"c1","name":"One"},{"id":"c2","name":"Two"}]}`)))
-	got, err := gw.ListCollections(context.Background())
-	if err != nil {
-		t.Fatalf("ListCollections error = %v", err)
+// prepareReplies adds one gateway attempt whose plugin answers with the result that row names in rows.
+func (w *world) prepareReplies(rows map[string]string, row string) error {
+	result, ok := rows[row]
+	if !ok {
+		return fmt.Errorf("no reply is prepared for the row %q", row)
 	}
-	want := []domain.Collection{{ID: "c1", Name: "One"}, {ID: "c2", Name: "Two"}}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("collections = %+v, want %+v", got, want)
-	}
+	_, err := w.prepareGateway(row, false, answering(okFrame(result)))
+	return err
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/gateway-mapping.feature: A collection list reply of a bad shape fails with a protocol error
-func TestACollectionListReplyOfABadShapeFailsWithAProtocolError(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name  string
-		reply string
-	}{
-		{"a result that is not a list", `{"collections":"x"}`},
-		{"a collection that is not an object", `{"collections":["x"]}`},
-		{"a collection with a field of the wrong type", `{"collections":[{"id":1,"name":"One"}]}`},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			gw, _ := gatewayOver(t, false, newMemFiles(pluginBody()), never, answering(okFrame(tc.reply)))
-			_, err := gw.ListCollections(context.Background())
-			if _, ok := errors.AsType[plugin.ProtocolError](err); !ok {
-				t.Fatalf("error = %#v, want a protocol error", err)
-			}
-		})
-	}
+func (w *world) aPluginThatListsTwoCollections() error {
+	reply := `{"collections":[{"id":"c1","name":"One"},{"id":"c2","name":"Two"}]}`
+	_, err := w.prepareGateway("two collections", false, answering(okFrame(reply)))
+	return err
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/gateway-mapping.feature: The collection tree maps a null parent to a root and maps each depth onto a number
-func TestTheCollectionTreeMapsANullParentToARootAndEachDepthToANumber(t *testing.T) {
-	t.Parallel()
+func (w *world) aBadCollectionList(shape string) error {
+	return w.prepareReplies(map[string]string{
+		"a result that is not a list":                 `{"collections":"x"}`,
+		"a collection that is not an object":          `{"collections":["x"]}`,
+		"a collection with a field of the wrong type": `{"collections":[{"id":1,"name":"One"}]}`,
+	}, shape)
+}
 
+func (w *world) theTwoCollectionsInReplyOrder() error {
+	return w.succeeded(func(att *attempt) error {
+		want := []contract.Collection{{ID: "c1", Name: "One"}, {ID: "c2", Name: "Two"}}
+		if !reflect.DeepEqual(att.collections, want) {
+			return fmt.Errorf("collections = %+v, want %+v", att.collections, want)
+		}
+		return nil
+	})
+}
+
+func (w *world) aTreeWithARootAndAChild() error {
 	reply := `{"nodes":[` +
 		`{"id":"n1","title":"Root","url":"/r","parent_id":null,"depth":0},` +
 		`{"id":"n2","title":"Child","url":"/c","parent_id":"n1","depth":1}]}`
-	gw, _ := gatewayOver(t, false, newMemFiles(pluginBody()), never, answering(okFrame(reply)))
-	nodes, err := gw.CollectionTree(context.Background(), collectionTreeOf(t))
+	_, err := w.prepareGateway("root and child", false, answering(okFrame(reply)))
+	return err
+}
+
+func (w *world) aBadCollectionTree(shape string) error {
+	return w.prepareReplies(map[string]string{
+		"a node that is not an object":            `{"nodes":["x"]}`,
+		"a node with a missing or mistyped field": `{"nodes":[{"id":"n1","title":"T","url":"/u"}]}`,
+	}, shape)
+}
+
+func (w *world) readsTheTree(ctx context.Context) error {
+	collection, err := contract.NewCollectionID("col-1")
 	if err != nil {
-		t.Fatalf("CollectionTree error = %v", err)
+		return err
 	}
-	if len(nodes) != 2 {
-		t.Fatalf("nodes = %d, want 2", len(nodes))
-	}
-	if nodes[0].ParentID != nil {
-		t.Fatalf("root parent = %q, want none", *nodes[0].ParentID)
-	}
-	if nodes[1].ParentID == nil || *nodes[1].ParentID != "n1" {
-		t.Fatalf("child parent = %v, want n1", nodes[1].ParentID)
-	}
-	if nodes[0].Depth != 0 || nodes[1].Depth != 1 {
-		t.Fatalf("depths = %d and %d, want 0 and 1", nodes[0].Depth, nodes[1].Depth)
-	}
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/gateway-mapping.feature: A collection tree reply of a bad shape fails with a protocol error
-func TestACollectionTreeReplyOfABadShapeFailsWithAProtocolError(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name  string
-		reply string
-	}{
-		{"a node that is not an object", `{"nodes":["x"]}`},
-		{"a node with a missing or mistyped field", `{"nodes":[{"id":"n1","title":"T","url":"/u"}]}`},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			gw, _ := gatewayOver(t, false, newMemFiles(pluginBody()), never, answering(okFrame(tc.reply)))
-			_, err := gw.CollectionTree(context.Background(), collectionTreeOf(t))
-			if _, ok := errors.AsType[plugin.ProtocolError](err); !ok {
-				t.Fatalf("error = %#v, want a protocol error", err)
-			}
-		})
-	}
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/gateway-mapping.feature: A document reply maps onto the domain document
-func TestADocumentReplyMapsOntoTheDomainDocument(t *testing.T) {
-	t.Parallel()
-
-	reply := `{"id":"doc-1","title":"Notes","url":"/n","markdown":"# Notes","collection_id":"col-1"}`
-	gw, _ := gatewayOver(t, false, newMemFiles(pluginBody()), never, answering(okFrame(reply)))
-	got, err := gw.Document(context.Background(), documentOf(t))
-	if err != nil {
-		t.Fatalf("Document error = %v", err)
-	}
-	want := domain.SourceDocument{ID: "doc-1", Title: "Notes", URL: "/n", Markdown: "# Notes", CollectionID: "col-1"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("document = %+v, want %+v", got, want)
-	}
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/gateway-mapping.feature: A document reply of a bad shape fails with a protocol error
-func TestADocumentReplyOfABadShapeFailsWithAProtocolError(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name  string
-		reply string
-	}{
-		{"a missing object", "null"},
-		{"a missing field", `{"id":"doc-1","title":"Notes","url":"/n","markdown":"# Notes"}`},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			gw, _ := gatewayOver(t, false, newMemFiles(pluginBody()), never, answering(okFrame(tc.reply)))
-			_, err := gw.Document(context.Background(), documentOf(t))
-			if _, ok := errors.AsType[plugin.ProtocolError](err); !ok {
-				t.Fatalf("error = %#v, want a protocol error", err)
-			}
-		})
-	}
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/gateway-mapping.feature: A read or write sends its operation and bound arguments in the request and maps the reply fields in name order
-func TestAReadOrWriteSendsItsOperationAndMapsFieldsInNameOrder(t *testing.T) {
-	t.Parallel()
-
-	gateway, started := gatewayOver(t, false, newMemFiles(pluginBody()), never,
-		answering(okFrame(`{"fields":{"zeta":1,"alpha":"a"}}`)))
-	args := domain.NewArgs(map[string]any{"documentId": "doc-1"})
-	operation := domain.OpDocumentsGet
-	for _, run := range []struct {
-		method string
-		call   func() (domain.Record, error)
-	}{
-		{"read", func() (domain.Record, error) { return gateway.Read(context.Background(), operation, args) }},
-		{"write", func() (domain.Record, error) { return gateway.Write(context.Background(), operation, args) }},
-	} {
-		rec, err := run.call()
-		if err != nil {
-			t.Fatalf("%s error = %v", run.method, err)
-		}
-		names := fieldNames(rec)
-		if !reflect.DeepEqual(names, []string{"alpha", "zeta"}) {
-			t.Fatalf("%s fields = %q, want name order", run.method, names)
-		}
-	}
-	if len(*started) != 2 {
-		t.Fatalf("processes = %d, want one for the read and one for the write", len(*started))
-	}
-	for index, method := range []string{"read", "write"} {
-		var req struct {
-			Method string `json:"method"`
-			Params struct {
-				Source    string         `json:"source"`
-				Operation string         `json:"operation"`
-				Args      map[string]any `json:"args"`
-			} `json:"params"`
-		}
-		if err := json.Unmarshal((*started)[index].sentFrames()[0], &req); err != nil {
-			t.Fatalf("%s request is not JSON: %v", method, err)
-		}
-		if req.Method != method || req.Params.Operation != "documents.get" || req.Params.Args["documentId"] != "doc-1" {
-			t.Fatalf("%s request = %+v, want the operation and the bound arguments", method, req)
-		}
-	}
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/gateway-mapping.feature: A read reply of items maps each item onto an object record in order
-func TestAReadReplyOfItemsMapsEachItemInOrder(t *testing.T) {
-	t.Parallel()
-
-	gw, _ := gatewayOver(t, false, newMemFiles(pluginBody()), never,
-		answering(okFrame(`{"items":[{"name":"a"},{"name":"b"}]}`)))
-	rec, err := gw.Read(context.Background(), domain.OpDocumentsList, domain.NewArgs(nil))
-	if err != nil {
-		t.Fatalf("Read error = %v", err)
-	}
-	if !rec.IsList() || len(rec.Items()) != 2 {
-		t.Fatalf("record = %+v, want a list of two items", rec)
-	}
-	first, _ := rec.Items()[0].Get("name")
-	second, _ := rec.Items()[1].Get("name")
-	if first != "a" || second != "b" {
-		t.Fatalf("items = %v and %v, want a then b", first, second)
-	}
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/gateway-mapping.feature: A read or write reply whose fields or items have the wrong shape fails with a protocol error
-func TestAReadOrWriteReplyOfTheWrongShapeFailsWithAProtocolError(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name  string
-		reply string
-	}{
-		{"no fields object", `{}`},
-		{"a fields object of the wrong type", `{"fields":"x"}`},
-		{"no items list", `{"items":null}`},
-		{"an items value that is not a list", `{"items":"x"}`},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			gw, _ := gatewayOver(t, false, newMemFiles(pluginBody()), never, answering(okFrame(tc.reply)))
-			_, err := gw.Read(context.Background(), domain.OpDocumentsGet, domain.NewArgs(nil))
-			if _, ok := errors.AsType[plugin.ProtocolError](err); !ok {
-				t.Fatalf("error = %#v, want a protocol error", err)
-			}
-		})
-	}
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/gateway-mapping.feature: A failure of the plugin call reaches the caller unchanged from every gateway method
-func TestAFailureOfThePluginCallReachesTheCallerUnchangedFromEveryMethod(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name  string
-		files *memFiles
-		after func(time.Duration) <-chan time.Time
-		build func() *fakeCommand
-		check func(error) bool
-	}{
-		{"pin mismatch", newMemFiles([]byte("#!/bin/sh\necho v2\n")), never, answering(""), func(err error) bool {
-			var pin plugin.PinMismatchError
-			return errors.As(err, &pin)
-		}},
-		{"protocol", newMemFiles(pluginBody()), never, answering(""), func(err error) bool {
-			var protocol plugin.ProtocolError
-			return errors.As(err, &protocol)
-		}},
-		{"timeout", newMemFiles(pluginBody()), fired, func() *fakeCommand {
-			cmd := newFakeCommand("")
-			cmd.holdStdout = true
-			return cmd
-		}, func(err error) bool {
-			var timeout plugin.TimeoutError
-			return errors.As(err, &timeout)
-		}},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			gateway, _ := gatewayOver(t, false, testCase.files, testCase.after, testCase.build)
-			ctx := context.Background()
-			calls := map[string]func() error{
-				"ListCollections": func() error { _, err := gateway.ListCollections(ctx); return err },
-				"CollectionTree":  func() error { _, err := gateway.CollectionTree(ctx, collectionTreeOf(t)); return err },
-				"Document":        func() error { _, err := gateway.Document(ctx, documentOf(t)); return err },
-				"Read": func() error {
-					_, err := gateway.Read(ctx, domain.OpDocumentsGet, domain.NewArgs(nil))
-					return err
-				},
-				"Write": func() error {
-					_, err := gateway.Write(ctx, domain.OpDocumentsGet, domain.NewArgs(nil))
-					return err
-				},
-			}
-			for method, call := range calls {
-				if err := call(); !testCase.check(err) {
-					t.Fatalf("%s error = %#v, want the %s failure unchanged", method, err, testCase.name)
-				}
-			}
-		})
-	}
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/gateway-mapping.feature: A timeout of the plugin call surfaces through the gateway with exit status 124
-func TestATimeoutSurfacesThroughTheGatewayAsTheTimeoutSentinel(t *testing.T) {
-	t.Parallel()
-
-	gw, _ := gatewayOver(t, false, newMemFiles(pluginBody()), fired, func() *fakeCommand {
-		cmd := newFakeCommand("")
-		cmd.holdStdout = true
-		return cmd
+	return w.each(func(att *attempt) error {
+		att.nodes, att.err = att.gateway.CollectionTree(ctx, collection)
+		return nil
 	})
-	_, err := gw.ListCollections(context.Background())
-	var timeout plugin.TimeoutError
-	if !errors.As(err, &timeout) || !errors.Is(err, domain.ErrTimedOut) {
-		t.Fatalf("error = %#v, want the timeout that unwraps to domain.ErrTimedOut", err)
-	}
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/gateway-mapping.feature: A source with an identity resolves its address and passes both variables to the plugin
-func TestASourceWithAnIdentityPassesItsAddressAndBothVariables(t *testing.T) {
-	t.Parallel()
-
-	gw, started := gatewayOver(t, true, newMemFiles(pluginBody()), never, answering(okFrame(`{"collections":[]}`)))
-	if _, err := gw.ListCollections(context.Background()); err != nil {
-		t.Fatalf("ListCollections error = %v", err)
-	}
-	want := []string{"EXAMPLE_WIKI_API_KEY=credential-sentinel-9f2a", "EXAMPLE_WIKI_EMAIL=name@example.test"}
-	if len(*started) != 1 || !reflect.DeepEqual((*started)[0].env, want) {
-		t.Fatalf("plugin environment = %q, want the credential and the resolved address", (*started)[0].env)
-	}
+// twoNodes checks every attempt that read the tree of the root and its child.
+func (w *world) twoNodes(check func(root, child contract.TreeNode) error) error {
+	return w.succeeded(func(att *attempt) error {
+		if len(att.nodes) != 2 {
+			return fmt.Errorf("nodes = %d, want 2", len(att.nodes))
+		}
+		return check(att.nodes[0], att.nodes[1])
+	})
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/gateway-mapping.feature: The gateway serves the same three ports as the engine
-func TestTheGatewayServesTheSameThreePortsAsTheEngine(t *testing.T) {
-	t.Parallel()
-
-	var gateway any = &plugin.Gateway{}
-	if _, ok := gateway.(ports.SourceGateway); !ok {
-		t.Fatal("the gateway does not serve ports.SourceGateway")
-	}
-	if _, ok := gateway.(ports.SourceReader); !ok {
-		t.Fatal("the gateway does not serve ports.SourceReader")
-	}
-	if _, ok := gateway.(ports.SourceWriter); !ok {
-		t.Fatal("the gateway does not serve ports.SourceWriter")
-	}
+func (w *world) theRootHasNoParent() error {
+	return w.twoNodes(func(root, child contract.TreeNode) error {
+		if root.ParentID != nil {
+			return fmt.Errorf("root parent = %q, want none", *root.ParentID)
+		}
+		if child.ParentID == nil || *child.ParentID != "n1" {
+			return fmt.Errorf("child parent = %v, want n1", child.ParentID)
+		}
+		return nil
+	})
 }
 
-// fieldNames returns the names of the record's fields, in their order.
-func fieldNames(rec domain.Record) []string {
-	fields := rec.Fields()
-	names := make([]string, 0, len(fields))
-	for _, field := range fields {
-		names = append(names, field.Name)
+func (w *world) eachNodeCarriesItsDepth() error {
+	return w.twoNodes(func(root, child contract.TreeNode) error {
+		if root.Depth != 0 || child.Depth != 1 {
+			return fmt.Errorf("depths = %d and %d, want 0 and 1", root.Depth, child.Depth)
+		}
+		return nil
+	})
+}
+
+func (w *world) aDocumentReply() error {
+	reply := `{"id":"doc-1","title":"Notes","url":"/n","markdown":"# Notes","collection_id":"col-1"}`
+	_, err := w.prepareGateway("document", false, answering(okFrame(reply)))
+	return err
+}
+
+func (w *world) aBadDocument(shape string) error {
+	return w.prepareReplies(map[string]string{
+		"a missing object": "null",
+		"a missing field":  `{"id":"doc-1","title":"Notes","url":"/n","markdown":"# Notes"}`,
+	}, shape)
+}
+
+func (w *world) aNullResult() error {
+	_, err := w.prepareGateway("null result", false, answering(okFrame("null")))
+	return err
+}
+
+func (w *world) readsADocument(ctx context.Context) error {
+	document, err := contract.NewDocumentID("doc-1")
+	if err != nil {
+		return err
 	}
-	return names
+	return w.each(func(att *attempt) error {
+		att.document, att.err = att.gateway.Document(ctx, document)
+		return nil
+	})
+}
+
+func (w *world) theDocumentOfTheReply() error {
+	return w.succeeded(func(att *attempt) error {
+		want := contract.SourceDocument{ID: "doc-1", Title: "Notes", URL: "/n", Markdown: "# Notes", CollectionID: "col-1"}
+		if !reflect.DeepEqual(att.document, want) {
+			return fmt.Errorf("document = %+v, want %+v", att.document, want)
+		}
+		return nil
+	})
 }

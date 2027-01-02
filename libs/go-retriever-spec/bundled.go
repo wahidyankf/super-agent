@@ -3,7 +3,7 @@ package spec
 import (
 	"strconv"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -40,7 +40,7 @@ func checkCatalogIDRefused(s *Spec) []Finding {
 func CheckBundledMapping(spec *Spec) []Finding {
 	catalog := operations.BuiltinCatalog()
 	var findings []Finding
-	claimed := make(map[domain.OperationID]bool, len(spec.Operations))
+	claimed := make(map[contract.OperationID]bool, len(spec.Operations))
 	for i := range spec.Operations {
 		operation := &spec.Operations[i]
 		base := "/operations/" + strconv.Itoa(i)
@@ -53,7 +53,7 @@ func CheckBundledMapping(spec *Spec) []Finding {
 			}
 			continue
 		}
-		row, found := catalog.Lookup(domain.OperationID(operation.CatalogID))
+		row, found := catalog.Lookup(contract.OperationID(operation.CatalogID))
 		if !found {
 			findings = append(findings, finding(base+"/catalog_id", ruleCatalogIDRow))
 			continue

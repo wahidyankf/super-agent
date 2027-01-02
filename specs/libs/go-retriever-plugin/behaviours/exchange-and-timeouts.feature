@@ -5,7 +5,7 @@ Feature: Plugin exchange, reply shape, and timeouts
   timeout maps to exit status 124. A cancelled caller ends the plugin and fails with the caller's own error.
 
   # Behaviour: PLG-009
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: One call sends one request and reads one reply, passes the error output through, and removes the private folder
     Given a plugin that answers one request with a result
@@ -16,7 +16,7 @@ Feature: Plugin exchange, reply shape, and timeouts
     And the private folder is removed
 
   # Behaviour: PLG-010
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario Outline: A reply that breaks the one-object rule is refused with a protocol error
     Given a plugin whose reply is <reply>
@@ -39,7 +39,7 @@ Feature: Plugin exchange, reply shape, and timeouts
       | a reply that holds no result                                   |
 
   # Behaviour: PLG-011
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: A reply with an object result passes through
     Given a plugin whose reply holds an object result
@@ -47,7 +47,7 @@ Feature: Plugin exchange, reply shape, and timeouts
     Then the result passes through unchanged
 
   # Behaviour: PLG-012
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: A reply with a null result is refused by the gateway as a missing object
     Given a plugin whose reply holds a null result
@@ -55,7 +55,7 @@ Feature: Plugin exchange, reply shape, and timeouts
     Then the gateway refuses the reply as a missing object
 
   # Behaviour: PLG-013
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: A frame over 1 MiB fails the call
     Given a plugin that floods its output with a frame over 1 MiB
@@ -63,7 +63,7 @@ Feature: Plugin exchange, reply shape, and timeouts
     Then the call fails
 
   # Behaviour: PLG-014
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: The error output of a plugin is kept to its first 64 KiB however it is chunked
     Given a plugin whose error output is longer than 64 KiB
@@ -71,7 +71,7 @@ Feature: Plugin exchange, reply shape, and timeouts
     Then the kept error output holds exactly the first 64 KiB
 
   # Behaviour: PLG-015
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: A plugin that never answers is killed at the time limit and the call fails with exit status 124
     Given a plugin that never answers and a time limit that has run out
@@ -81,9 +81,9 @@ Feature: Plugin exchange, reply shape, and timeouts
     And the exit status is 124
 
   # Behaviour: PLG-016
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The timeout error is retryable and maps to exit status 124
     Given a call that fails with the timeout error
@@ -92,9 +92,9 @@ Feature: Plugin exchange, reply shape, and timeouts
     And it maps to exit status 124
 
   # Behaviour: PLG-017
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A time limit that is not set takes the 30 second default
     Given a plugin with no time limit set
@@ -102,7 +102,7 @@ Feature: Plugin exchange, reply shape, and timeouts
     Then the time limit is 30 seconds
 
   # Behaviour: PLG-018
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: A cancelled caller ends the plugin and the call fails with the caller's own error
     Given a plugin that never answers and a caller whose context is cancelled
@@ -111,7 +111,7 @@ Feature: Plugin exchange, reply shape, and timeouts
     And the call fails with the context's own error
 
   # Behaviour: PLG-019
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: A protocol failure from the exchange passes through unchanged, and any other failure maps onto the fixed rules
     Given a call that fails once with a protocol failure and once with another failure

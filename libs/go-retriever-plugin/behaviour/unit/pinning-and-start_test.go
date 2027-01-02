@@ -3,196 +3,204 @@ package unit_test
 import (
 	"context"
 	"errors"
-	"testing"
-	"time"
+	"fmt"
+
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 )
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/pinning-and-start.feature: A plugin whose bytes differ from the pin fails the call with the pin-mismatch error before any process starts
-func TestPinMismatchFailsBeforeAnyProcessStarts(t *testing.T) {
-	t.Parallel()
+// otherBody is a plugin file whose bytes differ from the pinned ones.
+const otherBody = "#!/bin/sh\necho v2\n"
 
-	files := newMemFiles([]byte("#!/bin/sh\necho v2\n"))
-	cmd := newFakeCommand(okFrame(`{"ok":true}`))
-	_, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, cmd, never))
-	if _, ok := errors.AsType[plugin.PinMismatchError](err); !ok {
-		t.Fatalf("Call error = %#v, want the pin-mismatch error", err)
-	}
-	if cmd.builds != 0 {
-		t.Fatalf("a process was built %d time(s) for bytes that differ from the pin", cmd.builds)
-	}
+// registerPinningSteps binds the steps about the pin check, the private copy, and the end of the process.
+func (w *world) registerPinningSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a source whose plugin bytes differ from the pinned digest$`, w.bytesThatDifferFromThePin)
+	bind.Given(`^a source whose plugin file is checked and then replaced on disk before the run$`, w.aFileReplacedAfterTheCheck)
+	bind.Then(`^the process that runs is the checked copy$`, w.theCheckedCopyRuns)
+	bind.Given(`^a plugin that writes its reply and then does not exit$`, w.aPluginThatNeverExits)
+	bind.Given(`^a plugin that writes its reply and exits at once$`, w.aPluginThatExitsAtOnceAfterItsReply)
+	bind.When(`^the call finishes$`, w.theCallFinishes)
+	bind.Then(`^the plugin process is not killed$`, w.theProcessIsNotKilled)
+	bind.Given(`^a plugin that has started child processes of its own$`, w.aPluginWithChildren)
+	bind.When(`^the host kills the plugin$`, w.theHostKillsThePlugin)
+	bind.Then(`^the kill reaches the whole process group and cannot be caught or ignored$`, w.processIsKilled)
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/pinning-and-start.feature: Replacing the original plugin file after the check does not change what runs
-func TestReplacingTheOriginalAfterTheCheckChangesNothing(t *testing.T) {
-	t.Parallel()
+// registerStartSteps binds the steps about a plugin that does not start or does not answer, and the stable codes.
+func (w *world) registerStartSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a call whose (.+) fails before the process starts$`, w.aSetupThatFails)
+	bind.Then(`^the call fails with the start error$`, w.failsWithTheStartError)
+	bind.Then(`^the exit status is 2$`, w.carriesTheStartCode)
+	bind.Given(`^a plugin that exits with status 127 at once$`, w.aPluginThatExitsAtOnce)
+	bind.Then(`^the exit status is 2 and never 127$`, w.carriesTheProtocolCode)
+	bind.Given(`^a call that fails with a (pin|protocol|start) failure$`, w.aCallThatFails)
+	bind.When(`^each command that reports the failure runs$`, w.call)
+	bind.Then(`^each command reports the stable code of the (pin|protocol|start) failure$`, w.reportsTheStableCode)
+}
 
-	files := newMemFiles(pluginBody())
-	files.onCopy = func(f *memFiles) {
+func (w *world) bytesThatDifferFromThePin() error {
+	att, err := w.prepareCall("other bytes", okFrame(`{"ok":true}`))
+	if err != nil {
+		return err
+	}
+	att.files.files[pluginPath] = []byte(otherBody)
+	return nil
+}
+
+func (w *world) aFileReplacedAfterTheCheck() error {
+	att, err := w.prepareCall("replaced file", okFrame(`{"ok":true}`))
+	if err != nil {
+		return err
+	}
+	att.files.onCopy = func(f *memFiles) {
 		f.files[pluginPath] = []byte("#!/bin/sh\necho swapped\n")
 	}
-	cmd := newFakeCommand(okFrame(`{"ok":true}`))
-	if _, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, cmd, never)); err != nil {
-		t.Fatalf("Call error = %v, want nil", err)
-	}
-	if cmd.path != copyPath {
-		t.Fatalf("the process ran %q, want the checked copy %q", cmd.path, copyPath)
-	}
-	if string(files.files[copyPath]) != string(pluginBody()) {
-		t.Fatalf("the checked copy holds %q, want the pinned bytes", files.files[copyPath])
-	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/pinning-and-start.feature: A setup failure before the process runs is a start error with exit status 2
-func TestASetupFailureBeforeTheProcessRunsIsAStartError(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name  string
-		setup func(f *memFiles, c *fakeCommand)
-	}{
-		{"copying the plugin", func(f *memFiles, _ *fakeCommand) { f.copyErr = errors.New("boom") }},
-		{"creating the private folder", func(f *memFiles, _ *fakeCommand) { f.mkdirErr = errors.New("boom") }},
-		{"wiring the input pipe", func(_ *memFiles, c *fakeCommand) { c.stdinErr = errors.New("boom") }},
-		{"wiring the output pipe", func(_ *memFiles, c *fakeCommand) { c.stdoutErr = errors.New("boom") }},
-		{"wiring the error pipe", func(_ *memFiles, c *fakeCommand) { c.stderrErr = errors.New("boom") }},
-		{"starting the process", func(_ *memFiles, c *fakeCommand) { c.startErr = errors.New("boom") }},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			files := newMemFiles(pluginBody())
-			cmd := newFakeCommand(okFrame(`{"ok":true}`))
-			testCase.setup(files, cmd)
-			_, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, cmd, never))
-			var start plugin.StartError
-			if !errors.As(err, &start) {
-				t.Fatalf("Call error = %#v, want the start error", err)
-			}
-			// The stable code of a start error is the one the CLI maps to exit status 2, never 126 or 127.
-			if start.ErrorCode() != plugin.StartFailedCode {
-				t.Fatalf("code = %q, want %q", start.ErrorCode(), plugin.StartFailedCode)
-			}
-		})
-	}
+func (w *world) theCheckedCopyRuns() error {
+	return w.succeeded(func(att *attempt) error {
+		if att.cmd.path != copyPath {
+			return fmt.Errorf("the process ran %q, want the checked copy %q", att.cmd.path, copyPath)
+		}
+		if string(att.files.files[copyPath]) != string(pluginBody()) {
+			return fmt.Errorf("the checked copy holds %q, want the pinned bytes", att.files.files[copyPath])
+		}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/pinning-and-start.feature: A plugin that exits at once before answering is reported as having answered nothing, with exit status 2
-func TestAPluginThatExitsAtOnceIsReportedAsAnsweringNothing(t *testing.T) {
-	t.Parallel()
-
-	files := newMemFiles(pluginBody())
-	cmd := newFakeCommand("")
-	_, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, cmd, never))
-	var protocol plugin.ProtocolError
-	if !errors.As(err, &protocol) || protocol.Rule != "the plugin answered nothing" {
-		t.Fatalf("Call error = %#v, want the rule that the plugin answered nothing", err)
-	}
-	// The protocol code is the one the CLI maps to exit status 2, and no child status ever surfaces as 127.
-	if protocol.ErrorCode() != plugin.ProtocolCode {
-		t.Fatalf("code = %q, want %q", protocol.ErrorCode(), plugin.ProtocolCode)
-	}
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/pinning-and-start.feature: A plugin that answers but never exits is killed after the grace period
-func TestAPluginThatNeverExitsIsKilledAfterTheGracePeriod(t *testing.T) {
-	t.Parallel()
-
-	files := newMemFiles(pluginBody())
-	cmd := newFakeCommand(okFrame(`{"ok":true}`))
-	cmd.holdWait = true
-	reply, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, cmd, graceFires))
+func (w *world) aPluginThatNeverExits() error {
+	att, err := w.prepareCall("never exits", okFrame(`{"ok":true}`))
 	if err != nil {
-		t.Fatalf("Call error = %v, want the reply", err)
+		return err
 	}
-	if string(reply.Result) != `{"ok":true}` {
-		t.Fatalf("result = %s, want the reply that the plugin wrote", reply.Result)
+	att.cmd.holdWait = true
+	att.seams.After = graceFires
+	return nil
+}
+
+func (w *world) aPluginThatExitsAtOnceAfterItsReply() error {
+	_, err := w.prepareCall("exits at once", okFrame(`{"ok":true}`))
+	return err
+}
+
+// theCallFinishes makes the call, which ends only when it returned the reply that the plugin wrote.
+func (w *world) theCallFinishes(ctx context.Context) error {
+	return w.each(func(att *attempt) error {
+		att.run(ctx)
+		if att.err != nil {
+			return fmt.Errorf("call error = %w, want the reply", att.err)
+		}
+		if string(att.reply.Result) != `{"ok":true}` {
+			return fmt.Errorf("result = %s, want the reply that the plugin wrote", att.reply.Result)
+		}
+		return nil
+	})
+}
+
+func (w *world) theProcessIsNotKilled() error {
+	return w.each(func(att *attempt) error {
+		if kills := att.cmd.killed(); kills != 0 {
+			return fmt.Errorf("process group kills = %d, want none for a plugin that exits", kills)
+		}
+		return nil
+	})
+}
+
+// aPluginWithChildren stands for a plugin whose children hold it open: it stays silent until its group is killed.
+func (w *world) aPluginWithChildren() error {
+	att, err := w.prepareCall("with children", "")
+	if err != nil {
+		return err
 	}
-	if cmd.killed() != 1 {
-		t.Fatalf("process group kills = %d, want the plugin killed once after the grace period", cmd.killed())
+	att.cmd.holdStdout = true
+	att.seams.After = fired
+	return nil
+}
+
+// theHostKillsThePlugin runs the call until its time limit, which is how the host comes to kill a plugin.
+func (w *world) theHostKillsThePlugin(ctx context.Context) error {
+	return w.each(func(att *attempt) error {
+		att.run(ctx)
+		return isTimeout(att.err)
+	})
+}
+
+// setupFaults returns the fault that each row of the Examples table stands for.
+func setupFaults() map[string]func(f *memFiles, c *fakeCommand) {
+	boom := errors.New("boom")
+	return map[string]func(f *memFiles, c *fakeCommand){
+		"copying the plugin":          func(f *memFiles, _ *fakeCommand) { f.copyErr = boom },
+		"creating the private folder": func(f *memFiles, _ *fakeCommand) { f.mkdirErr = boom },
+		"wiring the input pipe":       func(_ *memFiles, c *fakeCommand) { c.stdinErr = boom },
+		"wiring the output pipe":      func(_ *memFiles, c *fakeCommand) { c.stdoutErr = boom },
+		"wiring the error pipe":       func(_ *memFiles, c *fakeCommand) { c.stderrErr = boom },
+		"starting the process":        func(_ *memFiles, c *fakeCommand) { c.startErr = boom },
 	}
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/pinning-and-start.feature: A plugin that exits promptly after its reply is never killed
-func TestAPluginThatExitsPromptlyIsNeverKilled(t *testing.T) {
-	t.Parallel()
-
-	files := newMemFiles(pluginBody())
-	cmd := newFakeCommand(okFrame(`{"ok":true}`))
-	if _, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, cmd, never)); err != nil {
-		t.Fatalf("Call error = %v, want nil", err)
+func (w *world) aSetupThatFails(setup string) error {
+	fault, ok := setupFaults()[setup]
+	if !ok {
+		return fmt.Errorf("no fault is prepared for the row %q", setup)
 	}
-	if cmd.killed() != 0 {
-		t.Fatalf("process group kills = %d, want none for a plugin that exits", cmd.killed())
+	att, err := w.prepareCall(setup, okFrame(`{"ok":true}`))
+	if err != nil {
+		return err
 	}
+	fault(att.files, att.cmd)
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/pinning-and-start.feature: Killing a plugin ends its whole process group
-func TestKillingAPluginEndsItsProcessGroup(t *testing.T) {
-	t.Parallel()
-
-	files := newMemFiles(pluginBody())
-	cmd := newFakeCommand("")
-	cmd.holdStdout = true
-	_, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, cmd, fired))
-	if _, ok := errors.AsType[plugin.TimeoutError](err); !ok {
-		t.Fatalf("Call error = %#v, want the timeout that kills the plugin", err)
-	}
-	// The host ends the process through the group command, which reaches every process the plugin started.
-	if cmd.killed() != 1 {
-		t.Fatalf("process group kills = %d, want one group kill", cmd.killed())
-	}
+func (w *world) failsWithTheStartError() error {
+	return w.each(func(att *attempt) error {
+		if _, ok := errors.AsType[plugin.StartError](att.err); !ok {
+			return fmt.Errorf("call error = %s, want the start error", describe(att.err))
+		}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/pinning-and-start.feature: A stable code for a pin, protocol, or start failure is kept in every command that reports it
-func TestAStableCodeIsKeptForEachFailure(t *testing.T) {
-	t.Parallel()
+// carriesTheStartCode checks the stable code that the CLI maps to exit status 2, never 126 or 127.
+func (w *world) carriesTheStartCode() error {
+	return w.each(func(att *attempt) error { return hasCode(att.err, plugin.StartFailedCode) })
+}
 
-	cases := []struct {
-		name    string
-		failure func(t *testing.T) error
-		code    string
-	}{
-		{"pin", func(t *testing.T) error {
-			t.Helper()
-
-			files := newMemFiles([]byte("#!/bin/sh\necho v2\n"))
-			_, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, newFakeCommand(""), never))
-			return err
-		}, plugin.PinMismatchCode},
-		{"protocol", func(t *testing.T) error {
-			t.Helper()
-
-			files := newMemFiles(pluginBody())
-			_, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, newFakeCommand(""), never))
-			return err
-		}, plugin.ProtocolCode},
-		{"start", func(t *testing.T) error {
-			t.Helper()
-
-			files := newMemFiles(pluginBody())
-			files.copyErr = errors.New("boom")
-			_, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, newFakeCommand(""), never))
-			return err
-		}, plugin.StartFailedCode},
+func (w *world) aPluginThatExitsAtOnce() error {
+	att, err := w.prepareCall("exits at once", "")
+	if err != nil {
+		return err
 	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
+	att.rule = "the plugin answered nothing"
+	return nil
+}
 
-			err := testCase.failure(t)
-			coded, ok := err.(interface {
-				Code() string
-				ErrorCode() string
-			})
-			if !ok {
-				t.Fatalf("error %#v carries no stable code", err)
-			}
-			if coded.Code() != testCase.code || coded.ErrorCode() != testCase.code {
-				t.Fatalf("codes = %q and %q, want %q in both", coded.Code(), coded.ErrorCode(), testCase.code)
-			}
-		})
+// carriesTheProtocolCode checks the stable code that the CLI maps to exit status 2, so no child status shows as 127.
+func (w *world) carriesTheProtocolCode() error {
+	return w.each(func(att *attempt) error { return hasCode(att.err, plugin.ProtocolCode) })
+}
+
+func (w *world) aCallThatFails(failure string) error {
+	att, err := w.prepareCall(failure, "")
+	if err != nil {
+		return err
 	}
+	switch failure {
+	case "pin":
+		att.files.files[pluginPath] = []byte(otherBody)
+	case "start":
+		att.files.copyErr = errors.New("boom")
+	}
+	return nil
+}
+
+func (w *world) reportsTheStableCode(failure string) error {
+	codes := map[string]string{
+		"pin":      plugin.PinMismatchCode,
+		"protocol": plugin.ProtocolCode,
+		"start":    plugin.StartFailedCode,
+	}
+	return w.each(func(att *attempt) error { return hasCode(att.err, codes[failure]) })
 }

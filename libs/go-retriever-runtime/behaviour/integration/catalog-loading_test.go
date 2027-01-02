@@ -3,136 +3,120 @@
 package integration_test
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
-	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/catalog"
 )
 
-// loaderFor returns the catalog loader of the file sources.yml in dir, over the real folder and the real file metadata.
-func loaderFor(t *testing.T, dir string, kinds domain.KindSet) *catalog.Loader {
-	t.Helper()
-	l, err := catalog.NewWithFiles(filepath.Join(dir, "sources.yml"),
-		catalog.Files{FS: os.DirFS(dir), SameFile: os.SameFile}, kinds)
-	if err != nil {
-		t.Fatalf("NewWithFiles: %v", err)
-	}
-	return l
+// catalogCase is the catalog file that a scenario prepared, and what its load gave back. The file stands in a temporary
+// folder, under the name of the path that the scenario gives.
+type catalogCase struct {
+	dir, name string
+	loaded    contract.Catalog
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/catalog-loading.feature: A catalog file that is absent names where to set the path
-func TestACatalogFileThatIsAbsentNamesWhereToSetThePath(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	cat, err := loaderFor(t, dir, domain.BuiltinKinds()).Load()
-	if err == nil || !strings.Contains(err.Error(), "not found: set --catalog or RETRIEVER_CATALOG, or create ./sources.yml") {
-		t.Fatalf("Load error = %v, want the not-found rule", err)
-	}
-	if len(cat.All()) != 0 {
-		t.Fatalf("catalog holds sources, want none")
-	}
+// catalogAt prepares a temporary folder for the catalog file that the sentence names.
+func (w *world) catalogAt(file string) string {
+	w.catalog.dir, w.catalog.name = w.tempDir(), filepath.Base(file)
+	return filepath.Join(w.catalog.dir, w.catalog.name)
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/catalog-loading.feature: A catalog file that is present is the whole catalog
-func TestACatalogFileThatIsPresentIsTheWholeCatalog(t *testing.T) {
-	t.Parallel()
+// writeCatalog writes content as the catalog file.
+func (w *world) writeCatalog(content string) error {
+	w.catalogAt("sources.yml")
+	return writeFiles(w.catalog.dir, map[string]string{w.catalog.name: content})
+}
 
-	dir := t.TempDir()
-	writeFiles(t, dir, map[string]string{"sources.yml": `version: 1
+// padToSize returns the YAML with a comment that fills it to exactly size bytes. The parser ignores a comment.
+func padToSize(yaml string, size int) string {
+	base := yaml + "# "
+	return base + strings.Repeat("x", size-len(base))
+}
+
+func (w *world) registerCatalogSteps(bind *bddsuite.Binder) {
+	w.registerCatalogGivens(bind)
+	bind.When(`^the caller loads the catalog$`, w.loadCatalog)
+	w.registerCatalogThens(bind)
+}
+
+func (w *world) registerCatalogGivens(bind *bddsuite.Binder) {
+	bind.Given(`^no catalog file at the path "([^"]*)"$`, func(file string) { w.catalogAt(file) })
+	bind.Given(`^a catalog file with two outline sources "([^"]*)" and "([^"]*)"$`, w.twoOutlineSources)
+	bind.Given(`^the catalog path "([^"]*)" that is a "([^"]*)"$`, func(file, kind string) error {
+		return makeThing(w.catalogAt(file), kind, "real.yml", outlineDocsYAML)
+	})
+	bind.Given(`^a catalog file of "(\d+)" bytes$`, func(size int) error {
+		return w.writeCatalog(padToSize(outlineDocsYAML, size))
+	})
+}
+
+func (w *world) registerCatalogThens(bind *bddsuite.Binder) {
+	bind.Then(`^the call returns the error "(.*)" and no catalog$`, func(message string) error {
+		if count := len(w.catalog.loaded.All()); count != 0 {
+			return fmt.Errorf("catalog holds %d sources, want none", count)
+		}
+		return holds(w.err, message)
+	})
+	bind.Then(`^the catalog holds the sources "([^"]*)" and "([^"]*)" and no other$`, w.holdsTheSources)
+	bind.Then(`^the result is "the catalog is loaded"$`, func() error {
+		if err := w.succeeded(); err != nil {
+			return err
+		}
+		if count := len(w.catalog.loaded.All()); count != 1 {
+			return fmt.Errorf("catalog holds %d sources, want 1", count)
+		}
+		return nil
+	})
+	bind.Then(`^the result is "the call returns an error that states "([^"]*)""$`, func(rule string) error {
+		return holds(w.err, rule)
+	})
+}
+
+func (w *world) twoOutlineSources(first, second string) error {
+	return w.writeCatalog(`version: 1
 sources:
-  - id: docs
+  - id: ` + first + `
     kind: outline
     endpoint: https://docs.example.test
     credential_env: EXAMPLE_OUTLINE_API_KEY
-  - id: wiki
+  - id: ` + second + `
     kind: outline
     endpoint: https://wiki.example.test
     credential_env: EXAMPLE_WIKI_API_KEY
-`})
-	cat, err := loaderFor(t, dir, domain.BuiltinKinds()).Load()
+`)
+}
+
+// loadCatalog loads the prepared file over the real folder and the real file metadata.
+func (w *world) loadCatalog() error {
+	if w.catalog.dir == "" {
+		return errors.New("the scenario prepared no catalog file")
+	}
+	loader, err := catalog.NewWithFiles(filepath.Join(w.catalog.dir, w.catalog.name),
+		catalog.Files{FS: os.DirFS(w.catalog.dir), SameFile: os.SameFile}, contract.BuiltinKinds())
 	if err != nil {
-		t.Fatalf("Load error = %v", err)
+		return fmt.Errorf("make the loader: %w", err)
 	}
-	if len(cat.All()) != 2 {
-		t.Fatalf("catalog holds %d sources, want docs and wiki only", len(cat.All()))
-	}
+	w.catalog.loaded, w.err = loader.Load()
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/catalog-loading.feature: A catalog path that is a symbolic link or a folder is refused
-func TestACatalogPathThatIsASymbolicLinkOrAFolderIsRefused(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name  string
-		setup func(t *testing.T, dir string)
-	}{
-		{"symbolic link", func(t *testing.T, dir string) {
-			t.Helper()
-
-			writeFiles(t, dir, map[string]string{"real.yml": outlineDocsYAML})
-			if err := os.Symlink(filepath.Join(dir, "real.yml"), filepath.Join(dir, "sources.yml")); err != nil {
-				t.Fatalf("symlink: %v", err)
-			}
-		}},
-		{"folder", func(t *testing.T, dir string) {
-			t.Helper()
-
-			if err := os.Mkdir(filepath.Join(dir, "sources.yml"), 0o750); err != nil {
-				t.Fatalf("mkdir: %v", err)
-			}
-		}},
+func (w *world) holdsTheSources(first, second string) error {
+	if err := w.succeeded(); err != nil {
+		return err
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			dir := t.TempDir()
-			tc.setup(t, dir)
-			_, err := loaderFor(t, dir, domain.BuiltinKinds()).Load()
-			wantContains(t, err, "must be a regular file, not a symlink or a folder")
-		})
+	ids := make([]string, 0, len(w.catalog.loaded.All()))
+	for _, source := range w.catalog.loaded.All() {
+		ids = append(ids, source.ID().String())
 	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/catalog-loading.feature: A catalog at the size limit is read and one byte over is refused
-func TestACatalogAtTheSizeLimitIsReadAndOneByteOverIsRefused(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name string
-		size int
-		ok   bool
-	}{
-		{"65536 bytes", 65536, true},
-		{"65537 bytes", 65537, false},
+	if got := strings.Join(ids, ","); got != first+","+second {
+		return fmt.Errorf("sources = %q, want %s and %s and no other", got, first, second)
 	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			dir := t.TempDir()
-			writeFiles(t, dir, map[string]string{"sources.yml": padToSize(outlineDocsYAML, testCase.size)})
-			cat, err := loaderFor(t, dir, domain.BuiltinKinds()).Load()
-			if !testCase.ok {
-				wantContains(t, err, "must be at most 64 KiB")
-				return
-			}
-			if err != nil || len(cat.All()) != 1 {
-				t.Fatalf("Load = %d sources, error %v; want the catalog loaded", len(cat.All()), err)
-			}
-		})
-	}
-}
-
-// wantContains fails the test unless err is non-nil and its text holds the rule.
-func wantContains(t *testing.T, err error, rule string) {
-	t.Helper()
-	if err == nil || !strings.Contains(err.Error(), rule) {
-		t.Fatalf("error = %v, want a rule holding %q", err, rule)
-	}
+	return nil
 }

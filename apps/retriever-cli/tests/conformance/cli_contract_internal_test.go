@@ -10,7 +10,7 @@ import (
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/cli"
 )
 
 // fixturePath is the contract fixture, relative to this package at apps/retriever-cli/tests/conformance.

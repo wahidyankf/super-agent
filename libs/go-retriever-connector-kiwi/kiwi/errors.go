@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // JSON-RPC 2.0 error codes that name a bad request.
@@ -21,7 +21,7 @@ func kindErr(err error) error {
 	if err == nil {
 		return nil
 	}
-	return domain.KindError{Kind: domain.KindKiwi, Err: err}
+	return contract.KindError{Kind: contract.KindKiwi, Err: err}
 }
 
 // rpcError maps a JSON-RPC error object, received inside an HTTP 200 reply, to a sentinel. The code decides a request
@@ -30,7 +30,7 @@ func kindErr(err error) error {
 func rpcError(method string, code int, message string, write bool) error {
 	switch code {
 	case rpcInvalidRequest, rpcMethodNotFound, rpcInvalidParams:
-		return domain.ErrBadRequest
+		return contract.ErrBadRequest
 	case rpcServerError:
 		return serverErrorMessage(method, strings.ToLower(message), write)
 	}
@@ -42,13 +42,13 @@ func rpcError(method string, code int, message string, write bool) error {
 func serverErrorMessage(method, message string, write bool) error {
 	switch {
 	case containsAny(message, "authentication", "credentials", "token", "login required"):
-		return domain.ErrKeyRejected
+		return contract.ErrKeyRejected
 	case containsAny(message, "permission", "not allowed", "forbidden", "denied"):
-		return domain.ErrAccessDenied
+		return contract.ErrAccessDenied
 	case containsAny(message, "does not exist", "not found"):
 		return notFoundFor(method)
 	case containsAny(message, "invalid", "required", "this field", "must", "unique"):
-		return domain.ErrBadRequest
+		return contract.ErrBadRequest
 	}
 	return unmatched(write)
 }
@@ -57,9 +57,9 @@ func serverErrorMessage(method, message string, write bool) error {
 // outcome for a write.
 func unmatched(write bool) error {
 	if write {
-		return domain.ErrWriteOutcomeUnknown
+		return contract.ErrWriteOutcomeUnknown
 	}
-	return domain.ErrUpstreamFailure
+	return contract.ErrUpstreamFailure
 }
 
 // notFoundFor names the not-found sentinel of the object a method works on. A product lookup is a collection, a plan or a
@@ -67,11 +67,11 @@ func unmatched(write bool) error {
 func notFoundFor(method string) error {
 	switch method {
 	case methodProductFilter:
-		return domain.ErrCollectionNotFound
+		return contract.ErrCollectionNotFound
 	case methodTestPlanFilter, methodTestCaseFilter, methodTestCaseSortkeys, methodTestCaseUpdate, methodTestPlanAddCase:
-		return domain.ErrDocumentNotFound
+		return contract.ErrDocumentNotFound
 	}
-	return domain.ErrNotFound
+	return contract.ErrNotFound
 }
 
 // statusError maps a non-2xx HTTP reply to a sentinel, before the body is read as JSON-RPC. A 429 is retried by the
@@ -79,17 +79,17 @@ func notFoundFor(method string) error {
 func statusError(status int, write bool) error {
 	switch {
 	case status >= 300 && status < 400:
-		return domain.ErrRedirected
+		return contract.ErrRedirected
 	case status == http.StatusBadRequest:
-		return domain.ErrBadRequest
+		return contract.ErrBadRequest
 	case status == http.StatusUnauthorized:
-		return domain.ErrKeyRejected
+		return contract.ErrKeyRejected
 	case status == http.StatusForbidden:
-		return domain.ErrAccessDenied
+		return contract.ErrAccessDenied
 	case status >= http.StatusInternalServerError:
 		return unmatched(write)
 	}
-	return domain.ErrUnexpectedResponse
+	return contract.ErrUnexpectedResponse
 }
 
 // containsAny reports whether text holds any of the words.

@@ -39,7 +39,7 @@ func TestParseBundledHasOneCaller(t *testing.T) {
 		}
 	}
 	got := bundledCallers(files)
-	want := []string{"apps/retriever-cli/internal/connectorspec/bundled.go"}
+	want := []string{"apps/retriever-cli/internal/retrieval/adapters/outbound/connectorspec/bundled.go"}
 	if len(got) != len(want) || got[0] != want[0] {
 		t.Fatalf("ParseBundled callers = %q, want %q", got, want)
 	}

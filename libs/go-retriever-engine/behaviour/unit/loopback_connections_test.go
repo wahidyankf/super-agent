@@ -3,156 +3,199 @@ package unit_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
-	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 )
 
-// TestLoopbackReadIsRefusedWithoutTheCatalogSetting reads a host that resolves to the loopback address, with the catalog
-// setting off. The dialer must never be run.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/loopback-connections.feature: A read to a loopback test server is refused without the catalog setting and the server receives no request
-func TestLoopbackReadIsRefusedWithoutTheCatalogSetting(t *testing.T) {
-	t.Parallel()
+// At this level the loopback server is a double: a scripted transport, or a resolver and dialer double where the guard
+// or the dial decides the outcome.
 
-	model := rebindSpec(t, wireNetOps)
-	netPort := &wireNetwork{answers: wireAnswers("127.0.0.1")}
-	_, err := wireNetEngine(t, model, netPort).Read(context.Background(), "example-wiki.docs.get", wireNetDocArgs())
-	if !errors.Is(err, engine.ErrNetworkRefused) {
-		t.Fatalf("err = %v, want the network refusal", err)
-	}
-	if len(netPort.dialed()) != 0 {
-		t.Fatalf("the loopback address was dialed: %v", netPort.dialed())
-	}
+// registerLoopbackSteps binds the steps of loopback-connections.feature.
+func (w *world) registerLoopbackSteps(bind *bddsuite.Binder) {
+	w.registerLoopbackReadSteps(bind)
+	w.registerLoopbackWriteSteps(bind)
 }
 
-// TestLoopbackReadSendsTheKeyOverTLS reads with the catalog setting allowing private networks, and checks the request
-// that leaves: its scheme is https, and the key is in the bearer header.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/loopback-connections.feature: A read to a loopback test server connects over TLS with the catalog setting and sends the key in the authorization header
-func TestLoopbackReadSendsTheKeyOverTLS(t *testing.T) {
-	t.Parallel()
+func (w *world) registerLoopbackReadSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated read whose host resolves to the loopback address of a local test server$`, w.aReadOfALocalServer)
+	bind.When(`^the caller runs the read without the catalog setting$`, w.runsTheRead)
+	bind.Then(`^the read is refused$`, w.theReadIsRefused)
+	bind.Then(`^the server receives no request$`, w.neverDialed)
+	bind.Then(`^the server receives exactly one request$`, w.oneRequestIsSent)
+	bind.Given(`^a validated read whose host resolves to the loopback address of a local TLS test server and the catalog allows private networks$`, w.anAllowedReadOfALocalServer)
+	bind.Then(`^the read succeeds$`, w.theReadSucceeds)
+	bind.Then(`^the key arrives in the authorization header over TLS$`, w.theKeyArrivesOverTLS)
+	bind.Given(`^a validated read against a local test server that answers with a 302 redirect$`, w.aReadThatIsRedirected)
+	bind.Given(`^a validated read whose spec lowers the time limit to one second against a local server that never answers$`, w.aReadThatStalls)
+	bind.Then(`^the read exits with the timeout status$`, w.theReadExitsTimedOut)
+}
 
-	model := rebindSpec(t, wireNetOps)
-	rebindTransport := rebindReplies(rebindJSON(200, `{"title":"First document"}`))
-	rec, err := rebindEngine(t, model, rebindTransport, &rebindClock{}, engine.AllowPrivateNetwork()).Read(context.Background(), "example-wiki.docs.get", wireNetDocArgs())
+func (w *world) registerLoopbackWriteSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated write against a local server that reads nothing and answers nothing until the test ends$`, w.aWriteThatNeverAnswers)
+	bind.When(`^the caller runs the write with a lowered time limit$`, w.runsTheWrite)
+	bind.Then(`^the write reports an unknown outcome$`, w.theWriteOutcomeIsUnknown)
+	bind.Given(`^a validated write against a local TLS server that accepts it$`, w.anAcceptedWrite)
+	bind.Then(`^the key arrives in the authorization header$`, w.theKeyArrives)
+	bind.Then(`^the declared field is mapped$`, w.theDeclaredFieldIsMapped)
+	bind.Given(`^a validated write against a local TLS server whose certificate the client does not trust$`, w.anUntrustedWrite)
+	bind.Then(`^the write fails as unreachable$`, w.theWriteFailsAsUnreachable)
+	bind.Then(`^no request reaches the server$`, w.theOnlyDialFailed)
+}
+
+// wireTitleArgs are the arguments of the write of wireNetOps.
+func wireTitleArgs() map[string]any {
+	return map[string]any{"title": "First document"}
+}
+
+// loopbackCall keeps a call of wireNetOps over a scripted transport that gets the reply.
+func (w *world) loopbackCall(operation contract.OperationID, reply rebindReply, opts ...engine.Option) error {
+	model, err := rebindSpec(wireNetOps)
 	if err != nil {
-		t.Fatalf("the read fails: %v", err)
+		return err
 	}
-	if got := rec.Str("title"); got != "First document" {
-		t.Fatalf("title = %q, want the reply", got)
+	args := wireNetDocArgs()
+	if operation == wireNetCreate {
+		args = wireTitleArgs()
 	}
-	seen := rebindTransport.seen()
-	if len(seen) != 1 {
-		t.Fatalf("got %d requests, want one", len(seen))
-	}
-	if seen[0].url.Scheme != "https" {
-		t.Fatalf("the request scheme is %q, want https", seen[0].url.Scheme)
-	}
-	if want := "Bearer " + rebindKey; seen[0].header.Get("Authorization") != want {
-		t.Fatalf("authorization header = %q, want the key in the bearer form", seen[0].header.Get("Authorization"))
-	}
+	_, err = w.addModel(model, operation, args, rebindReplies(reply), opts...)
+	return err
 }
 
-// TestLoopbackRedirectIsRefusedAfterOneRequest answers the read with a real 302 redirect.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/loopback-connections.feature: A real 302 reply to a read is refused and the server receives one request
-func TestLoopbackRedirectIsRefusedAfterOneRequest(t *testing.T) {
-	t.Parallel()
-
-	model := rebindSpec(t, wireNetOps)
-	rt := rebindReplies(rebindReply{status: http.StatusFound, header: http.Header{"Location": {"https://docs.example.test/v1/elsewhere"}}})
-	_, err := wireRun(t, model, rt, "example-wiki.docs.get", wireNetDocArgs())
-	if !errors.Is(err, domain.ErrRedirected) {
-		t.Fatalf("err = %v, want ErrRedirected", err)
-	}
-	if n := len(rt.seen()); n != 1 {
-		t.Fatalf("got %d requests, want exactly one", n)
-	}
-}
-
-// TestLoopbackStallExitsWithTheTimeoutStatusAfterOneRequest answers the read with a stall, under a one-second time limit
-// whose deadline has already passed.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/loopback-connections.feature: A real stall hits the spec time limit and exits with the timeout status without a second request
-func TestLoopbackStallExitsWithTheTimeoutStatusAfterOneRequest(t *testing.T) {
-	t.Parallel()
-
-	model := rebindDoc(t, wireReplace(t, rebindHeader, "timeout_seconds: 20", "timeout_seconds: 1")+wireNetOps)
-	rebindTransport := rebindReplies(rebindReply{stall: true})
-	eng := rebindEngine(t, model, rebindTransport, &rebindClock{expired: true})
-	_, err := eng.Read(context.Background(), "example-wiki.docs.get", wireNetDocArgs())
-	if got := engine.ExitStatus(err); got != engine.ExitTimedOut {
-		t.Fatalf("exit status = %d (err %v), want the timeout status %d", got, err, engine.ExitTimedOut)
-	}
-	if n := len(rebindTransport.seen()); n != 1 {
-		t.Fatalf("got %d requests, want exactly one", n)
-	}
-}
-
-// TestLoopbackWriteTimeoutAfterTheRequestLeftIsUnknownAndSentOnce times out a write whose request reached the transport.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/loopback-connections.feature: A write whose connection times out after the request reached a local server is an unknown outcome and is sent once
-func TestLoopbackWriteTimeoutAfterTheRequestLeftIsUnknownAndSentOnce(t *testing.T) {
-	t.Parallel()
-
-	model := rebindDoc(t, wireReplace(t, rebindHeader, "timeout_seconds: 20", "timeout_seconds: 1")+wireNetOps)
-	rebindTransport := rebindReplies(rebindReply{err: context.DeadlineExceeded})
-	eng := rebindEngine(t, model, rebindTransport, &rebindClock{expired: true})
-	_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(map[string]any{"title": "First document"}))
-	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
-		t.Fatalf("err = %v, want ErrWriteOutcomeUnknown", err)
-	}
-	if n := len(rebindTransport.seen()); n != 1 {
-		t.Fatalf("got %d requests, want exactly one", n)
-	}
-}
-
-// TestLoopbackWriteIsSentOnceWithTheKeyAndMapsItsField answers the write with the created document.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/loopback-connections.feature: A write over TLS to a local server is sent once, carries the key in the authorization header, and maps its declared field
-func TestLoopbackWriteIsSentOnceWithTheKeyAndMapsItsField(t *testing.T) {
-	t.Parallel()
-
-	model := rebindSpec(t, wireNetOps)
-	rebindTransport := rebindReplies(rebindJSON(http.StatusCreated, `{"id":"doc-1"}`))
-	rec, err := rebindEngine(t, model, rebindTransport, &rebindClock{}, engine.AllowPrivateNetwork()).Write(context.Background(),
-		"example-wiki.docs.create", domain.NewArgs(map[string]any{"title": "First document"}))
+// slowCall keeps a call over a one second time limit that has already passed, which gets the reply.
+func (w *world) slowCall(op contract.OperationID, args map[string]any, reply rebindReply) error {
+	header, err := wireReplace(rebindHeader, "timeout_seconds: 20", "timeout_seconds: 1")
 	if err != nil {
-		t.Fatalf("the write fails: %v", err)
+		return err
 	}
-	seen := rebindTransport.seen()
-	if len(seen) != 1 {
-		t.Fatalf("got %d requests, want exactly one", len(seen))
+	c, err := w.add(header+wireNetOps, op, args, reply)
+	if err != nil {
+		return err
 	}
-	if want := "Bearer " + rebindKey; seen[0].header.Get("Authorization") != want {
-		t.Fatalf("authorization header = %q, want the key in the bearer form", seen[0].header.Get("Authorization"))
-	}
-	if got := rec.Str("id"); got != "doc-1" {
-		t.Fatalf("id = %q, want the declared field", got)
-	}
+	c.clock.expired = true
+	return nil
 }
 
-// TestLoopbackHandshakeFailureIsUnreachableAndNothingIsWritten fails the dial of a write, which is where a handshake that
-// fails before the connection is made ends.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/loopback-connections.feature: A TLS handshake that fails against a local server is a known failure and the write is not sent
-func TestLoopbackHandshakeFailureIsUnreachableAndNothingIsWritten(t *testing.T) {
-	t.Parallel()
+func (w *world) aReadOfALocalServer() error {
+	if err := w.netRead(nil, "127.0.0.1"); err != nil {
+		return err
+	}
+	w.calls[0].wantErr = engine.ErrNetworkRefused
+	return nil
+}
 
-	model := rebindSpec(t, wireNetOps)
-	netPort := &wireNetwork{answers: wireAnswers("93.184.216.34"), dialErr: errors.New("the certificate is not trusted")}
-	_, err := wireNetEngine(t, model, netPort).Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(map[string]any{"title": "First document"}))
-	if !errors.Is(err, domain.ErrUnreachable) {
-		t.Fatalf("err = %v, want ErrUnreachable", err)
+// theReadIsRefused checks the error that the Given of each call expects.
+func (w *world) theReadIsRefused() error {
+	return w.each(func(c *call) error {
+		if c.wantErr == nil {
+			return errors.New("the scenario expects no error to compare with")
+		}
+		return failed(c, c.wantErr)
+	})
+}
+
+func (w *world) anAllowedReadOfALocalServer() error {
+	return w.loopbackCall(wireNetGet, rebindJSON(200, `{"title":"First document"}`), engine.AllowPrivateNetwork())
+}
+
+func (w *world) theReadSucceeds() error {
+	return w.textIs("title", "First document")
+}
+
+// onlyRequest runs check on the single request of every call.
+func (w *world) onlyRequest(check func(rebindRequest) error) error {
+	return w.each(func(c *call) error {
+		seen := c.transport.seen()
+		if len(seen) != 1 {
+			return fmt.Errorf("got %d requests, want exactly one", len(seen))
+		}
+		return check(seen[0])
+	})
+}
+
+func (w *world) theKeyArrives() error {
+	return w.onlyRequest(func(req rebindRequest) error {
+		if want := "Bearer " + rebindKey; req.header.Get("Authorization") != want {
+			return fmt.Errorf("authorization header = %q, want the key in the bearer form", req.header.Get("Authorization"))
+		}
+		return nil
+	})
+}
+
+func (w *world) theKeyArrivesOverTLS() error {
+	if err := w.onlyRequest(func(req rebindRequest) error {
+		if req.url.Scheme != "https" {
+			return fmt.Errorf("the request scheme is %q, want https", req.url.Scheme)
+		}
+		return nil
+	}); err != nil {
+		return err
 	}
-	if errors.Is(err, domain.ErrWriteOutcomeUnknown) {
-		t.Fatal("a failed handshake was reported as an unknown outcome")
+	return w.theKeyArrives()
+}
+
+func (w *world) aReadThatIsRedirected() error {
+	reply := rebindReply{status: http.StatusFound, header: http.Header{"Location": {"https://docs.example.test/v1/elsewhere"}}}
+	if err := w.loopbackCall(wireNetGet, reply); err != nil {
+		return err
 	}
-	if len(netPort.dialed()) != 1 {
-		t.Fatalf("dials = %v, want the one failed attempt", netPort.dialed())
-	}
+	w.calls[0].wantErr = contract.ErrRedirected
+	return nil
+}
+
+func (w *world) aReadThatStalls() error {
+	return w.slowCall(wireNetGet, wireNetDocArgs(), rebindReply{stall: true})
+}
+
+func (w *world) theReadExitsTimedOut() error {
+	return w.each(func(c *call) error {
+		if got := engine.ExitStatus(c.err); got != engine.ExitTimedOut {
+			return fmt.Errorf("exit status = %d (err %w), want the timeout status %d", got, c.err, engine.ExitTimedOut)
+		}
+		return nil
+	})
+}
+
+func (w *world) aWriteThatNeverAnswers() error {
+	return w.slowCall(wireNetCreate, wireTitleArgs(), rebindReply{err: context.DeadlineExceeded})
+}
+
+func (w *world) theWriteOutcomeIsUnknown() error {
+	return w.failsWith(contract.ErrWriteOutcomeUnknown)
+}
+
+func (w *world) anAcceptedWrite() error {
+	return w.loopbackCall(wireNetCreate, rebindJSON(http.StatusCreated, `{"id":"doc-1"}`), engine.AllowPrivateNetwork())
+}
+
+func (w *world) theDeclaredFieldIsMapped() error {
+	return w.textIs("id", "doc-1")
+}
+
+func (w *world) anUntrustedWrite() error {
+	network := &wireNetwork{answers: wireAnswers(wirePublic), dialErr: errors.New("the certificate is not trusted")}
+	return w.netCall(network, wireNetCreate, wireTitleArgs())
+}
+
+func (w *world) theWriteFailsAsUnreachable() error {
+	return w.each(func(c *call) error {
+		if errors.Is(c.err, contract.ErrWriteOutcomeUnknown) {
+			return errors.New("a failed handshake was reported as an unknown outcome")
+		}
+		return failed(c, contract.ErrUnreachable)
+	})
+}
+
+// theOnlyDialFailed checks that the one attempt to connect failed, so no request could leave.
+func (w *world) theOnlyDialFailed() error {
+	return w.each(func(c *call) error {
+		if got := c.network.dialed(); len(got) != 1 {
+			return fmt.Errorf("dials = %v, want the one failed attempt", got)
+		}
+		return nil
+	})
 }

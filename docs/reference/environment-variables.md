@@ -80,20 +80,20 @@ context, which is a file rather than a variable. See [Local Context](../../AGENT
   same contract: each declared name is listed once with an empty value, and the template lists no other name. The
   `tracked-paths` gate refuses any real environment file in the index.
 - To add a name, change four places in one commit: the literal `os.Getenv` call and the name in `snapshotNames` in
-  `internal/adapters/out/host/environment.go`, the name in the test list of `environment_internal_test.go`, the name
-  under `environment.contracts` in `repo-config.yml`, and the line in `.env.example`. Each place has a check.
-  `env-validate` fails when the contract and the literal reads differ. `env-template` fails when the template and the
-  contract differ. The host unit test fails when a read's key is not its own name, or when the reads, `snapshotNames`,
-  and the test list differ.
+  `internal/retrieval/adapters/outbound/host/environment.go`, the name in the test list of
+  `environment_internal_test.go`, the name under `environment.contracts` in `repo-config.yml`, and the line in
+  `.env.example`. Each place has a check. `env-validate` fails when the contract and the literal reads differ.
+  `env-template` fails when the template and the contract differ. The host unit test fails when a read's key is not its
+  own name, or when the reads, `snapshotNames`, and the test list differ.
 - Use upper snake case. Prefix every setting the tool owns with `RETRIEVER_`. Use the `EXAMPLE_` prefix only for
   placeholders. Name a credential for its purpose and its source kind, never with a number or a generic word.
 - Read and validate each variable in one configuration adapter at startup. `ReadEnvironment` in
-  `internal/adapters/out/host/environment.go` reads every name the program reads by name and checks the test seams from
-  those values, and the composition root passes the result inward. The PEM and TLS step comes after that check: each
-  seam package's `ClientFromPEM` builds its client from the CA bytes and refuses bytes with no certificate, and the
-  adapter builds no TLS configuration. A name that a user catalog gives is read live through the same lookup, because no
-  startup read can name it. The program has no required variable. A test seam with a bad value stops every command with
-  an error that names the variable. Never print a value in a diagnostic, a log, or a machine-readable body.
+  `internal/retrieval/adapters/outbound/host/environment.go` reads every name the program reads by name and checks the
+  test seams from those values, and the composition root passes the result inward. The PEM and TLS step comes after that
+  check: each seam package's `ClientFromPEM` builds its client from the CA bytes and refuses bytes with no certificate,
+  and the adapter builds no TLS configuration. A name that a user catalog gives is read live through the same lookup,
+  because no startup read can name it. The program has no required variable. A test seam with a bad value stops every
+  command with an error that names the variable. Never print a value in a diagnostic, a log, or a machine-readable body.
 - Precedence is a flag, then the environment, then a file, then a default.
 
 ## Agent access to real files

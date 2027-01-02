@@ -8,219 +8,290 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-connector-kiwi/kiwi"
 )
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/methods-and-errors.feature: A method outside the allowed list never reaches the network
-func TestMethodOutsideAllowedListNeverReachesTheNetwork(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	gw := gatewayAt(t, srv, staticCreds{})
-	_, err := gw.TestSeamCall(context.Background(), "TestCase.remove", map[string]any{"query": map[string]any{}})
-	if err == nil {
-		t.Fatal("a method outside the allowed list was sent")
-	}
-	if n := srv.Log.count(); n != 0 {
-		t.Errorf("%d requests reached the server", n)
-	}
+// registerMethodSteps binds the argument guard of methods-and-errors.feature.
+func (w *world) registerMethodSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a call that names a method outside the allowed list$`, w.aCallOutsideTheTable)
+	bind.Given(`^a call with a forbidden argument key at a nested depth$`, w.aCallWithAForbiddenKey)
+	bind.Given(`^a call with an argument value that JSON cannot encode$`, w.aCallJSONCannotHold)
+	bind.Then(`^the call is refused and no request reaches the network$`, w.refusedWithNothingSent)
+	bind.Given(`^a scripted gateway through which every request path of the adapter runs$`, w.sample)
+	bind.When(`^the caller runs every path$`, w.runsEveryPath)
+	bind.Then(`^every recorded request passes the argument guard$`, w.everyRequestPassesTheGuard)
+	bind.Then(`^every allowed method is exercised$`, w.everyAllowedMethodRan)
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/methods-and-errors.feature: An argument that Kiwi refuses is refused by the adapter at any depth before the request leaves
-func TestForbiddenArgumentKeyIsRefusedAtAnyDepthBeforeRequestLeaves(t *testing.T) {
-	t.Parallel()
+// registerErrorSteps binds the error mapping of methods-and-errors.feature.
+func (w *world) registerErrorSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a scripted Kiwi gateway that answers a (read|write) call with HTTP status (\d+)$`, w.answersWithAStatus)
+	bind.Then(`^the call fails with the (key-rejected|access-denied|unexpected-response|upstream-failure|unknown-outcome|rate-limit|too-long wait) error$`, w.failsWithTheNamedError)
+	bind.Given(`^a scripted Kiwi gateway that answers with each JSON-RPC error code in the table$`, w.answersWithEachErrorCode)
+	bind.When(`^the caller makes a call for each code$`, w.perform)
+	bind.Then(`^each call fails with the error of its code$`, w.failsAsTheGivenSays)
+	bind.Given(`^a scripted Kiwi gateway whose error reply echoes the key$`, w.echoesTheKey)
+	bind.Then(`^the error text holds no key$`, w.errorTextHoldsNoKey)
+	bind.Given(`^a gateway whose key variable is not set$`, w.theKeyIsNotSet)
+	bind.When(`^the caller makes a call$`, w.makesACall)
+	bind.Then(`^the error names the key variable$`, w.errorNamesTheKeyVariable)
+	bind.Then(`^no request is sent$`, w.noRequestIsSent)
+	bind.Given(`^a scripted Kiwi gateway that fails each kind of call$`, w.failsEachKindOfCall)
+	bind.When(`^the caller makes each call$`, w.perform)
+	bind.Then(`^each failure names Kiwi as its kind$`, w.eachFailureNamesKiwi)
+}
 
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	gw := gatewayAt(t, srv, staticCreds{})
+// aRawCall prepares a call of one method with params, as only the test seam of the library can.
+func (w *world) aRawCall(ctx context.Context, method string, params map[string]any) (*trial, error) {
+	subject, err := w.served(ctx, method, sampleDataset())
+	if err != nil {
+		return nil, err
+	}
+	subject.run = func(ctx context.Context) error {
+		_, err := subject.gw.TestSeamCall(ctx, method, params)
+		return err
+	}
+	return subject, nil
+}
+
+func (w *world) aCallOutsideTheTable(ctx context.Context) error {
+	_, err := w.aRawCall(ctx, "TestCase.remove", map[string]any{"query": map[string]any{}})
+	return err
+}
+
+func (w *world) aCallWithAForbiddenKey(ctx context.Context) error {
 	params := map[string]any{"query": map[string]any{"deep": []any{map[string]any{"token": "x"}}}}
-	_, err := gw.TestSeamCall(context.Background(), "TestCase.filter", params)
-	if !errors.Is(err, domain.ErrBadRequest) {
-		t.Errorf("the call was not refused by the guard: %v", err)
+	subject, err := w.aRawCall(ctx, "TestCase.filter", params)
+	if err != nil {
+		return err
 	}
-	if n := srv.Log.count(); n != 0 {
-		t.Errorf("%d requests were sent for a refused argument", n)
-	}
+	subject.want = contract.ErrBadRequest
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/methods-and-errors.feature: A value that JSON cannot hold is refused before any request
-func TestValueThatJSONCannotHoldIsRefusedBeforeAnyRequest(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	gw := gatewayAt(t, srv, staticCreds{})
-	params := map[string]any{"query": map[string]any{"when": func() {}}}
-	if _, err := gw.TestSeamCall(context.Background(), "Product.filter", params); err == nil {
-		t.Fatal("a value JSON cannot hold was encoded and sent")
-	}
-	if n := srv.Log.count(); n != 0 {
-		t.Errorf("%d requests were sent for an unencodable value", n)
-	}
+func (w *world) aCallJSONCannotHold(ctx context.Context) error {
+	_, err := w.aRawCall(ctx, "Product.filter", map[string]any{"query": map[string]any{"when": func() {}}})
+	return err
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/methods-and-errors.feature: Every request that the adapter sends passes the argument guard
-func TestEveryRequestPassesTheGuardAndEveryAllowedMethodRuns(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	gateway := gatewayAt(t, srv, staticCreds{})
-	ctx := context.Background()
-	_, err := gateway.ListCollections(ctx)
-	must(t, err)
-	_, err = treeOf(gateway, "product-1")
-	must(t, err)
-	_, err = docOf(gateway, "plan-2")
-	must(t, err)
-	_, err = docOf(gateway, "case-12")
-	must(t, err)
-	_, err = gateway.Write(ctx, domain.OpKiwiTestCasesCreate, domain.NewArgs(map[string]any{
-		"summary": "New case", "product": "product-1", "category": "Functional", "priority": "P1", "status": "CONFIRMED", "text": "Body",
-	}))
-	must(t, err)
-	_, err = gateway.Write(ctx, domain.OpKiwiTestCasesUpdate, domain.NewArgs(map[string]any{"documentId": "case-12", "summary": "Renamed"}))
-	must(t, err)
-	_, err = gateway.Write(ctx, domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{"planId": "plan-1", "caseId": "case-13"}))
-	must(t, err)
-
-	seen := map[string]bool{}
-	for _, req := range srv.Stub.Requests() {
-		if err := kiwi.TestSeamGuardArguments(req.Params); err != nil {
-			t.Errorf("the %s request was refused by the guard: %v", req.Method, err)
-		}
-		seen[req.Method] = true
+// runsEveryPath runs each read and each write of the adapter once, and keeps every failure.
+func (w *world) runsEveryPath(ctx context.Context) error {
+	subject, err := w.one()
+	if err != nil {
+		return err
 	}
-	for _, m := range kiwi.TestSeamAllowedMethods() {
-		if !seen[m] {
-			t.Errorf("the allowed method %s was never sent", m)
+	write := func(operation contract.OperationID, args map[string]any) func() error {
+		return func() error {
+			_, err := subject.gw.Write(ctx, operation, contract.NewArgs(args))
+			return err
 		}
 	}
+	paths := []func() error{
+		func() error { return listProducts(ctx, subject.gw) },
+		func() error { _, err := treeOf(ctx, subject.gw, "product-1"); return err },
+		func() error { _, err := docOf(ctx, subject.gw, "plan-2"); return err },
+		func() error { _, err := docOf(ctx, subject.gw, "case-12"); return err },
+		write(contract.OpKiwiTestCasesCreate, map[string]any{
+			"summary": "New case", "product": "product-1", "category": "Functional", "priority": "P1", "status": "CONFIRMED", "text": "Body",
+		}),
+		write(contract.OpKiwiTestCasesUpdate, map[string]any{"documentId": "case-12", "summary": "Renamed"}),
+		write(contract.OpKiwiPlansAddCase, map[string]any{"planId": "plan-1", "caseId": "case-13"}),
+	}
+	for _, path := range paths {
+		subject.err = errors.Join(subject.err, path())
+	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/methods-and-errors.feature: An HTTP status of <status> on a <call> call fails with <error>
-func TestHTTPStatusFailsEachCallWithItsError(t *testing.T) {
-	t.Parallel()
-
-	rows := []struct {
-		status int
-		call   string
-		want   error
-	}{
-		{401, "read", domain.ErrKeyRejected},
-		{403, "read", domain.ErrAccessDenied},
-		{404, "read", domain.ErrUnexpectedResponse},
-		{500, "read", domain.ErrUpstreamFailure},
-		{500, "write", domain.ErrWriteOutcomeUnknown},
-		{503, "write", domain.ErrWriteOutcomeUnknown},
-		{401, "write", domain.ErrKeyRejected},
-	}
-	for _, row := range rows {
-		t.Run(fmt.Sprintf("%d %s", row.status, row.call), func(t *testing.T) {
-			t.Parallel()
-
-			srv := serveKiwi(t, newStub(sampleDataset()), nil)
-			srv.Stub.SetFault(kiwistub.Fault{Status: row.status})
-			gw := gatewayAt(t, srv, staticCreds{})
-			if err := callOf(gw, row.call); !errors.Is(err, row.want) {
-				t.Errorf("the call failed with %v, want %v", err, row.want)
+func (w *world) everyRequestPassesTheGuard() error {
+	return w.succeeded(func(subject *trial) error {
+		requests := subject.server.Stub.Requests()
+		if len(requests) == 0 {
+			return errors.New("no request was recorded")
+		}
+		for _, request := range requests {
+			if err := kiwi.TestSeamGuardArguments(request.Params); err != nil {
+				return fmt.Errorf("the %s request was refused by the guard: %w", request.Method, err)
 			}
-		})
-	}
+		}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/methods-and-errors.feature: A JSON-RPC error code and its message map to one error each
-func TestJSONRPCErrorCodeAndMessageMapToOneErrorEach(t *testing.T) {
-	t.Parallel()
+func (w *world) everyAllowedMethodRan() error {
+	return w.succeeded(func(subject *trial) error {
+		for _, method := range kiwi.TestSeamAllowedMethods() {
+			if subject.calls(method) == 0 {
+				return fmt.Errorf("the allowed method %s was never sent", method)
+			}
+		}
+		return nil
+	})
+}
 
+func (w *world) answersWithAStatus(ctx context.Context, kind string, status int) error {
+	subject, err := w.served(ctx, fmt.Sprintf("%d %s", status, kind), sampleDataset())
+	if err != nil {
+		return err
+	}
+	subject.server.Stub.SetFault(kiwistub.Fault{Status: status})
+	call := listProducts
+	if kind == "write" {
+		call = addCase
+	}
+	subject.run = func(ctx context.Context) error { return call(ctx, subject.gw) }
+	return nil
+}
+
+func (w *world) failsWithTheNamedError(name string) error {
+	return w.fails(map[string]error{
+		"key-rejected":        contract.ErrKeyRejected,
+		"access-denied":       contract.ErrAccessDenied,
+		"unexpected-response": contract.ErrUnexpectedResponse,
+		"upstream-failure":    contract.ErrUpstreamFailure,
+		"unknown-outcome":     contract.ErrWriteOutcomeUnknown,
+		"rate-limit":          contract.ErrSourceRateLimited,
+		"too-long wait":       contract.ErrRetryAfterTooLong,
+	}[name])
+}
+
+// aListingThatFails adds a trial whose product list meets the fault that set installs, and fails with want.
+func (w *world) aListingThatFails(ctx context.Context, name string, want error, set func(*kiwistub.Stub)) error {
+	subject, err := w.served(ctx, name, sampleDataset())
+	if err != nil {
+		return err
+	}
+	set(subject.server.Stub)
+	subject.want = want
+	subject.run = func(ctx context.Context) error { return listProducts(ctx, subject.gw) }
+	return nil
+}
+
+func (w *world) answersWithEachErrorCode(ctx context.Context) error {
 	rows := []struct {
 		code    int
 		message string
 		want    error
 	}{
-		{-32600, "Invalid Request", domain.ErrBadRequest},
-		{-32601, "Method not found", domain.ErrBadRequest},
-		{-32602, "Invalid params", domain.ErrBadRequest},
-		{-32603, "authentication credentials were not provided", domain.ErrKeyRejected},
-		{-32603, "You do not have permission to read products", domain.ErrAccessDenied},
-		{-32603, "Product matching query does not exist.", domain.ErrCollectionNotFound},
-		{-32603, "This field is required: name.", domain.ErrBadRequest},
-		{-32603, "the server had a fault", domain.ErrUpstreamFailure},
+		{-32600, "Invalid Request", contract.ErrBadRequest},
+		{-32601, "Method not found", contract.ErrBadRequest},
+		{-32602, "Invalid params", contract.ErrBadRequest},
+		{-32603, "authentication credentials were not provided", contract.ErrKeyRejected},
+		{-32603, "You do not have permission to read products", contract.ErrAccessDenied},
+		{-32603, "Product matching query does not exist.", contract.ErrCollectionNotFound},
+		{-32603, "This field is required: name.", contract.ErrBadRequest},
+		{-32603, "the server had a fault", contract.ErrUpstreamFailure},
 	}
 	for _, row := range rows {
-		t.Run(row.message, func(t *testing.T) {
-			t.Parallel()
-
-			srv := serveKiwi(t, newStub(sampleDataset()), nil)
-			srv.Stub.SetMethodError("Product.filter", row.code, row.message)
-			gw := gatewayAt(t, srv, staticCreds{})
-			if _, err := gw.ListCollections(context.Background()); !errors.Is(err, row.want) {
-				t.Errorf("the call failed with %v, want %v", err, row.want)
-			}
+		err := w.aListingThatFails(ctx, row.message, row.want, func(stub *kiwistub.Stub) {
+			stub.SetMethodError("Product.filter", row.code, row.message)
 		})
-	}
-}
-
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/methods-and-errors.feature: No error text carries the key, even when the reply echoes it
-func TestNoErrorTextCarriesTheKey(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	srv.Stub.SetMethodError("Product.filter", -32603, "authentication failed for "+sentinelKey)
-	gw := gatewayAt(t, srv, staticCreds{})
-	_, err := gw.ListCollections(context.Background())
-	if err == nil || strings.Contains(err.Error(), sentinelKey) {
-		t.Errorf("the JSON-RPC error text is %v, want no key", err)
-	}
-
-	echo := serveKiwi(t, newStub(sampleDataset()), nil)
-	echo.Stub.SetFault(kiwistub.Fault{Status: http.StatusInternalServerError, EchoKey: true})
-	echoGW := gatewayAt(t, echo, staticCreds{})
-	_, err = echoGW.ListCollections(context.Background())
-	if err == nil || strings.Contains(err.Error(), sentinelKey) {
-		t.Errorf("the HTTP error text is %v, want no key", err)
-	}
-}
-
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/methods-and-errors.feature: A missing key is named by its variable and nothing is sent
-func TestMissingKeyIsNamedByItsVariableAndNothingIsSent(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	gw := gatewayAt(t, srv, missingCreds{})
-	_, err := gw.ListCollections(context.Background())
-	var missing domain.MissingKeyError
-	if !errors.As(err, &missing) || missing.Variable != keyVariable {
-		t.Errorf("the error %v does not name the key variable %s", err, keyVariable)
-	}
-	if n := srv.Log.count(); n != 0 {
-		t.Errorf("%d requests were sent without a key", n)
-	}
-}
-
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/methods-and-errors.feature: Every failure the adapter returns names Kiwi as its kind
-func TestEveryFailureNamesKiwiAsItsKind(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	srv.Stub.SetFault(kiwistub.Fault{Status: http.StatusInternalServerError})
-	gateway := gatewayAt(t, srv, staticCreds{})
-	ctx := context.Background()
-	errs := make([]error, 0, 5)
-	_, err := gateway.ListCollections(ctx)
-	errs = append(errs, err)
-	_, err = treeOf(gateway, "product-1")
-	errs = append(errs, err)
-	_, err = docOf(gateway, "plan-2")
-	errs = append(errs, err)
-	_, err = gateway.Read(ctx, "kiwi.unknown", domain.NewArgs(nil))
-	errs = append(errs, err)
-	errs = append(errs, addCase(gateway))
-	for i, e := range errs {
-		if e == nil || !isKiwiKind(e) {
-			t.Errorf("failure %d (%v) does not name Kiwi as its kind", i, e)
+		if err != nil {
+			return err
 		}
 	}
+	return nil
+}
+
+// echoesTheKey prepares the two replies that can echo the key: a JSON-RPC error and an HTTP error.
+func (w *world) echoesTheKey(ctx context.Context) error {
+	jsonRPC := w.aListingThatFails(ctx, "the JSON-RPC error", nil, func(stub *kiwistub.Stub) {
+		stub.SetMethodError("Product.filter", -32603, "authentication failed for "+sentinelKey)
+	})
+	status := w.aListingThatFails(ctx, "the HTTP error", nil, func(stub *kiwistub.Stub) {
+		stub.SetFault(kiwistub.Fault{Status: http.StatusInternalServerError, EchoKey: true})
+	})
+	return errors.Join(jsonRPC, status)
+}
+
+func (w *world) errorTextHoldsNoKey() error {
+	return w.each(func(subject *trial) error {
+		if subject.err == nil || strings.Contains(subject.err.Error(), sentinelKey) {
+			return fmt.Errorf("the error text is %s, want no key", describe(subject.err))
+		}
+		return nil
+	})
+}
+
+func (w *world) theKeyIsNotSet(ctx context.Context) error {
+	srv, err := w.serve(ctx, sampleDataset(), nil)
+	if err != nil {
+		return err
+	}
+	gateway, err := gatewayAt(srv, missingCreds{})
+	if err != nil {
+		return err
+	}
+	w.add(&trial{name: "missing key", gw: gateway, server: srv})
+	return nil
+}
+
+func (w *world) makesACall(ctx context.Context) error {
+	return w.each(func(subject *trial) error {
+		subject.err = listProducts(ctx, subject.gw)
+		return nil
+	})
+}
+
+func (w *world) errorNamesTheKeyVariable() error {
+	return w.each(func(subject *trial) error {
+		missing, ok := errors.AsType[contract.MissingKeyError](subject.err)
+		if !ok || missing.Variable != keyVariable {
+			return fmt.Errorf("the error %s does not name the key variable %s", describe(subject.err), keyVariable)
+		}
+		return nil
+	})
+}
+
+func (w *world) noRequestIsSent() error {
+	return w.each(func(subject *trial) error {
+		if n := subject.sent(); n != 0 {
+			return fmt.Errorf("%d requests were sent, want none", n)
+		}
+		return nil
+	})
+}
+
+// failsEachKindOfCall prepares five calls of one gateway whose server answers every request with a fault.
+func (w *world) failsEachKindOfCall(ctx context.Context) error {
+	srv, err := w.serve(ctx, sampleDataset(), nil)
+	if err != nil {
+		return err
+	}
+	srv.Stub.SetFault(kiwistub.Fault{Status: http.StatusInternalServerError})
+	gateway, err := gatewayAt(srv, staticCreds{})
+	if err != nil {
+		return err
+	}
+	calls := []struct {
+		name string
+		run  func(context.Context) error
+	}{
+		{"the product list", func(ctx context.Context) error { return listProducts(ctx, gateway) }},
+		{"the collection tree", func(ctx context.Context) error { _, err := treeOf(ctx, gateway, "product-1"); return err }},
+		{"the document", func(ctx context.Context) error { _, err := docOf(ctx, gateway, "plan-2"); return err }},
+		{"the unknown read", func(ctx context.Context) error {
+			_, err := gateway.Read(ctx, "kiwi.unknown", contract.NewArgs(nil))
+			return err
+		}},
+		{"the write", func(ctx context.Context) error { return addCase(ctx, gateway) }},
+	}
+	for _, c := range calls {
+		w.add(&trial{name: c.name, gw: gateway, server: srv, run: c.run})
+	}
+	return nil
+}
+
+func (w *world) eachFailureNamesKiwi() error {
+	return w.each(func(subject *trial) error {
+		if subject.err == nil || !isKiwiKind(subject.err) {
+			return fmt.Errorf("the failure %s does not name Kiwi as its kind", describe(subject.err))
+		}
+		return nil
+	})
 }

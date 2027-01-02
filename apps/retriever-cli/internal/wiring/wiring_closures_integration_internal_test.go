@@ -16,15 +16,15 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-connector-kiwi/kiwi"
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/configpaths"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/graphql"
-	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/jiraseam"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/outlineseam"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/graphql"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/jiraseam"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/outlineseam"
 )
 
 // newSeamFixture starts a loopback TLS server for the test and writes its certificate as the CA file.
@@ -112,11 +112,11 @@ func TestReadSeamsTurnsOnEachKindFromItsOwnVariables(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readSeams: %v", err)
 	}
-	outlineSeam := seams[domain.KindOutline]
+	outlineSeam := seams[contract.KindOutline]
 	if !outlineSeam.on || outlineSeam.base != fixture.base || outlineSeam.timeout != 500*time.Millisecond || outlineSeam.client == nil {
 		t.Fatalf("outline seam = %+v, want the fixture base, a 500ms timeout, and a client", outlineSeam)
 	}
-	if seams[domain.KindKiwi].on || seams[domain.KindJira].on {
+	if seams[contract.KindKiwi].on || seams[contract.KindJira].on {
 		t.Fatal("the kiwi and jira seams must stay off when only the outline variables are set")
 	}
 	if err := checkSeams(seams); err != nil {
@@ -159,7 +159,7 @@ func TestCheckSeamsAcceptsAnOnSeamWithAGoodBase(t *testing.T) {
 func TestWireSourcesStopsOnABadSeam(t *testing.T) {
 	t.Parallel()
 	paths := configpaths.Paths{Catalog: absPath(t), EnvFile: filepath.Join(t.TempDir(), ".env.local"), Connectors: "", Profile: ""}
-	seams := seamSet{domain.KindJira: seamConfig{on: true, base: "http://127.0.0.1:1"}}
+	seams := seamSet{contract.KindJira: seamConfig{on: true, base: "http://127.0.0.1:1"}}
 	if _, err := wireSources(paths, seams, realHost, registeredKinds()); err == nil {
 		t.Fatal("wireSources accepted a bad seam")
 	}
@@ -236,11 +236,11 @@ func TestWireSourcesBuildsSeamGatewaysForEveryKind(t *testing.T) {
 func TestBuildGatewaysWithoutASeamUseTheSourceEndpoint(t *testing.T) {
 	t.Parallel()
 	creds := testCreds(t)
-	byKind := map[domain.SourceKind]domain.Source{}
+	byKind := map[contract.SourceKind]contract.Source{}
 	for _, src := range exampleSources(t) {
 		byKind[src.Kind()] = src
 	}
-	if gw, err := buildKiwi(byKind[domain.KindKiwi], creds, seamConfig{}); err != nil || gw == nil {
+	if gw, err := buildKiwi(byKind[contract.KindKiwi], creds, seamConfig{}); err != nil || gw == nil {
 		t.Fatalf("buildKiwi without a seam = %v, %v", gw, err)
 	}
 }
@@ -252,13 +252,13 @@ func TestBuildGatewaysWithASeamUseTheSeamBase(t *testing.T) {
 	t.Parallel()
 	fixture := newSeamFixture(t)
 	creds := testCreds(t)
-	byKind := map[domain.SourceKind]domain.Source{}
+	byKind := map[contract.SourceKind]contract.Source{}
 	for _, src := range exampleSources(t) {
 		byKind[src.Kind()] = src
 	}
 	for _, timeout := range []time.Duration{0, time.Second} {
 		seam := seamConfig{on: true, base: fixture.base, client: fixture.client(t), timeout: timeout}
-		if gw, err := buildKiwi(byKind[domain.KindKiwi], creds, seam); err != nil || gw == nil {
+		if gw, err := buildKiwi(byKind[contract.KindKiwi], creds, seam); err != nil || gw == nil {
 			t.Fatalf("buildKiwi with a seam (timeout %v) = %v, %v", timeout, gw, err)
 		}
 	}
@@ -270,12 +270,12 @@ func TestBuildGatewaysWithASeamUseTheSeamBase(t *testing.T) {
 func TestBuildGatewaysRefuseAnOnSeamWithANonHTTPSBase(t *testing.T) {
 	t.Parallel()
 	creds := testCreds(t)
-	byKind := map[domain.SourceKind]domain.Source{}
+	byKind := map[contract.SourceKind]contract.Source{}
 	for _, src := range exampleSources(t) {
 		byKind[src.Kind()] = src
 	}
 	bad := seamConfig{on: true, base: "http://127.0.0.1:1"}
-	if _, err := buildKiwi(byKind[domain.KindKiwi], creds, bad); err == nil {
+	if _, err := buildKiwi(byKind[contract.KindKiwi], creds, bad); err == nil {
 		t.Fatal("buildKiwi accepted an http base")
 	}
 }
@@ -318,7 +318,7 @@ func absPath(t *testing.T) string {
 }
 
 // exampleSources loads the example catalog and returns its sources.
-func exampleSources(t *testing.T) []domain.Source {
+func exampleSources(t *testing.T) []contract.Source {
 	t.Helper()
 	loader, err := oshost.OpenCatalog(absPath(t), registeredKinds())
 	if err != nil {

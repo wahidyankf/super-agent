@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -14,20 +14,20 @@ import (
 // through the resolver, so a test can see whether the use case asked for it.
 func writeService(t *testing.T, writer *fakeWriter) (Service, *fakeResolver) {
 	t.Helper()
-	ident, err := domain.NewSourceID("outline")
+	ident, err := contract.NewSourceID("outline")
 	if err != nil {
 		t.Fatalf("NewSourceID: %v", err)
 	}
-	endpoint, err := domain.NewEndpoint("https://wiki0.example.com")
+	endpoint, err := contract.NewEndpoint("https://wiki0.example.com")
 	if err != nil {
 		t.Fatalf("NewEndpoint: %v", err)
 	}
-	ref, err := domain.NewCredentialRef("KEY0_API_KEY")
+	ref, err := contract.NewCredentialRef("KEY0_API_KEY")
 	if err != nil {
 		t.Fatalf("NewCredentialRef: %v", err)
 	}
 	tags := mustTagSet(t)
-	cat, err := domain.NewCatalog([]domain.Source{domain.NewSource(ident, domain.KindOutline, tags, endpoint, ref)})
+	cat, err := contract.NewCatalog([]contract.Source{contract.NewSource(ident, contract.KindOutline, tags, endpoint, ref)})
 	if err != nil {
 		t.Fatalf("NewCatalog: %v", err)
 	}
@@ -36,14 +36,14 @@ func writeService(t *testing.T, writer *fakeWriter) (Service, *fakeResolver) {
 }
 
 // writtenDocument is a reply the documents.update row accepts: a document with its revision.
-func writtenDocument() domain.Record {
-	return domain.NewRecord(
-		domain.Field{Name: "id", Value: "doc-1"},
-		domain.Field{Name: "title", Value: "Getting Started"},
-		domain.Field{Name: "url", Value: "/doc/getting-started"},
-		domain.Field{Name: "collectionId", Value: "col-1"},
-		domain.Field{Name: "revision", Value: 3},
-		domain.Field{Name: "createdAt", Value: "2026-01-01T00:00:00Z"}, domain.Field{Name: "updatedAt", Value: "2026-01-02T00:00:00Z"}, domain.Field{Name: "publishedAt", Value: nil},
+func writtenDocument() contract.Record {
+	return contract.NewRecord(
+		contract.Field{Name: "id", Value: "doc-1"},
+		contract.Field{Name: "title", Value: "Getting Started"},
+		contract.Field{Name: "url", Value: "/doc/getting-started"},
+		contract.Field{Name: "collectionId", Value: "col-1"},
+		contract.Field{Name: "revision", Value: 3},
+		contract.Field{Name: "createdAt", Value: "2026-01-01T00:00:00Z"}, contract.Field{Name: "updatedAt", Value: "2026-01-02T00:00:00Z"}, contract.Field{Name: "publishedAt", Value: nil},
 	)
 }
 
@@ -52,19 +52,19 @@ func TestWriteRefusesEveryBadCallBeforeAnySourceIsAskedOrAnyRequestIsMade(t *tes
 
 	cases := []struct {
 		name   string
-		op     domain.OperationID
+		op     contract.OperationID
 		source *string
 		raw    map[string]any
 		want   error
 	}{
-		{"a read operation", domain.OpDocumentsList, new("outline"), nil, domain.ErrWrongOperationClass},
-		{"an unknown operation", domain.OperationID("nope.nope"), new("outline"), nil, domain.ErrUnsupportedOperation},
-		{"no source named", domain.OpDocumentsUpdate, nil, map[string]any{"documentId": "doc-1", "title": "New"}, domain.ErrSourceRequired},
-		{"a source ID that is not a slug", domain.OpDocumentsUpdate, new("Outline"), map[string]any{"documentId": "doc-1", "title": "New"}, domain.ErrInvalidSourceID},
-		{"a document ID with a dot", domain.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "a.b"}, domain.ErrInvalidDocumentID},
-		{"no document named", domain.OpDocumentsUpdate, new("outline"), map[string]any{}, domain.ErrMissingArgument},
-		{"an argument the row does not declare", domain.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "bogus": 1}, domain.ErrUnknownArgument},
-		{"an edit mode outside the list", domain.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "editMode": "merge"}, domain.ErrInvalidEnum},
+		{"a read operation", contract.OpDocumentsList, new("outline"), nil, contract.ErrWrongOperationClass},
+		{"an unknown operation", contract.OperationID("nope.nope"), new("outline"), nil, contract.ErrUnsupportedOperation},
+		{"no source named", contract.OpDocumentsUpdate, nil, map[string]any{"documentId": "doc-1", "title": "New"}, contract.ErrSourceRequired},
+		{"a source ID that is not a slug", contract.OpDocumentsUpdate, new("Outline"), map[string]any{"documentId": "doc-1", "title": "New"}, contract.ErrInvalidSourceID},
+		{"a document ID with a dot", contract.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "a.b"}, contract.ErrInvalidDocumentID},
+		{"no document named", contract.OpDocumentsUpdate, new("outline"), map[string]any{}, contract.ErrMissingArgument},
+		{"an argument the row does not declare", contract.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "bogus": 1}, contract.ErrUnknownArgument},
+		{"an edit mode outside the list", contract.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "editMode": "merge"}, contract.ErrInvalidEnum},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -89,7 +89,7 @@ func TestWriteCallsTheWriterWithTheBoundArgsAndReturnsItsReply(t *testing.T) {
 
 	writer := &fakeWriter{reply: writtenDocument()}
 	svc, res := writeService(t, writer)
-	reply, err := Write(context.Background(), svc, domain.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "title": "New"})
+	reply, err := Write(context.Background(), svc, contract.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "title": "New"})
 	if err != nil {
 		t.Fatalf("Write = %v", err)
 	}
@@ -99,7 +99,7 @@ func TestWriteCallsTheWriterWithTheBoundArgsAndReturnsItsReply(t *testing.T) {
 	if !reflect.DeepEqual(res.asked, []string{"outline"}) {
 		t.Fatalf("asked sources = %v, want only outline", res.asked)
 	}
-	if !reflect.DeepEqual(writer.ops, []domain.OperationID{domain.OpDocumentsUpdate}) {
+	if !reflect.DeepEqual(writer.ops, []contract.OperationID{contract.OpDocumentsUpdate}) {
 		t.Fatalf("writer ops = %v", writer.ops)
 	}
 	if got := writer.args[0].String("documentId"); got != "doc-1" {
@@ -115,9 +115,9 @@ func TestWriteCallsTheWriterWithTheBoundArgsAndReturnsItsReply(t *testing.T) {
 func TestWriteAcceptsAListReplyForAListRow(t *testing.T) {
 	t.Parallel()
 
-	writer := &fakeWriter{reply: domain.NewList([]domain.Record{writtenDocument()})}
+	writer := &fakeWriter{reply: contract.NewList([]contract.Record{writtenDocument()})}
 	svc, _ := writeService(t, writer)
-	reply, err := Write(context.Background(), svc, domain.OpDocumentsMove, new("outline"), map[string]any{"documentId": "doc-1"})
+	reply, err := Write(context.Background(), svc, contract.OpDocumentsMove, new("outline"), map[string]any{"documentId": "doc-1"})
 	if err != nil {
 		t.Fatalf("Write = %v", err)
 	}
@@ -134,21 +134,21 @@ func TestWriteRefusesAReplyOfTheWrongShape(t *testing.T) {
 
 	cases := []struct {
 		name  string
-		op    domain.OperationID
-		reply domain.Record
+		op    contract.OperationID
+		reply contract.Record
 	}{
 		{
-			"an object missing a declared field", domain.OpDocumentsUpdate,
-			domain.NewRecord(domain.Field{Name: "id", Value: "doc-1"}),
+			"an object missing a declared field", contract.OpDocumentsUpdate,
+			contract.NewRecord(contract.Field{Name: "id", Value: "doc-1"}),
 		},
 		{
-			"a list for an object row", domain.OpDocumentsUpdate,
-			domain.NewList([]domain.Record{writtenDocument()}),
+			"a list for an object row", contract.OpDocumentsUpdate,
+			contract.NewList([]contract.Record{writtenDocument()}),
 		},
-		{"an object for a list row", domain.OpDocumentsMove, writtenDocument()},
+		{"an object for a list row", contract.OpDocumentsMove, writtenDocument()},
 		{
-			"a list item missing a declared field", domain.OpDocumentsMove,
-			domain.NewList([]domain.Record{domain.NewRecord(domain.Field{Name: "id", Value: "doc-1"})}),
+			"a list item missing a declared field", contract.OpDocumentsMove,
+			contract.NewList([]contract.Record{contract.NewRecord(contract.Field{Name: "id", Value: "doc-1"})}),
 		},
 	}
 	for _, caseRow := range cases {
@@ -157,10 +157,10 @@ func TestWriteRefusesAReplyOfTheWrongShape(t *testing.T) {
 
 			svc, _ := writeService(t, &fakeWriter{reply: caseRow.reply})
 			raw := map[string]any{"documentId": "doc-1"}
-			if caseRow.op == domain.OpDocumentsUpdate {
+			if caseRow.op == contract.OpDocumentsUpdate {
 				raw["title"] = "New"
 			}
-			if _, err := Write(context.Background(), svc, caseRow.op, new("outline"), raw); !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+			if _, err := Write(context.Background(), svc, caseRow.op, new("outline"), raw); !errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 				t.Fatalf("error = %v, want ErrWriteOutcomeUnknown", err)
 			}
 		})
@@ -172,9 +172,9 @@ func TestWriteRefusesAReplyOfTheWrongShape(t *testing.T) {
 func TestWriteReturnsTheWritersErrors(t *testing.T) {
 	t.Parallel()
 
-	for _, want := range []error{domain.ErrWriteOutcomeUnknown, domain.ErrDocumentConflict} {
+	for _, want := range []error{contract.ErrWriteOutcomeUnknown, contract.ErrDocumentConflict} {
 		svc, _ := writeService(t, &fakeWriter{err: want})
-		if _, err := Write(context.Background(), svc, domain.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "title": "New"}); !errors.Is(err, want) {
+		if _, err := Write(context.Background(), svc, contract.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "title": "New"}); !errors.Is(err, want) {
 			t.Fatalf("error = %v, want %v", err, want)
 		}
 	}
@@ -185,7 +185,7 @@ func TestWriteReportsAMissingWriter(t *testing.T) {
 	t.Parallel()
 
 	svc, _ := writeService(t, nil)
-	if _, err := Write(context.Background(), svc, domain.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "title": "New"}); !errors.Is(err, domain.ErrUnsupportedSource) {
+	if _, err := Write(context.Background(), svc, contract.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "title": "New"}); !errors.Is(err, contract.ErrUnsupportedSource) {
 		t.Fatalf("error = %v, want ErrUnsupportedSource", err)
 	}
 }
@@ -197,15 +197,15 @@ func TestWriteRefusesEveryCallInReadOnlyModeBeforeAnyLookup(t *testing.T) {
 
 	cases := []struct {
 		name   string
-		op     domain.OperationID
+		op     contract.OperationID
 		source *string
 		raw    map[string]any
 	}{
-		{"a valid change", domain.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "title": "New"}},
-		{"a change that names no source", domain.OpDocumentsUpdate, nil, map[string]any{"documentId": "doc-1", "title": "New"}},
-		{"a change with no document named", domain.OpDocumentsUpdate, new("outline"), map[string]any{}},
-		{"a read operation", domain.OpDocumentsList, new("outline"), nil},
-		{"an unknown operation", domain.OperationID("nope.nope"), new("outline"), nil},
+		{"a valid change", contract.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "title": "New"}},
+		{"a change that names no source", contract.OpDocumentsUpdate, nil, map[string]any{"documentId": "doc-1", "title": "New"}},
+		{"a change with no document named", contract.OpDocumentsUpdate, new("outline"), map[string]any{}},
+		{"a read operation", contract.OpDocumentsList, new("outline"), nil},
+		{"an unknown operation", contract.OperationID("nope.nope"), new("outline"), nil},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -214,7 +214,7 @@ func TestWriteRefusesEveryCallInReadOnlyModeBeforeAnyLookup(t *testing.T) {
 			writer := &fakeWriter{reply: writtenDocument()}
 			svc, res := writeService(t, writer)
 			svc.ReadOnly = true
-			if _, err := Write(context.Background(), svc, testCase.op, testCase.source, testCase.raw); !errors.Is(err, domain.ErrReadOnly) {
+			if _, err := Write(context.Background(), svc, testCase.op, testCase.source, testCase.raw); !errors.Is(err, contract.ErrReadOnly) {
 				t.Fatalf("error = %v, want ErrReadOnly", err)
 			}
 			if len(res.asked) != 0 || len(writer.ops) != 0 {
@@ -232,7 +232,7 @@ func TestReadOnlyLeavesTheReadsOpen(t *testing.T) {
 	gateway := &fakeGateway{}
 	svc, _ := outlineService(t, gateway)
 	svc.ReadOnly = true
-	if _, err := ListCollections(context.Background(), svc, domain.KindOutline, new("outline")); err != nil {
+	if _, err := ListCollections(context.Background(), svc, contract.KindOutline, new("outline")); err != nil {
 		t.Fatalf("ListCollections in read-only mode = %v, want nil", err)
 	}
 	if !reflect.DeepEqual(gateway.calls, []string{"collections"}) {

@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
-	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
 )
 
 // seamDetReader feeds the test key from a counter, so the certificate is the same on every run.
@@ -54,7 +54,7 @@ func seamTestCA(t *testing.T) []byte {
 }
 
 // enabledResult is the outcome of a seam check that turned the seam on with the given CA bytes.
-func enabledResult(kind domain.SourceKind, ca []byte) oshost.SeamResult {
+func enabledResult(kind contract.SourceKind, ca []byte) oshost.SeamResult {
 	return oshost.SeamResult{Kind: kind, Settings: oshost.SeamSettings{
 		Enabled: true, BaseURL: "https://127.0.0.1:9443", CAPEM: ca, Timeout: 500 * time.Millisecond,
 	}}
@@ -90,11 +90,11 @@ func TestSeamSetRefusesAnEnabledSeamWithNoCertificate(t *testing.T) {
 // TestSeamSetKeepsAnOffSeamWithoutAClient checks that a seam that is off has no client and reads no CA.
 func TestSeamSetKeepsAnOffSeamWithoutAClient(t *testing.T) {
 	t.Parallel()
-	set, err := seamSetOf([]oshost.SeamResult{{Kind: domain.KindOutline}})
+	set, err := seamSetOf([]oshost.SeamResult{{Kind: contract.KindOutline}})
 	if err != nil {
 		t.Fatalf("seamSetOf error = %v, want nil for an off seam", err)
 	}
-	if seam := set[domain.KindOutline]; seam.on || seam.client != nil {
+	if seam := set[contract.KindOutline]; seam.on || seam.client != nil {
 		t.Fatalf("off seam = %+v, want no client", seam)
 	}
 }
@@ -105,8 +105,8 @@ func TestSeamSetStopsAtTheFirstRefusal(t *testing.T) {
 	t.Parallel()
 	refusal := errors.New("RETRIEVER_OUTLINE_TEST_BASE_URL needs RETRIEVER_OUTLINE_TEST_CA_FILE")
 	_, err := seamSetOf([]oshost.SeamResult{
-		{Kind: domain.KindOutline, Err: refusal},
-		enabledResult(domain.KindKiwi, seamTestCA(t)),
+		{Kind: contract.KindOutline, Err: refusal},
+		enabledResult(contract.KindKiwi, seamTestCA(t)),
 	})
 	if err == nil || err.Error() != refusal.Error() {
 		t.Fatalf("seamSetOf error = %v, want the first refusal", err)
@@ -116,7 +116,7 @@ func TestSeamSetStopsAtTheFirstRefusal(t *testing.T) {
 // TestSeamClientOfRefusesAKindWithNoSeam checks that an unknown kind has no client builder.
 func TestSeamClientOfRefusesAKindWithNoSeam(t *testing.T) {
 	t.Parallel()
-	if client, err := seamClientOf(domain.SourceKind{}, "", seamTestCA(t)); client != nil || !errors.Is(err, errNoTestSeam) {
+	if client, err := seamClientOf(contract.SourceKind{}, "", seamTestCA(t)); client != nil || !errors.Is(err, errNoTestSeam) {
 		t.Fatalf("seamClientOf = %v, %v; want no client and the no-seam refusal", client, err)
 	}
 }

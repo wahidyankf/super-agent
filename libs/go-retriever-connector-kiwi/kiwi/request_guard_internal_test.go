@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestEveryRequestPassesTheArgumentGuardAndEveryMethodIsExercised drives every request path of the adapter through one
@@ -53,15 +53,15 @@ func exerciseEveryRead(t *testing.T, gateway *Gateway) {
 		t.Fatalf("Document case: %v", err)
 	}
 	reads := []struct {
-		op   domain.OperationID
+		op   contract.OperationID
 		args map[string]any
 	}{
-		{domain.OpKiwiProductsList, map[string]any{}},
-		{domain.OpKiwiProductsTree, map[string]any{"collectionId": "product-1"}},
-		{domain.OpKiwiDocumentsGet, map[string]any{"documentId": "case-12"}},
+		{contract.OpKiwiProductsList, map[string]any{}},
+		{contract.OpKiwiProductsTree, map[string]any{"collectionId": "product-1"}},
+		{contract.OpKiwiDocumentsGet, map[string]any{"documentId": "case-12"}},
 	}
 	for _, rd := range reads {
-		if _, err := gateway.Read(ctx, rd.op, domain.NewArgs(rd.args)); err != nil {
+		if _, err := gateway.Read(ctx, rd.op, contract.NewArgs(rd.args)); err != nil {
 			t.Fatalf("Read %s: %v", rd.op, err)
 		}
 	}
@@ -71,18 +71,18 @@ func exerciseEveryRead(t *testing.T, gateway *Gateway) {
 func exerciseEveryWrite(t *testing.T, gateway *Gateway) {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := gateway.Write(ctx, domain.OpKiwiTestCasesCreate, domain.NewArgs(map[string]any{
+	if _, err := gateway.Write(ctx, contract.OpKiwiTestCasesCreate, contract.NewArgs(map[string]any{
 		"summary": "New case", "product": "product-1", "category": "Functional", "priority": "P1",
 		"status": "CONFIRMED", "text": "Body",
 	})); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if _, err := gateway.Write(ctx, domain.OpKiwiTestCasesUpdate, domain.NewArgs(map[string]any{
+	if _, err := gateway.Write(ctx, contract.OpKiwiTestCasesUpdate, contract.NewArgs(map[string]any{
 		"documentId": "case-12", "summary": "Renamed", "status": "CONFIRMED", "priority": "P1",
 	})); err != nil {
 		t.Fatalf("update: %v", err)
 	}
-	if _, err := gateway.Write(ctx, domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{
+	if _, err := gateway.Write(ctx, contract.OpKiwiPlansAddCase, contract.NewArgs(map[string]any{
 		"planId": "plan-1", "caseId": "case-13",
 	})); err != nil {
 		t.Fatalf("add-case: %v", err)

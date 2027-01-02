@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // errFault is the fault a test makes one file step return.
@@ -134,9 +134,9 @@ func TestALoadFaultIsReportedAsACatalogErrorNamingItsStep(t *testing.T) {
 
 			files := testCase.files
 			files.SameFile = sameFake
-			loader := &Loader{path: "/work/project/sources.yml", files: files, kinds: domain.BuiltinKinds(), digests: nil, pinned: nil, profile: ""}
+			loader := &Loader{path: "/work/project/sources.yml", files: files, kinds: contract.BuiltinKinds(), digests: nil, pinned: nil, profile: ""}
 			_, err := loader.Load()
-			var catalogErr domain.CatalogError
+			var catalogErr contract.CatalogError
 			if !errors.As(err, &catalogErr) || catalogErr.Message != "sources catalog: "+testCase.want {
 				t.Fatalf("Load error = %v; want the catalog rule %q", err, testCase.want)
 			}
@@ -158,7 +158,7 @@ func TestAFaultInTheCatalogRuleIsNamedAsAnInvalidSource(t *testing.T) {
 	if got := catalogFault(errFault); got.Error() != "sources catalog: sources: invalid" {
 		t.Fatalf("catalogFault of an unknown fault = %q, want the generic invalid rule", got.Error())
 	}
-	if got := catalogFault(domain.ErrTooManySources); got.Error() != "sources catalog: sources: "+domain.ErrTooManySources.Error() {
+	if got := catalogFault(contract.ErrTooManySources); got.Error() != "sources catalog: sources: "+contract.ErrTooManySources.Error() {
 		t.Fatalf("catalogFault of too many sources = %q", got.Error())
 	}
 }

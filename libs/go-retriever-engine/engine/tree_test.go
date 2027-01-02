@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -165,7 +165,7 @@ func deepArrays(size int) string {
 
 // treeItems reads the tree operation of the doc with the given arguments, and fails the test on any refusal. The
 // query names the arguments the read sends, because the stub matches a request by its method and target.
-func treeItems(t *testing.T, doc string, args map[string]any, query, body string) []domain.Record {
+func treeItems(t *testing.T, doc string, args map[string]any, query, body string) []contract.Record {
 	t.Helper()
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, doc))
 	target := "/v1/tree"
@@ -173,7 +173,7 @@ func treeItems(t *testing.T, doc string, args map[string]any, query, body string
 		target += "?" + query
 	}
 	stub.Script("GET", target, page(body))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.tree", domain.NewArgs(args))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.tree", contract.NewArgs(args))
 	if err != nil {
 		t.Fatalf("a tree read was refused: %v", err)
 	}
@@ -263,12 +263,12 @@ func TestOnlyTreeRepliesGetTheHigherDecodeCap(t *testing.T) {
 	}
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, plainDoc))
 	stub.Script("GET", "/v1/flat", page(deepArrays(70)))
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.flat", domain.NewArgs(nil)); !errors.Is(err, domain.ErrUnexpectedResponse) {
+	if _, err := eng.Read(context.Background(), "example-wiki.docs.flat", contract.NewArgs(nil)); !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("a reply without a tree nested past 64 levels = %v, want ErrUnexpectedResponse", err)
 	}
 	eng, stub, _ = newStubEngine(t, loadSpecFrom(t, treeDoc))
 	stub.Script("GET", "/v1/tree", page(buildChain(75)))
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.tree", domain.NewArgs(nil)); !errors.Is(err, domain.ErrUnexpectedResponse) {
+	if _, err := eng.Read(context.Background(), "example-wiki.docs.tree", contract.NewArgs(nil)); !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("a tree reply nested past the higher cap = %v, want ErrUnexpectedResponse", err)
 	}
 }
@@ -360,7 +360,7 @@ func TestTreePagesFlattenPerPage(t *testing.T) {
 	stub.Script("GET", "/v1/treepage?limit=2&offset=0",
 		page(`{"data":[{"id":"a","title":"A","children":[{"id":"a1","title":"A1"}]},{"id":"b","title":"B"}]}`))
 	stub.Script("GET", "/v1/treepage?limit=2&offset=3", page(`{"data":[{"id":"c","title":"C"}]}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.treepage", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.treepage", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("a paged tree read was refused: %v", err)
 	}

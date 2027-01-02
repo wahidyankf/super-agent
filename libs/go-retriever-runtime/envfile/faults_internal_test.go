@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // errFault is the fault a test makes one read, check, open, or close of the env file return.
@@ -86,9 +86,9 @@ func unitCredentials(getenv func(string) string, files Files) *Credentials {
 
 // outlineKeyRef returns the reference for the API key variable OUTLINE_API_KEY, failing the test when the name is
 // not valid.
-func outlineKeyRef(t *testing.T) domain.CredentialRef {
+func outlineKeyRef(t *testing.T) contract.CredentialRef {
 	t.Helper()
-	ref, err := domain.NewCredentialRef("OUTLINE_API_KEY")
+	ref, err := contract.NewCredentialRef("OUTLINE_API_KEY")
 	if err != nil {
 		t.Fatalf("NewCredentialRef(OUTLINE_API_KEY): %v", err)
 	}
@@ -96,9 +96,9 @@ func outlineKeyRef(t *testing.T) domain.CredentialRef {
 }
 
 // mustIdentityRef returns the reference for one e-mail variable, failing the test when the name is not valid.
-func mustIdentityRef(t *testing.T, name string) domain.IdentityRef {
+func mustIdentityRef(t *testing.T, name string) contract.IdentityRef {
 	t.Helper()
-	ref, err := domain.NewIdentityRef(name)
+	ref, err := contract.NewIdentityRef(name)
 	if err != nil {
 		t.Fatalf("NewIdentityRef(%s): %v", name, err)
 	}
@@ -147,10 +147,10 @@ func TestAnEmptyReferenceIsRefusedBeforeAnyRead(t *testing.T) {
 		return ""
 	}
 	c := unitCredentials(neverRead, untouchedFiles(t))
-	if _, err := c.APIKey(domain.CredentialRef{}); !errors.Is(err, domain.ErrInvalidCredentialRef) {
+	if _, err := c.APIKey(contract.CredentialRef{}); !errors.Is(err, contract.ErrInvalidCredentialRef) {
 		t.Fatalf("APIKey error = %v, want ErrInvalidCredentialRef", err)
 	}
-	if _, err := c.Identity(domain.IdentityRef{}); !errors.Is(err, domain.ErrInvalidIdentityRef) {
+	if _, err := c.Identity(contract.IdentityRef{}); !errors.Is(err, contract.ErrInvalidIdentityRef) {
 		t.Fatalf("Identity error = %v, want ErrInvalidIdentityRef", err)
 	}
 }
@@ -183,7 +183,7 @@ func TestAMissingEnvFileIsAMissingKey(t *testing.T) {
 	)
 	c := unitCredentials(noEnvironment, files)
 	_, err := c.APIKey(outlineKeyRef(t))
-	var missing domain.MissingKeyError
+	var missing contract.MissingKeyError
 	if !errors.As(err, &missing) || missing.Variable != "OUTLINE_API_KEY" {
 		t.Fatalf("APIKey error = %v; want a MissingKeyError naming the variable", err)
 	}

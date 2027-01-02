@@ -5,19 +5,19 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
 // specReader is a reader that records the operations it is asked for and returns one fixed list.
 type specReader struct {
-	calls []domain.OperationID
-	reply domain.Record
+	calls []contract.OperationID
+	reply contract.Record
 }
 
 // Read records the operation and returns the fixed reply.
-func (r *specReader) Read(_ context.Context, op domain.OperationID, _ domain.Args) (domain.Record, error) {
+func (r *specReader) Read(_ context.Context, op contract.OperationID, _ contract.Args) (contract.Record, error) {
 	r.calls = append(r.calls, op)
 	return r.reply, nil
 }
@@ -26,25 +26,25 @@ func (r *specReader) Read(_ context.Context, op domain.OperationID, _ domain.Arg
 type specResolver struct{ reader *specReader }
 
 // For has no full gateway, so the reads of a composed row never use it.
-func (r specResolver) For(domain.Source) (ports.SourceGateway, error) {
-	return nil, domain.ErrUnsupportedSource
+func (r specResolver) For(contract.Source) (ports.SourceGateway, error) {
+	return nil, contract.ErrUnsupportedSource
 }
 
 // Reader returns the fixed reader.
-func (r specResolver) Reader(domain.Source) (ports.SourceReader, error) {
+func (r specResolver) Reader(contract.Source) (ports.SourceReader, error) {
 	return r.reader, nil
 }
 
 // Writer has no writer in these tests.
-func (r specResolver) Writer(domain.Source) (ports.SourceWriter, error) {
-	return nil, domain.ErrUnsupportedSource
+func (r specResolver) Writer(contract.Source) (ports.SourceWriter, error) {
+	return nil, contract.ErrUnsupportedSource
 }
 
 // composedService returns a service whose operation catalog holds one spec kind, example-wiki, with one read row, and one
 // source of that kind named wiki.
 func composedService(t *testing.T) (Service, *specReader) {
 	t.Helper()
-	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false})
+	kinds, err := contract.NewKindSet(contract.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false})
 	if err != nil {
 		t.Fatalf("NewKindSet: %v", err)
 	}
@@ -55,31 +55,31 @@ func composedService(t *testing.T) (Service, *specReader) {
 	cat, err := operations.NewCatalog(kinds, []operations.Row{{
 		ID:      "example-wiki.docs.list",
 		CLI:     "example-wiki docs list",
-		Effect:  domain.EffectRead,
+		Effect:  contract.EffectRead,
 		ListKey: "items",
 		Fields:  []string{"id"},
 	}})
 	if err != nil {
 		t.Fatalf("NewCatalog: %v", err)
 	}
-	ident, err := domain.NewSourceID("wiki")
+	ident, err := contract.NewSourceID("wiki")
 	if err != nil {
 		t.Fatalf("NewSourceID: %v", err)
 	}
-	endpoint, err := domain.NewEndpoint("https://wiki.example.test")
+	endpoint, err := contract.NewEndpoint("https://wiki.example.test")
 	if err != nil {
 		t.Fatalf("NewEndpoint: %v", err)
 	}
-	ref, err := domain.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
+	ref, err := contract.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
 	if err != nil {
 		t.Fatalf("NewCredentialRef: %v", err)
 	}
 	tags := mustTagSet(t)
-	catalog, err := domain.NewCatalog([]domain.Source{domain.NewSource(ident, kind, tags, endpoint, ref)})
+	catalog, err := contract.NewCatalog([]contract.Source{contract.NewSource(ident, kind, tags, endpoint, ref)})
 	if err != nil {
 		t.Fatalf("NewCatalog sources: %v", err)
 	}
-	reader := &specReader{reply: domain.NewList([]domain.Record{domain.NewRecord(domain.Field{Name: "id", Value: "d1"})})}
+	reader := &specReader{reply: contract.NewList([]contract.Record{contract.NewRecord(contract.Field{Name: "id", Value: "d1"})})}
 	return Service{Catalog: catalog, Gateways: specResolver{reader: reader}, Operations: &cat}, reader
 }
 
@@ -107,8 +107,8 @@ func TestTheComposedCatalogReplacesTheBuiltInRows(t *testing.T) {
 	t.Parallel()
 
 	svc, reader := composedService(t)
-	_, err := Read(context.Background(), svc, domain.OpCollectionsDocuments, nil, nil)
-	if !errors.Is(err, domain.ErrUnsupportedOperation) {
+	_, err := Read(context.Background(), svc, contract.OpCollectionsDocuments, nil, nil)
+	if !errors.Is(err, contract.ErrUnsupportedOperation) {
 		t.Fatalf("err = %v, want ErrUnsupportedOperation", err)
 	}
 	if len(reader.calls) != 0 {
@@ -124,7 +124,7 @@ func TestWithoutAComposedCatalogTheBuiltInRowsStillRun(t *testing.T) {
 	svc, reader := composedService(t)
 	svc.Operations = nil
 	_, err := Read(context.Background(), svc, "example-wiki.docs.list", nil, nil)
-	if !errors.Is(err, domain.ErrUnsupportedOperation) {
+	if !errors.Is(err, contract.ErrUnsupportedOperation) {
 		t.Fatalf("err = %v, want ErrUnsupportedOperation for a row only the composed catalog holds", err)
 	}
 	if len(reader.calls) != 0 {

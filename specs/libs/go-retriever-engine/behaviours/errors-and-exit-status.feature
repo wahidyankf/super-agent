@@ -4,9 +4,9 @@ Feature: Error codes and exit statuses
   rate-limit wait, and with status 2 for any other failure that did not complete.
 
   # Behaviour: ENG-053
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-engine:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-engine:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-engine:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: A failure carries a stable code that names its source kind and its reason
     Given a validated read of a source kind that fails with a known reason
@@ -14,9 +14,9 @@ Feature: Error codes and exit statuses
     Then the failure carries the stable code for that source kind and reason
 
   # Behaviour: ENG-054
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-engine:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-engine:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-engine:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: A refused network connection carries a code that names the connector area
     Given a validated read whose host is refused by the network guard
@@ -24,9 +24,9 @@ Feature: Error codes and exit statuses
     Then the failure carries a code in the connector area
 
   # Behaviour: ENG-055
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-engine:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-engine:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-engine:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A failure of kind <outcome> maps to exit status <status>
     Given a failure of the kind <outcome>

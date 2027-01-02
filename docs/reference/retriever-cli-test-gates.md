@@ -99,8 +99,8 @@ The exclusions are data in each module's `scripts/coverage-exclusions.tsv`. Each
 reason, separated by tabs. The only kind allowed is `generated`: a Go file whose `Code generated ... DO NOT EDIT.` line
 comes before its package clause.
 
-- The app excludes two files, `internal/adapters/in/graphql/generated.go` and
-  `internal/adapters/in/graphql/models_gen.go`, which gqlgen writes.
+- The app excludes two files, `internal/retrieval/adapters/inbound/graphql/generated.go` and
+  `internal/retrieval/adapters/inbound/graphql/models_gen.go`, which gqlgen writes.
 - No library excludes anything, because none has a generated Go file.
 
 The gate fails on any other kind, on an entry with no reason, on a path pattern, on a path that does not exist, and on a
@@ -149,10 +149,10 @@ does not follow a call into production code. The rule lives in
 
 ### Where the real wrappers sit
 
-The host adapter, `apps/retriever-cli/internal/adapters/out/host`, holds the real calls to the disk, the clock, and the
-network. The composition root, `apps/retriever-cli/internal/wiring`, passes them, the standard streams, and the
-environment to the libraries. The integration tests of both packages exercise those wrappers under the `integration`
-tag.
+The host adapter, `apps/retriever-cli/internal/retrieval/adapters/outbound/host`, holds the real calls to the disk, the
+clock, and the network. The composition root, `apps/retriever-cli/internal/wiring`, passes them, the standard streams,
+and the environment to the libraries. The integration tests of both packages exercise those wrappers under the
+`integration` tag.
 
 The two gaps that earlier versions named are closed. `disk_open_internal_test.go` keeps only the hermetic checks, and
 the real opener is tested in `disk_open_integration_internal_test.go`. Each connector's `seam.go` takes a `getenv`
@@ -180,7 +180,9 @@ The figure that the gate holds to 99 percent means different things for the app 
   outside the behaviour suite. `TestUnitBehaviours` is untagged, so it runs the unit-level scenarios in memory. The gate
   counts the statements that those scenarios execute.
 - **A library.** Its unit coverage counts its plain unit tests and its unit-level behaviour bindings, which sit in
-  `behaviour/unit`. A library has no behaviour suite of its own.
+  `behaviour/unit`. Every library runs its corpus through godog suites, with one suite test per level under
+  `libs/*/behaviour/`. `go-retriever-contract` carries its own runner, and the other libraries use
+  `libs/go-retriever-testkit/bddsuite`.
 
 Integration and end-to-end tests stay outside the figure for both.
 
@@ -197,38 +199,55 @@ The corpus and its bindings are declared in `policies.behaviour` in `repo-config
 - A test file covers a scenario with a comment line, `@scenario <feature-path>: <scenario name>`.
 - The level comes from the test file's location. The app's three suites in `apps/retriever-cli/tests/behaviour` and
   the `libs/*/behaviour/{unit,integration,e2e}` folders map to the levels in the declaration.
-- `<feature-path>: *` covers every scenario of a file. It is allowed only from the three suites that the
-  `whole-file` list names, because they run whole feature files.
+- `<feature-path>: *` covers every scenario of a file. It is allowed only from the suite tests that the
+  `whole-file` list names, because they run whole feature files. The app and every library bind through such suite
+  tests, one per level.
 - A scenario with no unit binding fails. The unit level is never exempt.
 - A scenario that needs no integration or end-to-end test carries `@integration-exempt` or `@e2e-exempt`. The line
   directly above that tag is a comment in this form:
 
   ```gherkin
-  # Exemption(e2e): <why this level cannot prove it>; alternative-proof: <target>
+  # Exemption(e2e): <why this level cannot prove it>; alternative-proof: <project>:<target> <TestName>
   @e2e-exempt
   ```
 
 - An exemption with an empty reason or target, a tag without its comment, or a comment that names another level fails.
   A stale exemption fails when a binding exists at the exempted level.
 
+RHINO does not read the alternative proof. `node scripts/check-alternative-proofs.mjs` does, for every feature file
+under `specs/`. A comma and a space separate several references, and each target is `test:unit`, `test:integration`, or
+`test:e2e`. It reports the file, the line, and one of these rules:
+
+| Rule               | The exemption comment                                                           |
+| ------------------ | ------------------------------------------------------------------------------- |
+| `no-test`          | names no reference, or text that is not `<project>:<target> <TestName>`         |
+| `unknown-test`     | names a test that the project does not hold at that level, or the target misses |
+| `unbound-scenario` | names a behaviour suite that does not bind the scenario at that level           |
+| `no-scenario`      | does not lead to a scenario                                                     |
+
+A tree with no feature file fails with `no-feature`. A test is at the unit level when its file has no build tag, and
+at the integration or end-to-end level when the tag names it. A file in a `behaviour/<level>/` folder counts only at
+that level. The `alternative-proofs` and `alternative-proofs-tests` [registry gates](#registry-gates) run the check and
+its tests.
+
 The rules B01 to B09 that enforce these points are those of the contract's behaviour corpus module. The findings are
 listed in the RHINO documentation for the `behaviour coverage validate` command.
 
 ### Outline read surface
 
-`internal/adapters/in/mcp/testdata/outline-read-tools.golden` holds the MCP tools of the Outline reads: their names,
-descriptions, input schemas, and hints. `TestOutlineReadToolsMatchTheGoBackedGolden` compares the server's list to it
-byte for byte. A change to a read tool must update the golden in the same change, on purpose.
+`internal/retrieval/adapters/inbound/mcp/testdata/outline-read-tools.golden` holds the MCP tools of the Outline reads:
+their names, descriptions, input schemas, and hints. `TestOutlineReadToolsMatchTheGoBackedGolden` compares the server's
+list to it byte for byte. A change to a read tool must update the golden in the same change, on purpose.
 
 ### Connector spec scenarios
 
 `specs/behaviours/connectors/spec-connectors.feature` covers the connectors folder, the CLI and MCP switches, the
 catalog pin, the start-up refusals, and the Markdown converter that the engine refuses. Each scenario runs at the unit
-level and the integration level. Most also run at the end-to-end level. The one exemption is the first scenario, a spec
-command that prints its mapped document, which needs a source that answers over HTTPS:
+level and the integration level. Most also run at the end-to-end level. The two exemptions are a spec command that
+prints its mapped document and a read sent over POST, which both need a source that answers over HTTPS:
 
 ```gherkin
-# Exemption(e2e): the built binary cannot trust the loopback stub; alternative-proof: the integration binding.
+# Exemption(e2e): <reason>; alternative-proof: retriever-cli:test:integration TestIntegrationBehaviours
 @e2e-exempt
 ```
 

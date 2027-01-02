@@ -3,7 +3,7 @@ package engine
 import (
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // editorDepthCap is the deepest editor node whose text is read, mirroring the Go comment projection. A node nested
@@ -26,13 +26,13 @@ func editorText(raw any, budget *int) (any, error) {
 	}
 	m, ok := raw.(map[string]any)
 	if !ok {
-		return nil, domain.ErrUnexpectedResponse
+		return nil, contract.ErrUnexpectedResponse
 	}
 	var b strings.Builder
 	writeEditorNode(&b, m, 0)
 	out := strings.TrimRight(b.String(), "\n")
 	if len(out) > *budget {
-		return nil, domain.ErrReplyTooLarge
+		return nil, contract.ErrReplyTooLarge
 	}
 	*budget -= len(out)
 	return out, nil

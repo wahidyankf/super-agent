@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/catalog"
@@ -63,7 +63,7 @@ type backend interface { //nolint:interfacebloat // the one seam between the sce
 	credentials(path string, getenv func(string) string) (*envfile.Credentials, error)
 	// loadCatalog reads the sources catalog at path, and accepts the kinds of the set given. Each spec_sha256 pin is checked
 	// against digests, the digests of the loaded spec files. An empty profile applies no profile rule.
-	loadCatalog(path string, kinds domain.KindSet, digests map[string]string, profile string) (domain.Catalog, error)
+	loadCatalog(path string, kinds contract.KindSet, digests map[string]string, profile string) (contract.Catalog, error)
 	// connectorsFolder returns the connector spec folder at dir as a file system. A missing folder fails when it is listed.
 	connectorsFolder(dir string) fs.FS
 	// sink returns the export sink that writes into dir.
@@ -225,13 +225,13 @@ func (m *memoryBackend) credentials(name string, getenv func(string) string) (*e
 }
 
 // loadCatalog reads the catalog from the in-memory tree, as catalog.NewWithFiles does, through the folder of the file.
-func (m *memoryBackend) loadCatalog(name string, kinds domain.KindSet, digests map[string]string, profile string) (domain.Catalog, error) {
+func (m *memoryBackend) loadCatalog(name string, kinds contract.KindSet, digests map[string]string, profile string) (contract.Catalog, error) {
 	loader, err := catalog.NewWithFiles(name, catalog.Files{
 		FS:       m.files.Folder(path.Dir(name)),
 		SameFile: m.files.SameFile,
 	}, kinds)
 	if err != nil {
-		return domain.Catalog{}, err
+		return contract.Catalog{}, err
 	}
 	return loader.WithSpecDigests(digests).WithProfile(profile).Load()
 }

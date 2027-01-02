@@ -5,9 +5,9 @@ Feature: Synthetic Outline replies
   Each reply is one valid JSON file, and the named methods all have one.
 
   # Behaviour: TK-059
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the stub library is linked into tests and has no process boundary of its own; alternative-proof: go-retriever-testkit:test:unit
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The package holds one valid JSON reply for each method
     Given the synthetic replies of the package
@@ -15,9 +15,9 @@ Feature: Synthetic Outline replies
     Then every reply file holds one valid JSON value
 
   # Behaviour: TK-060
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the stub library is linked into tests and has no process boundary of its own; alternative-proof: go-retriever-testkit:test:unit
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: The package holds the reply of each named method
     Given the synthetic replies of the package

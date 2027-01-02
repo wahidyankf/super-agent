@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
-	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 )
@@ -303,410 +304,450 @@ const wireGatewayOps = `  - id: example-wiki.collections.tree
           id: doc-1
 `
 
-// wireReplace returns doc with the first occurrence of from changed to to. It fails the test when from is absent, so a
-// document edit can never silently do nothing.
-func wireReplace(t *testing.T, doc, from, to string) string {
-	t.Helper()
-	if !strings.Contains(doc, from) {
-		t.Fatalf("the document has no %q to change", from)
-	}
-	return strings.Replace(doc, from, to, 1)
+// The operations of wireWikiDoc, and one the spec does not declare.
+const (
+	wireList    = "example-wiki.docs.list"
+	wireGet     = "example-wiki.docs.get"
+	wireCreate  = "example-wiki.docs.create"
+	wireUnknown = "example-wiki.docs.unknown"
+)
+
+// The authentication block of wireWikiDoc, which a scenario replaces.
+const wireBearerAuth = "auth:\n  type: bearer\n  credential_env: EXAMPLE_WIKI_API_KEY"
+
+// The authentication block for basic authentication.
+const wireBasicAuth = "auth:\n  type: basic\n  credential_env: EXAMPLE_WIKI_API_KEY\n  identity_env: EXAMPLE_WIKI_EMAIL"
+
+// wireIdentityName is the example variable that names the identity.
+const wireIdentityName = "EXAMPLE_WIKI_EMAIL"
+
+// build is one engine that a scenario builds: what its Given prepared, and what its When got back.
+type build struct {
+	name      string
+	model     *spec.Spec
+	source    contract.Source
+	ports     engine.Ports
+	transport *rebindTransport
+	wantErr   error
+
+	eng *engine.Engine
+	err error
 }
 
-// wireSource returns a source of the named kind on the endpoint, with the example credential name.
-func wireSource(t *testing.T, kindName, endpoint string) domain.Source {
-	t.Helper()
-	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: kindName, Display: "", UsesIdentity: false})
+// registerConstructionSteps binds the steps of construction-and-gateway.feature.
+func (w *world) registerConstructionSteps(bind *bddsuite.Binder) {
+	w.registerEngineSteps(bind)
+	w.registerAuthenticationSteps(bind)
+	w.registerGatewayReadSteps(bind)
+}
+
+func (w *world) registerEngineSteps(bind *bddsuite.Binder) {
+	bind.Given(`^the validated example spec and its configured ports$`, w.theExampleSpecAndPorts)
+	bind.Then(`^the engine is built and no error is returned$`, w.theEngineIsBuilt)
+	bind.Given(`^the validated example spec of kind example-wiki$`, w.aSpecOfKindExampleWiki)
+	bind.When(`^the caller builds an engine for the kind jira$`, w.buildsForTheKindJira)
+	bind.Given(`^the validated example spec with the host suffix \.example\.test$`, w.aSpecWithTheHostSuffix)
+	bind.When(`^the caller builds an engine whose host ends in another domain$`, w.buildsForAnotherDomain)
+	bind.Given(`^the validated example spec and a set of ports with one port missing$`, w.portsWithOneMissing)
+	bind.Given(`^the validated example spec with basic authentication and no identity port configured$`, w.basicAuthWithoutAnIdentityPort)
+	bind.Given(`^a hand-built model with (a partial path slot|a reserved header name in its header list|a pointer that does not start with a slash)$`, w.aHandBuiltModelWithASpecFault)
+}
+
+func (w *world) registerAuthenticationSteps(bind *bddsuite.Binder) {
+	bind.Given(`^the validated spec with basic authentication and configured identity and key ports$`, w.basicAuthWithBothPorts)
+	bind.Then(`^the request carries an authorization header that holds the identity and the key$`, w.theHeaderHoldsIdentityAndKey)
+	bind.Given(`^the validated spec with header authentication and a declared header name$`, w.headerAuth)
+	bind.Then(`^the request carries the key in the declared header$`, w.theKeyIsInTheDeclaredHeader)
+	bind.Given(`^a validated spec whose time limit is (10 seconds|no time limit)$`, w.aSpecWithTheTimeLimit)
+	bind.Then(`^the request runs under a time limit of (\d+) seconds$`, w.theRequestRunsUnderTheLimit)
+}
+
+func (w *world) registerGatewayReadSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated spec with no list-collections operation$`, w.aSpecWithNoListCollections)
+	bind.When(`^the caller lists the collections$`, w.listsTheCollections)
+	bind.Given(`^a validated spec with the list-collections and document roles$`, w.aSpecWithTheGatewayRoles)
+	bind.Then(`^the result holds the ID and name of each collection, and no parent ID or depth$`, w.theCollectionsHoldIDAndName)
+	bind.Given(`^a validated spec whose list-collections read gets a failed reply$`, w.aListWithAFailedReply)
+	bind.Then(`^the read returns the error of the failed reply and no collections$`, w.theReplyErrorAndNoCollections)
+	bind.Given(`^a validated spec whose list-collections read replies with items that are not a list$`, w.aListWithItemsThatAreNotAList)
+	bind.Given(`^the validated example spec$`, w.theExampleSpec)
+	bind.When(`^the caller runs a read of an operation id the spec does not declare$`, w.readsAnUndeclaredOperation)
+	bind.Given(`^the validated example spec with a write operation$`, w.aSpecWithAWriteOperation)
+	bind.When(`^the caller runs the write operation through the read path$`, w.runsTheRead)
+	bind.Given(`^a validated read whose field names a converter the engine does not serve$`, w.aReadWithAnUnservedConverter)
+}
+
+// addBuild keeps a build of the model with every port, over a transport of its own.
+func (w *world) addBuild(name string, model *spec.Spec) (*build, error) {
+	source, err := rebindSource()
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
-	kind, err := kinds.Kind(kindName)
+	transport := rebindReplies(rebindJSON(200, "{}"))
+	made := &build{name: name, model: model, source: source, ports: wirePorts(&rebindClock{}, transport), transport: transport}
+	w.builds = append(w.builds, made)
+	return made, nil
+}
+
+// addDocBuild is addBuild for the model of a document.
+func (w *world) addDocBuild(doc string) (*build, error) {
+	model, err := rebindDoc(doc)
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
-	sourceID, err := domain.NewSourceID("wiki-main")
+	return w.addBuild("the document", model)
+}
+
+// everyBuild runs check on every build, and fails when the scenario prepared none.
+func (w *world) everyBuild(check func(*build) error) error {
+	if len(w.builds) == 0 {
+		return errors.New("the scenario prepared no engine to build")
+	}
+	for _, b := range w.builds {
+		if err := check(b); err != nil {
+			return fmt.Errorf("%s: %w", b.name, err)
+		}
+	}
+	return nil
+}
+
+func (w *world) buildsTheEngine() error {
+	return w.everyBuild(func(b *build) error {
+		b.eng, b.err = engine.New(b.model, b.source, b.ports)
+		return nil
+	})
+}
+
+func (w *world) noEngineIsReturned() error {
+	return w.everyBuild(func(b *build) error {
+		if b.wantErr == nil || !errors.Is(b.err, b.wantErr) {
+			return fmt.Errorf("err = %w, want %w", b.err, b.wantErr)
+		}
+		if b.eng != nil {
+			return errors.New("an engine was returned")
+		}
+		return nil
+	})
+}
+
+func (w *world) theModelIsRefusedBeforeAnyRequest() error {
+	return w.everyBuild(func(built *build) error {
+		if _, ok := errors.AsType[*spec.InvalidError](built.err); !ok {
+			return fmt.Errorf("err = %w, want the spec refusal", built.err)
+		}
+		if built.eng != nil {
+			return errors.New("an engine was returned for a model that breaks a spec rule")
+		}
+		if n := len(built.transport.seen()); n != 0 {
+			return fmt.Errorf("the refused model sent %d requests, want 0", n)
+		}
+		return nil
+	})
+}
+
+func (w *world) theExampleSpecAndPorts() error {
+	_, err := w.addDocBuild(wireWikiDoc)
+	return err
+}
+
+func (w *world) theEngineIsBuilt() error {
+	return w.everyBuild(func(b *build) error {
+		if b.err != nil {
+			return fmt.Errorf("engine.New returned an error, want none: %w", b.err)
+		}
+		if b.eng == nil {
+			return errors.New("engine.New returned no engine")
+		}
+		return nil
+	})
+}
+
+func (w *world) aSpecOfKindExampleWiki() error {
+	b, err := w.addDocBuild(wireWikiDoc)
 	if err != nil {
-		t.Fatal(err)
+		return err
 	}
-	wantEndpoint, err := domain.NewEndpoint(endpoint)
+	b.wantErr = contract.ErrWrongSourceKind
+	return nil
+}
+
+// buildsFor points every build at a source of the kind on the endpoint, and builds.
+func (w *world) buildsFor(kind, endpoint string) error {
+	source, err := wireSource(kind, endpoint)
 	if err != nil {
-		t.Fatal(err)
+		return err
 	}
-	cred, err := domain.NewCredentialRef(rebindCredential)
+	for _, b := range w.builds {
+		b.source = source
+	}
+	return w.buildsTheEngine()
+}
+
+func (w *world) buildsForTheKindJira() error {
+	return w.buildsFor("jira", "https://docs.example.test")
+}
+
+func (w *world) aSpecWithTheHostSuffix() error {
+	b, err := w.addDocBuild(wireWikiDoc)
 	if err != nil {
-		t.Fatal(err)
+		return err
 	}
-	tags, err := domain.NewTagSet()
+	b.wantErr = contract.ErrInvalidEndpoint
+	return nil
+}
+
+func (w *world) buildsForAnotherDomain() error {
+	return w.buildsFor(rebindKind, "https://docs.example.org")
+}
+
+func (w *world) portsWithOneMissing() error {
+	b, err := w.addDocBuild(wireWikiDoc)
 	if err != nil {
-		t.Fatal(err)
+		return err
 	}
-	return domain.NewSource(sourceID, kind, tags, wantEndpoint, cred)
+	b.ports.Credentials = nil
+	b.wantErr = engine.ErrNotConfigured
+	return nil
 }
 
-// wirePorts returns the ports of a binding that answers from an in-memory round tripper.
-func wirePorts(clock engine.Clock, rt *rebindTransport) engine.Ports {
-	return engine.Ports{
-		Credentials: &rebindCredentials{},
-		Identities:  rebindIdentities{},
-		Clock:       clock,
-		Transport:   rt,
-	}
-}
-
-// TestConstructionBuildsFromTheFixtureWithoutEdit builds an engine from the validated example spec with its ports.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/construction-and-gateway.feature: An engine is built from the validated fixture without any edit
-func TestConstructionBuildsFromTheFixtureWithoutEdit(t *testing.T) {
-	t.Parallel()
-
-	s := rebindDoc(t, wireWikiDoc)
-	rt := rebindReplies(rebindJSON(200, `{"items":[],"next_cursor":null}`))
-	eng, err := engine.New(s, rebindSource(t), wirePorts(&rebindClock{}, rt))
+func (w *world) basicAuthWithoutAnIdentityPort() error {
+	doc, err := wireReplace(wireWikiDoc, wireBearerAuth, wireBasicAuth)
 	if err != nil {
-		t.Fatalf("engine.New returned %v, want no error", err)
+		return err
 	}
-	if eng == nil {
-		t.Fatal("engine.New returned no engine")
-	}
-}
-
-// TestConstructionRefusesASpecOfAnotherKind builds an engine for the jira kind from an example-wiki spec.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/construction-and-gateway.feature: An engine is refused for a spec of another kind
-func TestConstructionRefusesASpecOfAnotherKind(t *testing.T) {
-	t.Parallel()
-
-	s := rebindDoc(t, wireWikiDoc)
-	src := wireSource(t, "jira", "https://docs.example.test")
-	eng, err := engine.New(s, src, wirePorts(&rebindClock{}, rebindReplies(rebindJSON(200, "{}"))))
-	if !errors.Is(err, domain.ErrWrongSourceKind) {
-		t.Fatalf("err = %v, want ErrWrongSourceKind", err)
-	}
-	if eng != nil {
-		t.Fatal("an engine was returned for a spec of another kind")
-	}
-}
-
-// TestConstructionRefusesAHostOutsideTheSuffix builds an engine for a host that ends in another domain.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/construction-and-gateway.feature: An engine is refused for a host outside the host suffix of the spec
-func TestConstructionRefusesAHostOutsideTheSuffix(t *testing.T) {
-	t.Parallel()
-
-	s := rebindDoc(t, wireWikiDoc)
-	src := wireSource(t, "example-wiki", "https://docs.example.org")
-	eng, err := engine.New(s, src, wirePorts(&rebindClock{}, rebindReplies(rebindJSON(200, "{}"))))
-	if !errors.Is(err, domain.ErrInvalidEndpoint) {
-		t.Fatalf("err = %v, want ErrInvalidEndpoint", err)
-	}
-	if eng != nil {
-		t.Fatal("an engine was returned for a host outside the suffix")
-	}
-}
-
-// TestConstructionRefusesAMissingPort builds an engine with the credentials port left out.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/construction-and-gateway.feature: An engine is refused when a port it needs is not configured
-func TestConstructionRefusesAMissingPort(t *testing.T) {
-	t.Parallel()
-
-	s := rebindDoc(t, wireWikiDoc)
-	ports := engine.Ports{Identities: rebindIdentities{}, Clock: &rebindClock{}, Transport: rebindReplies(rebindJSON(200, "{}"))}
-	eng, err := engine.New(s, rebindSource(t), ports)
-	if !errors.Is(err, engine.ErrNotConfigured) {
-		t.Fatalf("err = %v, want ErrNotConfigured", err)
-	}
-	if eng != nil {
-		t.Fatal("an engine was returned with a port missing")
-	}
-}
-
-// TestConstructionRefusesBasicAuthWithoutIdentityPort builds an engine for basic authentication with no identity port.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/construction-and-gateway.feature: An engine is refused for basic authentication with no identity port
-func TestConstructionRefusesBasicAuthWithoutIdentityPort(t *testing.T) {
-	t.Parallel()
-
-	doc := wireReplace(t, wireWikiDoc, "auth:\n  type: bearer\n  credential_env: EXAMPLE_WIKI_API_KEY",
-		"auth:\n  type: basic\n  credential_env: EXAMPLE_WIKI_API_KEY\n  identity_env: EXAMPLE_WIKI_EMAIL")
-	s := rebindDoc(t, doc)
-	ports := engine.Ports{Credentials: &rebindCredentials{}, Clock: &rebindClock{}, Transport: rebindReplies(rebindJSON(200, "{}"))}
-	eng, err := engine.New(s, rebindSource(t), ports)
-	if !errors.Is(err, engine.ErrNotConfigured) {
-		t.Fatalf("err = %v, want ErrNotConfigured", err)
-	}
-	if eng != nil {
-		t.Fatal("an engine was returned for basic authentication with no identity port")
-	}
-}
-
-// TestConstructionBasicAuthSendsIdentityAndKey runs a read under basic authentication and checks the header.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/construction-and-gateway.feature: Basic authentication sends the identity and the key in the authorization header
-func TestConstructionBasicAuthSendsIdentityAndKey(t *testing.T) {
-	t.Parallel()
-
-	doc := wireReplace(t, wireWikiDoc, "auth:\n  type: bearer\n  credential_env: EXAMPLE_WIKI_API_KEY",
-		"auth:\n  type: basic\n  credential_env: EXAMPLE_WIKI_API_KEY\n  identity_env: EXAMPLE_WIKI_EMAIL")
-	s := rebindDoc(t, doc)
-	rebindTransport := rebindReplies(rebindJSON(200, `{"items":[],"next_cursor":null}`))
-	src := rebindSource(t).WithIdentity(mustIdentityRef(t, "EXAMPLE_WIKI_EMAIL"))
-	eng, err := engine.New(s, src, wirePorts(&rebindClock{}, rebindTransport))
+	b, err := w.addDocBuild(doc)
 	if err != nil {
-		t.Fatalf("engine.New: %v", err)
+		return err
 	}
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil)); err != nil {
-		t.Fatalf("Read: %v", err)
-	}
-	want := "Basic " + base64.StdEncoding.EncodeToString([]byte(rebindIdentity+":"+rebindKey))
-	if got := rebindTransport.seen()[0].header.Get("Authorization"); got != want {
-		t.Fatalf("Authorization = %q, want the basic form of the identity and the key", got)
-	}
+	b.ports.Identities = nil
+	b.wantErr = engine.ErrNotConfigured
+	return nil
 }
 
-// TestConstructionHeaderAuthSendsKeyInTheDeclaredHeader runs a read under header authentication.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/construction-and-gateway.feature: Header authentication sends the key in the header the spec declares
-func TestConstructionHeaderAuthSendsKeyInTheDeclaredHeader(t *testing.T) {
-	t.Parallel()
-
-	doc := wireReplace(t, wireWikiDoc, "auth:\n  type: bearer\n  credential_env: EXAMPLE_WIKI_API_KEY",
-		"auth:\n  type: header\n  credential_env: EXAMPLE_WIKI_API_KEY\n  header_name: X-Example-Key")
-	s := rebindDoc(t, doc)
-	rt := rebindReplies(rebindJSON(200, `{"items":[],"next_cursor":null}`))
-	eng := rebindEngine(t, s, rt, &rebindClock{})
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil)); err != nil {
-		t.Fatalf("Read: %v", err)
-	}
-	req := rt.seen()[0]
-	if got := req.header.Get("X-Example-Key"); got != rebindKey {
-		t.Fatalf("X-Example-Key = %q, want the key in the declared header", got)
-	}
-	if got := req.header.Get("Authorization"); got != "" {
-		t.Fatalf("Authorization = %q, want none under header authentication", got)
-	}
-}
-
-// TestConstructionTimeLimitFollowsTheSpec runs a read under two time limits: a spec limit of 10 seconds, and a spec with
-// no limit, which takes the default of 30 seconds.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/construction-and-gateway.feature: A time limit the spec sets applies to the request, and the default applies when the spec sets none
-func TestConstructionTimeLimitFollowsTheSpec(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name      string
-		doc       string
-		effective int
-	}{
-		{"10 seconds", wireReplace(t, wireWikiDoc, "timeout_seconds: 20", "timeout_seconds: 10"), 10},
-		{"no time limit", wireReplace(t, wireWikiDoc, "limits:\n  timeout_seconds: 20\n", "limits:\n"), 30},
-	}
-	for _, item := range cases {
-		t.Run(item.name, func(t *testing.T) {
-			t.Parallel()
-
-			s := rebindDoc(t, item.doc)
-			clock := &rebindClock{}
-			rt := rebindReplies(rebindJSON(200, `{"items":[],"next_cursor":null}`))
-			eng := rebindEngine(t, s, rt, clock)
-			if _, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil)); err != nil {
-				t.Fatalf("Read: %v", err)
-			}
-			limits := clock.recordedLimits()
-			if len(limits) == 0 {
-				t.Fatal("the request ran under no time limit")
-			}
-			for _, d := range limits {
-				if int(d.Seconds()) != item.effective {
-					t.Fatalf("time limit = %v, want %d seconds", d, item.effective)
-				}
-			}
-		})
-	}
-}
-
-// TestConstructionRefusesAHandBuiltModelThatBreaksASpecRule edits a validated model by hand, so that it breaks one rule
-// of the spec, and checks that the engine refuses it before any request.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/construction-and-gateway.feature: A hand-built model that breaks a rule of the spec is refused when the engine is built
-func TestConstructionRefusesAHandBuiltModelThatBreaksASpecRule(t *testing.T) {
-	t.Parallel()
-
-	faults := []struct {
-		name      string
-		breakSpec func(op *spec.Operation)
-	}{
-		{"a partial path slot", func(op *spec.Operation) { op.Path = "/docs/x{id}" }},
-		{"a reserved header name in its header list", func(op *spec.Operation) {
+// specFaults are the ways a scenario edits a validated model by hand, so that it breaks one rule of the spec.
+func specFaults() map[string]func(op *spec.Operation) {
+	return map[string]func(op *spec.Operation){
+		"a partial path slot": func(op *spec.Operation) { op.Path = "/docs/x{id}" },
+		"a reserved header name in its header list": func(op *spec.Operation) {
 			op.Headers = map[string]string{"Authorization": "Bearer other"}
-		}},
-		{"a pointer that does not start with a slash", func(op *spec.Operation) { op.Response.Items = "items" }},
-	}
-	for _, field := range faults {
-		t.Run(field.name, func(t *testing.T) {
-			t.Parallel()
-
-			base := rebindDoc(t, wireWikiDoc)
-			model := *base
-			ops := append([]spec.Operation(nil), base.Operations...)
-			field.breakSpec(&ops[0])
-			model.Operations = ops
-			rebindTransport := rebindReplies(rebindJSON(200, "{}"))
-			eng, err := engine.New(&model, rebindSource(t), wirePorts(&rebindClock{}, rebindTransport))
-			if _, ok := errors.AsType[*spec.InvalidError](err); !ok {
-				t.Fatalf("err = %v, want the spec refusal", err)
-			}
-			if eng != nil {
-				t.Fatal("an engine was returned for a model that breaks a spec rule")
-			}
-			if n := len(rebindTransport.seen()); n != 0 {
-				t.Fatalf("the refused model sent %d requests, want 0", n)
-			}
-		})
+		},
+		"a pointer that does not start with a slash": func(op *spec.Operation) { op.Response.Items = "items" },
 	}
 }
 
-// TestConstructionCollectionsReadNeedsTheListCollectionsRole reads the collections of a spec that gives no operation the
-// list-collections role.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/construction-and-gateway.feature: A collections read refuses a spec that gives no operation the list-collections role
-func TestConstructionCollectionsReadNeedsTheListCollectionsRole(t *testing.T) {
-	t.Parallel()
-
-	doc := wireReplace(t, wireWikiDoc, "    role: list-collections\n", "")
-	s := rebindDoc(t, doc)
-	rebindTransport := rebindReplies(rebindJSON(200, `{"items":[]}`))
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	_, err := eng.ListCollections(context.Background())
-	if !errors.Is(err, domain.ErrUnsupportedOperation) {
-		t.Fatalf("err = %v, want ErrUnsupportedOperation", err)
+// editedModel returns a copy of the validated model of the document with its first operation edited.
+func editedModel(doc string, edit func(*spec.Operation)) (*spec.Spec, error) {
+	base, err := rebindDoc(doc)
+	if err != nil {
+		return nil, err
 	}
-	if n := len(rebindTransport.seen()); n != 0 {
-		t.Fatalf("the unsupported read sent %d requests, want 0", n)
-	}
+	model := *base
+	ops := append([]spec.Operation(nil), base.Operations...)
+	edit(&ops[0])
+	model.Operations = ops
+	return &model, nil
 }
 
-// TestConstructionListCollectionsReturnsIDAndName reads the collections of a spec that holds the list-collections role. The
-// read returns each collection with its ID and its name, and no other field.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/construction-and-gateway.feature: A collections read returns the ID and name of each collection
-func TestConstructionListCollectionsReturnsIDAndName(t *testing.T) {
-	t.Parallel()
+// addFaultyBuild keeps a build of the edited model of the document.
+func (w *world) addFaultyBuild(name, doc string, edit func(*spec.Operation)) error {
+	model, err := editedModel(doc, edit)
+	if err != nil {
+		return err
+	}
+	_, err = w.addBuild(name, model)
+	return err
+}
 
-	s := rebindDoc(t, wireWikiDoc+wireGatewayOps)
-	rt := rebindReplies(rebindJSON(200, `{"items":[`+
+func (w *world) aHandBuiltModelWithASpecFault(fault string) error {
+	return w.addFaultyBuild(fault, wireWikiDoc, specFaults()[fault])
+}
+
+// wikiCall keeps a call of the operation over the document, which lists no documents unless the replies say otherwise.
+func (w *world) wikiCall(doc string, op contract.OperationID, args map[string]any) (*call, error) {
+	return w.add(doc, op, args, rebindJSON(200, `{"items":[],"next_cursor":null}`))
+}
+
+func (w *world) basicAuthWithBothPorts() error {
+	doc, err := wireReplace(wireWikiDoc, wireBearerAuth, wireBasicAuth)
+	if err != nil {
+		return err
+	}
+	model, err := rebindDoc(doc)
+	if err != nil {
+		return err
+	}
+	ref, err := contract.NewIdentityRef(wireIdentityName)
+	if err != nil {
+		return err
+	}
+	source, err := rebindSource()
+	if err != nil {
+		return err
+	}
+	transport := rebindReplies(rebindJSON(200, `{"items":[],"next_cursor":null}`))
+	clock := &rebindClock{}
+	eng, err := engine.New(model, source.WithIdentity(ref), wirePorts(clock, transport))
+	if err != nil {
+		return fmt.Errorf("engine.New: %w", err)
+	}
+	w.calls = append(w.calls, &call{name: "basic", eng: eng, op: wireList, transport: transport, clock: clock})
+	return nil
+}
+
+// sentHeader returns the header of the first request of a call that succeeded.
+func sentHeader(c *call, name string) (string, error) {
+	seen := c.transport.seen()
+	if len(seen) == 0 {
+		return "", errors.New("the call sent no request")
+	}
+	return seen[0].header.Get(name), nil
+}
+
+// headerIs checks the header of the first request of every call.
+func (w *world) headerIs(name, want string) error {
+	return w.succeeded(func(c *call) error {
+		got, err := sentHeader(c, name)
+		if err != nil {
+			return err
+		}
+		if got != want {
+			return fmt.Errorf("%s = %q, want %q", name, got, want)
+		}
+		return nil
+	})
+}
+
+func (w *world) theHeaderHoldsIdentityAndKey() error {
+	return w.headerIs("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(rebindIdentity+":"+rebindKey)))
+}
+
+func (w *world) headerAuth() error {
+	doc, err := wireReplace(wireWikiDoc, wireBearerAuth,
+		"auth:\n  type: header\n  credential_env: EXAMPLE_WIKI_API_KEY\n  header_name: X-Example-Key")
+	if err != nil {
+		return err
+	}
+	_, err = w.wikiCall(doc, wireList, nil)
+	return err
+}
+
+func (w *world) theKeyIsInTheDeclaredHeader() error {
+	if err := w.headerIs("X-Example-Key", rebindKey); err != nil {
+		return err
+	}
+	// Header authentication sends no authorization header.
+	return w.headerIs("Authorization", "")
+}
+
+func (w *world) aSpecWithTheTimeLimit(limit string) error {
+	from, to := "timeout_seconds: 20", "timeout_seconds: 10"
+	if limit == "no time limit" {
+		from, to = "limits:\n  timeout_seconds: 20\n", "limits:\n"
+	}
+	doc, err := wireReplace(wireWikiDoc, from, to)
+	if err != nil {
+		return err
+	}
+	_, err = w.wikiCall(doc, wireList, nil)
+	return err
+}
+
+func (w *world) theRequestRunsUnderTheLimit(seconds int) error {
+	return w.succeeded(func(c *call) error {
+		limits := c.clock.recordedLimits()
+		if len(limits) == 0 {
+			return errors.New("the request ran under no time limit")
+		}
+		for _, d := range limits {
+			if int(d.Seconds()) != seconds {
+				return fmt.Errorf("time limit = %v, want %d seconds", d, seconds)
+			}
+		}
+		return nil
+	})
+}
+
+func (w *world) aSpecWithNoListCollections() error {
+	doc, err := wireReplace(wireWikiDoc, "    role: list-collections\n", "")
+	if err != nil {
+		return err
+	}
+	_, err = w.add(doc, "list-collections", nil, rebindJSON(200, `{"items":[]}`))
+	return err
+}
+
+func (w *world) listsTheCollections(ctx context.Context) error {
+	return w.run(func(c *call) { c.collections, c.err = c.eng.ListCollections(ctx) })
+}
+
+// aCollectionsList keeps a collections read over the document that answers with the reply.
+func (w *world) aCollectionsList(doc string, reply rebindReply) error {
+	_, err := w.add(doc, "list-collections", nil, reply)
+	return err
+}
+
+func (w *world) aSpecWithTheGatewayRoles() error {
+	return w.aCollectionsList(wireWikiDoc+wireGatewayOps, rebindJSON(200, `{"items":[`+
 		`{"id":"col-1","name":"Handbook"},`+
 		`{"id":"col-2","name":"Archive"}`+
 		`]}`))
-	eng := rebindEngine(t, s, rt, &rebindClock{})
-	cols, err := eng.ListCollections(context.Background())
+}
+
+func (w *world) theCollectionsHoldIDAndName() error {
+	want := []contract.Collection{{ID: "col-1", Name: "Handbook"}, {ID: "col-2", Name: "Archive"}}
+	if n := reflect.TypeFor[contract.Collection]().NumField(); n != 2 {
+		return fmt.Errorf("contract.Collection has %d fields, want only the ID and the name", n)
+	}
+	return w.succeeded(func(c *call) error {
+		if !reflect.DeepEqual(c.collections, want) {
+			return fmt.Errorf("collections = %+v, want the ID and name of each collection %+v", c.collections, want)
+		}
+		return nil
+	})
+}
+
+func (w *world) aListWithAFailedReply() error {
+	return w.aCollectionsList(wireWikiDoc, rebindJSON(500, `{"message":"boom"}`))
+}
+
+func (w *world) theReplyErrorAndNoCollections() error {
+	return w.each(func(c *call) error {
+		if c.collections != nil {
+			return fmt.Errorf("collections = %v, want none", c.collections)
+		}
+		return failed(c, contract.ErrUpstreamFailure)
+	})
+}
+
+func (w *world) aListWithItemsThatAreNotAList() error {
+	return w.aCollectionsList(wireWikiDoc, rebindJSON(200, `{"items":{"id":"col-1","name":"Handbook"}}`))
+}
+
+func (w *world) theExampleSpec() error {
+	_, err := w.add(wireWikiDoc, wireList, nil, rebindJSON(200, "{}"))
+	return err
+}
+
+func (w *world) readsAnUndeclaredOperation(ctx context.Context) error {
+	for _, c := range w.calls {
+		c.op = wireUnknown
+	}
+	return w.runsTheRead(ctx)
+}
+
+func (w *world) aSpecWithAWriteOperation() error {
+	made, err := w.add(wireWikiDoc, wireCreate, map[string]any{"title": "First document"}, rebindJSON(201, `{"id":"doc-2"}`))
 	if err != nil {
-		t.Fatalf("ListCollections: %v", err)
+		return err
 	}
-	want := []domain.Collection{{ID: "col-1", Name: "Handbook"}, {ID: "col-2", Name: "Archive"}}
-	if !reflect.DeepEqual(cols, want) {
-		t.Fatalf("collections = %+v, want the ID and name of each collection %+v", cols, want)
+	if !strings.Contains(wireWikiDoc, "access: write") {
+		return errors.New("the example spec declares no write operation")
 	}
-	if n := reflect.TypeFor[domain.Collection]().NumField(); n != 2 {
-		t.Fatalf("domain.Collection has %d fields, want only the ID and the name", n)
-	}
+	made.wantErr = contract.ErrWrongOperationClass
+	return nil
 }
 
-// TestConstructionCollectionsReadReturnsTheFailedReplyError reads the collections when the source answers 500.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/construction-and-gateway.feature: A collections read fails with the read's error when the source reply fails
-func TestConstructionCollectionsReadReturnsTheFailedReplyError(t *testing.T) {
-	t.Parallel()
-
-	s := rebindDoc(t, wireWikiDoc)
-	rt := rebindReplies(rebindJSON(500, `{"message":"boom"}`))
-	eng := rebindEngine(t, s, rt, &rebindClock{})
-	cols, err := eng.ListCollections(context.Background())
-	if !errors.Is(err, domain.ErrUpstreamFailure) {
-		t.Fatalf("err = %v, want the upstream failure of the reply", err)
-	}
-	if cols != nil {
-		t.Fatalf("collections = %v, want none", cols)
-	}
-}
-
-// TestConstructionCollectionsReadRefusesItemsThatAreNotAList replies with an object where the list of items belongs.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/construction-and-gateway.feature: A collections read refuses a reply whose items are not a list
-func TestConstructionCollectionsReadRefusesItemsThatAreNotAList(t *testing.T) {
-	t.Parallel()
-
-	s := rebindDoc(t, wireWikiDoc)
-	rt := rebindReplies(rebindJSON(200, `{"items":{"id":"col-1","name":"Handbook"}}`))
-	eng := rebindEngine(t, s, rt, &rebindClock{})
-	_, err := eng.ListCollections(context.Background())
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
-		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
-	}
-}
-
-// TestConstructionUndeclaredOperationIsUnsupported reads an operation id that the spec does not declare.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/construction-and-gateway.feature: A read of an operation the spec does not declare is unsupported and sends no request
-func TestConstructionUndeclaredOperationIsUnsupported(t *testing.T) {
-	t.Parallel()
-
-	s := rebindDoc(t, wireWikiDoc)
-	rebindTransport := rebindReplies(rebindJSON(200, "{}"))
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	_, err := eng.Read(context.Background(), "example-wiki.docs.unknown", domain.NewArgs(nil))
-	if !errors.Is(err, domain.ErrUnsupportedOperation) {
-		t.Fatalf("err = %v, want ErrUnsupportedOperation", err)
-	}
-	if n := len(rebindTransport.seen()); n != 0 {
-		t.Fatalf("the unsupported read sent %d requests, want 0", n)
-	}
-}
-
-// TestConstructionReadPathRefusesAWriteOperation runs a write operation through the read path.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/construction-and-gateway.feature: The read path refuses a write operation and sends no request
-func TestConstructionReadPathRefusesAWriteOperation(t *testing.T) {
-	t.Parallel()
-
-	s := rebindDoc(t, wireWikiDoc)
-	rebindTransport := rebindReplies(rebindJSON(201, `{"id":"doc-2"}`))
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	_, err := eng.Read(context.Background(), "example-wiki.docs.create", domain.NewArgs(map[string]any{"title": "First document"}))
-	if !errors.Is(err, domain.ErrWrongOperationClass) {
-		t.Fatalf("err = %v, want ErrWrongOperationClass", err)
-	}
-	if n := len(rebindTransport.seen()); n != 0 {
-		t.Fatalf("the refused write sent %d requests, want 0", n)
-	}
-}
-
-// TestConstructionReadNeedingAnUnservedConverterIsUnsupported reads an operation whose field names the HTML converter,
-// which the engine does not serve yet.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/construction-and-gateway.feature: A read that needs a converter the engine does not serve fails before any request
-func TestConstructionReadNeedingAnUnservedConverterIsUnsupported(t *testing.T) {
-	t.Parallel()
-
-	s := rebindDoc(t, wireWikiDoc)
-	rebindTransport := rebindReplies(rebindJSON(200, "{}"))
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	_, err := eng.Read(context.Background(), "example-wiki.docs.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
-	if !errors.Is(err, domain.ErrUnsupportedOperation) {
-		t.Fatalf("err = %v, want ErrUnsupportedOperation", err)
-	}
-	if n := len(rebindTransport.seen()); n != 0 {
-		t.Fatalf("the unsupported read sent %d requests, want 0", n)
-	}
-}
-
-// mustIdentityRef returns the identity name of a test, and fails the test when the name is refused.
-func mustIdentityRef(t *testing.T, name string) domain.IdentityRef {
-	t.Helper()
-	ref, err := domain.NewIdentityRef(name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return ref
+func (w *world) aReadWithAnUnservedConverter() error {
+	_, err := w.add(wireWikiDoc, wireGet, map[string]any{"id": "doc-1"}, rebindJSON(200, "{}"))
+	return err
 }

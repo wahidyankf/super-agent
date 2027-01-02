@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // adfYAML is a read and a write whose replies hold ADF documents, mapped with
@@ -119,7 +119,7 @@ func TestAnADFReadMapsTheDocumentToMarkdown(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, adfYAML))
 	stub.Script("GET", "/v1/docs/doc-1", page(adfDocBody("Hello", "Hi")))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.adf", domain.NewArgs(map[string]any{"id": "doc-1"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.adf", contract.NewArgs(map[string]any{"id": "doc-1"}))
 	if err != nil {
 		t.Fatalf("Read() error = %v, want nil", err)
 	}
@@ -130,7 +130,7 @@ func TestAnADFReadMapsTheDocumentToMarkdown(t *testing.T) {
 	if !ok {
 		t.Fatal("meta is missing")
 	}
-	metaRec, ok := meta.(domain.Record)
+	metaRec, ok := meta.(contract.Record)
 	if !ok {
 		t.Fatalf("meta = %#v, want a record", meta)
 	}
@@ -149,7 +149,7 @@ func TestAnADFWriteMapsTheDocumentToMarkdown(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, adfYAML))
 	stub.Script("POST", "/v1/docs/doc-1/revise", page(`{"id":"doc-1","body":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Revised"}]}]}}`))
-	rec, err := eng.Write(context.Background(), "example-wiki.docs.adfrevise", domain.NewArgs(map[string]any{"id": "doc-1", "title": "Second title"}))
+	rec, err := eng.Write(context.Background(), "example-wiki.docs.adfrevise", contract.NewArgs(map[string]any{"id": "doc-1", "title": "Second title"}))
 	if err != nil {
 		t.Fatalf("Write() error = %v, want nil", err)
 	}
@@ -165,7 +165,7 @@ func TestAnADFMissingFieldMapsToNull(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, adfYAML))
 	stub.Script("GET", "/v1/docs/doc-1", page(`{"title":"First document"}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.adf", domain.NewArgs(map[string]any{"id": "doc-1"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.adf", contract.NewArgs(map[string]any{"id": "doc-1"}))
 	if err != nil {
 		t.Fatalf("Read() error = %v, want nil", err)
 	}
@@ -181,8 +181,8 @@ func TestAnADFNonDocumentFailsUnexpected(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, adfYAML))
 	stub.Script("GET", "/v1/docs/doc-1", page(`{"title":"First document","body":7}`))
-	_, err := eng.Read(context.Background(), "example-wiki.docs.adf", domain.NewArgs(map[string]any{"id": "doc-1"}))
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
+	_, err := eng.Read(context.Background(), "example-wiki.docs.adf", contract.NewArgs(map[string]any{"id": "doc-1"}))
+	if !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 }

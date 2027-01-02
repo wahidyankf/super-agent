@@ -101,7 +101,7 @@ Feature: Outline attachments
     Then the value "synthetic-outline-key" never appears in the standard output, the standard error, or the output folder
 
   # Behaviour: CLI-576
-  # Exemption(e2e): the built binary cannot reach the in-process storage host; alternative-proof: the unit and integration suites run this scenario, and TestDownloadFollowsOneRedirectToAnotherHostWithNoCredential (unit) and TestDownloadFetchesTheStorageHostOverARealLoopbackSocket (integration) check the same rule.
+  # Exemption(e2e): the built binary cannot reach the in-process storage host; alternative-proof: retriever-cli:test:integration TestIntegrationBehaviours, retriever-cli:test:unit TestUnitBehaviours, retriever-cli:test:unit TestDownloadFollowsOneRedirectToAnotherHostWithNoCredential, retriever-cli:test:integration TestDownloadFetchesTheStorageHostOverARealLoopbackSocket
   @e2e-exempt
   Scenario: A download follows one redirect to another host, writes the bytes, and sends no credential to that host
     Given the stub Outline server redirects "attachments.redirect" to "https://storage.example.test/files/synthetic.txt?signature=synthetic-signature"
@@ -127,7 +127,7 @@ Feature: Outline attachments
     And the value "synthetic-signature" never appears in the standard output, the standard error, or the output folder
 
   # Behaviour: CLI-578
-  # Exemption(e2e): the built binary cannot reach the in-process storage host; alternative-proof: the unit and integration suites run this scenario, and TestDownloadMapsAFailedStorageReplyToItsOwnCode checks the same code.
+  # Exemption(e2e): the built binary cannot reach the in-process storage host; alternative-proof: retriever-cli:test:integration TestIntegrationBehaviours, retriever-cli:test:unit TestUnitBehaviours, retriever-cli:test:unit TestDownloadMapsAFailedStorageReplyToItsOwnCode
   @e2e-exempt
   Scenario: A storage address that redirects again is refused with its own text and writes no file
     Given the stub Outline server redirects "attachments.redirect" to "https://storage.example.test/files/synthetic.txt?signature=synthetic-signature"
@@ -140,7 +140,7 @@ Feature: Outline attachments
     And the value "synthetic-signature" never appears in the standard output, the standard error, or the output folder
 
   # Behaviour: CLI-579
-  # Exemption(e2e): the built binary cannot reach the in-process storage host; alternative-proof: the unit and integration suites run this scenario, and TestDownloadMapsAFailedStorageReplyToItsOwnCode checks the same code.
+  # Exemption(e2e): the built binary cannot reach the in-process storage host; alternative-proof: retriever-cli:test:integration TestIntegrationBehaviours, retriever-cli:test:unit TestUnitBehaviours, retriever-cli:test:unit TestDownloadMapsAFailedStorageReplyToItsOwnCode
   @e2e-exempt
   Scenario: A storage address that answers with a status other than 2xx is refused with its own text and writes no file
     Given the stub Outline server redirects "attachments.redirect" to "https://storage.example.test/files/synthetic.txt?signature=synthetic-signature"
@@ -153,7 +153,7 @@ Feature: Outline attachments
     And the value "synthetic-signature" never appears in the standard output, the standard error, or the output folder
 
   # Behaviour: CLI-580
-  # Exemption(e2e): the built binary cannot reach the in-process storage host; alternative-proof: the unit and integration suites run this scenario, and TestDownloadMapsAFailedStorageReplyToItsOwnCode checks the same code.
+  # Exemption(e2e): the built binary cannot reach the in-process storage host; alternative-proof: retriever-cli:test:integration TestIntegrationBehaviours, retriever-cli:test:unit TestUnitBehaviours, retriever-cli:test:unit TestDownloadMapsAFailedStorageReplyToItsOwnCode
   @e2e-exempt
   Scenario: A storage file over the attachment limit is refused with its own text and writes no file
     Given the stub Outline server redirects "attachments.redirect" to "https://storage.example.test/files/synthetic.txt?signature=synthetic-signature"
@@ -166,7 +166,7 @@ Feature: Outline attachments
     And the value "synthetic-signature" never appears in the standard output, the standard error, or the output folder
 
   # Behaviour: CLI-581
-  # Exemption(e2e): the built binary cannot reach the in-process storage host; alternative-proof: the unit and integration suites run this scenario, and it is the only check of the JSON reason code; TestOutlineAttachmentsGetReportsAFailedStorageDownload checks the text mode.
+  # Exemption(e2e): the built binary cannot reach the in-process storage host; alternative-proof: retriever-cli:test:integration TestIntegrationBehaviours, retriever-cli:test:unit TestUnitBehaviours, retriever-cli:test:unit TestOutlineAttachmentsGetReportsAFailedStorageDownload
   @e2e-exempt
   Scenario: A failed storage download reports its code in JSON output and never shows the signed address
     Given the stub Outline server redirects "attachments.redirect" to "https://storage.example.test/files/synthetic.txt?signature=synthetic-signature"

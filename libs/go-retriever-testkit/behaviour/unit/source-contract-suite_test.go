@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/sourcecontract"
 )
 
@@ -34,7 +36,7 @@ type defectiveGateway struct {
 	sourcecontract.Gateway
 }
 
-func (g defectiveGateway) ListCollections(ctx context.Context) ([]domain.Collection, error) {
+func (g defectiveGateway) ListCollections(ctx context.Context) ([]contract.Collection, error) {
 	cs, err := g.Gateway.ListCollections(ctx)
 	if err != nil || len(cs) == 0 {
 		return cs, err
@@ -46,117 +48,180 @@ func defectiveReferenceGateway(w sourcecontract.Wiring) ports.SourceGateway { //
 	return defectiveGateway{Gateway: sourcecontract.NewFake(w)}
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/source-contract-suite.feature: The reference fake gateway passes the whole source contract suite
-func TestReferenceFakePassesWholeSourceContractSuite(t *testing.T) {
-	t.Parallel()
+// contractState is the gateway a scenario runs, and what its calls or its checks returned.
+type contractState struct {
+	gateway sourcecontract.Gateway
+	record  contract.Record
+	err     error
+	passed  bool
+	// built counts the gateways the whole suite asked for, so a suite that ran no check is seen.
+	built      atomic.Int64
+	defective  func(sourcecontract.Wiring) ports.SourceGateway
+	reports    []string
+	checks     int
+	shown      any
+	nested     contract.Record
+	collection string
+}
 
-	sourcecontract.Run(t, func(_ *testing.T, w sourcecontract.Wiring) ports.SourceGateway {
-		return referenceGateway(w)
+// referenceFake gives the scenario the reference fake over the standard dataset.
+func (w *world) referenceFake() {
+	w.contract.gateway = sourcecontract.NewFake(sourcecontract.Wiring{
+		Dataset: sourcecontract.StandardDataset(), Fault: sourcecontract.FaultNone,
 	})
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/source-contract-suite.feature: A read of an operation that the fake does not serve is refused
-func TestReadOfUnservedOperationIsRefused(t *testing.T) {
-	t.Parallel()
-
-	gw := sourcecontract.NewFake(sourcecontract.Wiring{Dataset: sourcecontract.StandardDataset(), Fault: sourcecontract.FaultNone})
-	rec, err := gw.Read(context.Background(), domain.OperationID("users.list"), domain.NewArgs(nil))
-	if !errors.Is(err, domain.ErrUnsupportedOperation) {
-		t.Fatalf("error = %v, want unsupported operation", err)
-	}
-	if rec.IsList() || len(rec.Fields()) > 0 {
-		t.Fatalf("the refused read returned a reply: %+v", rec)
-	}
+// registerContractSteps binds the steps of the shared source contract suite.
+func (w *world) registerContractSteps(bind *bddsuite.Binder) {
+	bind.Given(`^the reference fake gateway$`, w.referenceFake)
+	bind.Given(`^the reference fake gateway with the documents of two collections$`, w.referenceFake)
+	bind.Given(`^a gateway with one defect in a check$`, func() { w.contract.defective = defectiveReferenceGateway })
+	bind.Given(`^a record with a nested record and a list of fields$`, w.aNestedRecord)
+	bind.When(`^the suite runs against the fake gateway$`, w.theContractSuiteRuns)
+	bind.When(`^the suite runs against that gateway$`, func() error { return w.runsEachCheck(w.contract.defective) })
+	bind.When(`^each check of the suite runs on its own against the fake gateway$`, func() error {
+		return w.runsEachCheck(referenceGateway)
+	})
+	bind.When(`^the caller reads an operation that the fake does not serve$`, func() {
+		w.readsOperation("users.list", contract.NewArgs(nil))
+	})
+	bind.When(`^the caller reads the documents of the collection "([^"]*)"$`, func(collection string) {
+		w.readsOperation(contract.OpCollectionsDocuments, contract.NewArgs(map[string]any{"collectionId": collection}))
+	})
+	bind.When(`^the caller reads the documents of one collection$`, w.readsOneCollection)
+	bind.When(`^the caller shows the record as a value$`, func() { w.contract.shown = sourcecontract.PlainValue(w.contract.nested) })
+	w.registerContractThens(bind)
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/source-contract-suite.feature: The documents of an unknown collection report collection not found
-func TestDocumentsOfUnknownCollectionReportCollectionNotFound(t *testing.T) {
-	t.Parallel()
-
-	gw := sourcecontract.NewFake(sourcecontract.Wiring{Dataset: sourcecontract.StandardDataset(), Fault: sourcecontract.FaultNone})
-	args := domain.NewArgs(map[string]any{"collectionId": "col-missing"})
-	_, err := gw.Read(context.Background(), domain.OpCollectionsDocuments, args)
-	if !errors.Is(err, domain.ErrCollectionNotFound) {
-		t.Fatalf("error = %v, want collection not found", err)
-	}
-	if err.Error() != "collection not found" {
-		t.Fatalf("error text = %q, want %q", err.Error(), "collection not found")
-	}
+func (w *world) registerContractThens(bind *bddsuite.Binder) {
+	bind.Then(`^every check of the suite passes$`, w.theContractSuitePassed)
+	bind.Then(`^every check passes$`, w.everyCheckPassed)
+	bind.Then(`^the defect is reported once$`, w.theDefectIsReportedOnce)
+	bind.Then(`^the call returns an error and no reply$`, w.refusesWithNoReply)
+	bind.Then(`^the call returns the error "([^"]*)"$`, w.returnsCollectionNotFound)
+	bind.Then(`^only the documents of that collection are returned$`, w.onlyThatCollectionIsReturned)
+	bind.Then(`^the nested record is shown as plain values$`, w.theRecordIsShownAsPlainValues)
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/source-contract-suite.feature: The documents read filters by collection
-func TestDocumentsReadFiltersByCollection(t *testing.T) {
-	t.Parallel()
-
-	gw := sourcecontract.NewFake(sourcecontract.Wiring{Dataset: sourcecontract.StandardDataset(), Fault: sourcecontract.FaultNone})
-	args := domain.NewArgs(map[string]any{"collectionId": "col-tree", "offset": 0, "limit": 50})
-	rec, err := gw.Read(context.Background(), domain.OpDocumentsList, args)
-	if err != nil {
-		t.Fatalf("read: %v", err)
-	}
-	items := rec.Items()
-	if len(items) != 5 {
-		t.Fatalf("the read returned %d documents, want the 5 of col-tree", len(items))
-	}
-	for _, item := range items {
-		if got := item.Str("collectionId"); got != "col-tree" {
-			t.Fatalf("a document of collection %q was returned", got)
-		}
-	}
+// theContractSuiteRuns runs the whole suite in a subtest. Its name starts with the scenario's, so a run that selects
+// the scenario by name selects the checks too.
+func (w *world) theContractSuiteRuns() {
+	name := "The reference fake gateway passes the whole source contract suite: checks"
+	w.contract.passed = w.t.Run(name, func(t *testing.T) {
+		sourcecontract.Run(t, func(_ *testing.T, wiring sourcecontract.Wiring) ports.SourceGateway {
+			w.contract.built.Add(1)
+			return referenceGateway(wiring)
+		})
+	})
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/source-contract-suite.feature: A check that a gateway fails reports its defect once
-func TestCheckThatGatewayFailsReportsItsDefectOnce(t *testing.T) {
-	t.Parallel()
-
-	profile := sourcecontract.OutlineProfile()
-	rec := &recorder{}
-	for _, name := range sourcecontract.CheckNames(profile) {
-		if !sourcecontract.RunCheck(rec, profile, name, defectiveReferenceGateway) {
-			t.Fatalf("the contract has no check named %q", name)
-		}
-	}
-	if len(rec.reports) != 1 {
-		t.Fatalf("the defect was reported %d times: %v", len(rec.reports), rec.reports)
-	}
-}
-
-// @scenario specs/libs/go-retriever-testkit/behaviours/source-contract-suite.feature: Every check of the suite passes the fake gateway when run on its own
-func TestEveryCheckPassesFakeGatewayWhenRunOnItsOwn(t *testing.T) {
-	t.Parallel()
-
+// runsEachCheck runs each check of the Outline profile on its own over the gateway, and keeps what the checks report.
+func (w *world) runsEachCheck(gateway func(sourcecontract.Wiring) ports.SourceGateway) error {
 	profile := sourcecontract.OutlineProfile()
 	names := sourcecontract.CheckNames(profile)
 	if len(names) == 0 {
-		t.Fatal("the contract has no checks")
+		return errors.New("the contract has no checks")
 	}
+	rec := &recorder{reports: nil}
 	for _, name := range names {
-		rec := &recorder{}
-		if !sourcecontract.RunCheck(rec, profile, name, referenceGateway) {
-			t.Fatalf("the contract has no check named %q", name)
+		if !sourcecontract.RunCheck(rec, profile, name, gateway) {
+			return fmt.Errorf("the contract has no check named %q", name)
 		}
-		if len(rec.reports) != 0 {
-			t.Fatalf("check %q failed on the fake: %v", name, rec.reports)
-		}
+		w.contract.checks++
 	}
+	w.contract.reports = rec.reports
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/source-contract-suite.feature: A nested record is shown as plain values
-func TestNestedRecordIsShownAsPlainValues(t *testing.T) {
-	t.Parallel()
+// readsOperation reads one operation of the gateway.
+func (w *world) readsOperation(operation contract.OperationID, args contract.Args) {
+	w.contract.record, w.contract.err = w.contract.gateway.Read(context.Background(), operation, args)
+}
 
-	rec := domain.NewRecord(
-		domain.Field{Name: "outer", Value: domain.NewRecord(domain.Field{Name: "inner", Value: "x"})},
-		domain.Field{Name: "list", Value: domain.NewList([]domain.Record{
-			domain.NewRecord(domain.Field{Name: "id", Value: "a"}),
+func (w *world) readsOneCollection() {
+	w.contract.collection = "col-tree"
+	w.readsOperation(contract.OpDocumentsList, contract.NewArgs(map[string]any{
+		"collectionId": w.contract.collection, "offset": 0, "limit": 50,
+	}))
+}
+
+func (w *world) aNestedRecord() {
+	w.contract.nested = contract.NewRecord(
+		contract.Field{Name: "outer", Value: contract.NewRecord(contract.Field{Name: "inner", Value: "x"})},
+		contract.Field{Name: "list", Value: contract.NewList([]contract.Record{
+			contract.NewRecord(contract.Field{Name: "id", Value: "a"}),
 		})},
 	)
-	got, err := json.Marshal(sourcecontract.PlainValue(rec))
+}
+
+func (w *world) theContractSuitePassed() error {
+	if w.contract.built.Load() == 0 {
+		return errors.New("no check of the suite ran")
+	}
+	if !w.contract.passed {
+		return errors.New("a check of the suite failed on the fake")
+	}
+	return nil
+}
+
+func (w *world) everyCheckPassed() error {
+	if w.contract.checks == 0 || len(w.contract.reports) != 0 {
+		return fmt.Errorf("%d checks ran and reported %v on the fake", w.contract.checks, w.contract.reports)
+	}
+	return nil
+}
+
+func (w *world) theDefectIsReportedOnce() error {
+	if len(w.contract.reports) != 1 {
+		return fmt.Errorf("the defect was reported %d times: %v", len(w.contract.reports), w.contract.reports)
+	}
+	return nil
+}
+
+func (w *world) refusesWithNoReply() error {
+	if !errors.Is(w.contract.err, contract.ErrUnsupportedOperation) {
+		return fmt.Errorf("error = %s, want unsupported operation", errorText(w.contract.err))
+	}
+	if w.contract.record.IsList() || len(w.contract.record.Fields()) > 0 {
+		return fmt.Errorf("the refused read returned a reply: %+v", w.contract.record)
+	}
+	return nil
+}
+
+func (w *world) returnsCollectionNotFound(text string) error {
+	if !errors.Is(w.contract.err, contract.ErrCollectionNotFound) {
+		return fmt.Errorf("error = %s, want collection not found", errorText(w.contract.err))
+	}
+	if w.contract.err.Error() != text {
+		return fmt.Errorf("error text = %q, want %q", w.contract.err.Error(), text)
+	}
+	return nil
+}
+
+func (w *world) onlyThatCollectionIsReturned() error {
+	if w.contract.err != nil {
+		return fmt.Errorf("read: %w", w.contract.err)
+	}
+	items := w.contract.record.Items()
+	if len(items) != 5 {
+		return fmt.Errorf("the read returned %d documents, want the 5 of %s", len(items), w.contract.collection)
+	}
+	for _, item := range items {
+		if got := item.Str("collectionId"); got != w.contract.collection {
+			return fmt.Errorf("a document of collection %q was returned", got)
+		}
+	}
+	return nil
+}
+
+func (w *world) theRecordIsShownAsPlainValues() error {
+	got, err := json.Marshal(w.contract.shown)
 	if err != nil {
-		t.Fatalf("encode the plain value: %v", err)
+		return fmt.Errorf("encode the plain value: %w", err)
 	}
-	want := `{"list":[{"id":"a"}],"outer":{"inner":"x"}}`
+	const want = `{"list":[{"id":"a"}],"outer":{"inner":"x"}}`
 	if string(got) != want {
-		t.Fatalf("plain value = %s, want %s", got, want)
+		return fmt.Errorf("plain value = %s, want %s", got, want)
 	}
+	return nil
 }

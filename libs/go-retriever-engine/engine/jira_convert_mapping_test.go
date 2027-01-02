@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // jiraYAML is a read whose reply holds Jira timestamps, due dates, and summaries, mapped with the Jira text
@@ -69,7 +69,7 @@ func TestAJiraReadMapsTimeDateAndTitle(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, jiraYAML))
 	stub.Script("GET", "/v1/issues/doc-1", page(`{"fields":{"updated":"2026-11-02T09:15:00.000+0700","duedate":"2026-12-01","summary":"First issue","notes":"a note"}}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"id": "doc-1"}))
 	if err != nil {
 		t.Fatalf("Read() error = %v, want nil", err)
 	}
@@ -86,7 +86,7 @@ func TestAJiraReadMapsTimeDateAndTitle(t *testing.T) {
 	if !ok {
 		t.Fatal("meta is missing")
 	}
-	metaRec, ok := meta.(domain.Record)
+	metaRec, ok := meta.(contract.Record)
 	if !ok {
 		t.Fatalf("meta = %#v, want a record", meta)
 	}
@@ -105,7 +105,7 @@ func TestAJiraTitleStripsABidiOverride(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, jiraYAML))
 	stub.Script("GET", "/v1/issues/doc-1", page(`{"fields":{"updated":"2026-11-02T09:15:00.000+0700","duedate":"2026-12-01","summary":"a\u202eb"}}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"id": "doc-1"}))
 	if err != nil {
 		t.Fatalf("Read() error = %v, want nil", err)
 	}
@@ -121,7 +121,7 @@ func TestAJiraBadDateMapsToEmptyWithTheFieldPresent(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, jiraYAML))
 	stub.Script("GET", "/v1/issues/doc-1", page(`{"fields":{"updated":"yesterday","duedate":"2026","summary":"First issue"}}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"id": "doc-1"}))
 	if err != nil {
 		t.Fatalf("Read() error = %v, want nil", err)
 	}

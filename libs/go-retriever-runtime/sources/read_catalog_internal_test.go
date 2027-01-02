@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestReadRefusesAnOperationOutsideTheCatalog checks that an operation the catalog does not hold is refused before any
@@ -16,9 +16,9 @@ func TestReadRefusesAnOperationOutsideTheCatalog(t *testing.T) {
 	reader := &fakeReader{reply: docObject()}
 	svc, res := readService(t, reader)
 
-	_, err := Read(context.Background(), svc, domain.OperationID("apiKeys.create"), nil, nil)
+	_, err := Read(context.Background(), svc, contract.OperationID("apiKeys.create"), nil, nil)
 
-	if !errors.Is(err, domain.ErrUnsupportedOperation) {
+	if !errors.Is(err, contract.ErrUnsupportedOperation) {
 		t.Fatalf("error = %v, want ErrUnsupportedOperation", err)
 	}
 	if len(res.asked) != 0 || len(reader.ops) != 0 {

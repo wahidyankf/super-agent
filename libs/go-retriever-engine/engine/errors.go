@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // ErrNetworkRefused reports a source address that the engine never dials: an IP literal, a local name, or an address
@@ -42,39 +42,39 @@ type errorReason struct {
 // command line, so one error has one code on every surface.
 func reasons() []errorReason {
 	return []errorReason{
-		{domain.ErrTimedOut, "timed_out"},
+		{contract.ErrTimedOut, "timed_out"},
 		{context.DeadlineExceeded, "timed_out"},
-		{domain.ErrRedirected, "redirected"},
-		{domain.ErrReplyTooLarge, "reply_too_large"},
-		{domain.ErrUnexpectedResponse, "unexpected_response"},
+		{contract.ErrRedirected, "redirected"},
+		{contract.ErrReplyTooLarge, "reply_too_large"},
+		{contract.ErrUnexpectedResponse, "unexpected_response"},
 		{ErrInvalidHeader, "invalid_header"},
 		{ErrBodyLimit, "body_limit"},
 		{ErrNotConfigured, "not_configured"},
-		{domain.ErrKeyRejected, "key_rejected"},
-		{domain.ErrAccessDenied, "access_denied"},
-		{domain.ErrSourceRateLimited, "rate_limited"},
-		{domain.ErrRetryAfterTooLong, "retry_after_too_long"},
-		{domain.ErrNotFound, "not_found"},
-		{domain.ErrBadRequest, "bad_request"},
-		{domain.ErrUpstreamFailure, "upstream_failure"},
-		{domain.ErrUnreachable, "unreachable"},
-		{domain.ErrDocumentConflict, "document_conflict"},
-		{domain.ErrUnresolvedName, "unresolved_name"},
-		{domain.ErrWriteOutcomeUnknown, "write_outcome_unknown"},
-		{domain.ErrOperationUnavailable, "operation_unavailable"},
-		{domain.ErrUnsupportedOperation, "unsupported_operation"},
-		{domain.ErrWrongOperationClass, "wrong_operation_class"},
-		{domain.ErrWrongSourceKind, "wrong_source_kind"},
-		{domain.ErrInvalidEndpoint, "invalid_endpoint"},
-		{domain.ErrInvalidID, "invalid_id"},
-		{domain.ErrInvalidDocumentID, "invalid_document_id"},
-		{domain.ErrInvalidLimit, "invalid_limit"},
-		{domain.ErrInvalidOffset, "invalid_offset"},
-		{domain.ErrInvalidInt, "invalid_number"},
-		{domain.ErrInvalidText, "invalid_text"},
-		{domain.ErrInvalidName, "invalid_name"},
-		{domain.ErrMissingArgument, "missing_argument"},
-		{domain.ErrUnknownArgument, "unknown_argument"},
+		{contract.ErrKeyRejected, "key_rejected"},
+		{contract.ErrAccessDenied, "access_denied"},
+		{contract.ErrSourceRateLimited, "rate_limited"},
+		{contract.ErrRetryAfterTooLong, "retry_after_too_long"},
+		{contract.ErrNotFound, "not_found"},
+		{contract.ErrBadRequest, "bad_request"},
+		{contract.ErrUpstreamFailure, "upstream_failure"},
+		{contract.ErrUnreachable, "unreachable"},
+		{contract.ErrDocumentConflict, "document_conflict"},
+		{contract.ErrUnresolvedName, "unresolved_name"},
+		{contract.ErrWriteOutcomeUnknown, "write_outcome_unknown"},
+		{contract.ErrOperationUnavailable, "operation_unavailable"},
+		{contract.ErrUnsupportedOperation, "unsupported_operation"},
+		{contract.ErrWrongOperationClass, "wrong_operation_class"},
+		{contract.ErrWrongSourceKind, "wrong_source_kind"},
+		{contract.ErrInvalidEndpoint, "invalid_endpoint"},
+		{contract.ErrInvalidID, "invalid_id"},
+		{contract.ErrInvalidDocumentID, "invalid_document_id"},
+		{contract.ErrInvalidLimit, "invalid_limit"},
+		{contract.ErrInvalidOffset, "invalid_offset"},
+		{contract.ErrInvalidInt, "invalid_number"},
+		{contract.ErrInvalidText, "invalid_text"},
+		{contract.ErrInvalidName, "invalid_name"},
+		{contract.ErrMissingArgument, "missing_argument"},
+		{contract.ErrUnknownArgument, "unknown_argument"},
 	}
 }
 
@@ -97,7 +97,7 @@ func ExitStatus(err error) int {
 	if err == nil {
 		return 0
 	}
-	if errors.Is(err, domain.ErrTimedOut) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, domain.ErrSourceRateLimited) {
+	if errors.Is(err, contract.ErrTimedOut) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, contract.ErrSourceRateLimited) {
 		return ExitTimedOut
 	}
 	return ExitFailed

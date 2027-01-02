@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // pluginPin is a well-formed pin: 64 lower-case hex characters.
@@ -67,16 +67,16 @@ func TestPluginBlockRefusesAMisshapedPin(t *testing.T) {
 	mustFailWith(t, withPluginBlock("/opt/plugins/wiki", ""), "source 1 plugin: invalid plugin pin: use 64 lower-case hex characters")
 }
 
-// TestPluginBlockErrorsAreCatalogErrors checks that a plugin failure is a domain.CatalogError carrying the typed rule,
+// TestPluginBlockErrorsAreCatalogErrors checks that a plugin failure is a contract.CatalogError carrying the typed rule,
 // so the CLI reports it with the catalog code.
 func TestPluginBlockErrorsAreCatalogErrors(t *testing.T) {
 	t.Parallel()
 
 	_, err := loadFrom(t, withPluginBlock("plugins/wiki", pluginPin))
-	if _, ok := errors.AsType[domain.CatalogError](err); !ok {
-		t.Fatalf("Load() error = %T, want domain.CatalogError", err)
+	if _, ok := errors.AsType[contract.CatalogError](err); !ok {
+		t.Fatalf("Load() error = %T, want contract.CatalogError", err)
 	}
-	if !errors.Is(err, domain.ErrInvalidPluginPath) {
+	if !errors.Is(err, contract.ErrInvalidPluginPath) {
 		t.Fatalf("Load() error = %v, want ErrInvalidPluginPath", err)
 	}
 }

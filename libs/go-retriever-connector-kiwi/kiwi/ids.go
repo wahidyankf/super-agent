@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // The Kiwi IDs: product-<n> is a collection, plan-<n> a test plan, and case-<n> a test case. The
@@ -52,7 +52,7 @@ const decimalBase = 10
 func parseProductID(raw string) (int, error) {
 	n, ok := parseNumber(raw, productPrefix)
 	if !ok {
-		return 0, domain.ErrInvalidCollectionID
+		return 0, contract.ErrInvalidCollectionID
 	}
 	return n, nil
 }
@@ -61,7 +61,7 @@ func parseProductID(raw string) (int, error) {
 func parsePlanID(raw string) (int, error) {
 	n, ok := parseNumber(raw, planPrefix)
 	if !ok {
-		return 0, domain.ErrInvalidDocumentID
+		return 0, contract.ErrInvalidDocumentID
 	}
 	return n, nil
 }
@@ -70,7 +70,7 @@ func parsePlanID(raw string) (int, error) {
 func parseCaseID(raw string) (int, error) {
 	n, ok := parseNumber(raw, casePrefix)
 	if !ok {
-		return 0, domain.ErrInvalidDocumentID
+		return 0, contract.ErrInvalidDocumentID
 	}
 	return n, nil
 }
@@ -83,7 +83,7 @@ func parseDocumentID(raw string) (docKind, int, error) {
 	if n, ok := parseNumber(raw, casePrefix); ok {
 		return docCase, n, nil
 	}
-	return 0, 0, domain.ErrInvalidDocumentID
+	return 0, 0, contract.ErrInvalidDocumentID
 }
 
 // productID, planID, and caseID form the canonical text of an ID from its number.

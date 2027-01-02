@@ -13,7 +13,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
@@ -42,14 +42,14 @@ func decodeReplyWith(raw []byte, depthCap, nodeCap int) (any, error) {
 	dec.UseNumber()
 	var value any
 	if err := dec.Decode(&value); err != nil {
-		return nil, domain.ErrUnexpectedResponse
+		return nil, contract.ErrUnexpectedResponse
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return nil, domain.ErrUnexpectedResponse
+		return nil, contract.ErrUnexpectedResponse
 	}
 	nodes, deepest := shapeOf(value, 0)
 	if nodes > nodeCap || deepest > depthCap {
-		return nil, domain.ErrUnexpectedResponse
+		return nil, contract.ErrUnexpectedResponse
 	}
 	return value, nil
 }
@@ -142,7 +142,7 @@ func cleanText(s string, budget *int) (string, error) {
 	}
 	out := builder.String()
 	if len(out) > *budget {
-		return "", domain.ErrReplyTooLarge
+		return "", contract.ErrReplyTooLarge
 	}
 	*budget -= len(out)
 	return out, nil
@@ -164,7 +164,7 @@ func scalarOf(v any, budget *int) (any, error) {
 		}
 		return cleanText(typed.String(), budget)
 	default:
-		return nil, domain.ErrUnexpectedResponse
+		return nil, contract.ErrUnexpectedResponse
 	}
 }
 
@@ -190,17 +190,17 @@ func derefPointers(obj map[string]any, f spec.Field) (any, bool) {
 // that holds an object maps one nested record instead, with the same rules for each declared sub-field; a pointer that
 // reaches an object or a list is refused, so a whole object is never copied. The reply tree is dropped after mapping:
 // no value of a record aliases it.
-func mapRecord(fields map[string]spec.Field, obj map[string]any, budget *int, base string) (domain.Record, error) {
+func mapRecord(fields map[string]spec.Field, obj map[string]any, budget *int, base string) (contract.Record, error) {
 	names := sortedKeys(fields)
-	out := make([]domain.Field, 0, len(names))
+	out := make([]contract.Field, 0, len(names))
 	for _, name := range names {
 		value, err := mapField(name, fields[name], obj, budget, base)
 		if err != nil {
-			return domain.Record{}, err
+			return contract.Record{}, err
 		}
-		out = append(out, domain.Field{Name: name, Value: value})
+		out = append(out, contract.Field{Name: name, Value: value})
 	}
-	return domain.NewRecord(out...), nil
+	return contract.NewRecord(out...), nil
 }
 
 // mapField returns the value of one response field of an object: a built ID, a bool map, a nested record, or a
@@ -276,13 +276,13 @@ func stringsValue(raw any, budget *int) (any, error) {
 	}
 	arr, ok := raw.([]any)
 	if !ok {
-		return nil, domain.ErrUnexpectedResponse
+		return nil, contract.ErrUnexpectedResponse
 	}
 	out := make([]any, 0, len(arr))
 	for _, item := range arr {
 		s, ok := item.(string)
 		if !ok {
-			return nil, domain.ErrUnexpectedResponse
+			return nil, contract.ErrUnexpectedResponse
 		}
 		c, err := cleanText(s, budget)
 		if err != nil {
@@ -313,66 +313,66 @@ func hostOf(v any) any {
 // mapObject maps one nested record field to a record, with one value for each declared sub-field, in name order. Each
 // sub-field follows the scalar rules, and its failure names the dotted path, never the value. A pointer that reaches
 // an object or a list is refused, so a whole object is never copied.
-func mapObject(field string, sub map[string]spec.Field, obj map[string]any, budget *int, base string) (domain.Record, error) {
+func mapObject(field string, sub map[string]spec.Field, obj map[string]any, budget *int, base string) (contract.Record, error) {
 	names := sortedKeys(sub)
-	out := make([]domain.Field, 0, len(names))
+	out := make([]contract.Field, 0, len(names))
 	for _, name := range names {
 		subField := sub[name]
 		path := field + "." + name
 		if isBuiltField(subField) {
 			v, err := builtValue(path, subField, obj, base, budget)
 			if err != nil {
-				return domain.Record{}, err
+				return contract.Record{}, err
 			}
-			out = append(out, domain.Field{Name: name, Value: v})
+			out = append(out, contract.Field{Name: name, Value: v})
 			continue
 		}
 		raw, found := derefPointers(obj, subField)
 		if subField.Required && isMissingValue(raw, found) {
-			return domain.Record{}, fieldError(path)
+			return contract.Record{}, fieldError(path)
 		}
 		value, err := fieldValue(subField, raw, budget)
 		if err != nil {
-			return domain.Record{}, fieldError(path)
+			return contract.Record{}, fieldError(path)
 		}
 		if err := checkFormat(path, subField.Format, value); err != nil {
-			return domain.Record{}, err
+			return contract.Record{}, err
 		}
-		out = append(out, domain.Field{Name: name, Value: value})
+		out = append(out, contract.Field{Name: name, Value: value})
 	}
-	return domain.NewRecord(out...), nil
+	return contract.NewRecord(out...), nil
 }
 
 // mapBoolMap maps one open-key map with closed bool values to a record, keeping every key the reply holds, verbatim,
 // in sorted order, like the Go projection of the Outline notification writes. Each value must be a flag: a value that
 // is not a bool fails the read as an unexpected response naming the dotted path, never dropped. A missing or null map
 // answers an empty record, unless the field is required. A value that is not an object fails naming the field.
-func mapBoolMap(field string, f spec.Field, obj map[string]any) (domain.Record, error) {
+func mapBoolMap(field string, f spec.Field, obj map[string]any) (contract.Record, error) {
 	raw, found := derefPointers(obj, f)
 	if !found || raw == nil {
 		if f.Required {
-			return domain.Record{}, fieldError(field)
+			return contract.Record{}, fieldError(field)
 		}
-		return domain.NewRecord(), nil
+		return contract.NewRecord(), nil
 	}
 	fields, ok := raw.(map[string]any)
 	if !ok {
-		return domain.Record{}, fieldError(field)
+		return contract.Record{}, fieldError(field)
 	}
 	names := make([]string, 0, len(fields))
 	for name := range fields {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	out := make([]domain.Field, 0, len(names))
+	out := make([]contract.Field, 0, len(names))
 	for _, name := range names {
 		on, ok := fields[name].(bool)
 		if !ok {
-			return domain.Record{}, fieldError(field + "." + name)
+			return contract.Record{}, fieldError(field + "." + name)
 		}
-		out = append(out, domain.Field{Name: name, Value: on})
+		out = append(out, contract.Field{Name: name, Value: on})
 	}
-	return domain.NewRecord(out...), nil
+	return contract.NewRecord(out...), nil
 }
 
 // isMissingValue reports whether a reply holds no value for a required field: the pointer names nothing, or the value
@@ -398,11 +398,11 @@ func checkFormat(name, format string, value any) error {
 	var err error
 	switch format {
 	case "id":
-		err = domain.ValidateID(text)
+		err = contract.ValidateID(text)
 	case "uuid":
-		err = domain.ValidateUUID(text)
+		err = contract.ValidateUUID(text)
 	case "share-id":
-		err = domain.ValidateShareID(text)
+		err = contract.ValidateShareID(text)
 	default:
 		return fieldError(name)
 	}
@@ -432,21 +432,21 @@ func checkStrings(name string, v any) error {
 // value the reply carries never reaches a message. It matches ErrUnexpectedResponse, so its code stays
 // unexpected_response on every surface.
 func fieldError(name string) error {
-	return fmt.Errorf("field %s: %w", name, domain.ErrUnexpectedResponse)
+	return fmt.Errorf("field %s: %w", name, contract.ErrUnexpectedResponse)
 }
 
 // listItems maps the list of a reply to records. The items pointer must name a list, and each item must be an object.
-func listItems(operation spec.Operation, root any, budget *int, base string) ([]domain.Record, error) {
+func listItems(operation spec.Operation, root any, budget *int, base string) ([]contract.Record, error) {
 	list, found := pointerValue(root, operation.Response.Items)
 	arr, isList := list.([]any)
 	if !found || !isList {
-		return nil, domain.ErrUnexpectedResponse
+		return nil, contract.ErrUnexpectedResponse
 	}
-	out := make([]domain.Record, 0, len(arr))
+	out := make([]contract.Record, 0, len(arr))
 	for _, item := range arr {
 		obj, isObject := item.(map[string]any)
 		if !isObject {
-			return nil, domain.ErrUnexpectedResponse
+			return nil, contract.ErrUnexpectedResponse
 		}
 		rec, err := mapRecord(operation.Response.Fields, obj, budget, base)
 		if err != nil {
@@ -458,20 +458,20 @@ func listItems(operation spec.Operation, root any, budget *int, base string) ([]
 }
 
 // firstRecord maps the first item of the list at the first pointer to one record, with the field pointers read
-// relative to the item. An empty list ends with domain.ErrNotFound, and no partial record is returned. A value that
+// relative to the item. An empty list ends with contract.ErrNotFound, and no partial record is returned. A value that
 // is not a list, or an item that is not an object, is an unexpected response.
-func firstRecord(operation spec.Operation, root any, budget *int, base string) (domain.Record, error) {
+func firstRecord(operation spec.Operation, root any, budget *int, base string) (contract.Record, error) {
 	list, found := pointerValue(root, operation.Response.First)
 	arr, isList := list.([]any)
 	if !found || !isList {
-		return domain.Record{}, domain.ErrUnexpectedResponse
+		return contract.Record{}, contract.ErrUnexpectedResponse
 	}
 	if len(arr) == 0 {
-		return domain.Record{}, domain.ErrNotFound
+		return contract.Record{}, contract.ErrNotFound
 	}
 	obj, isObject := arr[0].(map[string]any)
 	if !isObject {
-		return domain.Record{}, domain.ErrUnexpectedResponse
+		return contract.Record{}, contract.ErrUnexpectedResponse
 	}
 	return mapRecord(operation.Response.Fields, obj, budget, base)
 }
@@ -480,19 +480,19 @@ func firstRecord(operation spec.Operation, root any, budget *int, base string) (
 // Each item is mapped with the fields of its own list, and the label field is set to the constant label of the list,
 // beating a reply field of the same name. The output budget is shared by every list, so a merge cannot build more
 // output than one list may hold.
-func mergeRecords(o spec.Operation, root any, budget *int, base string) ([]domain.Record, error) {
+func mergeRecords(o spec.Operation, root any, budget *int, base string) ([]contract.Record, error) {
 	merge := o.Response.Merge
-	out := make([]domain.Record, 0)
+	out := make([]contract.Record, 0)
 	for _, mergeList := range merge.Lists {
 		list, found := pointerValue(root, mergeList.Items)
 		arr, isList := list.([]any)
 		if !found || !isList {
-			return nil, domain.ErrUnexpectedResponse
+			return nil, contract.ErrUnexpectedResponse
 		}
 		for _, item := range arr {
 			obj, isObject := item.(map[string]any)
 			if !isObject {
-				return nil, domain.ErrUnexpectedResponse
+				return nil, contract.ErrUnexpectedResponse
 			}
 			rec, err := mapRecord(mergeList.Fields, obj, budget, base)
 			if err != nil {
@@ -511,10 +511,10 @@ func mergeRecords(o spec.Operation, root any, budget *int, base string) ([]domai
 // withComputedField sets a computed field on a mapped record, beating a mapped reply field of the same name. Text
 // is charged to the shared output budget, like any mapped text, so a computed copy cannot build more output than one
 // reply may hold.
-func withComputedField(rec domain.Record, name string, value any, budget *int) (domain.Record, error) {
+func withComputedField(rec contract.Record, name string, value any, budget *int) (contract.Record, error) {
 	if s, isText := value.(string); isText {
 		if len(s) > *budget {
-			return domain.Record{}, domain.ErrReplyTooLarge
+			return contract.Record{}, contract.ErrReplyTooLarge
 		}
 		*budget -= len(s)
 	}
@@ -522,17 +522,17 @@ func withComputedField(rec domain.Record, name string, value any, budget *int) (
 	for i, f := range fields {
 		if f.Name == name {
 			fields[i].Value = value
-			return domain.NewRecord(fields...), nil
+			return contract.NewRecord(fields...), nil
 		}
 	}
-	fields = append(fields, domain.Field{Name: name, Value: value})
+	fields = append(fields, contract.Field{Name: name, Value: value})
 	sort.Slice(fields, func(i, j int) bool { return fields[i].Name < fields[j].Name })
-	return domain.NewRecord(fields...), nil
+	return contract.NewRecord(fields...), nil
 }
 
 // withMergeLabel sets the label field of a merged record to the constant label of its list, beating a mapped reply
 // field of the same name. The label is charged to the shared output budget, like any mapped text.
-func withMergeLabel(rec domain.Record, name, label string, budget *int) (domain.Record, error) {
+func withMergeLabel(rec contract.Record, name, label string, budget *int) (contract.Record, error) {
 	return withComputedField(rec, name, label, budget)
 }
 
@@ -544,11 +544,11 @@ func withMergeLabel(rec domain.Record, name, label string, budget *int) (domain.
 // branch, but a children value that is not a list, or a child that is not an object, is an unexpected response. The
 // walk is a flat loop with no recursion, and the output shares the budget of any list, so a deep or wide tree cannot
 // build without bound.
-func treeRecords(operation spec.Operation, args domain.Args, root any, budget *int, base string) ([]domain.Record, error) {
+func treeRecords(operation spec.Operation, args contract.Args, root any, budget *int, base string) ([]contract.Record, error) {
 	list, found := pointerValue(root, operation.Response.Items)
 	arr, isList := list.([]any)
 	if !found || !isList {
-		return nil, domain.ErrUnexpectedResponse
+		return nil, contract.ErrUnexpectedResponse
 	}
 	tree := operation.Response.Tree
 	var rootParent any
@@ -560,7 +560,7 @@ func treeRecords(operation spec.Operation, args domain.Args, root any, budget *i
 	if err != nil {
 		return nil, err
 	}
-	var out []domain.Record
+	var out []contract.Record
 	for len(stack) > 0 {
 		top := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
@@ -593,7 +593,7 @@ func pushTreeNodes(stack []treeFrame, nodes []any, parent any, depth int) ([]tre
 	for _, node := range slices.Backward(nodes) {
 		obj, isObject := node.(map[string]any)
 		if !isObject {
-			return nil, domain.ErrUnexpectedResponse
+			return nil, contract.ErrUnexpectedResponse
 		}
 		stack = append(stack, treeFrame{node: obj, parent: parent, depth: depth})
 	}
@@ -602,25 +602,25 @@ func pushTreeNodes(stack []treeFrame, nodes []any, parent any, depth int) ([]tre
 
 // treeRecord maps one node of a tree with its parent and depth fields, and returns its children. A node at depth 0
 // takes the root parent that the caller gave.
-func treeRecord(operation spec.Operation, top treeFrame, rootParent any, budget *int, base string) (domain.Record, []any, error) {
+func treeRecord(operation spec.Operation, top treeFrame, rootParent any, budget *int, base string) (contract.Record, []any, error) {
 	tree := operation.Response.Tree
 	rec, err := mapRecord(operation.Response.Fields, top.node, budget, base)
 	if err != nil {
-		return domain.Record{}, nil, err
+		return contract.Record{}, nil, err
 	}
 	parent := top.parent
 	if top.depth == 0 {
 		parent = rootParent
 	}
 	if rec, err = withComputedField(rec, tree.ParentField, parent, budget); err != nil {
-		return domain.Record{}, nil, err
+		return contract.Record{}, nil, err
 	}
 	if rec, err = withComputedField(rec, tree.DepthField, top.depth, budget); err != nil {
-		return domain.Record{}, nil, err
+		return contract.Record{}, nil, err
 	}
 	children, found, err := treeChildren(top.node, tree.Children)
 	if err != nil {
-		return domain.Record{}, nil, err
+		return contract.Record{}, nil, err
 	}
 	if !found {
 		return rec, nil, nil
@@ -637,14 +637,14 @@ func treeChildren(node map[string]any, pointer string) ([]any, bool, error) {
 	}
 	children, isList := raw.([]any)
 	if !isList {
-		return nil, false, domain.ErrUnexpectedResponse
+		return nil, false, contract.ErrUnexpectedResponse
 	}
 	return children, true, nil
 }
 
 // pageItems maps one page of a paged read: a tree page flattens depth first, a merged page merges its lists, and any
 // other page maps its list. A merged read concatenates the merged items of its pages in page order.
-func pageItems(operation spec.Operation, args domain.Args, root any, budget *int, base string) ([]domain.Record, error) {
+func pageItems(operation spec.Operation, args contract.Args, root any, budget *int, base string) ([]contract.Record, error) {
 	if operation.Response.Tree != nil {
 		return treeRecords(operation, args, root, budget, base)
 	}

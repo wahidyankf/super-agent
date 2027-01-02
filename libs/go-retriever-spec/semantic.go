@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // The slot patterns of a spec. A path slot sits inside a path, a header slot is the whole value of a header, and a body
@@ -24,7 +24,7 @@ var (
 // document that passed the schema.
 func semanticFindings(s *Spec) []Finding {
 	var fs []Finding
-	if _, err := domain.BuiltinKinds().Kind(s.Kind); err == nil {
+	if _, err := contract.BuiltinKinds().Kind(s.Kind); err == nil {
 		fs = append(fs, finding("/kind", "is the kind of a built-in source"))
 	}
 	return append(fs, sharedSemanticFindings(s)...)

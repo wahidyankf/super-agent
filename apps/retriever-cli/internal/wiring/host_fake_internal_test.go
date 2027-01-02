@@ -11,7 +11,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
@@ -44,7 +44,7 @@ func hostOver(getwd func() (string, error), files fstest.MapFS, connectors fs.FS
 		openEnvFile: func(path string, _ func(string) string) (*envfile.Credentials, error) {
 			return envfile.NewWithFiles(path, func(string) string { return "" }, envfile.Files{FS: files, SameFile: sameName})
 		},
-		openCatalog: func(path string, kinds domain.KindSet) (*catalog.Loader, error) {
+		openCatalog: func(path string, kinds contract.KindSet) (*catalog.Loader, error) {
 			return catalog.NewWithFiles(path, catalog.Files{FS: files, SameFile: sameName}, kinds)
 		},
 		openConnectors: func(string) fs.FS { return connectors },

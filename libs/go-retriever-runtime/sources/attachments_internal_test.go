@@ -7,7 +7,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -57,7 +57,7 @@ func (s *attachStore) UploadAttachment(_ context.Context, ticket ports.Attachmen
 	return s.uploadErr
 }
 
-func (s *attachStore) DownloadAttachment(_ context.Context, id domain.AttachmentID) ([]byte, error) {
+func (s *attachStore) DownloadAttachment(_ context.Context, id contract.AttachmentID) ([]byte, error) {
 	s.calls = append(s.calls, "download")
 	s.gotID = id.String()
 	if s.downErr != nil {
@@ -131,7 +131,7 @@ type attachResolver struct {
 	asked int
 }
 
-func (r *attachResolver) Store(domain.Source) (ports.AttachmentStore, error) {
+func (r *attachResolver) Store(contract.Source) (ports.AttachmentStore, error) {
 	r.asked++
 	if r.err != nil {
 		return nil, r.err
@@ -184,11 +184,11 @@ func TestDownloadAttachmentRefusesABadTargetBeforeAnyRequest(t *testing.T) {
 
 	store := &attachStore{}
 	resolver := &attachResolver{store: store}
-	files := &attachFiles{checkErr: domain.ErrLocalPathRefused}
+	files := &attachFiles{checkErr: contract.ErrLocalPathRefused}
 	svc := attachmentService(t, resolver)
 
 	_, err := DownloadAttachment(context.Background(), svc, files, outlineSource(), testAttachmentID, "out")
-	if !errors.Is(err, domain.ErrLocalPathRefused) {
+	if !errors.Is(err, contract.ErrLocalPathRefused) {
 		t.Fatalf("error = %v; want ErrLocalPathRefused", err)
 	}
 	if resolver.asked != 0 || len(store.calls) != 0 || len(files.calls) != 1 {
@@ -207,7 +207,7 @@ func TestDownloadAttachmentRefusesABadIDBeforeAnyRequest(t *testing.T) {
 	svc := attachmentService(t, resolver)
 
 	_, err := DownloadAttachment(context.Background(), svc, files, outlineSource(), "not-a-uuid", "out/x.bin")
-	if !errors.Is(err, domain.ErrInvalidAttachmentID) {
+	if !errors.Is(err, contract.ErrInvalidAttachmentID) {
 		t.Fatalf("error = %v; want ErrInvalidAttachmentID", err)
 	}
 	if resolver.asked != 0 || len(store.calls) != 0 || len(files.written) != 0 {
@@ -219,12 +219,12 @@ func TestDownloadAttachmentRefusesABadIDBeforeAnyRequest(t *testing.T) {
 func TestDownloadAttachmentStopsWhenTheDownloadFails(t *testing.T) {
 	t.Parallel()
 
-	store := &attachStore{downErr: domain.ErrAttachmentRedirectRefused}
+	store := &attachStore{downErr: contract.ErrAttachmentRedirectRefused}
 	files := &attachFiles{}
 	svc := attachmentService(t, &attachResolver{store: store})
 
 	_, err := DownloadAttachment(context.Background(), svc, files, outlineSource(), testAttachmentID, "out/x.bin")
-	if !errors.Is(err, domain.ErrAttachmentRedirectRefused) {
+	if !errors.Is(err, contract.ErrAttachmentRedirectRefused) {
 		t.Fatalf("error = %v; want ErrAttachmentRedirectRefused", err)
 	}
 	for _, call := range files.calls {
@@ -239,11 +239,11 @@ func TestDownloadAttachmentReturnsTheWriteError(t *testing.T) {
 	t.Parallel()
 
 	store := &attachStore{download: []byte("x")}
-	files := &attachFiles{writeErr: domain.ErrAttachmentWriteFailed}
+	files := &attachFiles{writeErr: contract.ErrAttachmentWriteFailed}
 	svc := attachmentService(t, &attachResolver{store: store})
 
 	_, err := DownloadAttachment(context.Background(), svc, files, outlineSource(), testAttachmentID, "out/x.bin")
-	if !errors.Is(err, domain.ErrAttachmentWriteFailed) {
+	if !errors.Is(err, contract.ErrAttachmentWriteFailed) {
 		t.Fatalf("error = %v; want ErrAttachmentWriteFailed", err)
 	}
 }
@@ -254,10 +254,10 @@ func TestDownloadAttachmentRefusesASourceWithNoStore(t *testing.T) {
 	t.Parallel()
 
 	files := &attachFiles{}
-	svc := attachmentService(t, &attachResolver{err: domain.ErrUnsupportedSource})
+	svc := attachmentService(t, &attachResolver{err: contract.ErrUnsupportedSource})
 
 	_, err := DownloadAttachment(context.Background(), svc, files, outlineSource(), testAttachmentID, "out/x.bin")
-	if !errors.Is(err, domain.ErrUnsupportedSource) {
+	if !errors.Is(err, contract.ErrUnsupportedSource) {
 		t.Fatalf("error = %v; want ErrUnsupportedSource", err)
 	}
 }
@@ -271,7 +271,7 @@ func TestAttachmentStoreRefusesAServiceWithNoResolver(t *testing.T) {
 	svc := attachmentService(t, nil)
 
 	_, err := DownloadAttachment(context.Background(), svc, files, outlineSource(), testAttachmentID, "out/x.bin")
-	if !errors.Is(err, domain.ErrUnsupportedSource) {
+	if !errors.Is(err, contract.ErrUnsupportedSource) {
 		t.Fatalf("error = %v; want ErrUnsupportedSource", err)
 	}
 }
@@ -288,7 +288,7 @@ func TestUploadFileRefusesReadOnlyBeforeAnyLookup(t *testing.T) {
 	svc.ReadOnly = true
 
 	_, err := UploadFile(context.Background(), svc, files, outlineSource(), uploadInput())
-	if !errors.Is(err, domain.ErrReadOnly) {
+	if !errors.Is(err, contract.ErrReadOnly) {
 		t.Fatalf("error = %v; want ErrReadOnly", err)
 	}
 	if resolver.asked != 0 || len(store.calls) != 0 || len(files.calls) != 0 {
@@ -306,7 +306,7 @@ func TestUploadFileRefusesAMissingSourceBeforeAnyRequest(t *testing.T) {
 	svc := attachmentService(t, &attachResolver{store: store})
 
 	_, err := UploadFile(context.Background(), svc, files, nil, uploadInput())
-	if !errors.Is(err, domain.ErrSourceRequired) {
+	if !errors.Is(err, contract.ErrSourceRequired) {
 		t.Fatalf("error = %v; want ErrSourceRequired", err)
 	}
 	if len(store.calls) != 0 {
@@ -324,9 +324,9 @@ func TestUploadFileRefusesBadInputBeforeAnyRequest(t *testing.T) {
 		change func(*UploadInput)
 		want   error
 	}{
-		{"document ID", func(in *UploadInput) { in.DocumentID = "doc-1" }, domain.ErrInvalidDocumentID},
-		{"name", func(in *UploadInput) { in.Name = "" }, domain.ErrInvalidName},
-		{"content type", func(in *UploadInput) { in.ContentType = "text" }, domain.ErrInvalidContentType},
+		{"document ID", func(in *UploadInput) { in.DocumentID = "doc-1" }, contract.ErrInvalidDocumentID},
+		{"name", func(in *UploadInput) { in.Name = "" }, contract.ErrInvalidName},
+		{"content type", func(in *UploadInput) { in.ContentType = "text" }, contract.ErrInvalidContentType},
 	}
 	for _, tcase := range cases {
 		t.Run(tcase.name, func(t *testing.T) {
@@ -355,11 +355,11 @@ func TestUploadFileRefusesAnOversizeFileBeforeAnyRequest(t *testing.T) {
 	t.Parallel()
 
 	store := &attachStore{}
-	files := &attachFiles{size: domain.MaxAttachmentBytes + 1}
+	files := &attachFiles{size: contract.MaxAttachmentBytes + 1}
 	svc := attachmentService(t, &attachResolver{store: store})
 
 	_, err := UploadFile(context.Background(), svc, files, outlineSource(), uploadInput())
-	if !errors.Is(err, domain.ErrAttachmentTooLarge) {
+	if !errors.Is(err, contract.ErrAttachmentTooLarge) {
 		t.Fatalf("error = %v; want ErrAttachmentTooLarge", err)
 	}
 	if len(store.calls) != 0 || len(files.calls) != 1 {
@@ -372,7 +372,7 @@ func TestUploadFileAcceptsTheLimitExactly(t *testing.T) {
 	t.Parallel()
 
 	store := &attachStore{ticket: ports.AttachmentTicket{ID: testAttachmentID}}
-	files := &attachFiles{size: domain.MaxAttachmentBytes, body: []byte("x")}
+	files := &attachFiles{size: contract.MaxAttachmentBytes, body: []byte("x")}
 	svc := attachmentService(t, &attachResolver{store: store})
 
 	if _, err := UploadFile(context.Background(), svc, files, outlineSource(), uploadInput()); err != nil {
@@ -386,11 +386,11 @@ func TestUploadFileRefusesAMissingFileBeforeAnyRequest(t *testing.T) {
 	t.Parallel()
 
 	store := &attachStore{}
-	files := &attachFiles{sizeErr: domain.ErrLocalFileUnavailable}
+	files := &attachFiles{sizeErr: contract.ErrLocalFileUnavailable}
 	svc := attachmentService(t, &attachResolver{store: store})
 
 	_, err := UploadFile(context.Background(), svc, files, outlineSource(), uploadInput())
-	if !errors.Is(err, domain.ErrLocalFileUnavailable) {
+	if !errors.Is(err, contract.ErrLocalFileUnavailable) {
 		t.Fatalf("error = %v; want ErrLocalFileUnavailable", err)
 	}
 	if len(store.calls) != 0 {
@@ -437,11 +437,11 @@ func TestUploadFileStopsWhenOpenFails(t *testing.T) {
 	t.Parallel()
 
 	store := &attachStore{}
-	files := &attachFiles{size: 4, openErr: domain.ErrLocalFileUnavailable}
+	files := &attachFiles{size: 4, openErr: contract.ErrLocalFileUnavailable}
 	svc := attachmentService(t, &attachResolver{store: store})
 
 	_, err := UploadFile(context.Background(), svc, files, outlineSource(), uploadInput())
-	if !errors.Is(err, domain.ErrLocalFileUnavailable) {
+	if !errors.Is(err, contract.ErrLocalFileUnavailable) {
 		t.Fatalf("error = %v; want ErrLocalFileUnavailable", err)
 	}
 	if len(store.calls) != 0 {
@@ -453,12 +453,12 @@ func TestUploadFileStopsWhenOpenFails(t *testing.T) {
 func TestUploadFileStopsWhenTheAttachmentIsNotCreated(t *testing.T) {
 	t.Parallel()
 
-	store := &attachStore{createErr: domain.ErrKeyRejected}
+	store := &attachStore{createErr: contract.ErrKeyRejected}
 	files := &attachFiles{size: 4, body: []byte("data")}
 	svc := attachmentService(t, &attachResolver{store: store})
 
 	_, err := UploadFile(context.Background(), svc, files, outlineSource(), uploadInput())
-	if !errors.Is(err, domain.ErrKeyRejected) {
+	if !errors.Is(err, contract.ErrKeyRejected) {
 		t.Fatalf("error = %v; want ErrKeyRejected", err)
 	}
 	if len(store.calls) != 1 || !files.closed {
@@ -470,12 +470,12 @@ func TestUploadFileStopsWhenTheAttachmentIsNotCreated(t *testing.T) {
 func TestUploadFileReturnsTheUploadError(t *testing.T) {
 	t.Parallel()
 
-	store := &attachStore{uploadErr: domain.ErrAttachmentUploadFailed, ticket: ports.AttachmentTicket{ID: testAttachmentID}}
+	store := &attachStore{uploadErr: contract.ErrAttachmentUploadFailed, ticket: ports.AttachmentTicket{ID: testAttachmentID}}
 	files := &attachFiles{size: 4, body: []byte("data")}
 	svc := attachmentService(t, &attachResolver{store: store})
 
 	_, err := UploadFile(context.Background(), svc, files, outlineSource(), uploadInput())
-	if !errors.Is(err, domain.ErrAttachmentUploadFailed) {
+	if !errors.Is(err, contract.ErrAttachmentUploadFailed) {
 		t.Fatalf("error = %v; want ErrAttachmentUploadFailed", err)
 	}
 }
@@ -506,13 +506,13 @@ func TestPlanUploadRefusesWhatAnUploadRefuses(t *testing.T) {
 
 	svc := attachmentService(t, &attachResolver{store: &attachStore{}})
 
-	if _, err := PlanUpload(svc, &attachFiles{size: domain.MaxAttachmentBytes + 1}, outlineSource(), uploadInput()); !errors.Is(err, domain.ErrAttachmentTooLarge) {
+	if _, err := PlanUpload(svc, &attachFiles{size: contract.MaxAttachmentBytes + 1}, outlineSource(), uploadInput()); !errors.Is(err, contract.ErrAttachmentTooLarge) {
 		t.Fatalf("oversize plan error = %v; want ErrAttachmentTooLarge", err)
 	}
-	if _, err := PlanUpload(svc, &attachFiles{sizeErr: domain.ErrLocalFileUnavailable}, outlineSource(), uploadInput()); !errors.Is(err, domain.ErrLocalFileUnavailable) {
+	if _, err := PlanUpload(svc, &attachFiles{sizeErr: contract.ErrLocalFileUnavailable}, outlineSource(), uploadInput()); !errors.Is(err, contract.ErrLocalFileUnavailable) {
 		t.Fatalf("missing-file plan error = %v; want ErrLocalFileUnavailable", err)
 	}
-	if _, err := PlanUpload(svc, &attachFiles{}, nil, uploadInput()); !errors.Is(err, domain.ErrSourceRequired) {
+	if _, err := PlanUpload(svc, &attachFiles{}, nil, uploadInput()); !errors.Is(err, contract.ErrSourceRequired) {
 		t.Fatalf("no-source plan error = %v; want ErrSourceRequired", err)
 	}
 }
@@ -558,7 +558,7 @@ func TestUploadFileRefusesAServiceWithNoResolver(t *testing.T) {
 	svc := attachmentService(t, nil)
 
 	_, err := UploadFile(context.Background(), svc, files, outlineSource(), uploadInput())
-	if !errors.Is(err, domain.ErrUnsupportedSource) || files.closed {
+	if !errors.Is(err, contract.ErrUnsupportedSource) || files.closed {
 		t.Fatalf("error = %v, closed = %v; want ErrUnsupportedSource and no open file", err, files.closed)
 	}
 }

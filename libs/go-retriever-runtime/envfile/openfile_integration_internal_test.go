@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // newReal builds Credentials over the real files, the way the composition root does: os.DirFS of the env file's folder
@@ -33,7 +33,7 @@ func TestAMissingRealFolderIsAMissingKey(t *testing.T) {
 		t.Fatalf("newReal error = %v", err)
 	}
 	_, err = c.APIKey(outlineKeyRef(t))
-	if _, ok := errors.AsType[domain.MissingKeyError](err); !ok {
+	if _, ok := errors.AsType[contract.MissingKeyError](err); !ok {
 		t.Fatalf("APIKey error = %v, want a MissingKeyError", err)
 	}
 }

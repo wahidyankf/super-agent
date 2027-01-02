@@ -21,7 +21,7 @@ Adding a source kind changes the contract. The contract's version rises by a min
 
 ## 1. Add the kind to the contract
 
-In `libs/go-retriever-contract/domain/sourcekind.go`:
+In `libs/go-retriever-contract/sourcekind.go`:
 
 - add a `SourceKind` variable for the new kind, with its name and its display name;
 - add the variable to the list that `BuiltinKinds` returns, and set `usesIdentity` when the source needs an account
@@ -58,15 +58,16 @@ does not use.
 
 ## 4. Write the source
 
-Put the code in one package, such as `libs/go-retriever-connector-<name>/<name>/`. Implement the ports in
+Put the code in one package, such as `libs/go-retriever-connector-<name>/<name>/`, and give the module a
+`layout_test.go` that pins that package, as the Kiwi connector does. Implement the ports in
 `libs/go-retriever-contract/ports/sources.go`:
 
 - `SourceGateway` for the reads that the gateway serves: listing collections, listing a tree, and fetching a document.
-- `SourceReader` for the read operations of the catalog. Return `domain.ErrUnsupportedOperation` for an operation the
+- `SourceReader` for the read operations of the catalog. Return `contract.ErrUnsupportedOperation` for an operation the
   source does not serve.
-- `SourceWriter` only when the source changes data. A read sent to the writer returns `domain.ErrWrongOperationClass`.
+- `SourceWriter` only when the source changes data. A read sent to the writer returns `contract.ErrWrongOperationClass`.
 
-Keep the client, the decoders, and the errors in the module. Read the key through `domain.ApiKey`, and never print it.
+Keep the client, the decoders, and the errors in the module. Read the key through `contract.ApiKey`, and never print it.
 
 ## 5. Add a test seam and a stub
 
@@ -75,8 +76,9 @@ A connector's tests run against a stub on loopback. Follow Kiwi:
 - a `seam.go` with a `ClientFromPEM(baseURL, pemBytes)` function that checks the base address with the seam's own
   rule, an HTTPS URL on a loopback IP address with no user information, and builds the client from the CA bytes, so a
   caller outside the repository gets the same rule;
-- a stub in `libs/go-retriever-testkit/<name>stub/`, which answers the source's requests from a dataset; and
-- a command in `libs/go-retriever-testkit/<name>stubcmd/`, when the end-to-end suite needs the stub as a process.
+- a stub in `libs/go-retriever-testkit/<name>stub/`, which answers the source's requests from a dataset; add it to
+  the public packages that the testkit's `layout_test.go` pins; and
+- a command in `libs/go-retriever-testkit/internal/<name>stubcmd/`, when a test needs the stub as a separate process.
 
 ## 6. Run the source contract
 
@@ -88,10 +90,10 @@ do. The suite is in
 
 In the app, add the new kind in these places:
 
-- `apps/retriever-cli/internal/adapters/out/host/seams.go`: its variable names, a `seamRule` in `rules()`, and its place
-  in `seamOrder()`, so the startup read checks its settings;
-- `apps/retriever-cli/internal/adapters/out/host/environment.go`: a literal `os.Getenv` read of each name in
-  `ReadEnvironment`, and the name in `snapshotNames`;
+- `apps/retriever-cli/internal/retrieval/adapters/outbound/host/seams.go`: its variable names, a `seamRule` in
+  `rules()`, and its place in `seamOrder()`, so the startup read checks its settings;
+- `apps/retriever-cli/internal/retrieval/adapters/outbound/host/environment.go`: a literal `os.Getenv` read of each name
+  in `ReadEnvironment`, and the name in `snapshotNames`;
 - `repo-config.yml`, under `environment.contracts`, and `.env.example`: the name, so the gates check it;
 - `apps/retriever-cli/internal/wiring/wiring.go`: a case in `seamClientOf` that builds its client with the seam's
   `ClientFromPEM`; and

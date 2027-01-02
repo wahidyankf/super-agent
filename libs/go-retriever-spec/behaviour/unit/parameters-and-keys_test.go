@@ -1,142 +1,81 @@
 package unit_test
 
 import (
-	"fmt"
-	"testing"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
-// @scenario specs/libs/go-retriever-spec/behaviours/parameters-and-keys.feature: A query parameter with a wire key of its own is accepted
-func TestQueryParameterWithWireKeyOfItsOwnIsAccepted(t *testing.T) {
-	t.Parallel()
+// titleAnchor is the last reply field of the first operation of the bundled example, before its examples.
+const titleAnchor = "        title:\n          pointer: /title\n    examples:"
 
-	requireAccepted(t, mutate(t, exampleWiki, "        default: 20\n    pagination:",
-		"        default: 20\n        query_key: maxResults\n    pagination:"))
+// withTitle returns the bundled example with more lines after that field.
+func withTitle(more string) variant {
+	return change(exampleWiki, titleAnchor, "        title:\n          pointer: /title\n"+more+"    examples:")
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/parameters-and-keys.feature: A wire key that a path or body parameter cannot take is refused
-func TestWireKeyThatPathOrBodyParameterCannotTakeIsRefused(t *testing.T) {
-	t.Parallel()
+// limitDefault is the end of the limit parameter of the first operation of the bundled example.
+const limitDefault = "        default: 20\n    pagination:"
 
-	cases := []struct {
-		name, old, repl string
-	}{
-		{"path parameter", "        in: path\n", "        in: path\n        query_key: docId\n"},
-		{"body parameter", "        in: body\n", "        in: body\n        query_key: title\n"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
+// cursorParam is the start of the cursor parameter of the first operation of the bundled example.
+const cursorParam = "      - name: cursor\n        type: ID"
 
-			requireRefused(t, mutate(t, exampleWiki, c.old, c.repl))
-		})
+// wireKeyTakers are the parameters that cannot take a wire key.
+func wireKeyTakers() map[string]variant {
+	return map[string]variant{
+		"path parameter": change(exampleWiki, "        in: path\n", "        in: path\n        query_key: docId\n"),
+		"body parameter": change(exampleWiki, "        in: body\n", "        in: body\n        query_key: title\n"),
 	}
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/parameters-and-keys.feature: A wire key that repeats a name or another query key of the same operation is refused
-func TestWireKeyThatRepeatsANameOrAnotherQueryKeyIsRefused(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name  string
-		pairs []string
-	}{
-		{"repeats the parameter name", []string{
-			"        default: 20\n    pagination:", "        default: 20\n        query_key: limit\n    pagination:",
-		}},
-		{"is the same as another query key", []string{
-			"        help: The cursor of the next page.\n", "        help: The cursor of the next page.\n        query_key: pageSize\n",
-			"        default: 20\n    pagination:", "        default: 20\n        query_key: pageSize\n    pagination:",
-		}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-
-			requireRefused(t, mutate(t, exampleWiki, c.pairs...))
-		})
+// wireKeyClashes are the wire keys that repeat another name.
+func wireKeyClashes() map[string]variant {
+	const help = "        help: The cursor of the next page.\n"
+	return map[string]variant{
+		"repeats the parameter name": change(exampleWiki,
+			limitDefault, "        default: 20\n        query_key: limit\n    pagination:"),
+		"is the same as another query key": change(exampleWiki,
+			help, help+"        query_key: pageSize\n",
+			limitDefault, "        default: 20\n        query_key: pageSize\n    pagination:"),
 	}
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/parameters-and-keys.feature: A built key field that names one source pointer is accepted
-func TestBuiltKeyFieldThatNamesOneSourcePointerIsAccepted(t *testing.T) {
-	t.Parallel()
-
-	requireAccepted(t, mutate(t, exampleWiki, "        title:\n          pointer: /title\n    examples:",
-		"        title:\n          pointer: /title\n        projectKey:\n          project_key: /key\n    examples:"))
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/parameters-and-keys.feature: A field that holds a pointer and also builds a key is refused at the field
-func TestFieldThatHoldsPointerAndAlsoBuildsAKeyIsRefusedAtTheField(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, exampleWiki, "        title:\n          pointer: /title\n    examples:",
-		"        title:\n          pointer: /title\n        projectKey:\n          project_key: /key\n          pointer: /key\n    examples:")
-	requireRefusedAt(t, doc, "/operations/0/response/fields/projectKey")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/parameters-and-keys.feature: A built key field that also sets a format is refused at the field
-func TestBuiltKeyFieldThatAlsoSetsAFormatIsRefusedAtTheField(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, exampleWiki, "        title:\n          pointer: /title\n    examples:",
-		"        title:\n          pointer: /title\n        projectKey:\n          project_key: /key\n          format: id\n    examples:")
-	requireRefusedAt(t, doc, "/operations/0/response/fields/projectKey")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/parameters-and-keys.feature: A reply field may name each closed converter
-func TestReplyFieldMayNameEachClosedConverter(t *testing.T) {
-	t.Parallel()
-
-	converters := []string{
-		"plain", "markdown-from-adf", "hostname", "text-from-editor-data", "jira-time", "jira-date", "jira-title",
-	}
-	for _, converter := range converters {
-		t.Run(converter, func(t *testing.T) {
-			t.Parallel()
-
-			requireAccepted(t, mutate(t, exampleWiki, "        title:\n          pointer: /title\n    examples:",
-				fmt.Sprintf("        title:\n          pointer: /title\n          convert: %s\n    examples:", converter)))
-		})
+// parameterDocuments are the fixed Given sentences of the parameters and the reply fields.
+func parameterDocuments() map[string]variant {
+	return map[string]variant{
+		"a connector spec whose query parameter travels under a different wire key": change(exampleWiki,
+			limitDefault, "        default: 20\n        query_key: maxResults\n    pagination:"),
+		"a connector spec whose list read builds a project key from one issue key pointer": withTitle(
+			"        projectKey:\n          project_key: /key\n"),
+		"a connector spec whose project key field names a pointer and also builds a key": withTitle(
+			"        projectKey:\n          project_key: /key\n          pointer: /key\n"),
+		"a connector spec whose built project key field also sets a format": withTitle(
+			"        projectKey:\n          project_key: /key\n          format: id\n"),
+		"a connector spec whose reply field names a converter that the spec does not know": change(exampleWiki,
+			"convert: markdown-from-html", "convert: unknown-converter"),
+		"a connector spec whose first operation adds an enum parameter with no values after its two parameters": change(
+			exampleWiki, limitDefault,
+			"        default: 20\n      - name: state\n        type: Enum\n        in: query\n"+
+				"        required: false\n    pagination:"),
 	}
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/parameters-and-keys.feature: A reply field that names a converter outside the closed list is refused at the converter
-func TestReplyFieldNamingConverterOutsideClosedListIsRefusedAtTheConverter(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, exampleWiki, "convert: markdown-from-html", "convert: unknown-converter")
-	requireRefusedAt(t, doc, "/operations/1/response/fields/body/convert")
+// registerParameterSteps binds the steps of the parameters, the query keys, the built keys, and the converters.
+func (w *world) registerParameterSteps(bind *bddsuite.Binder) {
+	w.givenEach(bind, parameterDocuments())
+	bind.Given(`^a connector spec whose (path parameter|body parameter) sets a wire key$`, w.choose(wireKeyTakers()))
+	bind.Given(`^a connector spec whose query parameter sets a wire key that (.+)$`, w.choose(wireKeyClashes()))
+	bind.Given(`^a connector spec whose reply field uses the converter (\S+)$`, w.converter)
+	bind.Given(`^a connector spec whose read takes a parameter of the kind (\S+)$`, w.parameterKind)
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/parameters-and-keys.feature: An issue-key parameter of the issue key type is accepted
-func TestIssueKeyParameterOfTheIssueKeyTypeIsAccepted(t *testing.T) {
-	t.Parallel()
-
-	requireAccepted(t, mutate(t, exampleWiki, "      - name: cursor\n        type: ID", "      - name: cursor\n        type: IssueKey"))
+func (w *world) converter(name string) error {
+	return w.apply(withTitle("          convert: " + name + "\n"))
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/parameters-and-keys.feature: A parameter of a catalog kind is accepted, including icon, URL list, and event list kinds
-func TestParameterOfCatalogKindIsAccepted(t *testing.T) {
-	t.Parallel()
-
-	for _, kind := range []string{"ID", "Limit", "Enum", "Icon", "URLList", "EventList"} {
-		t.Run(kind, func(t *testing.T) {
-			t.Parallel()
-
-			repl := "      - name: cursor\n        type: " + kind
-			if kind == "Enum" {
-				repl += "\n        values: [open, closed]"
-			}
-			requireAccepted(t, mutate(t, exampleWiki, "      - name: cursor\n        type: ID", repl))
-		})
+// parameterKind gives the cursor parameter of the bundled example the kind. An enum also needs its closed values.
+func (w *world) parameterKind(kind string) error {
+	repl := "      - name: cursor\n        type: " + kind
+	if kind == "Enum" {
+		repl += "\n        values: [open, closed]"
 	}
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/parameters-and-keys.feature: An enum parameter with no closed values is refused at its values
-func TestEnumParameterWithNoClosedValuesIsRefusedAtItsValues(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, exampleWiki, "        default: 20\n    pagination:",
-		"        default: 20\n      - name: state\n        type: Enum\n        in: query\n        required: false\n    pagination:")
-	requireRefusedAt(t, doc, "/operations/0/params/2/values")
+	return w.apply(change(exampleWiki, cursorParam, repl))
 }

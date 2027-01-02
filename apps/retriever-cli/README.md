@@ -72,16 +72,19 @@ Read [architecture.md](./architecture.md) for the dependency rule of each packag
 - `cmd/retriever/` holds the `main` package of the binary. It hands the command line to the composition root. See
   [cmd](./cmd/README.md).
 - `internal/wiring/` holds the composition root: it wires the adapters and the connectors to the use cases.
-- `internal/adapters/` holds the inbound adapters (the command-line interface, the MCP server, and the GraphQL service)
-  and the outbound host adapters (the real disk, clock, and network). See [internal](./internal/README.md).
+- `internal/retrieval/` holds the one bounded context, retrieval: its use cases in `application/`, its inbound adapters
+  (the command-line interface, the MCP server, and the GraphQL service) in `adapters/inbound/`, and its outbound
+  adapters (the disk, clock, network, connector specs, and test seams) in `adapters/outbound/`. See
+  [internal](./internal/README.md).
 - `examples/` holds the example sources catalog, `sources.example.yml`, and the example connector spec in
   `examples/connectors/`. See [examples](./examples/README.md).
 - `tests/` holds the behaviour tests, the conformance tests, and the architecture tests. See [tests](./tests/README.md).
 - `scripts/` holds the release build, its self-test, and the coverage exclusions of the app. See
   [scripts](./scripts/README.md). The shared coverage gate is `scripts/go-coverage-gate.sh` at the repository root.
 - `.golangci.yml` is the strict lint configuration that the `lint` target loads.
-- `architecture.md` describes the packages, their dependency rule, and the checks that hold it. `architecture_test.go`
-  is the unit test that holds the rule.
+- `architecture.md` describes the packages, their dependency rule, and the checks that hold it.
+  `internal/arch_test.go` and `internal/layout_test.go` are the unit tests that hold the rule and the layout.
+- `source.go` embeds the source tree of the module for those two tests.
 - `.gitignore` ignores `dist/`, `sources.yml`, and the env files.
 - `go.mod` and `go.sum` pin the module and its dependencies.
 - `project.json` declares the Nx targets above.

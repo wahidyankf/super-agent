@@ -64,7 +64,7 @@ linters:
       check: [switch, mapliteral, typeswitch]
       # OperationID is an open set: a composition root registers kinds and their rows at start-up, so a map or a
       # switch names the operations it serves, never all of them.
-      ignore-types: ["go-retriever-contract/domain\\.OperationID$"]
+      ignore-types: ["go-retriever-contract\\.OperationID$"]
     exhaustruct_v5:
       # explicit-mode checks only the closed types named below, whose every field is a decision at each construction, so
       # a literal must set each field, a zero value included. This module names the shared kernel's value types: a
@@ -78,9 +78,9 @@ linters:
       # A kind, an endpoint, and the credential and identity references keep the empty literal as their unset value,
       # which the catalog rules compare a source against, so that literal stays allowed.
       allow-empty-patterns:
-        - 'github\.com/wahidyankf/super-agent/libs/go-retriever-contract/domain\.(SourceKind|Endpoint|CredentialRef|IdentityRef)'
+        - 'github\.com/wahidyankf/super-agent/libs/go-retriever-contract\.(SourceKind|Endpoint|CredentialRef|IdentityRef)'
       enforce-patterns:
-        - 'github\.com/wahidyankf/super-agent/libs/go-retriever-contract/domain\.(Field|TreeNode|SourceDocument|KindDefinition|SourceSummary|Collection|Page|CatalogError|SourceKind|IdentityRef|Endpoint|CredentialRef)'
+        - 'github\.com/wahidyankf/super-agent/libs/go-retriever-contract\.(Field|TreeNode|SourceDocument|KindDefinition|SourceSummary|Collection|Page|CatalogError|SourceKind|IdentityRef|Endpoint|CredentialRef)'
     forbidigo:
       analyze-types: true
       forbid:
@@ -178,7 +178,7 @@ linters:
         tests:
           list-mode: strict
           files: [$test]
-          allow: ["$gostd", "github.com/wahidyankf/super-agent/libs/go-retriever-contract"]
+          allow: ["$gostd", "github.com/cucumber/godog", "github.com/wahidyankf/super-agent/libs/go-retriever-contract"]
         unit-scope:
           files:
             [

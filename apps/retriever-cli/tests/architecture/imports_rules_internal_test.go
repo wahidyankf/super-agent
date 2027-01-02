@@ -18,11 +18,11 @@ func TestImportRulesByKind(t *testing.T) {
 		kiwi      = "libs/go-retriever-connector-kiwi"
 		spec      = "libs/go-retriever-spec"
 		app       = "apps/retriever-cli"
-		domainPkg = workspacePrefix + "libs/go-retriever-contract/domain"
+		modelPkg  = workspacePrefix + "libs/go-retriever-contract"
 		kiwiPk    = workspacePrefix + "libs/go-retriever-connector-kiwi/kiwi"
 		runtimePk = workspacePrefix + "libs/go-retriever-runtime/sources"
 		kitPkg    = workspacePrefix + "libs/go-retriever-testkit/outlinestub"
-		appPkg    = workspacePrefix + "apps/retriever-cli/internal/adapters/in/cli"
+		appPkg    = workspacePrefix + "apps/retriever-cli/internal/retrieval/adapters/inbound/cli"
 		specPk    = workspacePrefix + "libs/go-retriever-spec"
 		engine    = "libs/go-retriever-engine"
 		enginePk  = workspacePrefix + "libs/go-retriever-engine/engine"
@@ -37,26 +37,26 @@ func TestImportRulesByKind(t *testing.T) {
 		imp    string
 		reason bool
 	}{
-		{"a contract imports nothing of the workspace", contract, false, domainPkg, false},
+		{"a contract imports nothing of the workspace", contract, false, modelPkg, false},
 		{"a contract imports a runtime", contract, false, runtimePk, true},
-		{"a runtime imports the contract", runtime, false, domainPkg, false},
+		{"a runtime imports the contract", runtime, false, modelPkg, false},
 		{"a runtime imports a connector", runtime, false, kiwiPk, true},
 		{"a runtime test imports the test kit", runtime, true, kitPkg, false},
 		{"a runtime imports the test kit", runtime, false, kitPkg, true},
-		{"a connector imports the contract", kiwi, false, domainPkg, false},
+		{"a connector imports the contract", kiwi, false, modelPkg, false},
 		{"a connector imports a runtime", kiwi, false, runtimePk, true},
 		{"a connector imports the test kit in production code", kiwi, false, kitPkg, true},
 		{"a connector test imports the test kit", kiwi, true, kitPkg, false},
 		{"a connector test imports a runtime", kiwi, true, runtimePk, true},
-		{"the test kit imports the contract", testkit, false, domainPkg, false},
+		{"the test kit imports the contract", testkit, false, modelPkg, false},
 		{"the test kit imports a runtime", testkit, false, runtimePk, true},
 		{"a contract test imports the test kit", contract, true, kitPkg, true},
-		{"the app imports the contract", app, false, domainPkg, false},
+		{"the app imports the contract", app, false, modelPkg, false},
 		{"the app imports a connector", app, false, kiwiPk, false},
 		{"the app imports the test kit in production code", app, false, kitPkg, true},
 		{"the app test imports the test kit", app, true, kitPkg, false},
 		{"a library imports the app", kiwi, false, appPkg, true},
-		{"a spec imports the contract", spec, false, domainPkg, false},
+		{"a spec imports the contract", spec, false, modelPkg, false},
 		{"a spec imports a runtime", spec, false, runtimePk, true},
 		{"a spec imports a connector", spec, false, kiwiPk, true},
 		{"a spec imports the test kit in production code", spec, false, kitPkg, true},
@@ -67,13 +67,13 @@ func TestImportRulesByKind(t *testing.T) {
 		{"a runtime imports the spec", runtime, false, specPk, true},
 		{"the contract imports the spec", contract, false, specPk, true},
 		{"the app imports the spec", app, false, specPk, false},
-		{"an engine imports the contract", engine, false, domainPkg, false},
+		{"an engine imports the contract", engine, false, modelPkg, false},
 		{"an engine imports the spec module", engine, false, specPk, false},
 		{"an engine imports its replay stub", engine, false, replayPk, false},
 		{"an engine imports a connector", engine, false, kiwiPk, true},
 		{"an engine imports a runtime", engine, false, runtimePk, true},
 		{"an engine imports the test kit in production code", engine, false, kitPkg, true},
-		{"a plugin imports the contract", plugin, false, domainPkg, false},
+		{"a plugin imports the contract", plugin, false, modelPkg, false},
 		{"a plugin imports a runtime", plugin, false, runtimePk, true},
 		{"a plugin imports a connector", plugin, false, kiwiPk, true},
 		{"a plugin imports the spec module", plugin, false, specPk, true},
@@ -115,8 +115,8 @@ func TestImportRulesByKind(t *testing.T) {
 // module is reported as one.
 func TestModuleOfPicksTheLongestModule(t *testing.T) {
 	t.Parallel()
-	if got := moduleOf(workspacePrefix + "libs/go-retriever-contract/domain"); got != "libs/go-retriever-contract" {
-		t.Fatalf("moduleOf(domain) = %q", got)
+	if got := moduleOf(workspacePrefix + "libs/go-retriever-contract/operations"); got != "libs/go-retriever-contract" {
+		t.Fatalf("moduleOf(operations) = %q", got)
 	}
 	if got := moduleOf(workspacePrefix + "libs/go-retriever-connector-kiwi/kiwi"); got != "libs/go-retriever-connector-kiwi" {
 		t.Fatalf("moduleOf(kiwi) = %q", got)

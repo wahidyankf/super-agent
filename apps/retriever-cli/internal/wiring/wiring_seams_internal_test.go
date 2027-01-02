@@ -8,37 +8,37 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/configpaths"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/jiraseam"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/jiraseam"
 )
 
 // seamSourceOf returns one source of the given kind and endpoint, built through the domain constructors. No file is read.
-func seamSourceOf(t *testing.T, kind, endpoint, credential string) domain.Source {
+func seamSourceOf(t *testing.T, kind, endpoint, credential string) contract.Source {
 	t.Helper()
-	srcID, err := domain.NewSourceID(kind)
+	srcID, err := contract.NewSourceID(kind)
 	if err != nil {
 		t.Fatalf("NewSourceID: %v", err)
 	}
-	knd, err := domain.NewSourceKind(kind)
+	knd, err := contract.NewSourceKind(kind)
 	if err != nil {
 		t.Fatalf("NewSourceKind: %v", err)
 	}
-	tags, err := domain.NewTagSet()
+	tags, err := contract.NewTagSet()
 	if err != nil {
 		t.Fatalf("NewTagSet: %v", err)
 	}
-	parsed, err := domain.NewEndpoint(endpoint)
+	parsed, err := contract.NewEndpoint(endpoint)
 	if err != nil {
 		t.Fatalf("NewEndpoint: %v", err)
 	}
-	cred, err := domain.NewCredentialRef(credential)
+	cred, err := contract.NewCredentialRef(credential)
 	if err != nil {
 		t.Fatalf("NewCredentialRef: %v", err)
 	}
-	return domain.NewSource(srcID, knd, tags, parsed, cred)
+	return contract.NewSource(srcID, knd, tags, parsed, cred)
 }
 
 // seamCredentialsOf returns credentials over an absolute env file path. The path is never read, because the builders do not
@@ -123,7 +123,7 @@ func TestSeamBuildersRefuseAPlainHTTPBase(t *testing.T) {
 // invalid or when a configuration path is not absolute.
 func TestWireSourcesRefusesAnInvalidSeamAndARelativePath(t *testing.T) {
 	t.Parallel()
-	bad := seamSet{domain.KindJira: seamConfig{on: true, base: "http://127.0.0.1:1"}}
+	bad := seamSet{contract.KindJira: seamConfig{on: true, base: "http://127.0.0.1:1"}}
 	if _, err := wireSources(configpaths.Paths{Catalog: "/work/sources.yml", EnvFile: "/work/.env.local", Connectors: "", Profile: ""}, bad, testHost(), registeredKinds()); err == nil {
 		t.Fatal("wireSources accepted an invalid seam")
 	}

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestRPCErrorMapsEachCodeAndMessage is the table of error codes, read by code and by message text. The message is
@@ -21,28 +21,28 @@ func TestRPCErrorMapsEachCodeAndMessage(t *testing.T) {
 		write   bool
 		want    error
 	}{
-		{"invalid request", methodProductFilter, -32600, "Invalid Request", false, domain.ErrBadRequest},
-		{"method not found", methodProductFilter, -32601, "Method not found", false, domain.ErrBadRequest},
-		{"invalid params", methodProductFilter, -32602, "Invalid params", false, domain.ErrBadRequest},
-		{"request code on a write", methodTestCaseUpdate, -32602, "Something is wrong.", true, domain.ErrBadRequest},
-		{"authentication", methodProductFilter, -32603, "Authentication credentials were not provided", false, domain.ErrKeyRejected},
-		{"login required", methodProductFilter, -32603, "login required for this call", false, domain.ErrKeyRejected},
-		{"permission", methodProductFilter, -32603, "You do not have permission to read products", false, domain.ErrAccessDenied},
-		{"not allowed", methodProductFilter, -32603, "This action is not allowed", false, domain.ErrAccessDenied},
-		{"forbidden", methodProductFilter, -32603, "Access is forbidden for this user", false, domain.ErrAccessDenied},
-		{"permission in upper case", methodProductFilter, -32603, "PERMISSION denied", false, domain.ErrAccessDenied},
-		{"product not found", methodProductFilter, -32603, "Product not found", false, domain.ErrCollectionNotFound},
-		{"case not found", methodTestCaseFilter, -32603, "TestCase matching query does not exist", false, domain.ErrDocumentNotFound},
-		{"plan not found", methodTestPlanFilter, -32603, "Plan does not exist", false, domain.ErrDocumentNotFound},
-		{"other not found", methodCategoryFilter, -32603, "Category not found", false, domain.ErrNotFound},
-		{"plan missing on add-case", methodTestPlanAddCase, -32603, "Plan does not exist", true, domain.ErrDocumentNotFound},
-		{"case missing on update", methodTestCaseUpdate, -32603, "TestCase matching query does not exist", true, domain.ErrDocumentNotFound},
-		{"validation", methodTestCaseCreate, -32603, "This field is required: summary.", true, domain.ErrBadRequest},
-		{"unique", methodTestCaseCreate, -32603, "Name must be unique.", true, domain.ErrBadRequest},
-		{"unmatched read", methodProductFilter, -32603, "Something unexpected happened", false, domain.ErrUpstreamFailure},
-		{"other code on a read", methodProductFilter, -32000, "Custom server error", false, domain.ErrUpstreamFailure},
-		{"unmatched write", methodTestCaseCreate, -32603, "Something unexpected happened", true, domain.ErrWriteOutcomeUnknown},
-		{"other code on a write", methodTestPlanAddCase, -32000, "Custom server error", true, domain.ErrWriteOutcomeUnknown},
+		{"invalid request", methodProductFilter, -32600, "Invalid Request", false, contract.ErrBadRequest},
+		{"method not found", methodProductFilter, -32601, "Method not found", false, contract.ErrBadRequest},
+		{"invalid params", methodProductFilter, -32602, "Invalid params", false, contract.ErrBadRequest},
+		{"request code on a write", methodTestCaseUpdate, -32602, "Something is wrong.", true, contract.ErrBadRequest},
+		{"authentication", methodProductFilter, -32603, "Authentication credentials were not provided", false, contract.ErrKeyRejected},
+		{"login required", methodProductFilter, -32603, "login required for this call", false, contract.ErrKeyRejected},
+		{"permission", methodProductFilter, -32603, "You do not have permission to read products", false, contract.ErrAccessDenied},
+		{"not allowed", methodProductFilter, -32603, "This action is not allowed", false, contract.ErrAccessDenied},
+		{"forbidden", methodProductFilter, -32603, "Access is forbidden for this user", false, contract.ErrAccessDenied},
+		{"permission in upper case", methodProductFilter, -32603, "PERMISSION denied", false, contract.ErrAccessDenied},
+		{"product not found", methodProductFilter, -32603, "Product not found", false, contract.ErrCollectionNotFound},
+		{"case not found", methodTestCaseFilter, -32603, "TestCase matching query does not exist", false, contract.ErrDocumentNotFound},
+		{"plan not found", methodTestPlanFilter, -32603, "Plan does not exist", false, contract.ErrDocumentNotFound},
+		{"other not found", methodCategoryFilter, -32603, "Category not found", false, contract.ErrNotFound},
+		{"plan missing on add-case", methodTestPlanAddCase, -32603, "Plan does not exist", true, contract.ErrDocumentNotFound},
+		{"case missing on update", methodTestCaseUpdate, -32603, "TestCase matching query does not exist", true, contract.ErrDocumentNotFound},
+		{"validation", methodTestCaseCreate, -32603, "This field is required: summary.", true, contract.ErrBadRequest},
+		{"unique", methodTestCaseCreate, -32603, "Name must be unique.", true, contract.ErrBadRequest},
+		{"unmatched read", methodProductFilter, -32603, "Something unexpected happened", false, contract.ErrUpstreamFailure},
+		{"other code on a read", methodProductFilter, -32000, "Custom server error", false, contract.ErrUpstreamFailure},
+		{"unmatched write", methodTestCaseCreate, -32603, "Something unexpected happened", true, contract.ErrWriteOutcomeUnknown},
+		{"other code on a write", methodTestPlanAddCase, -32000, "Custom server error", true, contract.ErrWriteOutcomeUnknown},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -65,20 +65,20 @@ func TestStatusErrorMapsEachHTTPStatus(t *testing.T) {
 		write  bool
 		want   error
 	}{
-		{http.StatusFound, false, domain.ErrRedirected},
-		{http.StatusMovedPermanently, true, domain.ErrRedirected},
-		{http.StatusBadRequest, false, domain.ErrBadRequest},
-		{http.StatusUnauthorized, false, domain.ErrKeyRejected},
-		{http.StatusForbidden, false, domain.ErrAccessDenied},
-		{http.StatusNotFound, false, domain.ErrUnexpectedResponse},
-		{http.StatusMethodNotAllowed, false, domain.ErrUnexpectedResponse},
-		{http.StatusTeapot, false, domain.ErrUnexpectedResponse},
-		{http.StatusInternalServerError, false, domain.ErrUpstreamFailure},
-		{http.StatusServiceUnavailable, false, domain.ErrUpstreamFailure},
-		{http.StatusInternalServerError, true, domain.ErrWriteOutcomeUnknown},
-		{http.StatusServiceUnavailable, true, domain.ErrWriteOutcomeUnknown},
-		{http.StatusUnauthorized, true, domain.ErrKeyRejected},
-		{http.StatusForbidden, true, domain.ErrAccessDenied},
+		{http.StatusFound, false, contract.ErrRedirected},
+		{http.StatusMovedPermanently, true, contract.ErrRedirected},
+		{http.StatusBadRequest, false, contract.ErrBadRequest},
+		{http.StatusUnauthorized, false, contract.ErrKeyRejected},
+		{http.StatusForbidden, false, contract.ErrAccessDenied},
+		{http.StatusNotFound, false, contract.ErrUnexpectedResponse},
+		{http.StatusMethodNotAllowed, false, contract.ErrUnexpectedResponse},
+		{http.StatusTeapot, false, contract.ErrUnexpectedResponse},
+		{http.StatusInternalServerError, false, contract.ErrUpstreamFailure},
+		{http.StatusServiceUnavailable, false, contract.ErrUpstreamFailure},
+		{http.StatusInternalServerError, true, contract.ErrWriteOutcomeUnknown},
+		{http.StatusServiceUnavailable, true, contract.ErrWriteOutcomeUnknown},
+		{http.StatusUnauthorized, true, contract.ErrKeyRejected},
+		{http.StatusForbidden, true, contract.ErrAccessDenied},
 	}
 	for _, tc := range cases {
 		err := statusError(tc.status, tc.write)
@@ -92,12 +92,12 @@ func TestStatusErrorMapsEachHTTPStatus(t *testing.T) {
 func TestKindOfEveryFailureIsKiwi(t *testing.T) {
 	t.Parallel()
 
-	wrapped := kindErr(domain.ErrKeyRejected)
-	var kindError domain.KindError
-	if !errors.As(wrapped, &kindError) || kindError.Kind != domain.KindKiwi {
+	wrapped := kindErr(contract.ErrKeyRejected)
+	var kindError contract.KindError
+	if !errors.As(wrapped, &kindError) || kindError.Kind != contract.KindKiwi {
 		t.Fatalf("kindErr = %#v, want a KindError of kiwi", wrapped)
 	}
-	if !errors.Is(wrapped, domain.ErrKeyRejected) {
+	if !errors.Is(wrapped, contract.ErrKeyRejected) {
 		t.Fatalf("kindErr does not match ErrKeyRejected")
 	}
 	if kindErr(nil) != nil {

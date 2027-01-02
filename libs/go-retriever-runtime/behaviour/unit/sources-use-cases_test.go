@@ -2,247 +2,81 @@ package unit_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
-	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/registry"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
-// wantError fails the test unless err is non-nil and its text is exactly message.
-func wantError(t *testing.T, err error, message string) {
-	t.Helper()
-	if err == nil {
-		t.Fatalf("error = nil, want %q", message)
-	}
-	if err.Error() != message {
-		t.Fatalf("error = %q, want %q", err.Error(), message)
-	}
+// sourcesCase is the call that a scenario prepared, and what it gave back.
+type sourcesCase struct {
+	service sources.Service
+	// asked holds the ID of each gateway that answered a call.
+	asked []string
+
+	// The call as prepared.
+	operation contract.OperationID
+	source    *string
+	arguments map[string]any
+
+	// The export as prepared: the sink, and how many fetches its refusal allows.
+	sink    *sinkRecorder
+	fetches int
+
+	// What the When got back.
+	reply    contract.Record
+	location string
+	listed   []contract.SourceSummary
 }
 
-// outlineService returns a service over the catalog of the sources given, whose outline gateway is gw for every source.
-func outlineService(t *testing.T, gw ports.SourceGateway, list ...domain.Source) sources.Service {
-	t.Helper()
-	return sources.Service{
-		Catalog: catalogOf(t, list...),
-		Gateways: registry.New(map[domain.SourceKind]registry.Builder{
-			domain.KindOutline: builderFor(gw),
+// outlineService makes the service over the catalog of the sources given, whose outline gateway is gateway for every
+// source.
+func (w *world) outlineService(gateway ports.SourceGateway, list ...contract.Source) error {
+	catalog, err := contract.NewCatalog(list)
+	if err != nil {
+		return fmt.Errorf("NewCatalog: %w", err)
+	}
+	w.sources.service = sources.Service{
+		Catalog: catalog,
+		Gateways: registry.New(map[contract.SourceKind]registry.Builder{
+			contract.KindOutline: builderFor(gateway),
 		}),
 	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: A read refuses a bad argument before any source is asked
-func TestAReadRefusesABadArgumentBeforeAnySourceIsAsked(t *testing.T) {
-	t.Parallel()
+// counting returns a gateway that counts each call it answers under the ID.
+func (w *world) counting(id string) *wiki { return &wiki{id: id, asked: &w.sources.asked} }
 
-	cases := []struct {
-		name    string
-		raw     map[string]any
-		message string
-	}{
-		{"an unknown argument", map[string]any{"bogus": "x"}, "unknown argument"},
-		{"no document", map[string]any{}, "a required argument is missing"},
-		{"a document ID with a space", map[string]any{"documentId": "doc 1"}, "invalid document ID"},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			var asked []string
-			w := &wiki{id: "docs", asked: &asked}
-			svc := outlineService(t, w, outlineSource(t, "docs"))
-			_, err := sources.Read(context.Background(), svc, domain.OpDocumentsGet, nil, testCase.raw)
-			wantError(t, err, testCase.message)
-			if len(asked) != 0 {
-				t.Fatalf("source asked %v, want none", asked)
-			}
-		})
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: A read with an invalid source ID refuses before any source is asked
-func TestAReadWithAnInvalidSourceIDRefusesBeforeAnySourceIsAsked(t *testing.T) {
-	t.Parallel()
-
-	var asked []string
-	w := &wiki{id: "docs", asked: &asked}
-	svc := outlineService(t, w, outlineSource(t, "docs"))
-	_, err := sources.Read(context.Background(), svc, domain.OpDocumentsGet, new("Outline"),
-		map[string]any{"documentId": "doc-1"})
-	wantError(t, err, "invalid source ID")
-	if len(asked) != 0 {
-		t.Fatalf("source asked %v, want none", asked)
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: A read with a named source asks that source only
-func TestAReadWithANamedSourceAsksThatSourceOnly(t *testing.T) {
-	t.Parallel()
-
-	var asked []string
-	docs := &wiki{id: "docs", asked: &asked}
-	wikiGW := &wiki{id: "wiki", asked: &asked, read: func(op domain.OperationID, _ domain.Args) (domain.Record, error) {
-		return objectReply(t, op, "doc-1"), nil
-	}}
-	svc := sources.Service{
-		Catalog: catalogOf(t, outlineSource(t, "docs"), outlineSource(t, "wiki")),
-		Gateways: registry.New(map[domain.SourceKind]registry.Builder{
-			domain.KindOutline: func(src domain.Source) (ports.SourceGateway, error) {
-				if src.ID().String() == "wiki" {
-					return wikiGW, nil
-				}
-				return docs, nil
-			},
-		}),
-	}
-	got, err := sources.Read(context.Background(), svc, domain.OpDocumentsGet, new("wiki"),
-		map[string]any{"documentId": "doc-1"})
+// serveOne makes the service over the one outline source of the ID, whose gateway is gateway.
+func (w *world) serveOne(id string, gateway ports.SourceGateway) error {
+	source, err := outlineSource(id)
 	if err != nil {
-		t.Fatalf("Read error = %v, want the document", err)
+		return err
 	}
-	if len(asked) != 1 || asked[0] != "wiki" {
-		t.Fatalf("sources asked = %v, want only wiki", asked)
-	}
-	if got.Str("id") != "doc-1" {
-		t.Fatalf("document id = %q, want doc-1", got.Str("id"))
-	}
+	return w.outlineService(gateway, source)
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: A read with no source uses the only source of the kind, or refuses
-func TestAReadWithNoSourceUsesTheOnlySourceOfTheKindOrRefuses(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name    string
-		list    []domain.Source
-		asked   string
-		message string
-	}{
-		{"the only source is named docs", []domain.Source{outlineSource(t, "docs")}, "docs", ""},
-		{
-			"two sources are named docs and wiki",
-			[]domain.Source{outlineSource(t, "docs"), outlineSource(t, "wiki")},
-			"",
-			"more than one outline source exists: docs, wiki",
-		},
-		{
-			"no outline source is configured",
-			[]domain.Source{kiwiSource(t, "tests")},
-			"",
-			"no outline source is configured",
-		},
+// outlineSources returns one outline source for each ID.
+func outlineSources(ids ...string) ([]contract.Source, error) {
+	list := make([]contract.Source, 0, len(ids))
+	for _, id := range ids {
+		source, err := outlineSource(id)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, source)
 	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			var asked []string
-			w := &wiki{id: "docs", asked: &asked, read: func(op domain.OperationID, _ domain.Args) (domain.Record, error) {
-				return listReply(t, op, 1), nil
-			}}
-			svc := outlineService(t, w, testCase.list...)
-			_, err := sources.Read(context.Background(), svc, domain.OpCollectionsList, nil, nil)
-			if testCase.message != "" {
-				wantError(t, err, testCase.message)
-				if len(asked) != 0 {
-					t.Fatalf("source asked %v, want none", asked)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("Read error = %v, want the source to answer", err)
-			}
-			if len(asked) != 1 || asked[0] != testCase.asked {
-				t.Fatalf("sources asked = %v, want %s", asked, testCase.asked)
-			}
-		})
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: A read reply of the wrong shape returns the unexpected response error
-func TestAReadReplyOfTheWrongShapeReturnsTheUnexpectedResponseError(t *testing.T) {
-	t.Parallel()
-
-	var asked []string
-	w := &wiki{id: "docs", asked: &asked, read: func(domain.OperationID, domain.Args) (domain.Record, error) {
-		return domain.NewRecord(domain.Field{Name: "unrelated", Value: "x"}), nil
-	}}
-	svc := outlineService(t, w, outlineSource(t, "docs"))
-	got, err := sources.Read(context.Background(), svc, domain.OpDocumentsGet, nil, map[string]any{"documentId": "doc-1"})
-	wantError(t, err, "unexpected response from Outline")
-	if got.Str("id") != "" || len(got.Fields()) != 0 {
-		t.Fatalf("result = %+v, want no result", got)
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: A write of a read operation is refused
-func TestAWriteOfAReadOperationIsRefused(t *testing.T) {
-	t.Parallel()
-
-	var asked []string
-	w := &wiki{id: "docs", asked: &asked}
-	svc := outlineService(t, w, outlineSource(t, "docs"))
-	_, err := sources.Write(context.Background(), svc, domain.OpDocumentsGet, new("docs"),
-		map[string]any{"documentId": "doc-1"})
-	wantError(t, err, "the operation is not of this port's effect class")
-	if len(asked) != 0 {
-		t.Fatalf("source asked %v, want none", asked)
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: A write with no source is refused and names the source it needs
-func TestAWriteWithNoSourceIsRefusedAndNamesTheSourceItNeeds(t *testing.T) {
-	t.Parallel()
-
-	var asked []string
-	w := &wiki{id: "docs", asked: &asked}
-	svc := outlineService(t, w, outlineSource(t, "docs"))
-	raw := map[string]any{
-		"title":        "Notes",
-		"collectionId": "550e8400-e29b-41d4-a716-446655440000",
-		"text":         "Body",
-	}
-	_, err := sources.Write(context.Background(), svc, domain.OpDocumentsCreate, nil, raw)
-	wantError(t, err, "this operation changes the wiki, so name its source with --source or the source argument")
-	if len(asked) != 0 {
-		t.Fatalf("source asked %v, want none", asked)
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: A write reply of the wrong shape reports an unknown outcome
-func TestAWriteReplyOfTheWrongShapeReportsAnUnknownOutcome(t *testing.T) {
-	t.Parallel()
-
-	var asked []string
-	w := &wiki{id: "docs", asked: &asked, write: func(domain.OperationID, domain.Args) (domain.Record, error) {
-		return domain.NewRecord(domain.Field{Name: "unrelated", Value: "x"}), nil
-	}}
-	svc := outlineService(t, w, outlineSource(t, "docs"))
-	_, err := sources.Write(context.Background(), svc, domain.OpDocumentsCreate, new("docs"), createArgs())
-	wantError(t, err, "the change may or may not have happened; check before you retry")
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: A write with a named source returns the reply of the writer
-func TestAWriteWithANamedSourceReturnsTheReplyOfTheWriter(t *testing.T) {
-	t.Parallel()
-
-	var asked []string
-	w := &wiki{id: "docs", asked: &asked, write: func(op domain.OperationID, _ domain.Args) (domain.Record, error) {
-		return objectReply(t, op, "doc-1"), nil
-	}}
-	svc := outlineService(t, w, outlineSource(t, "docs"))
-	got, err := sources.Write(context.Background(), svc, domain.OpDocumentsCreate, new("docs"), createArgs())
-	if err != nil {
-		t.Fatalf("Write error = %v, want the reply of the writer", err)
-	}
-	if got.Str("id") != "doc-1" {
-		t.Fatalf("reply id = %q, want doc-1", got.Str("id"))
-	}
+	return list, nil
 }
 
 // createArgs returns the arguments of a valid outline document create.
@@ -254,203 +88,452 @@ func createArgs() map[string]any {
 	}
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: An export writes the Markdown under a file name made from the ID
-func TestAnExportWritesTheMarkdownUnderAFileNameMadeFromTheID(t *testing.T) {
-	t.Parallel()
+// prepareRead keeps the arguments of a read of the document.
+func (w *world) prepareRead(document string) {
+	w.sources.operation = contract.OpDocumentsGet
+	w.sources.arguments = map[string]any{"documentId": document}
+}
 
-	cases := []struct{ id, title string }{
-		{"doc-1", "Notes"},
-		{"doc-2", ""},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.id, func(t *testing.T) {
-			t.Parallel()
+func (w *world) registerSourceSteps(bind *bddsuite.Binder) {
+	w.registerReadGivens(bind)
+	w.registerSelectionGivens(bind)
+	w.registerWriteGivens(bind)
+	w.registerExportGivens(bind)
+	w.registerListGivens(bind)
+	w.registerSourceWhens(bind)
+	w.registerReadThens(bind)
+	w.registerExportThens(bind)
+	w.registerListThens(bind)
+}
 
-			var asked []string
-			w := &wiki{id: "docs", asked: &asked, fetch: func(id domain.DocumentID) (domain.SourceDocument, error) {
-				return domain.SourceDocument{ID: id.String(), Title: testCase.title, Markdown: "# Notes", URL: "", CollectionID: ""}, nil
-			}}
-			svc := outlineService(t, w, outlineSource(t, "docs"))
-			sink := &sinkRecorder{}
-			location, err := sources.ExportDocument(context.Background(), svc, sink, domain.KindOutline, nil, testCase.id)
-			if err != nil {
-				t.Fatalf("ExportDocument error = %v", err)
-			}
-			if got := string(sink.written[testCase.id+".md"]); got != "# Notes" {
-				t.Fatalf("file %s.md holds %q, want the body", testCase.id, got)
-			}
-			if location != "/exports/"+testCase.id+".md" {
-				t.Fatalf("location = %q, want the sink's location", location)
-			}
+func (w *world) registerReadGivens(bind *bddsuite.Binder) {
+	bind.Given(`^the read of "outline documents get" with the arguments "bogus set to "([^"]*)""$`,
+		func(value string) error { return w.readWith(map[string]any{"bogus": value}) })
+	bind.Given(`^the read of "outline documents get" with the arguments "no document"$`, func() error {
+		return w.readWith(map[string]any{})
+	})
+	bind.Given(`^the read of "outline documents get" with the arguments "document "([^"]*)""$`,
+		func(document string) error { return w.readWith(map[string]any{"documentId": document}) })
+	bind.Given(`^the read of "outline documents get" with the document "([^"]*)" and the source "([^"]*)"$`,
+		func(document, named string) error {
+			w.prepareRead(document)
+			w.sources.source = new(named)
+			return w.serveOne("docs", w.counting("docs"))
 		})
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: An export with an invalid document ID refuses before any fetch
-func TestAnExportWithAnInvalidDocumentIDRefusesBeforeAnyFetch(t *testing.T) {
-	t.Parallel()
-
-	var asked []string
-	w := &wiki{id: "docs", asked: &asked, fetch: func(domain.DocumentID) (domain.SourceDocument, error) {
-		return domain.SourceDocument{}, nil
-	}}
-	svc := outlineService(t, w, outlineSource(t, "docs"))
-	sink := &sinkRecorder{}
-	_, err := sources.ExportDocument(context.Background(), svc, sink, domain.KindOutline, nil, "doc 1")
-	wantError(t, err, "invalid document ID")
-	if len(sink.written) != 0 || len(asked) != 0 {
-		t.Fatalf("written %d files and asked %v, want neither", len(sink.written), asked)
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: An export whose fetch fails writes nothing and keeps the fetch error
-func TestAnExportWhoseFetchFailsWritesNothingAndKeepsTheFetchError(t *testing.T) {
-	t.Parallel()
-
-	var asked []string
-	w := &wiki{id: "docs", asked: &asked, fetch: func(domain.DocumentID) (domain.SourceDocument, error) {
-		return domain.SourceDocument{}, domain.ErrNotFound
-	}}
-	svc := outlineService(t, w, outlineSource(t, "docs"))
-	sink := &sinkRecorder{}
-	_, err := sources.ExportDocument(context.Background(), svc, sink, domain.KindOutline, nil, "doc-1")
-	wantError(t, err, "not found")
-	if len(sink.written) != 0 {
-		t.Fatalf("written %d files, want none", len(sink.written))
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: An export whose file write fails returns the write error
-func TestAnExportWhoseFileWriteFailsReturnsTheWriteError(t *testing.T) {
-	t.Parallel()
-
-	var asked []string
-	w := &wiki{id: "docs", asked: &asked, fetch: func(id domain.DocumentID) (domain.SourceDocument, error) {
-		return domain.SourceDocument{ID: id.String(), Markdown: "# Notes", Title: "", URL: "", CollectionID: ""}, nil
-	}}
-	svc := outlineService(t, w, outlineSource(t, "docs"))
-	sink := &sinkRecorder{fail: errors.New("disk is full")}
-	_, err := sources.ExportDocument(context.Background(), svc, sink, domain.KindOutline, nil, "doc-1")
-	if !errors.Is(err, domain.ErrExportWriteFailed) {
-		t.Fatalf("error = %v, want the export write error", err)
-	}
-	if !strings.HasPrefix(err.Error(), "could not write the exported document") {
-		t.Fatalf("error text = %q, want the export write text", err.Error())
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: The source list shows ID, kind, and tags, never the endpoint
-func TestTheSourceListShowsIDKindAndTagsNeverTheEndpoint(t *testing.T) {
-	t.Parallel()
-
-	cat := catalogOf(t, outlineSource(t, "docs", "wiki"), kiwiSource(t, "tests", "tests"))
-	list := sources.ListSources(cat, domain.SourceFilter{})
-	if len(list) != 2 {
-		t.Fatalf("list holds %d sources, want 2", len(list))
-	}
-	if list[0].ID != "docs" || list[0].Kind != "outline" || len(list[0].Tags) != 1 || list[0].Tags[0] != "wiki" {
-		t.Fatalf("first summary = %+v, want docs, outline, wiki", list[0])
-	}
-	if list[1].ID != "tests" || list[1].Kind != "kiwi" || len(list[1].Tags) != 1 || list[1].Tags[0] != "tests" {
-		t.Fatalf("second summary = %+v, want tests, kiwi, tests", list[1])
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: The source list filters by kind and by every tag given
-func TestTheSourceListFiltersByKindAndByEveryTagGiven(t *testing.T) {
-	t.Parallel()
-
-	cat := catalogOf(t,
-		outlineSource(t, "a", "wiki", "tests"),
-		outlineSource(t, "b", "wiki"),
-		kiwiSource(t, "c", "wiki", "tests"),
-	)
-	cases := []struct {
-		kind   string
-		tags   []string
-		listed string
-	}{
-		{"outline", []string{"wiki"}, "a, b"},
-		{"outline", []string{"wiki", "tests"}, "a"},
-		{"kiwi", []string{"wiki"}, "c"},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.kind+" "+strings.Join(testCase.tags, ","), func(t *testing.T) {
-			t.Parallel()
-
-			filter, err := domain.NewSourceFilter(new(testCase.kind), testCase.tags...)
-			if err != nil {
-				t.Fatalf("NewSourceFilter error = %v", err)
+	bind.Given(`^the outline source "([^"]*)" whose reply to the read does not have the shape of its operation$`,
+		func(sourceID string) error {
+			w.prepareRead("doc-1")
+			gateway := w.counting(sourceID)
+			gateway.read = func(contract.OperationID, contract.Args) (contract.Record, error) {
+				return contract.NewRecord(contract.Field{Name: "unrelated", Value: "x"}), nil
 			}
-			var ids []string
-			for _, s := range sources.ListSources(cat, filter) {
-				ids = append(ids, s.ID)
-			}
-			if got := strings.Join(ids, ", "); got != testCase.listed {
-				t.Fatalf("listed = %q, want %q", got, testCase.listed)
-			}
+			return w.serveOne(sourceID, gateway)
 		})
-	}
+	bind.Given(`^a composed catalog with one row for the kind kiwi and the source "([^"]*)"$`, w.composedCatalog)
+	bind.Given(`^the operation "([^"]*)" and the source "([^"]*)"$`, func(operation, id string) error {
+		w.sources.operation = contract.OperationID(operation)
+		w.sources.source = new(id)
+		return w.serveOne(id, w.counting(id))
+	})
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: A named source of another kind is refused for the read
-func TestANamedSourceOfAnotherKindIsRefusedForTheRead(t *testing.T) {
-	t.Parallel()
-
-	var asked []string
-	w := &wiki{id: "docs", asked: &asked}
-	svc := outlineService(t, w, outlineSource(t, "docs"), kiwiSource(t, "tests"))
-	_, err := sources.Read(context.Background(), svc, domain.OpDocumentsGet, new("tests"),
-		map[string]any{"documentId": "doc-1"})
-	wantError(t, err, "the source is of another kind")
-	if len(asked) != 0 {
-		t.Fatalf("source asked %v, want none", asked)
-	}
+func (w *world) registerSelectionGivens(bind *bddsuite.Binder) {
+	bind.Given(`^the outline sources "([^"]*)" and "([^"]*)" and the read of "outline documents get" with the `+
+		`document "([^"]*)" and the source "([^"]*)"$`, w.twoSourcesOneNamed)
+	bind.Given(`^the sources "([^"]*)" of the kind outline and the read of "outline collections list" with no source$`,
+		w.listCollectionsOver)
+	bind.Given(`^the outline source "([^"]*)" and the kiwi source "([^"]*)" and the read of "outline documents get" `+
+		`with the source "([^"]*)"$`, func(outline, kiwi, named string) error {
+		w.prepareRead("doc-1")
+		w.sources.source = new(named)
+		first, err := outlineSource(outline)
+		if err != nil {
+			return err
+		}
+		second, err := kiwiSource(kiwi)
+		if err != nil {
+			return err
+		}
+		return w.outlineService(w.counting(outline), first, second)
+	})
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: A composed catalog replaces the built-in rows and runs through its reader
-func TestAComposedCatalogReplacesTheBuiltInRowsAndRunsThroughItsReader(t *testing.T) {
-	t.Parallel()
+func (w *world) registerWriteGivens(bind *bddsuite.Binder) {
+	bind.Given(`^the read operation "outline documents get" and the source "([^"]*)"$`, func(id string) error {
+		w.prepareRead("doc-1")
+		w.sources.source = new(id)
+		return w.serveOne(id, w.counting(id))
+	})
+	bind.Given(`^the write of "outline documents create" with the title "([^"]*)", the collection "([^"]*)", `+
+		`and the text "([^"]*)" and no source$`, func(title, collection, text string) error {
+		w.sources.operation = contract.OpDocumentsCreate
+		w.sources.arguments = map[string]any{"title": title, "collectionId": collection, "text": text}
+		return w.serveOne("docs", w.counting("docs"))
+	})
+	bind.Given(`^the outline source "([^"]*)" whose reply to the write does not have the shape of its operation$`,
+		func(id string) error {
+			return w.writerAnswers(id, func(contract.OperationID, contract.Args) (contract.Record, error) {
+				return contract.NewRecord(contract.Field{Name: "unrelated", Value: "x"}), nil
+			})
+		})
+	bind.Given(`^the outline source "([^"]*)" whose writer answers the write with the document "([^"]*)"$`,
+		func(id, document string) error {
+			return w.writerAnswers(id, func(op contract.OperationID, _ contract.Args) (contract.Record, error) {
+				return objectReply(op, document)
+			})
+		})
+}
 
-	composed, err := operations.NewCatalog(domain.BuiltinKinds(), []operations.Row{{
-		ID:     domain.OpKiwiProductsList,
+func (w *world) registerExportGivens(bind *bddsuite.Binder) {
+	bind.Given(`^the outline source "([^"]*)" with the document "([^"]*)" titled "([^"]*)" and the body "([^"]*)"$`,
+		func(id, document, title, body string) error {
+			return w.exports(id, func(asked contract.DocumentID) (contract.SourceDocument, error) {
+				if asked.String() != document {
+					return contract.SourceDocument{}, contract.ErrNotFound
+				}
+				return contract.SourceDocument{ID: document, Title: title, Markdown: body, URL: "", CollectionID: ""}, nil
+			})
+		})
+	bind.Given(`^the outline source "([^"]*)"$`, func(id string) error {
+		// The export of this source is refused before any fetch, so the fetch function answers nothing useful.
+		return w.exports(id, func(asked contract.DocumentID) (contract.SourceDocument, error) {
+			return contract.SourceDocument{ID: asked.String(), Title: "", Markdown: "", URL: "", CollectionID: ""}, nil
+		})
+	})
+	bind.Given(`^the outline source "([^"]*)" whose fetch of the document "([^"]*)" fails with "not found"$`,
+		func(id, document string) error {
+			w.sources.fetches = 1
+			return w.exports(id, func(asked contract.DocumentID) (contract.SourceDocument, error) {
+				if asked.String() != document {
+					return contract.SourceDocument{}, fmt.Errorf("the fetch asked for %s, want %s", asked, document)
+				}
+				return contract.SourceDocument{}, contract.ErrNotFound
+			})
+		})
+	bind.Given(`^the outline source "([^"]*)" with the document "([^"]*)" and a sink that cannot write$`, w.cannotWrite)
+}
+
+func (w *world) registerListGivens(bind *bddsuite.Binder) {
+	bind.Given(`^the sources "([^"]*)" \(outline, tags "([^"]*)"\) and "([^"]*)" \(kiwi, tags "([^"]*)"\)$`,
+		func(first, firstTag, second, secondTag string) error {
+			outline, err := outlineSource(first, firstTag)
+			if err != nil {
+				return err
+			}
+			kiwi, err := kiwiSource(second, secondTag)
+			if err != nil {
+				return err
+			}
+			return w.outlineService(w.counting(first), outline, kiwi)
+		})
+	bind.Given(`^the sources "([^"]*)" \(outline, tags "([^"]*)" and "([^"]*)"\), "([^"]*)" \(outline, tag "([^"]*)"\), `+
+		`and "([^"]*)" \(kiwi, tags "([^"]*)" and "([^"]*)"\)$`, w.threeTaggedSources)
+}
+
+func (w *world) registerSourceWhens(bind *bddsuite.Binder) {
+	bind.When(`^the caller runs the read$`, w.read)
+	bind.When(`^the caller runs the composed operation through the source "([^"]*)"$`,
+		func(ctx context.Context, id string) {
+			w.sources.source = new(id)
+			w.read(ctx)
+		})
+	bind.When(`^the caller runs the write$`, w.write)
+	bind.When(`^the caller runs the write with the source "([^"]*)"$`, func(ctx context.Context, id string) {
+		w.sources.source = new(id)
+		w.write(ctx)
+	})
+	bind.When(`^the caller exports the document "([^"]*)"$`, func(ctx context.Context, document string) {
+		w.sources.location, w.err = sources.ExportDocument(ctx, w.sources.service, w.sources.sink, contract.KindOutline,
+			nil, document)
+	})
+	bind.When(`^the caller lists the sources with no filter$`, func() {
+		w.sources.listed = sources.ListSources(w.sources.service.Catalog, contract.SourceFilter{})
+	})
+	bind.When(`^the caller lists the sources with the kind "([^"]*)" and the tags "([^"]*)"$`, w.listFiltered)
+}
+
+func (w *world) registerReadThens(bind *bddsuite.Binder) {
+	bind.Then(`^the call returns the error "([^"]*)" and no source is asked$`, w.refusesBeforeAsking)
+	bind.Then(`^the call returns the error "([^"]*)" and no reader is asked$`, w.refusesBeforeAsking)
+	bind.Then(`^the result is "the error "([^"]*)""$`, w.refusesBeforeAsking)
+	bind.Then(`^the result is "the source "([^"]*)" is asked"$`, w.onlyAsked)
+	bind.Then(`^only the source "([^"]*)" is asked and the document is returned$`, func(id string) error {
+		if err := w.onlyAsked(id); err != nil {
+			return err
+		}
+		return w.replyIs("doc-1")
+	})
+	bind.Then(`^the call returns the error "([^"]*)" and no result$`, func(message string) error {
+		if w.sources.reply.Str("id") != "" || len(w.sources.reply.Fields()) != 0 {
+			return fmt.Errorf("result = %+v, want no result", w.sources.reply)
+		}
+		return exactly(w.err, message)
+	})
+	bind.Then(`^the result is the reply of the writer$`, func() error { return w.replyIs("doc-1") })
+	bind.Then(`^the reader of the kind kiwi answers the operation$`, func() error {
+		if err := w.replyIs("1"); err != nil {
+			return err
+		}
+		if len(w.sources.asked) != 1 {
+			return fmt.Errorf("asked %v, want the kiwi reader to answer once", w.sources.asked)
+		}
+		return nil
+	})
+}
+
+func (w *world) registerExportThens(bind *bddsuite.Binder) {
+	bind.Then(`^the file "([^"]*)" holds the body "([^"]*)"$`, func(name, body string) error {
+		if err := w.succeeded(); err != nil {
+			return err
+		}
+		if got := string(w.sources.sink.written[name]); got != body {
+			return fmt.Errorf("file %s holds %q, want %q", name, got, body)
+		}
+		if w.sources.location != "/exports/"+name {
+			return fmt.Errorf("location = %q, want the sink's location", w.sources.location)
+		}
+		return nil
+	})
+	bind.Then(`^the call returns the error "([^"]*)" and no file is written$`, func(message string) error {
+		if len(w.sources.sink.written) != 0 || len(w.sources.asked) != w.sources.fetches {
+			return fmt.Errorf("written %d files and asked %v, want no file and %d fetches",
+				len(w.sources.sink.written), w.sources.asked, w.sources.fetches)
+		}
+		return exactly(w.err, message)
+	})
+}
+
+func (w *world) registerListThens(bind *bddsuite.Binder) {
+	bind.Then(`^the list holds "([^"]*)" with the kind "([^"]*)" and the tag "([^"]*)", and "([^"]*)" with the `+
+		`kind "([^"]*)" and the tag "([^"]*)", and no endpoint or credential name$`,
+		func(first, firstKind, firstTag, second, secondKind, secondTag string) error {
+			want := []contract.SourceSummary{
+				{ID: first, Kind: firstKind, Tags: []string{firstTag}},
+				{ID: second, Kind: secondKind, Tags: []string{secondTag}},
+			}
+			return w.listHolds(want)
+		})
+	bind.Then(`^the sources listed are "([^"]*)"$`, func(listed string) error {
+		ids := make([]string, 0, len(w.sources.listed))
+		for _, summary := range w.sources.listed {
+			ids = append(ids, summary.ID)
+		}
+		if got := strings.Join(ids, ", "); got != listed {
+			return fmt.Errorf("listed = %q, want %q", got, listed)
+		}
+		return nil
+	})
+}
+
+func (w *world) readWith(arguments map[string]any) error {
+	w.sources.operation = contract.OpDocumentsGet
+	w.sources.arguments = arguments
+	return w.serveOne("docs", w.counting("docs"))
+}
+
+func (w *world) twoSourcesOneNamed(first, second, document, named string) error {
+	w.prepareRead(document)
+	w.sources.source = new(named)
+	list, err := outlineSources(first, second)
+	if err != nil {
+		return err
+	}
+	catalog, err := contract.NewCatalog(list)
+	if err != nil {
+		return fmt.Errorf("NewCatalog: %w", err)
+	}
+	w.sources.service = sources.Service{
+		Catalog: catalog,
+		Gateways: registry.New(map[contract.SourceKind]registry.Builder{
+			contract.KindOutline: func(source contract.Source) (ports.SourceGateway, error) {
+				gateway := w.counting(source.ID().String())
+				if gateway.id == named {
+					gateway.read = func(op contract.OperationID, _ contract.Args) (contract.Record, error) {
+						return objectReply(op, document)
+					}
+				}
+				return gateway, nil
+			},
+		}),
+	}
+	return nil
+}
+
+// listCollectionsOver prepares the read of the collection list over the outline sources that ids names, which commas
+// separate. The word none leaves a catalog with no outline source.
+func (w *world) listCollectionsOver(ids string) error {
+	w.sources.operation = contract.OpCollectionsList
+	gateway := w.counting("docs")
+	gateway.read = func(op contract.OperationID, _ contract.Args) (contract.Record, error) { return listReply(op, 1) }
+	if ids == "none" {
+		other, err := kiwiSource("tests")
+		if err != nil {
+			return err
+		}
+		return w.outlineService(gateway, other)
+	}
+	list, err := outlineSources(strings.Split(ids, ", ")...)
+	if err != nil {
+		return err
+	}
+	return w.outlineService(gateway, list...)
+}
+
+func (w *world) composedCatalog(sourceID string) error {
+	composed, err := operations.NewCatalog(contract.BuiltinKinds(), []operations.Row{{
+		ID:     contract.OpKiwiProductsList,
 		CLI:    "kiwi products list",
-		Effect: domain.EffectRead,
+		Effect: contract.EffectRead,
 		Fields: []string{"id"},
 	}})
 	if err != nil {
-		t.Fatalf("NewCatalog error = %v", err)
+		return fmt.Errorf("NewCatalog: %w", err)
 	}
-	var asked []string
-	kiwi := &wiki{id: "tests", asked: &asked, read: func(domain.OperationID, domain.Args) (domain.Record, error) {
-		return domain.NewRecord(domain.Field{Name: "id", Value: "1"}), nil
-	}}
-	svc := sources.Service{
-		Catalog: catalogOf(t, kiwiSource(t, "tests")),
-		Gateways: registry.New(map[domain.SourceKind]registry.Builder{
-			domain.KindKiwi: builderFor(kiwi),
+	source, err := kiwiSource(sourceID)
+	if err != nil {
+		return err
+	}
+	catalog, err := contract.NewCatalog([]contract.Source{source})
+	if err != nil {
+		return fmt.Errorf("NewCatalog: %w", err)
+	}
+	reader := w.counting(sourceID)
+	reader.read = func(contract.OperationID, contract.Args) (contract.Record, error) {
+		return contract.NewRecord(contract.Field{Name: "id", Value: "1"}), nil
+	}
+	w.sources.operation = contract.OpKiwiProductsList
+	w.sources.service = sources.Service{
+		Catalog: catalog,
+		Gateways: registry.New(map[contract.SourceKind]registry.Builder{
+			contract.KindKiwi: builderFor(reader),
 		}),
 		Operations: &composed,
 	}
-	got, err := sources.Read(context.Background(), svc, domain.OpKiwiProductsList, new("tests"), nil)
-	if err != nil {
-		t.Fatalf("Read error = %v, want the reader's reply", err)
-	}
-	if len(asked) != 1 || got.Str("id") != "1" {
-		t.Fatalf("asked %v and id %q, want the kiwi reader to answer", asked, got.Str("id"))
-	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: An operation outside the catalog is refused before any reader is asked
-func TestAnOperationOutsideTheCatalogIsRefusedBeforeAnyReaderIsAsked(t *testing.T) {
-	t.Parallel()
+func (w *world) writerAnswers(id string, write func(contract.OperationID, contract.Args) (contract.Record, error)) error {
+	w.sources.operation = contract.OpDocumentsCreate
+	w.sources.arguments = createArgs()
+	gateway := w.counting(id)
+	gateway.write = write
+	return w.serveOne(id, gateway)
+}
 
-	var asked []string
-	w := &wiki{id: "docs", asked: &asked}
-	svc := outlineService(t, w, outlineSource(t, "docs"))
-	_, err := sources.Read(context.Background(), svc, "documents.vanish", new("docs"), nil)
-	wantError(t, err, "unsupported operation")
-	if len(asked) != 0 {
-		t.Fatalf("reader asked %v, want none", asked)
+// exports prepares the export of a document of the source, into a sink that keeps what it is given.
+func (w *world) exports(id string, fetch func(contract.DocumentID) (contract.SourceDocument, error)) error {
+	w.sources.sink = &sinkRecorder{}
+	gateway := w.counting(id)
+	gateway.fetch = fetch
+	return w.serveOne(id, gateway)
+}
+
+func (w *world) cannotWrite(id, document string) error {
+	if err := w.exports(id, func(asked contract.DocumentID) (contract.SourceDocument, error) {
+		if asked.String() != document {
+			return contract.SourceDocument{}, contract.ErrNotFound
+		}
+		return contract.SourceDocument{ID: document, Title: "", Markdown: "# Notes", URL: "", CollectionID: ""}, nil
+	}); err != nil {
+		return err
 	}
+	w.sources.sink.fail = errors.New("disk is full")
+	w.judge = exportWriteFailure
+	return nil
+}
+
+// exportWriteFailure reports whether err is the export write error, whose text starts with message.
+func exportWriteFailure(err error, message string) error {
+	if !errors.Is(err, contract.ErrExportWriteFailed) {
+		return fmt.Errorf("error = %w, want the export write error", err)
+	}
+	if !strings.HasPrefix(err.Error(), message) {
+		return fmt.Errorf("error text = %q, want it to start with %q", err.Error(), message)
+	}
+	return nil
+}
+
+func (w *world) threeTaggedSources(first, firstTag, otherTag, second, secondTag, third, thirdTag, lastTag string) error {
+	one, err := outlineSource(first, firstTag, otherTag)
+	if err != nil {
+		return err
+	}
+	two, err := outlineSource(second, secondTag)
+	if err != nil {
+		return err
+	}
+	three, err := kiwiSource(third, thirdTag, lastTag)
+	if err != nil {
+		return err
+	}
+	return w.outlineService(w.counting(first), one, two, three)
+}
+
+func (w *world) read(ctx context.Context) {
+	w.sources.reply, w.err = sources.Read(ctx, w.sources.service, w.sources.operation, w.sources.source,
+		w.sources.arguments)
+}
+
+func (w *world) write(ctx context.Context) {
+	w.sources.reply, w.err = sources.Write(ctx, w.sources.service, w.sources.operation, w.sources.source,
+		w.sources.arguments)
+}
+
+func (w *world) listFiltered(kind, tags string) error {
+	filter, err := contract.NewSourceFilter(new(kind), strings.Split(tags, ", ")...)
+	if err != nil {
+		return fmt.Errorf("NewSourceFilter: %w", err)
+	}
+	w.sources.listed = sources.ListSources(w.sources.service.Catalog, filter)
+	return nil
+}
+
+func (w *world) refusesBeforeAsking(message string) error {
+	if len(w.sources.asked) != 0 {
+		return fmt.Errorf("source asked %v, want none", w.sources.asked)
+	}
+	return exactly(w.err, message)
+}
+
+// onlyAsked reports whether the call succeeded and the source of the ID alone answered it, once.
+func (w *world) onlyAsked(id string) error {
+	if err := w.succeeded(); err != nil {
+		return err
+	}
+	if !slices.Equal(w.sources.asked, []string{id}) {
+		return fmt.Errorf("sources asked = %v, want only %s", w.sources.asked, id)
+	}
+	return nil
+}
+
+func (w *world) replyIs(id string) error {
+	if err := w.succeeded(); err != nil {
+		return err
+	}
+	if got := w.sources.reply.Str("id"); got != id {
+		return fmt.Errorf("reply id = %q, want %q", got, id)
+	}
+	return nil
+}
+
+// listHolds reports whether the list holds exactly the summaries of want, and no address or credential variable.
+func (w *world) listHolds(want []contract.SourceSummary) error {
+	same := func(a, b contract.SourceSummary) bool {
+		return a.ID == b.ID && a.Kind == b.Kind && slices.Equal(a.Tags, b.Tags)
+	}
+	if !slices.EqualFunc(w.sources.listed, want, same) {
+		return fmt.Errorf("list = %+v, want %+v", w.sources.listed, want)
+	}
+	encoded, err := json.Marshal(w.sources.listed)
+	if err != nil {
+		return fmt.Errorf("encode the list: %w", err)
+	}
+	for _, text := range []string{string(encoded), fmt.Sprintf("%#v", w.sources.listed)} {
+		for _, hidden := range []string{"https://", "example.test", "_API_KEY"} {
+			if strings.Contains(text, hidden) {
+				return fmt.Errorf("the list %q holds %q", text, hidden)
+			}
+		}
+	}
+	return nil
 }

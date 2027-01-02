@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 var toolPattern = regexp.MustCompile(`^[a-z]+(_[a-z]+)*$`)
 
 // rowOf returns the catalog row of id, failing the test when the catalog does not hold it.
-func rowOf(t *testing.T, id domain.OperationID) Row {
+func rowOf(t *testing.T, id contract.OperationID) Row {
 	t.Helper()
 	row, ok := Lookup(id)
 	if !ok {
@@ -25,54 +25,54 @@ func rowOf(t *testing.T, id domain.OperationID) Row {
 // stageAReads() is every read of stage a: the seven built reads of part 1, the thirty-one reads of part 2a, the eighteen
 // reads of part 2b, then the ten further reads of part 2b. The order is the catalog order. The vault
 // export (documents.export) is not a row, so it is not here.
-func stageAReads() []domain.OperationID {
-	return []domain.OperationID{
-		domain.OpCollectionsList, domain.OpCollectionsInfo, domain.OpCollectionsDocuments,
-		domain.OpDocumentsGet, domain.OpDocumentsList, domain.OpDocumentsSearch, domain.OpAuthWhoami,
-		domain.OpDocumentsArchived, domain.OpDocumentsChildren, domain.OpDocumentsDeleted, domain.OpDocumentsDrafts,
-		domain.OpDocumentsGroupMemberships, domain.OpDocumentsInsights, domain.OpDocumentsMemberships,
-		domain.OpDocumentsSearchTitles, domain.OpDocumentsUsers, domain.OpDocumentsViewed,
-		domain.OpCollectionsMemberships, domain.OpCollectionsGroupMembers,
-		domain.OpCommentsGet, domain.OpCommentsList,
-		domain.OpRevisionsExport, domain.OpRevisionsGet, domain.OpRevisionsList,
-		domain.OpSharesGet, domain.OpSharesList,
-		domain.OpUsersGet, domain.OpUsersList,
-		domain.OpGroupsGet, domain.OpGroupsList, domain.OpGroupsMembers,
-		domain.OpTemplatesGet, domain.OpTemplatesList,
-		domain.OpPinsGet, domain.OpPinsList, domain.OpStarsList,
-		domain.OpSubscriptionsGet, domain.OpSubscriptionsList,
-		domain.OpAccessRequestsGet, domain.OpAttachmentsList, domain.OpEmojisGet, domain.OpEmojisList,
-		domain.OpEventsList, domain.OpFileOperationsGet, domain.OpFileOperationsList,
-		domain.OpGroupMembershipsList, domain.OpInstallationGet, domain.OpNotificationsList,
-		domain.OpOAuthAuthenticationsList, domain.OpReactionsList, domain.OpRelationshipsGet,
-		domain.OpRelationshipsList, domain.OpSearchesList, domain.OpSuggestionsMention,
-		domain.OpUserMembershipsList, domain.OpViewsList,
-		domain.OpAPIKeysList, domain.OpAuthenticationProvidersGet, domain.OpAuthenticationProvidersList,
-		domain.OpImportsGet, domain.OpImportsList, domain.OpIntegrationsGet, domain.OpIntegrationsList,
-		domain.OpOAuthClientsGet, domain.OpOAuthClientsList, domain.OpWebhookSubscriptionsList,
+func stageAReads() []contract.OperationID {
+	return []contract.OperationID{
+		contract.OpCollectionsList, contract.OpCollectionsInfo, contract.OpCollectionsDocuments,
+		contract.OpDocumentsGet, contract.OpDocumentsList, contract.OpDocumentsSearch, contract.OpAuthWhoami,
+		contract.OpDocumentsArchived, contract.OpDocumentsChildren, contract.OpDocumentsDeleted, contract.OpDocumentsDrafts,
+		contract.OpDocumentsGroupMemberships, contract.OpDocumentsInsights, contract.OpDocumentsMemberships,
+		contract.OpDocumentsSearchTitles, contract.OpDocumentsUsers, contract.OpDocumentsViewed,
+		contract.OpCollectionsMemberships, contract.OpCollectionsGroupMembers,
+		contract.OpCommentsGet, contract.OpCommentsList,
+		contract.OpRevisionsExport, contract.OpRevisionsGet, contract.OpRevisionsList,
+		contract.OpSharesGet, contract.OpSharesList,
+		contract.OpUsersGet, contract.OpUsersList,
+		contract.OpGroupsGet, contract.OpGroupsList, contract.OpGroupsMembers,
+		contract.OpTemplatesGet, contract.OpTemplatesList,
+		contract.OpPinsGet, contract.OpPinsList, contract.OpStarsList,
+		contract.OpSubscriptionsGet, contract.OpSubscriptionsList,
+		contract.OpAccessRequestsGet, contract.OpAttachmentsList, contract.OpEmojisGet, contract.OpEmojisList,
+		contract.OpEventsList, contract.OpFileOperationsGet, contract.OpFileOperationsList,
+		contract.OpGroupMembershipsList, contract.OpInstallationGet, contract.OpNotificationsList,
+		contract.OpOAuthAuthenticationsList, contract.OpReactionsList, contract.OpRelationshipsGet,
+		contract.OpRelationshipsList, contract.OpSearchesList, contract.OpSuggestionsMention,
+		contract.OpUserMembershipsList, contract.OpViewsList,
+		contract.OpAPIKeysList, contract.OpAuthenticationProvidersGet, contract.OpAuthenticationProvidersList,
+		contract.OpImportsGet, contract.OpImportsList, contract.OpIntegrationsGet, contract.OpIntegrationsList,
+		contract.OpOAuthClientsGet, contract.OpOAuthClientsList, contract.OpWebhookSubscriptionsList,
 	}
 }
 
 // stageBWrites() is the seven documents writes of stage b, class W, in catalog order. They follow the
 // stage a reads.
-func stageBWrites() []domain.OperationID {
-	return []domain.OperationID{
-		domain.OpDocumentsCreate, domain.OpDocumentsDuplicate, domain.OpDocumentsMove, domain.OpDocumentsRestore,
-		domain.OpDocumentsTemplatize, domain.OpDocumentsUnpublish, domain.OpDocumentsUpdate,
-		domain.OpCollectionsCreate, domain.OpCollectionsDuplicate, domain.OpCollectionsExport, domain.OpCollectionsMove,
-		domain.OpCollectionsRestore, domain.OpCollectionsUpdate,
-		domain.OpCommentsCreate, domain.OpCommentsUpdate, domain.OpCommentsResolve, domain.OpCommentsUnresolve,
-		domain.OpCommentsAddReaction, domain.OpCommentsRemoveReaction,
-		domain.OpAccessRequestsCreate,
-		domain.OpRevisionsUpdate,
-		domain.OpNotificationsUpdate, domain.OpNotificationsUpdateAll,
-		domain.OpPinsCreate, domain.OpPinsDelete, domain.OpPinsUpdate,
-		domain.OpSearchesDelete, domain.OpSearchesUpdate,
-		domain.OpStarsCreate, domain.OpStarsDelete, domain.OpStarsUpdate,
-		domain.OpSubscriptionsCreate, domain.OpSubscriptionsDelete,
-		domain.OpTemplatesCreate, domain.OpTemplatesDuplicate, domain.OpTemplatesRestore, domain.OpTemplatesUpdate,
-		domain.OpUserMembershipsUpdate,
-		domain.OpUsersNotificationsSubscribe, domain.OpUsersNotificationsUnsubscribe,
+func stageBWrites() []contract.OperationID {
+	return []contract.OperationID{
+		contract.OpDocumentsCreate, contract.OpDocumentsDuplicate, contract.OpDocumentsMove, contract.OpDocumentsRestore,
+		contract.OpDocumentsTemplatize, contract.OpDocumentsUnpublish, contract.OpDocumentsUpdate,
+		contract.OpCollectionsCreate, contract.OpCollectionsDuplicate, contract.OpCollectionsExport, contract.OpCollectionsMove,
+		contract.OpCollectionsRestore, contract.OpCollectionsUpdate,
+		contract.OpCommentsCreate, contract.OpCommentsUpdate, contract.OpCommentsResolve, contract.OpCommentsUnresolve,
+		contract.OpCommentsAddReaction, contract.OpCommentsRemoveReaction,
+		contract.OpAccessRequestsCreate,
+		contract.OpRevisionsUpdate,
+		contract.OpNotificationsUpdate, contract.OpNotificationsUpdateAll,
+		contract.OpPinsCreate, contract.OpPinsDelete, contract.OpPinsUpdate,
+		contract.OpSearchesDelete, contract.OpSearchesUpdate,
+		contract.OpStarsCreate, contract.OpStarsDelete, contract.OpStarsUpdate,
+		contract.OpSubscriptionsCreate, contract.OpSubscriptionsDelete,
+		contract.OpTemplatesCreate, contract.OpTemplatesDuplicate, contract.OpTemplatesRestore, contract.OpTemplatesUpdate,
+		contract.OpUserMembershipsUpdate,
+		contract.OpUsersNotificationsSubscribe, contract.OpUsersNotificationsUnsubscribe,
 	}
 }
 
@@ -81,8 +81,8 @@ func stageBWrites() []domain.OperationID {
 func TestCatalogHoldsEveryStageAReadInOrder(t *testing.T) {
 	t.Parallel()
 
-	outline := RowsOf(domain.KindOutline)
-	got := make([]domain.OperationID, 0, len(outline))
+	outline := RowsOf(contract.KindOutline)
+	got := make([]contract.OperationID, 0, len(outline))
 	for _, r := range outline {
 		got = append(got, r.ID)
 	}
@@ -96,47 +96,47 @@ func TestCatalogHoldsEveryStageAReadInOrder(t *testing.T) {
 func TestWriteToolNamesAreTheFixedNames(t *testing.T) {
 	t.Parallel()
 
-	want := map[domain.OperationID]string{
-		domain.OpDocumentsCreate:               "create_document",
-		domain.OpDocumentsDuplicate:            "duplicate_document",
-		domain.OpDocumentsMove:                 "move_document",
-		domain.OpDocumentsRestore:              "restore_document",
-		domain.OpDocumentsTemplatize:           "templatize_document",
-		domain.OpDocumentsUnpublish:            "unpublish_document",
-		domain.OpDocumentsUpdate:               "update_document",
-		domain.OpCollectionsCreate:             "create_collection",
-		domain.OpCollectionsDuplicate:          "duplicate_collection",
-		domain.OpCollectionsExport:             "export_collection",
-		domain.OpCollectionsMove:               "move_collection",
-		domain.OpCollectionsRestore:            "restore_collection",
-		domain.OpCollectionsUpdate:             "update_collection",
-		domain.OpCommentsCreate:                "create_comment",
-		domain.OpCommentsUpdate:                "update_comment",
-		domain.OpCommentsResolve:               "resolve_comment",
-		domain.OpCommentsUnresolve:             "unresolve_comment",
-		domain.OpCommentsAddReaction:           "add_comment_reaction",
-		domain.OpCommentsRemoveReaction:        "remove_comment_reaction",
-		domain.OpAccessRequestsCreate:          "create_access_request",
-		domain.OpRevisionsUpdate:               "update_revision",
-		domain.OpNotificationsUpdate:           "update_notification",
-		domain.OpNotificationsUpdateAll:        "update_all_notifications",
-		domain.OpPinsCreate:                    "create_pin",
-		domain.OpPinsDelete:                    "delete_pin",
-		domain.OpPinsUpdate:                    "update_pin",
-		domain.OpSearchesDelete:                "delete_search",
-		domain.OpSearchesUpdate:                "update_search",
-		domain.OpStarsCreate:                   "create_star",
-		domain.OpStarsDelete:                   "delete_star",
-		domain.OpStarsUpdate:                   "update_star",
-		domain.OpSubscriptionsCreate:           "create_subscription",
-		domain.OpSubscriptionsDelete:           "delete_subscription",
-		domain.OpTemplatesCreate:               "create_template",
-		domain.OpTemplatesDuplicate:            "duplicate_template",
-		domain.OpTemplatesRestore:              "restore_template",
-		domain.OpTemplatesUpdate:               "update_template",
-		domain.OpUserMembershipsUpdate:         "update_user_membership",
-		domain.OpUsersNotificationsSubscribe:   "subscribe_user_notifications",
-		domain.OpUsersNotificationsUnsubscribe: "unsubscribe_user_notifications",
+	want := map[contract.OperationID]string{
+		contract.OpDocumentsCreate:               "create_document",
+		contract.OpDocumentsDuplicate:            "duplicate_document",
+		contract.OpDocumentsMove:                 "move_document",
+		contract.OpDocumentsRestore:              "restore_document",
+		contract.OpDocumentsTemplatize:           "templatize_document",
+		contract.OpDocumentsUnpublish:            "unpublish_document",
+		contract.OpDocumentsUpdate:               "update_document",
+		contract.OpCollectionsCreate:             "create_collection",
+		contract.OpCollectionsDuplicate:          "duplicate_collection",
+		contract.OpCollectionsExport:             "export_collection",
+		contract.OpCollectionsMove:               "move_collection",
+		contract.OpCollectionsRestore:            "restore_collection",
+		contract.OpCollectionsUpdate:             "update_collection",
+		contract.OpCommentsCreate:                "create_comment",
+		contract.OpCommentsUpdate:                "update_comment",
+		contract.OpCommentsResolve:               "resolve_comment",
+		contract.OpCommentsUnresolve:             "unresolve_comment",
+		contract.OpCommentsAddReaction:           "add_comment_reaction",
+		contract.OpCommentsRemoveReaction:        "remove_comment_reaction",
+		contract.OpAccessRequestsCreate:          "create_access_request",
+		contract.OpRevisionsUpdate:               "update_revision",
+		contract.OpNotificationsUpdate:           "update_notification",
+		contract.OpNotificationsUpdateAll:        "update_all_notifications",
+		contract.OpPinsCreate:                    "create_pin",
+		contract.OpPinsDelete:                    "delete_pin",
+		contract.OpPinsUpdate:                    "update_pin",
+		contract.OpSearchesDelete:                "delete_search",
+		contract.OpSearchesUpdate:                "update_search",
+		contract.OpStarsCreate:                   "create_star",
+		contract.OpStarsDelete:                   "delete_star",
+		contract.OpStarsUpdate:                   "update_star",
+		contract.OpSubscriptionsCreate:           "create_subscription",
+		contract.OpSubscriptionsDelete:           "delete_subscription",
+		contract.OpTemplatesCreate:               "create_template",
+		contract.OpTemplatesDuplicate:            "duplicate_template",
+		contract.OpTemplatesRestore:              "restore_template",
+		contract.OpTemplatesUpdate:               "update_template",
+		contract.OpUserMembershipsUpdate:         "update_user_membership",
+		contract.OpUsersNotificationsSubscribe:   "subscribe_user_notifications",
+		contract.OpUsersNotificationsUnsubscribe: "unsubscribe_user_notifications",
 	}
 	for id, tool := range want {
 		if got := rowOf(t, id).Tool; got != tool {
@@ -152,43 +152,43 @@ func TestWriteToolNamesAreTheFixedNames(t *testing.T) {
 func TestWritesFollowTheInventoryClass(t *testing.T) {
 	t.Parallel()
 
-	want := map[domain.OperationID]struct {
+	want := map[contract.OperationID]struct {
 		cli    string
-		effect domain.Effect
+		effect contract.Effect
 	}{
-		domain.OpCollectionsCreate:             {"outline collections create", domain.EffectAdditive},
-		domain.OpCollectionsDuplicate:          {"outline collections duplicate", domain.EffectAdditive},
-		domain.OpCollectionsExport:             {"outline collections export", domain.EffectAdditive},
-		domain.OpCollectionsMove:               {"outline collections move", domain.EffectUpdate},
-		domain.OpCollectionsRestore:            {"outline collections restore", domain.EffectUpdate},
-		domain.OpCollectionsUpdate:             {"outline collections update", domain.EffectUpdate},
-		domain.OpCommentsCreate:                {"outline comments create", domain.EffectAdditive},
-		domain.OpCommentsUpdate:                {"outline comments update", domain.EffectUpdate},
-		domain.OpCommentsResolve:               {"outline comments resolve", domain.EffectUpdate},
-		domain.OpCommentsUnresolve:             {"outline comments unresolve", domain.EffectUpdate},
-		domain.OpCommentsAddReaction:           {"outline comments add-reaction", domain.EffectAdditive},
-		domain.OpCommentsRemoveReaction:        {"outline comments remove-reaction", domain.EffectUpdate},
-		domain.OpAccessRequestsCreate:          {"outline access-requests create", domain.EffectAdditive},
-		domain.OpRevisionsUpdate:               {"outline revisions update", domain.EffectUpdate},
-		domain.OpNotificationsUpdate:           {"outline notifications update", domain.EffectUpdate},
-		domain.OpNotificationsUpdateAll:        {"outline notifications update-all", domain.EffectUpdate},
-		domain.OpPinsCreate:                    {"outline pins create", domain.EffectAdditive},
-		domain.OpPinsDelete:                    {"outline pins delete", domain.EffectUpdate},
-		domain.OpPinsUpdate:                    {"outline pins update", domain.EffectUpdate},
-		domain.OpSearchesDelete:                {"outline searches delete", domain.EffectUpdate},
-		domain.OpSearchesUpdate:                {"outline searches update", domain.EffectUpdate},
-		domain.OpStarsCreate:                   {"outline stars create", domain.EffectAdditive},
-		domain.OpStarsDelete:                   {"outline stars delete", domain.EffectUpdate},
-		domain.OpStarsUpdate:                   {"outline stars update", domain.EffectUpdate},
-		domain.OpSubscriptionsCreate:           {"outline subscriptions create", domain.EffectAdditive},
-		domain.OpSubscriptionsDelete:           {"outline subscriptions delete", domain.EffectUpdate},
-		domain.OpTemplatesCreate:               {"outline templates create", domain.EffectAdditive},
-		domain.OpTemplatesDuplicate:            {"outline templates duplicate", domain.EffectAdditive},
-		domain.OpTemplatesRestore:              {"outline templates restore", domain.EffectUpdate},
-		domain.OpTemplatesUpdate:               {"outline templates update", domain.EffectUpdate},
-		domain.OpUserMembershipsUpdate:         {"outline user-memberships update", domain.EffectUpdate},
-		domain.OpUsersNotificationsSubscribe:   {"outline users notifications-subscribe", domain.EffectAdditive},
-		domain.OpUsersNotificationsUnsubscribe: {"outline users notifications-unsubscribe", domain.EffectAdditive},
+		contract.OpCollectionsCreate:             {"outline collections create", contract.EffectAdditive},
+		contract.OpCollectionsDuplicate:          {"outline collections duplicate", contract.EffectAdditive},
+		contract.OpCollectionsExport:             {"outline collections export", contract.EffectAdditive},
+		contract.OpCollectionsMove:               {"outline collections move", contract.EffectUpdate},
+		contract.OpCollectionsRestore:            {"outline collections restore", contract.EffectUpdate},
+		contract.OpCollectionsUpdate:             {"outline collections update", contract.EffectUpdate},
+		contract.OpCommentsCreate:                {"outline comments create", contract.EffectAdditive},
+		contract.OpCommentsUpdate:                {"outline comments update", contract.EffectUpdate},
+		contract.OpCommentsResolve:               {"outline comments resolve", contract.EffectUpdate},
+		contract.OpCommentsUnresolve:             {"outline comments unresolve", contract.EffectUpdate},
+		contract.OpCommentsAddReaction:           {"outline comments add-reaction", contract.EffectAdditive},
+		contract.OpCommentsRemoveReaction:        {"outline comments remove-reaction", contract.EffectUpdate},
+		contract.OpAccessRequestsCreate:          {"outline access-requests create", contract.EffectAdditive},
+		contract.OpRevisionsUpdate:               {"outline revisions update", contract.EffectUpdate},
+		contract.OpNotificationsUpdate:           {"outline notifications update", contract.EffectUpdate},
+		contract.OpNotificationsUpdateAll:        {"outline notifications update-all", contract.EffectUpdate},
+		contract.OpPinsCreate:                    {"outline pins create", contract.EffectAdditive},
+		contract.OpPinsDelete:                    {"outline pins delete", contract.EffectUpdate},
+		contract.OpPinsUpdate:                    {"outline pins update", contract.EffectUpdate},
+		contract.OpSearchesDelete:                {"outline searches delete", contract.EffectUpdate},
+		contract.OpSearchesUpdate:                {"outline searches update", contract.EffectUpdate},
+		contract.OpStarsCreate:                   {"outline stars create", contract.EffectAdditive},
+		contract.OpStarsDelete:                   {"outline stars delete", contract.EffectUpdate},
+		contract.OpStarsUpdate:                   {"outline stars update", contract.EffectUpdate},
+		contract.OpSubscriptionsCreate:           {"outline subscriptions create", contract.EffectAdditive},
+		contract.OpSubscriptionsDelete:           {"outline subscriptions delete", contract.EffectUpdate},
+		contract.OpTemplatesCreate:               {"outline templates create", contract.EffectAdditive},
+		contract.OpTemplatesDuplicate:            {"outline templates duplicate", contract.EffectAdditive},
+		contract.OpTemplatesRestore:              {"outline templates restore", contract.EffectUpdate},
+		contract.OpTemplatesUpdate:               {"outline templates update", contract.EffectUpdate},
+		contract.OpUserMembershipsUpdate:         {"outline user-memberships update", contract.EffectUpdate},
+		contract.OpUsersNotificationsSubscribe:   {"outline users notifications-subscribe", contract.EffectAdditive},
+		contract.OpUsersNotificationsUnsubscribe: {"outline users notifications-unsubscribe", contract.EffectAdditive},
 	}
 	for id, w := range want {
 		r := rowOf(t, id)
@@ -284,20 +284,20 @@ func assertRowFields(t *testing.T, row Row) {
 func TestToolNamesMatchTheFixedNames(t *testing.T) {
 	t.Parallel()
 
-	want := map[domain.OperationID]string{
-		domain.OpCollectionsList:       "list_collections",
-		domain.OpCollectionsInfo:       "collection_info",
-		domain.OpCollectionsDocuments:  "collection_tree",
-		domain.OpDocumentsGet:          "get_document",
-		domain.OpDocumentsList:         "list_documents",
-		domain.OpDocumentsSearch:       "search_documents",
-		domain.OpAuthWhoami:            "whoami",
-		domain.OpDocumentsArchived:     "list_archived_documents",
-		domain.OpDocumentsChildren:     "document_children",
-		domain.OpDocumentsSearchTitles: "search_document_titles",
-		domain.OpCommentsGet:           "get_comment",
-		domain.OpSubscriptionsGet:      "get_subscription",
-		domain.OpStarsList:             "list_stars",
+	want := map[contract.OperationID]string{
+		contract.OpCollectionsList:       "list_collections",
+		contract.OpCollectionsInfo:       "collection_info",
+		contract.OpCollectionsDocuments:  "collection_tree",
+		contract.OpDocumentsGet:          "get_document",
+		contract.OpDocumentsList:         "list_documents",
+		contract.OpDocumentsSearch:       "search_documents",
+		contract.OpAuthWhoami:            "whoami",
+		contract.OpDocumentsArchived:     "list_archived_documents",
+		contract.OpDocumentsChildren:     "document_children",
+		contract.OpDocumentsSearchTitles: "search_document_titles",
+		contract.OpCommentsGet:           "get_comment",
+		contract.OpSubscriptionsGet:      "get_subscription",
+		contract.OpStarsList:             "list_stars",
 	}
 	for id, tool := range want {
 		if got := rowOf(t, id).Tool; got != tool {
@@ -312,7 +312,7 @@ func TestToolNamesMatchTheFixedNames(t *testing.T) {
 func TestRevisionsExportHasNoMCPTool(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpRevisionsExport)
+	row := rowOf(t, contract.OpRevisionsExport)
 	if row.Tool != "" {
 		t.Fatalf("revisions.export tool = %q, want no MCP tool", row.Tool)
 	}
@@ -324,7 +324,7 @@ func TestRevisionsExportHasNoMCPTool(t *testing.T) {
 func TestBindFillsDefaultsAndKeepsTheSetValues(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpDocumentsList)
+	row := rowOf(t, contract.OpDocumentsList)
 	args, err := Bind(row, map[string]any{"collectionId": "123e4567-e89b-12d3-a456-426614174000", "limit": "10"})
 	if err != nil {
 		t.Fatalf("Bind = %v", err)
@@ -336,20 +336,20 @@ func TestBindFillsDefaultsAndKeepsTheSetValues(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Bind(nil) = %v", err)
 	}
-	if defaults.Int("limit") != domain.DefaultPageLimit {
-		t.Fatalf("default limit = %d, want %d", defaults.Int("limit"), domain.DefaultPageLimit)
+	if defaults.Int("limit") != contract.DefaultPageLimit {
+		t.Fatalf("default limit = %d, want %d", defaults.Int("limit"), contract.DefaultPageLimit)
 	}
 }
 
 func TestBindAcceptsTypedAndTextValues(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpDocumentsList)
+	row := rowOf(t, contract.OpDocumentsList)
 	typed, err := Bind(row, map[string]any{"limit": float64(5), "offset": 3})
 	if err != nil || typed.Int("limit") != 5 || typed.Int("offset") != 3 {
 		t.Fatalf("typed numbers = %v, %+v", err, typed)
 	}
-	if _, err := Bind(row, map[string]any{"limit": "abc"}); !errors.Is(err, domain.ErrInvalidLimit) {
+	if _, err := Bind(row, map[string]any{"limit": "abc"}); !errors.Is(err, contract.ErrInvalidLimit) {
 		t.Fatalf("a text limit that is not a number error = %v, want ErrInvalidLimit", err)
 	}
 }
@@ -359,20 +359,20 @@ func TestBindRefusesBadInputBeforeAnyCall(t *testing.T) {
 
 	cases := []struct {
 		name string
-		op   domain.OperationID
+		op   contract.OperationID
 		raw  map[string]any
 		want error
 	}{
-		{"a missing required argument", domain.OpDocumentsGet, nil, domain.ErrMissingArgument},
-		{"a document ID with a dot", domain.OpDocumentsGet, map[string]any{"documentId": "a.b"}, domain.ErrInvalidDocumentID},
-		{"a collection ID with a dot", domain.OpCollectionsInfo, map[string]any{"collectionId": "col.1"}, domain.ErrInvalidCollectionID},
-		{"a urlId slug as a list collection", domain.OpDocumentsList, map[string]any{"collectionId": "col-1"}, domain.ErrInvalidCollectionID},
-		{"a limit of zero", domain.OpDocumentsList, map[string]any{"limit": 0}, domain.ErrInvalidLimit},
-		{"a limit above one hundred", domain.OpDocumentsList, map[string]any{"limit": 101}, domain.ErrInvalidLimit},
-		{"a negative offset", domain.OpDocumentsList, map[string]any{"offset": -1}, domain.ErrInvalidOffset},
-		{"a blank query", domain.OpDocumentsSearch, map[string]any{"query": "  "}, domain.ErrInvalidQuery},
-		{"a query over 1000 characters", domain.OpDocumentsSearch, map[string]any{"query": strings.Repeat("q", 1001)}, domain.ErrInvalidQuery},
-		{"an argument the row does not declare", domain.OpAuthWhoami, map[string]any{"email": "x"}, domain.ErrUnknownArgument},
+		{"a missing required argument", contract.OpDocumentsGet, nil, contract.ErrMissingArgument},
+		{"a document ID with a dot", contract.OpDocumentsGet, map[string]any{"documentId": "a.b"}, contract.ErrInvalidDocumentID},
+		{"a collection ID with a dot", contract.OpCollectionsInfo, map[string]any{"collectionId": "col.1"}, contract.ErrInvalidCollectionID},
+		{"a urlId slug as a list collection", contract.OpDocumentsList, map[string]any{"collectionId": "col-1"}, contract.ErrInvalidCollectionID},
+		{"a limit of zero", contract.OpDocumentsList, map[string]any{"limit": 0}, contract.ErrInvalidLimit},
+		{"a limit above one hundred", contract.OpDocumentsList, map[string]any{"limit": 101}, contract.ErrInvalidLimit},
+		{"a negative offset", contract.OpDocumentsList, map[string]any{"offset": -1}, contract.ErrInvalidOffset},
+		{"a blank query", contract.OpDocumentsSearch, map[string]any{"query": "  "}, contract.ErrInvalidQuery},
+		{"a query over 1000 characters", contract.OpDocumentsSearch, map[string]any{"query": strings.Repeat("q", 1001)}, contract.ErrInvalidQuery},
+		{"an argument the row does not declare", contract.OpAuthWhoami, map[string]any{"email": "x"}, contract.ErrUnknownArgument},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -389,7 +389,7 @@ func TestBindRefusesBadInputBeforeAnyCall(t *testing.T) {
 func TestBindIgnoresTheSourceArgument(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpAuthWhoami)
+	row := rowOf(t, contract.OpAuthWhoami)
 	if _, err := Bind(row, map[string]any{"source": "outline"}); err != nil {
 		t.Fatalf("source argument error = %v, want nil", err)
 	}
@@ -398,12 +398,12 @@ func TestBindIgnoresTheSourceArgument(t *testing.T) {
 func TestValidateRechecksTheArgumentsOfAnArgsValue(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpDocumentsGet)
-	args := domain.NewArgs(map[string]any{"documentId": "bad.id"})
-	if err := Validate(row, args); !errors.Is(err, domain.ErrInvalidDocumentID) {
+	row := rowOf(t, contract.OpDocumentsGet)
+	args := contract.NewArgs(map[string]any{"documentId": "bad.id"})
+	if err := Validate(row, args); !errors.Is(err, contract.ErrInvalidDocumentID) {
 		t.Fatalf("Validate error = %v, want ErrInvalidDocumentID", err)
 	}
-	if err := Validate(row, domain.NewArgs(map[string]any{"documentId": "doc-1"})); err != nil {
+	if err := Validate(row, contract.NewArgs(map[string]any{"documentId": "doc-1"})); err != nil {
 		t.Fatalf("Validate of a valid value = %v", err)
 	}
 }
@@ -424,8 +424,8 @@ func TestBindSplitsAnIDListGivenAsText(t *testing.T) {
 func TestSupportsTheOutlineKindForEveryRow(t *testing.T) {
 	t.Parallel()
 
-	for _, r := range RowsOf(domain.KindOutline) {
-		if !Supports(domain.KindOutline, r) {
+	for _, r := range RowsOf(contract.KindOutline) {
+		if !Supports(contract.KindOutline, r) {
 			t.Errorf("%s is not supported by the outline kind", r.ID)
 		}
 	}
@@ -436,7 +436,7 @@ func TestSupportsTheOutlineKindForEveryRow(t *testing.T) {
 func TestBindChoosesExactlyOneOfARowsNamedArguments(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpSubscriptionsGet)
+	row := rowOf(t, contract.OpSubscriptionsGet)
 	cases := []struct {
 		name string
 		raw  map[string]any
@@ -444,8 +444,8 @@ func TestBindChoosesExactlyOneOfARowsNamedArguments(t *testing.T) {
 	}{
 		{"a document target", map[string]any{"documentId": "doc-1"}, nil},
 		{"a collection target", map[string]any{"collectionId": "123e4567-e89b-12d3-a456-426614174000"}, nil},
-		{"no target", nil, domain.ErrExactlyOneArgument},
-		{"both targets", map[string]any{"documentId": "doc-1", "collectionId": "123e4567-e89b-12d3-a456-426614174000"}, domain.ErrExactlyOneArgument},
+		{"no target", nil, contract.ErrExactlyOneArgument},
+		{"both targets", map[string]any{"documentId": "doc-1", "collectionId": "123e4567-e89b-12d3-a456-426614174000"}, contract.ErrExactlyOneArgument},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

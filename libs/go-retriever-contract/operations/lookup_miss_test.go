@@ -3,7 +3,7 @@ package operations_test
 import (
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -11,7 +11,7 @@ import (
 func TestLookupReportsAnUnknownOperation(t *testing.T) {
 	t.Parallel()
 
-	row, found := operations.Lookup(domain.OperationID("no.such.operation"))
+	row, found := operations.Lookup(contract.OperationID("no.such.operation"))
 	if found {
 		t.Fatalf("Lookup of an unknown ID found row %+v", row)
 	}

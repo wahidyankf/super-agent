@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -59,8 +59,8 @@ func TestKeyEchoMismatchIsUnexpected(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, echoYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"key":"EXAMPLE-99"}`))
-	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
+	_, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
+	if !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 	if got := engine.Code("example-wiki", err); got != "retriever.example-wiki.unexpected_response" {
@@ -76,8 +76,8 @@ func TestKeyEchoRefusalNamesPath(t *testing.T) {
 	const planted = "PLANTED-999"
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, echoYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"key":"`+planted+`"}`))
-	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
+	_, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
+	if !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 	if !strings.Contains(err.Error(), "/key") {
@@ -96,7 +96,7 @@ func TestKeyEchoMatchIsAccepted(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, echoYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"key":"EXAMPLE-12"}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
 	if err != nil {
 		t.Fatalf("Read() error = %v, want nil", err)
 	}
@@ -115,8 +115,8 @@ func TestKeyEchoNonTextIsUnexpected(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, echoYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"key":12}`))
-	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
+	_, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
+	if !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 	if !strings.Contains(err.Error(), "/key") {
@@ -130,8 +130,8 @@ func TestKeyEchoMissingIsUnexpected(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, echoYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"other":"EXAMPLE-12"}`))
-	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
+	_, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
+	if !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 	if !strings.Contains(err.Error(), "/key") {

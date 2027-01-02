@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
@@ -36,19 +36,19 @@ func docOperation() spec.Operation {
 }
 
 // docRecord returns a valid record for the test layout.
-func docRecord() domain.Record {
-	return domain.NewRecord(
-		domain.Field{Name: "title", Value: "T"},
-		domain.Field{Name: "key", Value: "EXAMPLE-1"},
-		domain.Field{Name: "name", Value: "Ann"},
-		domain.Field{Name: "pname", Value: "P"},
-		domain.Field{Name: "pkey", Value: "EXAMPLE-9"},
-		domain.Field{Name: "tags", Value: []any{"a", "b"}},
-		domain.Field{Name: "desc", Value: "D"})
+func docRecord() contract.Record {
+	return contract.NewRecord(
+		contract.Field{Name: "title", Value: "T"},
+		contract.Field{Name: "key", Value: "EXAMPLE-1"},
+		contract.Field{Name: "name", Value: "Ann"},
+		contract.Field{Name: "pname", Value: "P"},
+		contract.Field{Name: "pkey", Value: "EXAMPLE-9"},
+		contract.Field{Name: "tags", Value: []any{"a", "b"}},
+		contract.Field{Name: "desc", Value: "D"})
 }
 
 // withValue returns the test record with one field set to the value.
-func withValue(name string, value any) domain.Record {
+func withValue(name string, value any) contract.Record {
 	rec := docRecord()
 	fields := rec.Fields()
 	for i, f := range fields {
@@ -56,19 +56,19 @@ func withValue(name string, value any) domain.Record {
 			fields[i].Value = value
 		}
 	}
-	return domain.NewRecord(fields...)
+	return contract.NewRecord(fields...)
 }
 
 // withoutValue returns the test record with one field dropped.
-func withoutValue(name string) domain.Record {
+func withoutValue(name string) contract.Record {
 	rec := docRecord()
-	var fields []domain.Field
+	var fields []contract.Field
 	for _, f := range rec.Fields() {
 		if f.Name != name {
 			fields = append(fields, f)
 		}
 	}
-	return domain.NewRecord(fields...)
+	return contract.NewRecord(fields...)
 }
 
 // TestEscapeTextEscapesEveryMarkdownPunctuationMark checks the moved escape: each mark that can start Markdown
@@ -115,7 +115,7 @@ func TestRenderDocumentFailsOnAMissingTitle(t *testing.T) {
 	t.Parallel()
 
 	o := docOperation()
-	if _, err := renderDocument(o, domain.NewRecord(), new(1<<20)); err == nil {
+	if _, err := renderDocument(o, contract.NewRecord(), new(1<<20)); err == nil {
 		t.Fatal("a document with no title was rendered")
 	}
 }
@@ -126,7 +126,7 @@ func TestRenderDocumentFailsOnAMisshapedValue(t *testing.T) {
 	t.Parallel()
 
 	operation := docOperation()
-	cases := map[string]domain.Record{
+	cases := map[string]contract.Record{
 		"title": withValue("title", 7),
 		"name":  withValue("name", 7),
 		"key":   withValue("key", 7),

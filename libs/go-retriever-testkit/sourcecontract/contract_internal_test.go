@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -28,13 +28,13 @@ func (r *recorder) Fatalf(format string, args ...any) {
 type tampered struct {
 	Gateway
 
-	list func([]domain.Collection, error) ([]domain.Collection, error)
-	tree func([]domain.TreeNode, error) ([]domain.TreeNode, error)
-	doc  func(domain.SourceDocument, error) (domain.SourceDocument, error)
-	read func(domain.Record, error) (domain.Record, error)
+	list func([]contract.Collection, error) ([]contract.Collection, error)
+	tree func([]contract.TreeNode, error) ([]contract.TreeNode, error)
+	doc  func(contract.SourceDocument, error) (contract.SourceDocument, error)
+	read func(contract.Record, error) (contract.Record, error)
 }
 
-func (m tampered) ListCollections(ctx context.Context) ([]domain.Collection, error) {
+func (m tampered) ListCollections(ctx context.Context) ([]contract.Collection, error) {
 	out, err := m.Gateway.ListCollections(ctx)
 	if m.list == nil {
 		return out, err
@@ -42,7 +42,7 @@ func (m tampered) ListCollections(ctx context.Context) ([]domain.Collection, err
 	return m.list(out, err)
 }
 
-func (m tampered) CollectionTree(ctx context.Context, id domain.CollectionID) ([]domain.TreeNode, error) {
+func (m tampered) CollectionTree(ctx context.Context, id contract.CollectionID) ([]contract.TreeNode, error) {
 	out, err := m.Gateway.CollectionTree(ctx, id)
 	if m.tree == nil {
 		return out, err
@@ -50,7 +50,7 @@ func (m tampered) CollectionTree(ctx context.Context, id domain.CollectionID) ([
 	return m.tree(out, err)
 }
 
-func (m tampered) Document(ctx context.Context, id domain.DocumentID) (domain.SourceDocument, error) {
+func (m tampered) Document(ctx context.Context, id contract.DocumentID) (contract.SourceDocument, error) {
 	out, err := m.Gateway.Document(ctx, id)
 	if m.doc == nil {
 		return out, err
@@ -58,7 +58,7 @@ func (m tampered) Document(ctx context.Context, id domain.DocumentID) (domain.So
 	return m.doc(out, err)
 }
 
-func (m tampered) Read(ctx context.Context, op domain.OperationID, a domain.Args) (domain.Record, error) {
+func (m tampered) Read(ctx context.Context, op contract.OperationID, a contract.Args) (contract.Record, error) {
 	out, err := m.Gateway.Read(ctx, op, a)
 	if m.read == nil {
 		return out, err
@@ -87,19 +87,19 @@ func fakeOpener() opener {
 // Defects that replace a gateway's answer. The fail ones return a plain error, and the pass ones return no error.
 var errBoom = errors.New("boom")
 
-func failList([]domain.Collection, error) ([]domain.Collection, error) { return nil, errBoom }
-func passList([]domain.Collection, error) ([]domain.Collection, error) { return nil, nil }
-func failTree([]domain.TreeNode, error) ([]domain.TreeNode, error)     { return nil, errBoom }
-func passTree([]domain.TreeNode, error) ([]domain.TreeNode, error)     { return nil, nil }
-func failDoc(domain.SourceDocument, error) (domain.SourceDocument, error) {
-	return domain.SourceDocument{}, errBoom
+func failList([]contract.Collection, error) ([]contract.Collection, error) { return nil, errBoom }
+func passList([]contract.Collection, error) ([]contract.Collection, error) { return nil, nil }
+func failTree([]contract.TreeNode, error) ([]contract.TreeNode, error)     { return nil, errBoom }
+func passTree([]contract.TreeNode, error) ([]contract.TreeNode, error)     { return nil, nil }
+func failDoc(contract.SourceDocument, error) (contract.SourceDocument, error) {
+	return contract.SourceDocument{}, errBoom
 }
 
-func passDoc(domain.SourceDocument, error) (domain.SourceDocument, error) {
-	return domain.SourceDocument{}, nil
+func passDoc(contract.SourceDocument, error) (contract.SourceDocument, error) {
+	return contract.SourceDocument{}, nil
 }
-func failRead(domain.Record, error) (domain.Record, error) { return domain.Record{}, errBoom }
-func passRead(domain.Record, error) (domain.Record, error) { return domain.Record{}, nil }
+func failRead(contract.Record, error) (contract.Record, error) { return contract.Record{}, errBoom }
+func passRead(contract.Record, error) (contract.Record, error) { return contract.Record{}, nil }
 
 // profileRejecting returns the Outline profile, except that the source maps raw to an ID that the domain refuses.
 func profileRejecting(raw string) Profile {
@@ -147,14 +147,14 @@ func mismatchCases() []mismatchCase {
 		},
 		{
 			name: "list is short", check: "lists every collection across pages",
-			open: tampering(tampered{list: func(c []domain.Collection, err error) ([]domain.Collection, error) {
+			open: tampering(tampered{list: func(c []contract.Collection, err error) ([]contract.Collection, error) {
 				return c[:1], err
 			}}),
 			want: []string{"ListCollections returned 1 collections, want 30"},
 		},
 		{
 			name: "a name is wrong", check: "lists every collection across pages",
-			open: tampering(tampered{list: func(c []domain.Collection, err error) ([]domain.Collection, error) {
+			open: tampering(tampered{list: func(c []contract.Collection, err error) ([]contract.Collection, error) {
 				c[0].Name = "Wrong"
 				return c, err
 			}}),
@@ -168,8 +168,8 @@ func mismatchCases() []mismatchCase {
 		},
 		{
 			name: "empty wiki lists a collection", check: "lists nothing for an empty wiki",
-			open: tampering(tampered{list: func([]domain.Collection, error) ([]domain.Collection, error) {
-				return []domain.Collection{{ID: "col-1", Name: "Stray"}}, nil
+			open: tampering(tampered{list: func([]contract.Collection, error) ([]contract.Collection, error) {
+				return []contract.Collection{{ID: "col-1", Name: "Stray"}}, nil
 			}}),
 			want: []string{"ListCollections returned 1 collections for an empty wiki, want 0"},
 		},
@@ -181,14 +181,14 @@ func mismatchCases() []mismatchCase {
 		},
 		{
 			name: "tree is short", check: "flattens a tree depth first with parent and depth",
-			open: tampering(tampered{tree: func(n []domain.TreeNode, err error) ([]domain.TreeNode, error) {
+			open: tampering(tampered{tree: func(n []contract.TreeNode, err error) ([]contract.TreeNode, error) {
 				return n[:4], err
 			}}),
 			want: []string{"CollectionTree returned 4 nodes, want 5"},
 		},
 		{
 			name: "a title is wrong", check: "flattens a tree depth first with parent and depth",
-			open: tampering(tampered{tree: func(n []domain.TreeNode, err error) ([]domain.TreeNode, error) {
+			open: tampering(tampered{tree: func(n []contract.TreeNode, err error) ([]contract.TreeNode, error) {
 				n[0].Title = "Wrong"
 				return n, err
 			}}),
@@ -196,7 +196,7 @@ func mismatchCases() []mismatchCase {
 		},
 		{
 			name: "a root has a parent", check: "flattens a tree depth first with parent and depth",
-			open: tampering(tampered{tree: func(n []domain.TreeNode, err error) ([]domain.TreeNode, error) {
+			open: tampering(tampered{tree: func(n []contract.TreeNode, err error) ([]contract.TreeNode, error) {
 				parent := "doc-5"
 				n[0].ParentID = &parent
 				return n, err
@@ -205,7 +205,7 @@ func mismatchCases() []mismatchCase {
 		},
 		{
 			name: "a child has the wrong parent", check: "flattens a tree depth first with parent and depth",
-			open: tampering(tampered{tree: func(n []domain.TreeNode, err error) ([]domain.TreeNode, error) {
+			open: tampering(tampered{tree: func(n []contract.TreeNode, err error) ([]contract.TreeNode, error) {
 				parent := "doc-5"
 				n[1].ParentID = &parent
 				return n, err
@@ -215,8 +215,8 @@ func mismatchCases() []mismatchCase {
 		{
 			name: "the dataset lacks a tree document", check: "flattens a tree depth first with parent and depth",
 			standard: withoutDocument("doc-1"),
-			open: tampering(tampered{tree: func([]domain.TreeNode, error) ([]domain.TreeNode, error) {
-				return make([]domain.TreeNode, 5), nil
+			open: tampering(tampered{tree: func([]contract.TreeNode, error) ([]contract.TreeNode, error) {
+				return make([]contract.TreeNode, 5), nil
 			}}),
 			want: []string{`the standard dataset has no document "doc-1"`},
 		},
@@ -238,8 +238,8 @@ func mismatchCases() []mismatchCase {
 		},
 		{
 			name: "empty tree has a node", check: "returns an empty tree for a collection with no documents",
-			open: tampering(tampered{tree: func([]domain.TreeNode, error) ([]domain.TreeNode, error) {
-				return []domain.TreeNode{{ID: "doc-1", Title: "", URL: "", ParentID: nil, Depth: 0}}, nil
+			open: tampering(tampered{tree: func([]contract.TreeNode, error) ([]contract.TreeNode, error) {
+				return []contract.TreeNode{{ID: "doc-1", Title: "", URL: "", ParentID: nil, Depth: 0}}, nil
 			}}),
 			want: []string{"CollectionTree returned 1 nodes for an empty collection, want 0"},
 		},
@@ -273,7 +273,7 @@ func mismatchCases() []mismatchCase {
 		},
 		{
 			name: "document has a wrong title", check: "returns a document with its title, url, collection and markdown",
-			open: tampering(tampered{doc: func(d domain.SourceDocument, err error) (domain.SourceDocument, error) {
+			open: tampering(tampered{doc: func(d contract.SourceDocument, err error) (contract.SourceDocument, error) {
 				d.Title = "Wrong"
 				return d, err
 			}}),
@@ -320,8 +320,8 @@ func mismatchCases() []mismatchCase {
 		},
 		{
 			name: "missing key names another variable", check: "reports a missing key by naming the variable on every call",
-			open: tampering(tampered{list: func([]domain.Collection, error) ([]domain.Collection, error) {
-				return nil, domain.MissingKeyError{Variable: "EXAMPLE_OTHER_API_KEY"}
+			open: tampering(tampered{list: func([]contract.Collection, error) ([]contract.Collection, error) {
+				return nil, contract.MissingKeyError{Variable: "EXAMPLE_OTHER_API_KEY"}
 			}}),
 			want: []string{"want MissingKeyError naming EXAMPLE_OUTLINE_API_KEY"},
 		},
@@ -343,15 +343,15 @@ func mismatchCases() []mismatchCase {
 		},
 		{
 			name: "read returns the wrong list", check: "reads every collection as a list of id and name",
-			open: tampering(tampered{read: func(domain.Record, error) (domain.Record, error) {
-				return domain.NewList(nil), nil
+			open: tampering(tampered{read: func(contract.Record, error) (contract.Record, error) {
+				return contract.NewList(nil), nil
 			}}),
 			want: []string{"Read = []interface {}{}, want"},
 		},
 		{
 			name: "read of a collection returns the wrong name", check: "reads one collection's id and name",
-			open: tampering(tampered{read: func(domain.Record, error) (domain.Record, error) {
-				return domain.NewRecord(domain.Field{Name: "id", Value: "col-tree"}, domain.Field{Name: "name", Value: "Wrong"}), nil
+			open: tampering(tampered{read: func(contract.Record, error) (contract.Record, error) {
+				return contract.NewRecord(contract.Field{Name: "id", Value: "col-tree"}, contract.Field{Name: "name", Value: "Wrong"}), nil
 			}}),
 			want: []string{`Read = map[string]interface {}{"id":"col-tree", "name":"Wrong"}, want`},
 		},
@@ -443,9 +443,9 @@ func TestEveryCheckPassesTheFake(t *testing.T) {
 func TestAsValueShowsNestedRecordsAsPlainValues(t *testing.T) {
 	t.Parallel()
 
-	rec := domain.NewRecord(
-		domain.Field{Name: "outer", Value: domain.NewRecord(domain.Field{Name: "inner", Value: 7})},
-		domain.Field{Name: "items", Value: domain.NewList([]domain.Record{domain.NewRecord(domain.Field{Name: "id", Value: "a"})})},
+	rec := contract.NewRecord(
+		contract.Field{Name: "outer", Value: contract.NewRecord(contract.Field{Name: "inner", Value: 7})},
+		contract.Field{Name: "items", Value: contract.NewList([]contract.Record{contract.NewRecord(contract.Field{Name: "id", Value: "a"})})},
 	)
 	want := map[string]any{
 		"outer": map[string]any{"inner": 7},

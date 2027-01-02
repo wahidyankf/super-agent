@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestSliceC4WebhookEventsAndRedirectsBindLikeTheirFieldReference checks the two list kinds of slice c4. The event names are
@@ -15,7 +15,7 @@ import (
 func TestSliceC4WebhookEventsAndRedirectsBindLikeTheirFieldReference(t *testing.T) {
 	t.Parallel()
 
-	hook := rowOf(t, domain.OpWebhookSubscriptionsCreate)
+	hook := rowOf(t, contract.OpWebhookSubscriptionsCreate)
 	base := map[string]any{"url": "https://hooks.example.test/x", "name": "CI"}
 	ok := map[string]any{"url": base["url"], "name": "CI", "events": "documents.create,*"}
 	args, err := Bind(hook, ok)
@@ -27,7 +27,7 @@ func TestSliceC4WebhookEventsAndRedirectsBindLikeTheirFieldReference(t *testing.
 	}
 	for _, bad := range []any{"bad event!", []any{"documents.create", "a/b"}, "x"} {
 		in := map[string]any{"url": base["url"], "name": "CI", "events": bad}
-		if _, err := Bind(hook, in); !errors.Is(err, domain.ErrInvalidName) {
+		if _, err := Bind(hook, in); !errors.Is(err, contract.ErrInvalidName) {
 			t.Errorf("events %v: Bind = %v, want ErrInvalidName", bad, err)
 		}
 	}
@@ -38,26 +38,26 @@ func TestSliceC4WebhookEventsAndRedirectsBindLikeTheirFieldReference(t *testing.
 func TestSliceC4RedirectsBindLikeTheirFieldReference(t *testing.T) {
 	t.Parallel()
 
-	client := rowOf(t, domain.OpOAuthClientsCreate)
+	client := rowOf(t, contract.OpOAuthClientsCreate)
 	good := map[string]any{"name": "Reader app", "redirectUris": "https://app.example.test/cb,https://app.example.test/cb2"}
 	if _, err := Bind(client, good); err != nil {
 		t.Fatalf("Bind two redirect addresses: %v", err)
 	}
-	if _, err := Bind(client, map[string]any{"name": "x", "redirectUris": "http://app.example.test/cb"}); !errors.Is(err, domain.ErrInvalidURL) {
+	if _, err := Bind(client, map[string]any{"name": "x", "redirectUris": "http://app.example.test/cb"}); !errors.Is(err, contract.ErrInvalidURL) {
 		t.Errorf("a plain HTTP redirect: Bind = %v, want ErrInvalidURL", err)
 	}
 	eleven := make([]string, 11)
 	for i := range eleven {
 		eleven[i] = "https://app.example.test/cb"
 	}
-	if _, err := Bind(client, map[string]any{"name": "x", "redirectUris": eleven}); !errors.Is(err, domain.ErrInvalidURL) {
+	if _, err := Bind(client, map[string]any{"name": "x", "redirectUris": eleven}); !errors.Is(err, contract.ErrInvalidURL) {
 		t.Errorf("11 redirect addresses: Bind = %v, want ErrInvalidURL", err)
 	}
-	if _, err := Bind(client, map[string]any{"name": "x", "redirectUris": []string{}}); !errors.Is(err, domain.ErrInvalidURL) {
+	if _, err := Bind(client, map[string]any{"name": "x", "redirectUris": []string{}}); !errors.Is(err, contract.ErrInvalidURL) {
 		t.Errorf("no redirect address: Bind = %v, want ErrInvalidURL", err)
 	}
-	long := "https://app.example.test/" + strings.Repeat("a", domain.MaxURLLength)
-	if _, err := Bind(client, map[string]any{"name": "x", "redirectUris": []string{long}}); !errors.Is(err, domain.ErrInvalidURL) {
+	long := "https://app.example.test/" + strings.Repeat("a", contract.MaxURLLength)
+	if _, err := Bind(client, map[string]any{"name": "x", "redirectUris": []string{long}}); !errors.Is(err, contract.ErrInvalidURL) {
 		t.Errorf("a redirect address over 1024 characters: Bind = %v, want ErrInvalidURL", err)
 	}
 }
@@ -69,7 +69,7 @@ func TestSliceC4SharesCreateRepeatsTheSameShare(t *testing.T) {
 	t.Parallel()
 
 	for _, row := range Rows() {
-		if row.SameOnRepeat != (row.ID == domain.OpSharesCreate) {
+		if row.SameOnRepeat != (row.ID == contract.OpSharesCreate) {
 			t.Errorf("%s: SameOnRepeat = %v, want true for shares.create only", row.ID, row.SameOnRepeat)
 		}
 	}
@@ -80,7 +80,7 @@ func TestSliceC4SharesCreateRepeatsTheSameShare(t *testing.T) {
 func TestSliceC4SharesCreateNeedsExactlyOneTarget(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpSharesCreate)
+	row := rowOf(t, contract.OpSharesCreate)
 	if !slices.Equal(row.OneOf, []string{"documentId", "collectionId"}) {
 		t.Fatalf("OneOf = %v, want documentId and collectionId", row.OneOf)
 	}
@@ -98,9 +98,9 @@ func TestSliceC4SharesCreateNeedsExactlyOneTarget(t *testing.T) {
 func TestSliceC4SecretBearingRepliesHaveNoSecretField(t *testing.T) {
 	t.Parallel()
 
-	for _, operationID := range []domain.OperationID{
-		domain.OpOAuthClientsCreate, domain.OpOAuthClientsRotateSecret, domain.OpOAuthClientsUpdate,
-		domain.OpWebhookSubscriptionsCreate, domain.OpWebhookSubscriptionsUpdate,
+	for _, operationID := range []contract.OperationID{
+		contract.OpOAuthClientsCreate, contract.OpOAuthClientsRotateSecret, contract.OpOAuthClientsUpdate,
+		contract.OpWebhookSubscriptionsCreate, contract.OpWebhookSubscriptionsUpdate,
 	} {
 		row := rowOf(t, operationID)
 		for _, f := range row.Fields {
@@ -109,7 +109,7 @@ func TestSliceC4SecretBearingRepliesHaveNoSecretField(t *testing.T) {
 			}
 		}
 	}
-	for _, op := range []domain.OperationID{domain.OpSharesCreate, domain.OpSharesUpdate} {
+	for _, op := range []contract.OperationID{contract.OpSharesCreate, contract.OpSharesUpdate} {
 		row := rowOf(t, op)
 		for _, f := range row.Fields {
 			if f == "url" || f == "urlId" {

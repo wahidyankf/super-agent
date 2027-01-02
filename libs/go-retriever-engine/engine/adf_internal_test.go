@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestSinkWritePastAnExactlyFullSinkWritesNothing checks the bounded-buffer edge: a write that starts where the room
@@ -31,7 +31,7 @@ func TestSinkWritePastAnExactlyFullSinkWritesNothing(t *testing.T) {
 func TestRenderADFRefusesABrokenString(t *testing.T) {
 	t.Parallel()
 
-	if _, err := RenderADF(json.RawMessage(`"abc`)); !errors.Is(err, domain.ErrUnexpectedResponse) {
+	if _, err := RenderADF(json.RawMessage(`"abc`)); !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 }
@@ -153,7 +153,7 @@ func TestADFConvertRefusesAnUnmarshalableValue(t *testing.T) {
 	t.Parallel()
 
 	budget := 100
-	if _, err := adfConvert(math.NaN(), &budget); !errors.Is(err, domain.ErrUnexpectedResponse) {
+	if _, err := adfConvert(math.NaN(), &budget); !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 }
@@ -168,7 +168,7 @@ func TestADFConvertBudgetExceeded(t *testing.T) {
 		t.Fatalf("decode the fixture: %v", err)
 	}
 	budget := 2
-	if _, err := adfConvert(raw, &budget); !errors.Is(err, domain.ErrReplyTooLarge) {
+	if _, err := adfConvert(raw, &budget); !errors.Is(err, contract.ErrReplyTooLarge) {
 		t.Fatalf("err = %v, want ErrReplyTooLarge", err)
 	}
 }

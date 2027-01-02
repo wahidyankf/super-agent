@@ -6,7 +6,15 @@ requires-python = "==3.14.11"
 dependencies = []
 
 [dependency-groups]
-dev = ["pip-audit==2.10.1", "pyright==1.1.414", "ruff==0.17.6", "semgrep==1.182.0"]
+dev = [
+  "coverage==7.17.0",
+  "pip-audit==2.10.1",
+  "pyright==1.1.414",
+  "pytest==9.2.0",
+  "pytest-cov==7.1.0",
+  "ruff==0.17.6",
+  "semgrep==1.182.0",
+]
 
 [tool.uv]
 # Pinned: the lock is resolved and read by this one uv release, and no dependency is younger than seven days.
@@ -49,8 +57,33 @@ ignore = [
   "D213",
 ]
 
+# The python-tests gate runs the unit tests with --cov. The python-integration-tests gate runs the *_integration.py
+# modules, with no coverage target. A warning fails either run.
+[tool.pytest.ini_options]
+testpaths = ["scripts"]
+# The scripts directory comes first, so a test imports scripts/pip_audit.py and not the installed pip_audit package.
+pythonpath = ["scripts", "scripts/test-support"]
+addopts = ["--strict-config", "--strict-markers", "-p", "no:cacheprovider"]
+filterwarnings = ["error"]
+
+# Branch coverage of every authored Python file under scripts/, imported or not. fail_under reads the total of lines and
+# branches together, at two decimals, so 98.99 fails.
+[tool.coverage.run]
+branch = true
+source = ["scripts"]
+# Excluded: the test modules, the guard of the unit tests in conftest.py, and the shared cases and fakes in
+# test-support/ are test-support programs, not production code.
+omit = ["*/scripts/test_*.py", "*/scripts/conftest.py", "*/scripts/test-support/*"]
+
+[tool.coverage.report]
+fail_under = 99
+precision = 2
+show_missing = true
+
 [tool.pyright]
 include = ["scripts"]
+# The tests import the scripts by name; this finds scripts/pip_audit.py before the installed pip_audit package.
+extraPaths = ["scripts", "scripts/test-support"]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
 reportUnnecessaryTypeIgnoreComment = "error"

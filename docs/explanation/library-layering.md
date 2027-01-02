@@ -94,8 +94,8 @@ one more definition in the set that the root builds.
 the app supplies the concrete one through a builder in the registry. The runtime never names a connector, so a new
 connector needs no change in the runtime.
 
-**Test code stays out of the product.** The testkit holds the stubs, the in-memory file tree, and the source contract
-suite. Only tests import it, so no stub code enters the production dependency graph.
+**Test code stays out of the product.** The testkit holds the stubs, the in-memory file tree, the source contract
+suite, and the behaviour suite runner. Only tests import it, so no stub code enters the production dependency graph.
 
 **Affected builds stay exact.** Nx cannot read Go imports. Each Nx project therefore lists the modules it imports in
 `implicitDependencies`, and `nx affected` uses that list to choose what to rebuild. The architecture test checks that
@@ -108,16 +108,20 @@ apply the table to the Go source with the parser. The rule table has its own tes
 walk over the real files carries the `integration` tag, and it runs in the `test:conformance` target. The tests also
 check that each module's `go.mod` requires and replaces the siblings it imports.
 
+Each library also has a layout test at its module root. It pins the library's public packages, and it fails on any
+other production package outside `internal/` and on a folder or a package named after a layer.
+
 ## Known exceptions
 
 The rules above cover the contract and the runtime's `sources` package. They do not cover the rest of the libraries, so
 two exceptions exist:
 
-- The retired Outline connector's seam lives in the app at `apps/retriever-cli/internal/outlineseam`, where the root
-  and the behaviour harness both read it, because the engine still reaches the stub Outline server through it. The
-  retired Jira connector's seam lives beside it at `apps/retriever-cli/internal/jiraseam`, with its issue and project
-  ID checks, where the root, the gateway, and the behaviour harness all read it, because the engine still reaches the
-  stub Jira server through it.
+- The retired Outline connector's seam lives in the app at
+  `apps/retriever-cli/internal/retrieval/adapters/outbound/outlineseam`, where the root and the behaviour harness both
+  read it, because the engine still reaches the stub Outline server through it. The retired Jira connector's seam lives
+  beside it at `apps/retriever-cli/internal/retrieval/adapters/outbound/jiraseam`, with its issue and project ID checks,
+  where the root, the gateway, and the behaviour harness all read it, because the engine still reaches the stub Jira
+  server through it.
 - The runtime's other packages, such as `catalog` and `markdownfiles`, name `os` types and take the file system as a
   parameter. Their production code calls no `os` function that reaches the disk. The app's composition root passes the
   real calls in.

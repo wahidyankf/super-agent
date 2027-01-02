@@ -1,23 +1,21 @@
 package unit_test
 
 import (
-	"context"
 	"errors"
+	"fmt"
 	"net/http"
-	"sort"
+	"net/url"
+	"slices"
 	"strings"
-	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 )
 
-// The request safeguards of these bindings build each request from a validated spec. Every request is recorded by the
-// in-memory transport, so each test checks the bytes that the engine would have sent.
-
-// requestsHeaderDoc is a single-document read with a constant header and a header slot. The slot takes the note parameter.
+// The operations of the request safeguard scenarios.
 const requestsHeaderDoc = `  - id: example-wiki.docs.one
     summary: Read one document with a constant header and a header slot.
     access: read
@@ -50,7 +48,6 @@ const requestsHeaderDoc = `  - id: example-wiki.docs.one
           title: First document
 `
 
-// requestsQueryDoc is a read with one declared query text parameter, q, on the list of documents.
 const requestsQueryDoc = `  - id: example-wiki.docs.search
     summary: Search documents by a query text.
     access: read
@@ -77,7 +74,6 @@ const requestsQueryDoc = `  - id: example-wiki.docs.search
           id: doc-1
 `
 
-// requestsOffsetDoc is an offset read with a declared query text parameter, q, beside its paging keys.
 const requestsOffsetDoc = `  - id: example-wiki.docs.page
     summary: List one page of documents by offset with a query text.
     access: read
@@ -121,7 +117,6 @@ const requestsOffsetDoc = `  - id: example-wiki.docs.page
           id: doc-1
 `
 
-// requestsPostReadDoc is a POST read whose body holds a slot inside a longer text.
 const requestsPostReadDoc = `  - id: example-wiki.docs.note
     summary: Read one note sent as a POST body.
     access: read
@@ -150,7 +145,6 @@ const requestsPostReadDoc = `  - id: example-wiki.docs.note
           id: note-1
 `
 
-// requestsPathOp is the path read whose one ID segment takes the caller's value.
 const requestsPathOp = `  - id: example-wiki.docs.one
     summary: Read one document.
     access: read
@@ -176,264 +170,312 @@ const requestsPathOp = `  - id: example-wiki.docs.one
           title: First document
 `
 
-// requestsHeaderNames returns the names of a request header, in sorted order.
+const (
+	requestsOne    = "example-wiki.docs.one"
+	requestsSearch = "example-wiki.docs.search"
+	// requestsSlotText is a value with quotes, a line break, and text that looks like a slot.
+	requestsSlotText = "He said \"hi\"\nand {{title}} again"
+	// requestsReserved is a query value that holds reserved characters.
+	requestsReserved = "a&b=c d/e?f#g"
+)
+
+// specLoad is what a scenario that only loads a spec holds: its document, what Validate returned, and the transport
+// that the refused spec must never reach.
+type specLoad struct {
+	doc       string
+	result    spec.Result
+	transport *rebindTransport
+}
+
+// requestsHeaderNames returns the sorted header names of a request.
 func requestsHeaderNames(h http.Header) []string {
 	names := make([]string, 0, len(h))
 	for name := range h {
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	return names
 }
 
-// TestRequestSafeguards_OnlyDeclaredHeadersSent binds a read's request to the declared headers, the accept header, and the
-// authorization header.
-// @scenario specs/libs/go-retriever-engine/behaviours/request-safeguards.feature: A request carries only the headers the spec declares, the accept header, and the authorization header
-func TestRequestSafeguards_OnlyDeclaredHeadersSent(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsListDoc)
-	tr := rebindReplies(pagingPage(pagingDocs(1, 1), map[string]any{"next_cursor": nil}))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	if _, err := pagingRead(eng, "example-wiki.docs.list", map[string]any{"limit": 20}); err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	reqs := tr.seen()
-	if len(reqs) != 1 {
-		t.Fatalf("%d requests, want one", len(reqs))
-	}
-	got := strings.Join(requestsHeaderNames(reqs[0].header), ",")
-	want := "Accept,Authorization,X-Example-Client"
-	if got != want {
-		t.Fatalf("the request holds headers %s, want %s", got, want)
-	}
+// registerRequestSafeguardSteps binds the steps of request-safeguards.feature.
+func (w *world) registerRequestSafeguardSteps(bind *bddsuite.Binder) {
+	w.registerHeaderSteps(bind)
+	w.registerPathAndQuerySteps(bind)
+	w.registerBodyAndKeySteps(bind)
 }
 
-// TestRequestSafeguards_HeaderValueWithLineBreakRefused binds a header slot that takes a value with a line break to a refusal
-// before any request.
-// @scenario specs/libs/go-retriever-engine/behaviours/request-safeguards.feature: A header value with a control character is refused before any request
-func TestRequestSafeguards_HeaderValueWithLineBreakRefused(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, requestsHeaderDoc)
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document"}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	_, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1", "note": "line one\nline two"})
-	if !errors.Is(err, engine.ErrInvalidHeader) || len(tr.seen()) != 0 {
-		t.Fatalf("the error is %v with %d requests, want an invalid header and no request", err, len(tr.seen()))
-	}
+func (w *world) registerHeaderSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated read and an environment with extra headers available$`, w.aReadWithExtraHeadersAvailable)
+	bind.Then(`^the request holds only the declared headers, the accept header, and the authorization header$`, w.onlyTheReadHeaders)
+	bind.Given(`^a validated read whose header slot takes a value with a line break$`, w.aReadHeaderWithALineBreak)
+	bind.Then(`^the call is refused with an invalid header error and no request is sent$`, w.refusedAsAnInvalidHeader)
+	bind.Given(`^a validated read with one constant header and one header slot that the caller leaves unset$`, w.aReadWithAnUnsetHeaderSlot)
+	bind.Then(`^the constant header is sent as it is$`, w.theConstantHeaderIsSent)
+	bind.Then(`^the unset header slot is left out of the request$`, w.theUnsetHeaderIsLeftOut)
 }
 
-// TestRequestSafeguards_ConstantHeaderSentAndUnsetSlotLeftOut binds a constant header to its value in the request, and an
-// unset header slot to no header at all.
-// @scenario specs/libs/go-retriever-engine/behaviours/request-safeguards.feature: A constant header is sent as it is, a slot header takes its value, and an unset slot is left out
-func TestRequestSafeguards_ConstantHeaderSentAndUnsetSlotLeftOut(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, requestsHeaderDoc)
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document"}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	if _, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"}); err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	reqs := tr.seen()
-	if len(reqs) != 1 {
-		t.Fatalf("%d requests, want one", len(reqs))
-	}
-	if got := reqs[0].header.Get("X-Example-Client"); got != "retriever" {
-		t.Fatalf("the constant header is %q, want retriever", got)
-	}
-	if _, present := reqs[0].header["X-Note"]; present {
-		t.Fatalf("the unset header slot is sent, want it left out")
-	}
+func (w *world) registerPathAndQuerySteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated read whose path slot takes the value (\.\./admin|a value with a line break|a value with a slash|a value with a percent sign)$`, w.aPathValueThatLeavesItsSegment)
+	bind.Given(`^a validated read whose path slot takes a plain value$`, w.aPlainPathValue)
+	bind.Then(`^the request path holds the value as one whole segment$`, w.thePathHoldsOneSegment)
+	bind.Given(`^a validated read with a query parameter and a value that holds reserved characters$`, w.aQueryValueWithReservedCharacters)
+	bind.Then(`^the query carries the value encoded and never spliced into the path$`, w.theQueryCarriesTheValue)
+	bind.Given(`^a validated read with a declared query value and a paging value$`, w.aDeclaredQueryValueAndAPagingValue)
+	bind.Then(`^the declared query value is encoded in the query$`, w.theDeclaredQueryValueIsEncoded)
+	bind.Then(`^the paging value replaces the declared one$`, w.thePagingValueReplaces)
 }
 
-// TestRequestSafeguards_PathValueLeavingSegmentRefused binds a path value that would leave its segment to a refusal before
-// any request.
-// @scenario specs/libs/go-retriever-engine/behaviours/request-safeguards.feature: A path value that would leave its segment is refused before any request
-func TestRequestSafeguards_PathValueLeavingSegmentRefused(t *testing.T) {
-	t.Parallel()
-
-	rows := []struct{ name, value string }{
-		{name: "dot dot", value: "../admin"}, //nolint:dupword // the case is named for the two dots of the path
-		{name: "line break", value: "a value with a line break\nx"},
-		{name: "slash", value: "a value with a slash/x"},
-		{name: "percent sign", value: "a value with a percent sign %2e"},
-	}
-	for _, row := range rows {
-		t.Run(row.name, func(t *testing.T) {
-			t.Parallel()
-
-			s := rebindSpec(t, requestsPathOp)
-			tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document"}`))
-			eng := rebindEngine(t, s, tr, &rebindClock{})
-			if _, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": row.value}); err == nil || len(tr.seen()) != 0 {
-				t.Fatalf("the call is served with %d requests, want a refusal and no request", len(tr.seen()))
-			}
-		})
-	}
+func (w *world) registerBodyAndKeySteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated write whose body slot takes a value with quotes, a line break, and text that looks like a slot$`, w.aWriteBodyWithSlotText)
+	bind.Then(`^the body carries the value as the text the caller gave$`, w.theBodyCarriesTheText)
+	bind.Given(`^a spec whose read body holds a slot inside a longer text$`, w.aSlotInsideALongerText)
+	bind.When(`^the caller loads the spec$`, w.loadsTheSpec)
+	bind.Then(`^the load is refused and no request is sent$`, w.theLoadIsRefused)
+	bind.Given(`^a validated read whose source answers with a redirect to another host$`, w.aReadRedirectedElsewhere)
+	bind.Given(`^a validated read with a key and a replay of its example$`, w.aReadWithAKeyAndItsReplay)
+	bind.Then(`^the key appears in the authorization header$`, w.theKeyIsInTheAuthorizationHeader)
+	bind.Then(`^the key appears in no path, query, body, or other header$`, w.theKeyIsNowhereElse)
 }
 
-// TestRequestSafeguards_PathSlotFillsOneSegment binds a plain path value to the request path as one whole segment.
-// @scenario specs/libs/go-retriever-engine/behaviours/request-safeguards.feature: A path slot fills one whole path segment
-func TestRequestSafeguards_PathSlotFillsOneSegment(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, requestsPathOp)
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document"}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	if _, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"}); err != nil {
-		t.Fatalf("the read fails: %v", err)
+// succeedingRead keeps a read that must succeed.
+func (w *world) succeedingRead(operations string, op contract.OperationID, args map[string]any, reply rebindReply) (*call, error) {
+	c, err := w.prepare(operations, op, args, reply)
+	if err != nil {
+		return nil, err
 	}
-	reqs := tr.seen()
-	if len(reqs) != 1 || reqs[0].url.Path != "/v1/docs/doc-1" {
-		t.Fatalf("the request path is %v, want the value as one whole segment", reqs[0].url)
-	}
+	c.succeeds = true
+	return c, nil
 }
 
-// TestRequestSafeguards_QueryValueEncodedNotSpliced binds a query value with reserved characters to encoded query text, with
-// the path unchanged.
-// @scenario specs/libs/go-retriever-engine/behaviours/request-safeguards.feature: A query value with reserved characters travels as encoded query text
-func TestRequestSafeguards_QueryValueEncodedNotSpliced(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, requestsQueryDoc)
-	rebindTransport := rebindReplies(rebindJSON(http.StatusOK, `{"items":[]}`))
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	value := "a&b=c d/e?f#g"
-	if _, err := pagingRead(eng, "example-wiki.docs.search", map[string]any{"q": value}); err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	reqs := rebindTransport.seen()
-	if len(reqs) != 1 {
-		t.Fatalf("%d requests, want one", len(reqs))
-	}
-	if got := reqs[0].url.Query().Get("q"); got != value {
-		t.Fatalf("the query carries %q, want the value as given", got)
-	}
-	if reqs[0].url.Path != "/v1/docs" {
-		t.Fatalf("the path is %q, want the path with no part of the value", reqs[0].url.Path)
-	}
+func (w *world) aReadWithExtraHeadersAvailable() error {
+	_, err := w.succeedingRead(readsListDoc, pagingByCursor, map[string]any{"limit": 20},
+		pagingPage(pagingDocs(1, 1), map[string]any{"next_cursor": nil}))
+	return err
 }
 
-// TestRequestSafeguards_DeclaredQueryEncodedPagingValueReplaces binds a declared query value to encoded query text, and the
-// paging offset to the value that the engine computes in place of the caller's.
-// @scenario specs/libs/go-retriever-engine/behaviours/request-safeguards.feature: A declared query value is encoded and a paging value replaces the declared one
-func TestRequestSafeguards_DeclaredQueryEncodedPagingValueReplaces(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, requestsOffsetDoc)
-	tr := rebindReplies(pagingPage(pagingDocs(1, 1), nil))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	if _, err := pagingRead(eng, "example-wiki.docs.page", map[string]any{"q": "a b&c", "limit": 2, "offset": 99}); err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	reqs := tr.seen()
-	if len(reqs) != 1 {
-		t.Fatalf("%d requests, want one", len(reqs))
-	}
-	q := reqs[0].url.Query()
-	if q.Get("q") != "a b&c" {
-		t.Fatalf("the declared query value is %q, want it encoded and intact", q.Get("q"))
-	}
-	// The caller starts the offset at 99, so the first page carries 99 as its one offset key, in place of the declared value.
-	if got := q["offset"]; len(got) != 1 || got[0] != "99" {
-		t.Fatalf("the offset is %v, want the one paging value 99", got)
-	}
+func (w *world) onlyTheReadHeaders() error {
+	return w.onlyExchange(func(sent wireExchange) error {
+		got := strings.Join(requestsHeaderNames(sent.header), ",")
+		if want := "Accept,Authorization,X-Example-Client"; got != want {
+			return fmt.Errorf("the request holds headers %s, want %s", got, want)
+		}
+		return nil
+	})
 }
 
-// TestRequestSafeguards_BodyValueJSONEncodedAsGiven binds a write body value with quotes, a line break, and text that looks
-// like a slot to the text the caller gave.
-// @scenario specs/libs/go-retriever-engine/behaviours/request-safeguards.feature: A body value is JSON-encoded and a value that looks like a slot stays literal text
-func TestRequestSafeguards_BodyValueJSONEncodedAsGiven(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, writesDocOp)
-	rebindTransport := rebindReplies(rebindJSON(http.StatusCreated, `{"id":"doc-9"}`))
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	value := "He said \"hi\"\nand {{title}} again"
-	if _, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(map[string]any{"title": value})); err != nil {
-		t.Fatalf("the write fails: %v", err)
-	}
-	body := writesBody(t, rebindTransport)
-	if body["title"] != value {
-		t.Fatalf("the body carries %q, want the text the caller gave", body["title"])
-	}
+// headerRead keeps a read of the header operation with the arguments.
+func (w *world) headerRead(args map[string]any) (*call, error) {
+	return w.prepare(requestsHeaderDoc, requestsOne, args, timingTitleOK())
 }
 
-// TestRequestSafeguards_SlotInsideLongerTextIsRefused checks that a spec document whose read body holds a slot inside a longer
-// text is refused. The validator refuses the document at the body value, so no spec model and no engine exist, and no
-// request is sent.
-// @scenario specs/libs/go-retriever-engine/behaviours/request-safeguards.feature: A slot inside a longer text in a read body is refused when the spec is validated
-func TestRequestSafeguards_SlotInsideLongerTextIsRefused(t *testing.T) {
-	t.Parallel()
+func (w *world) aReadHeaderWithALineBreak() error {
+	_, err := w.headerRead(map[string]any{"id": "doc-1", "note": "line one\nline two"})
+	return err
+}
 
-	doc := strings.Replace(rebindHeader+requestsPostReadDoc, `      text: "{{title}}"`, `      text: "before {{title}} after"`, 1)
-	rebindTransport := rebindReplies(rebindJSON(http.StatusOK, `{"id":"note-1"}`))
-	res := spec.Validate([]byte(doc))
+func (w *world) refusedAsAnInvalidHeader() error {
+	return w.failsWithoutARequest(engine.ErrInvalidHeader)
+}
+
+func (w *world) aReadWithAnUnsetHeaderSlot() error {
+	_, err := w.headerRead(map[string]any{"id": "doc-1"})
+	return err
+}
+
+func (w *world) theConstantHeaderIsSent() error {
+	return w.onlyExchange(func(sent wireExchange) error {
+		if got := sent.header.Get("X-Example-Client"); got != "retriever" {
+			return fmt.Errorf("the constant header is %q, want retriever", got)
+		}
+		return nil
+	})
+}
+
+func (w *world) theUnsetHeaderIsLeftOut() error {
+	return w.onlyExchange(func(sent wireExchange) error {
+		if _, present := sent.header["X-Note"]; present {
+			return errors.New("the unset header slot is sent, want it left out")
+		}
+		return nil
+	})
+}
+
+// pathRead keeps a read whose path slot takes the value.
+func (w *world) pathRead(value string) (*call, error) {
+	return w.prepare(requestsPathOp, requestsOne, map[string]any{"id": value}, timingTitleOK())
+}
+
+func (w *world) aPathValueThatLeavesItsSegment(value string) error {
+	values := map[string]string{
+		"../admin":                    "../admin",
+		"a value with a line break":   "a value with a line break\nx",
+		"a value with a slash":        "a value with a slash/x",
+		"a value with a percent sign": "a value with a percent sign %2e",
+	}
+	c, err := w.pathRead(values[value])
+	if err != nil {
+		return err
+	}
+	c.wantErr = contract.ErrInvalidID
+	return nil
+}
+
+func (w *world) aPlainPathValue() error {
+	_, err := w.pathRead("doc-1")
+	return err
+}
+
+func (w *world) thePathHoldsOneSegment() error {
+	return w.onlyExchange(func(sent wireExchange) error {
+		if sent.path != "/v1/docs/doc-1" {
+			return fmt.Errorf("the request path is %q, want the value as one whole segment", sent.path)
+		}
+		return nil
+	})
+}
+
+func (w *world) aQueryValueWithReservedCharacters() error {
+	_, err := w.prepare(requestsQueryDoc, requestsSearch, map[string]any{"q": requestsReserved},
+		rebindJSON(http.StatusOK, `{"items":[]}`))
+	return err
+}
+
+// onlyQuery runs check on the path and the query of the only request of each call.
+func (w *world) onlyQuery(check func(path string, query url.Values) error) error {
+	return w.onlyExchange(func(sent wireExchange) error {
+		query, err := url.ParseQuery(sent.rawQuery)
+		if err != nil {
+			return err
+		}
+		return check(sent.path, query)
+	})
+}
+
+func (w *world) theQueryCarriesTheValue() error {
+	return w.onlyQuery(func(path string, query url.Values) error {
+		if got := query.Get("q"); got != requestsReserved {
+			return fmt.Errorf("the query carries %q, want the value as given", got)
+		}
+		if path != "/v1/docs" {
+			return fmt.Errorf("the path is %q, want the path with no part of the value", path)
+		}
+		return nil
+	})
+}
+
+func (w *world) aDeclaredQueryValueAndAPagingValue() error {
+	_, err := w.prepare(requestsOffsetDoc, pagingByOffset, map[string]any{"q": "a b&c", "limit": 2, "offset": 99},
+		pagingPage(pagingDocs(1, 1), nil))
+	return err
+}
+
+func (w *world) theDeclaredQueryValueIsEncoded() error {
+	return w.onlyQuery(func(_ string, query url.Values) error {
+		if query.Get("q") != "a b&c" {
+			return fmt.Errorf("the declared query value is %q, want it encoded and intact", query.Get("q"))
+		}
+		return nil
+	})
+}
+
+func (w *world) thePagingValueReplaces() error {
+	return w.onlyQuery(func(_ string, query url.Values) error {
+		if got := query["offset"]; len(got) != 1 || got[0] != "99" {
+			return fmt.Errorf("the offset is %v, want the one paging value 99", got)
+		}
+		return nil
+	})
+}
+
+func (w *world) aWriteBodyWithSlotText() error {
+	_, err := w.prepare(writesDocOp, wireCreate, map[string]any{"title": requestsSlotText},
+		rebindJSON(http.StatusCreated, writesCreated))
+	return err
+}
+
+func (w *world) theBodyCarriesTheText() error {
+	return w.onlyBody(func(body map[string]any) error {
+		if body["title"] != requestsSlotText {
+			return fmt.Errorf("the body carries %q, want the text the caller gave", body["title"])
+		}
+		return nil
+	})
+}
+
+func (w *world) aSlotInsideALongerText() error {
+	doc, err := wireReplace(rebindHeader+requestsPostReadDoc, `      text: "{{title}}"`, `      text: "before {{title}} after"`)
+	if err != nil {
+		return err
+	}
+	w.load = &specLoad{doc: doc, transport: rebindReplies(rebindJSON(http.StatusOK, `{"id":"note-1"}`))}
+	return nil
+}
+
+func (w *world) loadsTheSpec() error {
+	if w.load == nil {
+		return errors.New("the scenario prepared no spec to load")
+	}
+	w.load.result = spec.Validate([]byte(w.load.doc))
+	return nil
+}
+
+func (w *world) theLoadIsRefused() error {
+	if w.load == nil {
+		return errors.New("the scenario loaded no spec")
+	}
+	res := w.load.result
 	if !errors.Is(res.Err(), spec.ErrInvalid) {
-		t.Fatalf("the error is %v, want the spec refusal", res.Err())
+		return fmt.Errorf("the error is %w, want the spec refusal", res.Err())
 	}
 	if res.Spec != nil {
-		t.Fatal("a spec model was returned for a document that is refused")
+		return errors.New("a spec model was returned for a document that is refused")
 	}
-	var atBody bool
-	for _, f := range res.Findings {
-		if f.Code == spec.CodeSpecInvalid && f.Path == "/operations/0/body/text" {
-			atBody = true
-		}
-	}
+	atBody := slices.ContainsFunc(res.Findings, func(f spec.Finding) bool {
+		return f.Code == spec.CodeSpecInvalid && f.Path == "/operations/0/body/text"
+	})
 	if !atBody {
-		t.Fatalf("the findings are %v, want a refusal at /operations/0/body/text", res.Findings)
+		return fmt.Errorf("the findings are %v, want a refusal at /operations/0/body/text", res.Findings)
 	}
-	if n := len(rebindTransport.seen()); n != 0 {
-		t.Fatalf("the refused spec sent %d requests, want 0", n)
+	if n := len(w.load.transport.seen()); n != 0 {
+		return fmt.Errorf("the refused spec sent %d requests, want 0", n)
 	}
+	return nil
 }
 
-// TestRequestSafeguards_RedirectRefusedAfterOneRequest binds a reply that redirects to another host to the redirect error,
-// with exactly one request.
-// @scenario specs/libs/go-retriever-engine/behaviours/request-safeguards.feature: A redirect in the reply is refused and only one request is sent
-func TestRequestSafeguards_RedirectRefusedAfterOneRequest(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc(""))
+func (w *world) aReadRedirectedElsewhere() error {
 	redirect := rebindReply{status: http.StatusFound, header: http.Header{"Location": {"https://elsewhere.example.test/docs/doc-1"}}}
-	tr := rebindReplies(redirect)
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	_, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-	if !errors.Is(err, domain.ErrRedirected) || len(tr.seen()) != 1 {
-		t.Fatalf("the error is %v with %d requests, want the redirect error and exactly one request", err, len(tr.seen()))
-	}
+	_, err := w.prepare(readsObjectDoc(""), requestsOne, map[string]any{"id": "doc-1"}, redirect)
+	return err
 }
 
-// TestRequestSafeguards_KeyOnlyInAuthorizationOfRead binds a read with a key to the key in the authorization header and in no
-// other part of the request.
-// @scenario specs/libs/go-retriever-engine/behaviours/request-safeguards.feature: A key appears only in the authorization header of a read
-func TestRequestSafeguards_KeyOnlyInAuthorizationOfRead(t *testing.T) {
-	t.Parallel()
+func (w *world) aReadWithAKeyAndItsReplay() error {
+	c, err := w.prepareStub(readsObjectDoc(""), requestsOne, map[string]any{"id": "doc-1"})
+	if err != nil {
+		return err
+	}
+	c.succeeds = true
+	return nil
+}
 
-	s := rebindSpec(t, readsObjectDoc(""))
-	eng, stub := readsStubEngine(t, s)
-	if _, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"}); err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	reqs := stub.Requests()
-	if len(reqs) != 1 {
-		t.Fatalf("%d requests, want one", len(reqs))
-	}
-	if !strings.Contains(reqs[0].Header.Get("Authorization"), rebindKey) {
-		t.Fatalf("the key is not in the authorization header")
-	}
-	for name, values := range reqs[0].Header {
-		if name == "Authorization" {
-			continue
+func (w *world) theKeyIsInTheAuthorizationHeader() error {
+	return w.onlyExchange(func(sent wireExchange) error {
+		if !strings.Contains(sent.header.Get("Authorization"), rebindKey) {
+			return errors.New("the key is not in the authorization header")
 		}
-		if strings.Contains(strings.Join(values, ","), rebindKey) {
-			t.Fatalf("the key appears in header %s", name)
+		return nil
+	})
+}
+
+func (w *world) theKeyIsNowhereElse() error {
+	return w.onlyExchange(func(sent wireExchange) error {
+		for name, values := range sent.header {
+			if name != "Authorization" && strings.Contains(strings.Join(values, ","), rebindKey) {
+				return fmt.Errorf("the key appears in header %s", name)
+			}
 		}
-	}
-	if strings.Contains(reqs[0].Path, rebindKey) || strings.Contains(reqs[0].Query, rebindKey) || strings.Contains(string(reqs[0].Body), rebindKey) {
-		t.Fatalf("the key appears in the path, query, or body")
-	}
+		if strings.Contains(sent.target, rebindKey) || strings.Contains(string(sent.body), rebindKey) {
+			return errors.New("the key appears in the path, query, or body")
+		}
+		return nil
+	})
 }

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // singleParamRow returns a row with one optional parameter named value, of the given kind. A kind that no catalog row
@@ -22,9 +22,9 @@ func TestBindRefusesTheWrongTypeForATextKind(t *testing.T) {
 		kind Kind
 		want error
 	}{
-		{KindReason, domain.ErrInvalidReason},
-		{KindIndex, domain.ErrInvalidIndex},
-		{KindEmail, domain.ErrInvalidEmail},
+		{KindReason, contract.ErrInvalidReason},
+		{KindIndex, contract.ErrInvalidIndex},
+		{KindEmail, contract.ErrInvalidEmail},
 	}
 	for _, c := range cases {
 		_, err := Bind(singleParamRow(c.kind), map[string]any{"value": 5})
@@ -45,9 +45,9 @@ func TestBindAcceptsAGoodTextValueAndRefusesABrokenRule(t *testing.T) {
 		bad  string
 		want error
 	}{
-		{KindReason, "a note", "a\x01note", domain.ErrInvalidReason},
-		{KindIndex, "1.5", "", domain.ErrInvalidIndex},
-		{KindEmail, "person@example.test", "bad address@example.test", domain.ErrInvalidEmail},
+		{KindReason, "a note", "a\x01note", contract.ErrInvalidReason},
+		{KindIndex, "1.5", "", contract.ErrInvalidIndex},
+		{KindEmail, "person@example.test", "bad address@example.test", contract.ErrInvalidEmail},
 	}
 	for _, item := range cases {
 		args, err := Bind(singleParamRow(item.kind), map[string]any{"value": item.good})
@@ -73,10 +73,10 @@ func TestBindChecksEventAndURLListsByTypeAndRule(t *testing.T) {
 	if _, err := Bind(events, map[string]any{"value": []any{"documents.create"}}); err != nil {
 		t.Fatalf("a valid event list: unexpected error %v", err)
 	}
-	if _, err := Bind(events, map[string]any{"value": 5}); !errors.Is(err, domain.ErrInvalidName) {
+	if _, err := Bind(events, map[string]any{"value": 5}); !errors.Is(err, contract.ErrInvalidName) {
 		t.Fatalf("an event list that is a number: error %v; want ErrInvalidName", err)
 	}
-	if _, err := Bind(events, map[string]any{"value": []any{"Not A Name!"}}); !errors.Is(err, domain.ErrInvalidName) {
+	if _, err := Bind(events, map[string]any{"value": []any{"Not A Name!"}}); !errors.Is(err, contract.ErrInvalidName) {
 		t.Fatalf("an event name with spaces: error %v; want ErrInvalidName", err)
 	}
 
@@ -84,10 +84,10 @@ func TestBindChecksEventAndURLListsByTypeAndRule(t *testing.T) {
 	if _, err := Bind(urls, map[string]any{"value": []any{"https://wiki.example.test/a"}}); err != nil {
 		t.Fatalf("a valid URL list: unexpected error %v", err)
 	}
-	if _, err := Bind(urls, map[string]any{"value": 5}); !errors.Is(err, domain.ErrInvalidURL) {
+	if _, err := Bind(urls, map[string]any{"value": 5}); !errors.Is(err, contract.ErrInvalidURL) {
 		t.Fatalf("a URL list that is a number: error %v; want ErrInvalidURL", err)
 	}
-	if _, err := Bind(urls, map[string]any{"value": []any{}}); !errors.Is(err, domain.ErrInvalidURL) {
+	if _, err := Bind(urls, map[string]any{"value": []any{}}); !errors.Is(err, contract.ErrInvalidURL) {
 		t.Fatalf("an empty URL list: error %v; want ErrInvalidURL", err)
 	}
 }

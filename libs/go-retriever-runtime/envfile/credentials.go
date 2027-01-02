@@ -12,7 +12,7 @@ import (
 	"io/fs"
 	"path/filepath"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -59,33 +59,33 @@ func NewWithFiles(envPath string, getenv func(string) string, files Files) (*Cre
 }
 
 // APIKey returns the key that ref names. The process value wins over the file value. An empty value in either place counts
-// as missing, and a missing key returns a domain.MissingKeyError that names the variable and never a value. The zero
+// as missing, and a missing key returns a contract.MissingKeyError that names the variable and never a value. The zero
 // reference is refused, so the reader never reads a variable that no reference names.
-func (c *Credentials) APIKey(ref domain.CredentialRef) (domain.ApiKey, error) {
+func (c *Credentials) APIKey(ref contract.CredentialRef) (contract.ApiKey, error) {
 	variable := ref.Name()
 	if variable == "" {
-		return domain.ApiKey{}, domain.ErrInvalidCredentialRef
+		return contract.ApiKey{}, contract.ErrInvalidCredentialRef
 	}
 	value, err := c.value(variable)
 	if err != nil {
-		return domain.ApiKey{}, err
+		return contract.ApiKey{}, err
 	}
-	return domain.NewApiKey(variable, value)
+	return contract.NewApiKey(variable, value)
 }
 
 // Identity returns the e-mail address that ref names, with the same lookup order as APIKey: the process value first, then
-// the one variable from the local env file. A missing address returns a domain.MissingKeyError, and a malformed one returns
-// a domain.InvalidIdentityError; neither carries a value. The zero reference is refused.
-func (c *Credentials) Identity(ref domain.IdentityRef) (domain.Identity, error) {
+// the one variable from the local env file. A missing address returns a contract.MissingKeyError, and a malformed one returns
+// a contract.InvalidIdentityError; neither carries a value. The zero reference is refused.
+func (c *Credentials) Identity(ref contract.IdentityRef) (contract.Identity, error) {
 	variable := ref.Name()
 	if variable == "" {
-		return domain.Identity{}, domain.ErrInvalidIdentityRef
+		return contract.Identity{}, contract.ErrInvalidIdentityRef
 	}
 	value, err := c.value(variable)
 	if err != nil {
-		return domain.Identity{}, err
+		return contract.Identity{}, err
 	}
-	return domain.NewIdentity(variable, value)
+	return contract.NewIdentity(variable, value)
 }
 
 // value returns the value of one variable: the process value when it is non-empty, else the value in the local env file.

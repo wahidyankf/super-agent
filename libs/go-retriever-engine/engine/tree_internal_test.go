@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
@@ -46,7 +46,7 @@ func TestTreeOutputSharesBudget(t *testing.T) {
 	t.Parallel()
 
 	budget := 80
-	items, err := treeRecords(treeOp(), domain.NewArgs(nil), treeRoot(), &budget, "https://docs.example.test")
+	items, err := treeRecords(treeOp(), contract.NewArgs(nil), treeRoot(), &budget, "https://docs.example.test")
 	if err != nil {
 		t.Fatalf("a tree within the shared cap was refused: %v", err)
 	}
@@ -57,7 +57,7 @@ func TestTreeOutputSharesBudget(t *testing.T) {
 		t.Fatalf("budget = %d, want 0 after the shared charge of 80", budget)
 	}
 	budget = 79
-	if _, err := treeRecords(treeOp(), domain.NewArgs(nil), treeRoot(), &budget, "https://docs.example.test"); !errors.Is(err, domain.ErrReplyTooLarge) {
+	if _, err := treeRecords(treeOp(), contract.NewArgs(nil), treeRoot(), &budget, "https://docs.example.test"); !errors.Is(err, contract.ErrReplyTooLarge) {
 		t.Fatalf("a tree past the shared cap = %v, want ErrReplyTooLarge", err)
 	}
 }
@@ -87,9 +87,9 @@ func TestTreeRefusesBadShapes(t *testing.T) {
 			t.Parallel()
 
 			budget := 10000
-			items, err := treeRecords(operation, domain.NewArgs(nil), item.root, &budget, "https://docs.example.test")
+			items, err := treeRecords(operation, contract.NewArgs(nil), item.root, &budget, "https://docs.example.test")
 			if item.want < 0 {
-				if !errors.Is(err, domain.ErrUnexpectedResponse) {
+				if !errors.Is(err, contract.ErrUnexpectedResponse) {
 					t.Fatalf("a tree of %s = %v, want ErrUnexpectedResponse", item.name, err)
 				}
 				return

@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestDecodeSortkeysReadsTheRealObjectShape checks the shape the live TestCase.sortkeys gives: one object that maps each
@@ -45,7 +45,7 @@ func TestDecodeSortkeysRefusesAnyOtherShape(t *testing.T) {
 		`[]`, `[{"case_id": 12, "sortkey": 1}]`, `"x"`, `7`, `null`,
 		`{"abc": 1}`, `{"": 1}`, `{"1.5": 1}`, `{"12": "first"}`, `{"12": 1.5}`,
 	} {
-		if _, err := decodeSortkeys(json.RawMessage(raw)); !errors.Is(err, domain.ErrUnexpectedResponse) {
+		if _, err := decodeSortkeys(json.RawMessage(raw)); !errors.Is(err, contract.ErrUnexpectedResponse) {
 			t.Fatalf("decodeSortkeys(%s) error = %v, want ErrUnexpectedResponse", raw, err)
 		}
 	}

@@ -32,7 +32,7 @@ which installs every tool that a registry entry calls.
 | `tool-versions`                | pc, pr  | pinned tools on PATH | `node scripts/check-tool-versions.mjs`           |
 | `format-staged`                | pc, pr  | staged or PR files   | `./scripts/format-staged`                        |
 | `js-toolchain`                 | pr      | JS toolchain         | `node, scripts/check-js-toolchain.mjs`           |
-| `js-toolchain-tests`           | pr      | toolchain fixtures   | `node, …`                                        |
+| `js-toolchain-tests`           | pr      | checker unit tests   | `node, …`                                        |
 | `format-staged-tests`          | pr      | formatter fixtures   | `pnpm, exec bash …`                              |
 | `js-lint`                      | pr      | JS and TS            | `pnpm, exec oxlint …`                            |
 | `js-typecheck`                 | pr      | JS with tsc          | `pnpm, exec tsc -p tsconfig.json`                |
@@ -45,7 +45,9 @@ which installs every tool that a registry entry calls.
 | `governance-vendor`            | pr      | governance roots     | `./rhino governance vendor validate`             |
 | `env-validate`                 | pr      | environment contract | `./rhino env validate`                           |
 | `env-template`                 | pr      | .env.example         | `node scripts/check-env-template.mjs`            |
-| `env-template-tests`           | pr      | template fixtures    | `node …`                                         |
+| `env-template-tests`           | pr      | checker unit tests   | `node …`                                         |
+| `alternative-proofs`           | pr      | all feature files    | `node scripts/check-alternative-proofs.mjs`      |
+| `alternative-proofs-tests`     | pr      | checker unit tests   | `node …`                                         |
 | `markdownlint`                 | pr      | all Markdown         | `pnpm exec markdownlint-cli2 **/*.md`            |
 | `md-readme-index`              | pr      | six source trees     | `./rhino md readme-index validate`               |
 | `md-internal-link`             | pr      | Markdown links       | `./rhino md internal-link validate`              |
@@ -57,13 +59,17 @@ which installs every tool that a registry entry calls.
 | `md-naming`                    | pr      | all Markdown         | `./rhino md naming validate`                     |
 | `md-frontmatter`               | pr      | all Markdown         | `./rhino md frontmatter validate`                |
 | `convention-emoji`             | pr      | source and config    | `./rhino convention emoji validate`              |
-| `tool-versions-tests`          | pr      | checker fixtures     | `node …`                                         |
+| `tool-versions-tests`          | pr      | checker unit tests   | `node …`                                         |
 | `md-mermaid`                   | pr      | Mermaid blocks       | `./rhino md mermaid validate`                    |
 | `check-hooks-installed-tests`  | pr      | hook check fixtures  | `bash scripts/check-hooks-installed_test.sh`     |
 | `python-format`                | pr      | Python sources       | `uv run --locked ruff format --check .`          |
 | `python-lint`                  | pr      | Python sources       | `uv run --locked ruff check .`                   |
 | `python-typecheck`             | pr      | Python sources       | `uv run --locked pyright`                        |
-| `python-tests`                 | pr      | retirement helper    | `uv run …`                                       |
+| `python-tests`                 | pr      | Python scripts       | `uv run …`                                       |
+| `python-integration-tests`     | pr      | Python scripts       | `uv run …`                                       |
+| `script-integration-tests`     | pr      | script fixtures      | `node, …`                                        |
+| `script-test-layers`           | pr      | scripts/             | `node scripts/check-script-tests.mjs`            |
+| `script-test-layers-tests`     | pr      | checker unit tests   | `node …`                                         |
 | `semgrep`                      | pr      | JS and TS sources    | `uv run …`                                       |
 | `semgrep-rule-tests`           | pr      | Semgrep rules        | `uv run …`                                       |
 | `pip-audit`                    | pr      | locked Python tools  | `python3 -I -B scripts/pip_audit.py`             |
@@ -74,52 +80,58 @@ which installs every tool that a registry entry calls.
 A test location is the file or directory that proves the check. `this gate is the suite` means the gate is itself
 the test.
 
-| Gate                           | Test location                        |
-| ------------------------------ | ------------------------------------ |
-| `public-safety-tree`           | scripts/public-safety/tests/         |
-| `public-safety-range`          | scripts/public-safety/tests/         |
-| `public-safety-commit-message` | scripts/public-safety/tests/         |
-| `commit-message`               | none                                 |
-| `commit-history`               | none                                 |
-| `tool-versions`                | scripts/check-tool-versions.test.mjs |
-| `format-staged`                | scripts/format-staged.test.sh        |
-| `js-toolchain`                 | scripts/check-js-toolchain.test.mjs  |
-| `js-toolchain-tests`           | this gate is the suite               |
-| `format-staged-tests`          | this gate is the suite               |
-| `js-lint`                      | none                                 |
-| `js-typecheck`                 | none                                 |
-| `js-audit`                     | none                                 |
-| `format-check`                 | none                                 |
-| `tracked-paths`                | scripts/check-tracked-paths.test.sh  |
-| `tracked-paths-tests`          | this gate is the suite               |
-| `protected-paths-ignore-tests` | this gate is the suite               |
-| `repo-config`                  | in RHINO                             |
-| `governance-vendor`            | in RHINO                             |
-| `env-validate`                 | in RHINO                             |
-| `env-template`                 | scripts/check-env-template.test.mjs  |
-| `env-template-tests`           | this gate is the suite               |
-| `markdownlint`                 | none                                 |
-| `md-readme-index`              | in RHINO                             |
-| `md-internal-link`             | in RHINO                             |
-| `word-budget`                  | in RHINO                             |
-| `shellcheck`                   | scripts/lint-shell.test.sh           |
-| `lint-shell-tests`             | this gate is the suite               |
-| `actionlint`                   | none                                 |
-| `md-heading-hierarchy`         | in RHINO                             |
-| `md-naming`                    | in RHINO                             |
-| `md-frontmatter`               | in RHINO                             |
-| `convention-emoji`             | in RHINO                             |
-| `tool-versions-tests`          | this gate is the suite               |
-| `md-mermaid`                   | in RHINO                             |
-| `check-hooks-installed-tests`  | this gate is the suite               |
-| `python-format`                | none                                 |
-| `python-lint`                  | none                                 |
-| `python-typecheck`             | none                                 |
-| `python-tests`                 | scripts/test_ci_node_npm.py          |
-| `semgrep`                      | semgrep-rule-tests                   |
-| `semgrep-rule-tests`           | this gate is the suite               |
-| `pip-audit`                    | none                                 |
-| `gate-wiring`                  | in RHINO                             |
+| Gate                           | Test location                             |
+| ------------------------------ | ----------------------------------------- |
+| `public-safety-tree`           | scripts/public-safety/tests/              |
+| `public-safety-range`          | scripts/public-safety/tests/              |
+| `public-safety-commit-message` | scripts/public-safety/tests/              |
+| `commit-message`               | none                                      |
+| `commit-history`               | none                                      |
+| `tool-versions`                | scripts/check-tool-versions*.test.mjs     |
+| `format-staged`                | scripts/format-staged.test.sh             |
+| `js-toolchain`                 | scripts/check-js-toolchain*.test.mjs      |
+| `js-toolchain-tests`           | this gate is the suite                    |
+| `format-staged-tests`          | this gate is the suite                    |
+| `js-lint`                      | none                                      |
+| `js-typecheck`                 | none                                      |
+| `js-audit`                     | none                                      |
+| `format-check`                 | none                                      |
+| `tracked-paths`                | scripts/check-tracked-paths.test.sh       |
+| `tracked-paths-tests`          | this gate is the suite                    |
+| `protected-paths-ignore-tests` | this gate is the suite                    |
+| `repo-config`                  | in RHINO                                  |
+| `governance-vendor`            | in RHINO                                  |
+| `env-validate`                 | in RHINO                                  |
+| `env-template`                 | scripts/check-env-template*.test.mjs      |
+| `env-template-tests`           | this gate is the suite                    |
+| `alternative-proofs`           | scripts/check-alternative-proofs*test.mjs |
+| `alternative-proofs-tests`     | this gate is the suite                    |
+| `markdownlint`                 | none                                      |
+| `md-readme-index`              | in RHINO                                  |
+| `md-internal-link`             | in RHINO                                  |
+| `word-budget`                  | in RHINO                                  |
+| `shellcheck`                   | scripts/lint-shell.test.sh                |
+| `lint-shell-tests`             | this gate is the suite                    |
+| `actionlint`                   | none                                      |
+| `md-heading-hierarchy`         | in RHINO                                  |
+| `md-naming`                    | in RHINO                                  |
+| `md-frontmatter`               | in RHINO                                  |
+| `convention-emoji`             | in RHINO                                  |
+| `tool-versions-tests`          | this gate is the suite                    |
+| `md-mermaid`                   | in RHINO                                  |
+| `check-hooks-installed-tests`  | this gate is the suite                    |
+| `python-format`                | none                                      |
+| `python-lint`                  | none                                      |
+| `python-typecheck`             | none                                      |
+| `python-tests`                 | this gate is the suite                    |
+| `python-integration-tests`     | this gate is the suite                    |
+| `script-integration-tests`     | this gate is the suite                    |
+| `script-test-layers`           | scripts/check-script-tests.test.mjs       |
+| `script-test-layers-tests`     | this gate is the suite                    |
+| `semgrep`                      | semgrep-rule-tests                        |
+| `semgrep-rule-tests`           | this gate is the suite                    |
+| `pip-audit`                    | scripts/test_pip_audit*.py                |
+| `gate-wiring`                  | in RHINO                                  |
 
 ## Workflow and project checks
 

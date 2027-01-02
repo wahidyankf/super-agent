@@ -9,7 +9,7 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // sharedSpace returns the carrier-grade NAT range, which is not public and is not in the standard private ranges.
@@ -58,7 +58,7 @@ func guardDial(ctx context.Context, network, address string, netPort Network, al
 		return nil, err
 	}
 	if len(addrs) == 0 {
-		return nil, domain.ErrUnreachable
+		return nil, contract.ErrUnreachable
 	}
 	for _, a := range addrs {
 		if err := checkAddress(a, allowPrivate); err != nil {

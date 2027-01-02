@@ -14,6 +14,8 @@ operation that needs it fails before any request is sent.
 - `engine/` holds the engine. [engine/README.md](./engine/README.md) lists its files and its tests.
 - `engine/replay/` holds the replay stub, which answers the read and write examples of a spec, so that tests run
   without a network. [engine/replay/README.md](./engine/replay/README.md) describes it.
+- `behaviour/` runs every scenario of [the engine specs](../../specs/libs/go-retriever-engine/behaviours/) with godog:
+  `unit/` with in-memory doubles, and `integration/` over loopback. See [behaviour](./behaviour/README.md).
 
 ## Public surface
 
@@ -31,7 +33,7 @@ operation that needs it fails before any request is sent.
 
 The production code imports the contract (`go-retriever-contract`), the spec (`go-retriever-spec`), and the standard
 library. `go.mod` requires the contract at `v0.4.0` and the spec at `v0.6.0`, through `replace` directives to the
-sibling folders. The architecture tests in `apps/retriever-cli/tests/architecture` forbid the engine from importing a
+sibling folders. It also requires the testkit the same way, for the behaviour suites only. The architecture tests in `apps/retriever-cli/tests/architecture` forbid the engine from importing a
 package that reads files or runs processes. Read [architecture.md](./architecture.md) for the dependency rule of each
 package and the checks that hold it, including the module's own architecture test.
 

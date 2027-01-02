@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // hostnameYAML is a read whose reply holds addresses, mapped with the hostname
@@ -60,7 +60,7 @@ func TestAHostnameFieldMapsTheHostOfAnAddress(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, hostnameYAML))
 	stub.Script("GET", "/v1/hooks", page(`{"items":[{"id":"h1","url":"https://user@hooks.example.test:8443/synthetic/path?token=abc","settings":{"instanceUrl":"https://instance.example.test/app"}}]}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.hooks.list", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.hooks.list", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read() error = %v, want nil", err)
 	}
@@ -72,7 +72,7 @@ func TestAHostnameFieldMapsTheHostOfAnAddress(t *testing.T) {
 	if !ok {
 		t.Fatal("settings is missing")
 	}
-	settingsRec, ok := settings.(domain.Record)
+	settingsRec, ok := settings.(contract.Record)
 	if !ok {
 		t.Fatalf("settings = %#v, want a record", settings)
 	}
@@ -89,7 +89,7 @@ func TestAHostnameFieldMapsAnUnusableAddressToEmpty(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, hostnameYAML))
 	stub.Script("GET", "/v1/hooks", page(`{"items":[{"id":"h1","url":"://bad"}]}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.hooks.list", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.hooks.list", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read() error = %v, want nil", err)
 	}
@@ -105,7 +105,7 @@ func TestAHostnameFieldMissingMapsToEmpty(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, hostnameYAML))
 	stub.Script("GET", "/v1/hooks", page(`{"items":[{"id":"h1"}]}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.hooks.list", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.hooks.list", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read() error = %v, want nil", err)
 	}

@@ -3,20 +3,19 @@ package unit_test
 import (
 	"encoding/json"
 	"errors"
-	"net/http"
+	"fmt"
+	"net/url"
+	"slices"
 	"strings"
-	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 )
 
-// The POST read of the bindings sends its declared slot as its JSON body. Its query parameters may travel under wire keys
-// of their own.
-
-// postQueryOp is a read sent as a POST, with one declared body slot named query.
+// The operations of the POST read and wire key scenarios.
 const postQueryOp = `  - id: example-wiki.docs.query
     summary: Search documents by a JSON query.
     access: read
@@ -47,8 +46,6 @@ const postQueryOp = `  - id: example-wiki.docs.query
           id: doc-1
 `
 
-// postIDsOp is a read sent as a POST whose body slot is a list of IDs. A list that the slot fills adds a level of nesting,
-// and the body below nests the slot eight levels deep, so the list is the ninth.
 const postIDsOp = `  - id: example-wiki.docs.nested
     summary: Look up documents by a nested list of IDs.
     access: read
@@ -78,7 +75,6 @@ const postIDsOp = `  - id: example-wiki.docs.nested
           id: doc-1
 `
 
-// postAliasOp is a read whose limit parameter travels under the wire key maxResults.
 const postAliasOp = `  - id: example-wiki.docs.alias
     summary: List documents under an aliased page size.
     access: read
@@ -108,7 +104,6 @@ const postAliasOp = `  - id: example-wiki.docs.alias
           id: doc-1
 `
 
-// postPagedAliasOp is an offset read whose page size and offset travel under the wire keys pageSize and startAt.
 const postPagedAliasOp = `  - id: example-wiki.docs.page
     summary: List one page of documents by offset under aliased keys.
     access: read
@@ -150,7 +145,6 @@ const postPagedAliasOp = `  - id: example-wiki.docs.page
           id: doc-1
 `
 
-// postCursorAliasOp is a cursor read whose cursor travels under the wire key pageToken.
 const postCursorAliasOp = `  - id: example-wiki.docs.list
     summary: List documents by an aliased cursor.
     access: read
@@ -190,7 +184,6 @@ const postCursorAliasOp = `  - id: example-wiki.docs.list
           id: doc-1
 `
 
-// postFilterAliasOp is a page-all read whose filter travels under the wire key q, while its paging keys keep their names.
 const postFilterAliasOp = `  - id: example-wiki.docs.all
     summary: List every matching document, page by page.
     access: read
@@ -223,8 +216,6 @@ const postFilterAliasOp = `  - id: example-wiki.docs.all
           id: doc-1
 `
 
-// postPathOp is a read of one document whose path parameter is a whole segment, used to build a hand-built model that
-// gives the path parameter a wire key.
 const postPathOp = `  - id: example-wiki.docs.get
     summary: Read one document.
     access: read
@@ -250,248 +241,239 @@ const postPathOp = `  - id: example-wiki.docs.get
           title: First document
 `
 
-// postBuildErr returns the error that the engine gives when it is built from a model, so a hand-built model that breaks a
-// rule is shown to be refused. The test fails when the engine is built.
-func postBuildErr(t *testing.T, model *spec.Spec) error {
-	t.Helper()
-	ports := engine.Ports{
-		Credentials: &rebindCredentials{},
-		Identities:  rebindIdentities{},
-		Clock:       &rebindClock{},
-		Transport:   rebindReplies(rebindJSON(http.StatusOK, `{}`)),
+const (
+	postQuery  = "example-wiki.docs.query"
+	postNested = "example-wiki.docs.nested"
+	postAlias  = "example-wiki.docs.alias"
+	// postBodyBytes is the most bytes a rendered POST read body may hold.
+	postBodyBytes = 64 * 1024
+)
+
+// registerPostReadSteps binds the steps of post-reads-and-query-keys.feature.
+func (w *world) registerPostReadSteps(bind *bddsuite.Binder) {
+	w.registerPostBodySteps(bind)
+	w.registerWireKeySteps(bind)
+}
+
+func (w *world) registerPostBodySteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated POST read with one declared body slot$`, w.aPostReadWithOneSlot)
+	bind.Then(`^its body holds the slot as a JSON value$`, w.theBodyHoldsTheSlot)
+	bind.Then(`^its content type is application/json$`, w.theContentTypeIsJSON)
+	bind.Given(`^a validated POST read and a call with an argument the spec does not declare$`, w.aPostReadWithAnUndeclaredArgument)
+	bind.Given(`^a validated POST read whose rendered body is one byte over 64 KiB$`, w.aPostReadBodyOverTheLimit)
+	bind.Given(`^a validated POST read whose slot fills a list that adds a ninth level of nesting$`, w.aPostReadBodyTooDeep)
+	bind.Given(`^a hand-built model with (an access label that the matrix refuses|a POST read that breaks its rules)$`, w.aModelThatBreaksTheAccessRules)
+	bind.Given(`^a hand-built model whose path parameter has a wire key$`, w.aPathParameterWithAWireKey)
+}
+
+func (w *world) registerWireKeySteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated read whose query parameter has a wire key of its own$`, w.aReadWithAWireKey)
+	bind.When(`^the caller runs the read through the replay stub$`, w.runsTheRead)
+	bind.Then(`^the request carries the wire key$`, w.theRequestCarriesTheWireKey)
+	bind.Then(`^the mapped record is unchanged$`, w.theMappedRecordIsUnchanged)
+	bind.Given(`^a validated offset read whose offset parameter has a wire key and a replay of two pages$`, w.anAliasedOffsetRead)
+	bind.Then(`^every request carries the aliased offset and the page size$`, w.theRequestsCarryThePagingKeys)
+	bind.Then(`^the read stops at the short page$`, w.twoRequestsAnswerTheRead)
+	bind.Given(`^a validated cursor read whose cursor parameter has a wire key and a replay of two pages$`, w.anAliasedCursorRead)
+	bind.Then(`^the second request carries the cursor under the alias$`, w.theCursorTravelsUnderItsAlias)
+	bind.Given(`^a validated page-all read whose filter parameter has a wire key$`, w.anAliasedFilter)
+	bind.Then(`^the filter travels under its alias$`, w.theFilterTravelsUnderItsAlias)
+	bind.Then(`^the fixed paging keys stay limit and offset$`, w.thePagingKeysStay)
+}
+
+// postRead keeps a read of the operation, which answers with the one page of the first document.
+func (w *world) postRead(operations string, op contract.OperationID, args map[string]any) (*call, error) {
+	return w.prepare(operations, op, args, pagingPage(pagingDocs(1, 1), nil))
+}
+
+// refusedPost keeps a POST read that the Then expects to be refused with the error.
+func (w *world) refusedPost(operations string, op contract.OperationID, args map[string]any, wantErr error) error {
+	c, err := w.postRead(operations, op, args)
+	if err != nil {
+		return err
 	}
-	_, err := engine.New(model, rebindSource(t), ports)
+	c.wantErr = wantErr
+	return nil
+}
+
+func (w *world) aPostReadWithOneSlot() error {
+	c, err := w.postRead(postQueryOp, postQuery, map[string]any{"query": "first"})
+	if err != nil {
+		return err
+	}
+	c.succeeds = true
+	return nil
+}
+
+func (w *world) theBodyHoldsTheSlot() error {
+	return w.onlyBody(func(body map[string]any) error {
+		if body["query"] != "first" {
+			return fmt.Errorf("the body holds %v, want the slot as a JSON value", body["query"])
+		}
+		return nil
+	})
+}
+
+// onlyExchange runs check on the only request of each call that succeeded.
+func (w *world) onlyExchange(check func(wireExchange) error) error {
+	return w.succeeded(func(c *call) error {
+		if err := requested(c, 1); err != nil {
+			return err
+		}
+		return check(c.requests()[0])
+	})
+}
+
+func (w *world) theContentTypeIsJSON() error {
+	return w.onlyExchange(func(sent wireExchange) error {
+		if got := sent.header.Get("Content-Type"); got != "application/json" {
+			return fmt.Errorf("the content type is %q, want application/json", got)
+		}
+		return nil
+	})
+}
+
+func (w *world) aPostReadWithAnUndeclaredArgument() error {
+	return w.refusedPost(postQueryOp, postQuery, map[string]any{"query": "first", "extra": "x"}, contract.ErrUnknownArgument)
+}
+
+func (w *world) aPostReadBodyOverTheLimit() error {
+	empty, err := json.Marshal(map[string]string{"query": ""})
+	if err != nil {
+		return err
+	}
+	text := strings.Repeat("a", postBodyBytes+1-len(empty))
+	raw, err := json.Marshal(map[string]string{"query": text})
+	if err != nil {
+		return err
+	}
+	if len(raw) != postBodyBytes+1 {
+		return fmt.Errorf("the rendered body is %d bytes, want 64 KiB plus one", len(raw))
+	}
+	return w.refusedPost(postQueryOp, postQuery, map[string]any{"query": text}, engine.ErrBodyLimit)
+}
+
+func (w *world) aPostReadBodyTooDeep() error {
+	return w.refusedPost(postIDsOp, postNested, map[string]any{"ids": []string{"doc-1"}}, engine.ErrBodyLimit)
+}
+
+func (w *world) aModelThatBreaksTheAccessRules(fault string) error {
+	edits := map[string]func(op *spec.Operation){
+		"an access label that the matrix refuses": func(op *spec.Operation) { op.Access = "admin" },
+		"a POST read that breaks its rules": func(op *spec.Operation) {
+			op.Headers = map[string]string{"Content-Type": "text/plain"}
+		},
+	}
+	return w.addFaultyBuild(fault, rebindHeader+postQueryOp, edits[fault])
+}
+
+func (w *world) aPathParameterWithAWireKey() error {
+	return w.addFaultyBuild("a path alias", rebindHeader+postPathOp, func(op *spec.Operation) {
+		op.Params = slices.Clone(op.Params)
+		op.Params[0].QueryKey = "docId"
+	})
+}
+
+func (w *world) aReadWithAWireKey() error {
+	c, err := w.prepareStub(postAliasOp, postAlias, map[string]any{"limit": 2})
+	if err != nil {
+		return err
+	}
+	c.wantIDs = []string{"doc-1"}
+	return nil
+}
+
+func (w *world) theRequestCarriesTheWireKey() error {
+	return w.onlyExchange(func(sent wireExchange) error {
+		if !strings.Contains(sent.rawQuery, "maxResults=2") || strings.Contains(sent.rawQuery, "limit=") {
+			return fmt.Errorf("the request query is %q, want the wire key maxResults", sent.rawQuery)
+		}
+		return nil
+	})
+}
+
+func (w *world) theMappedRecordIsUnchanged() error {
+	return w.succeeded(listHolds)
+}
+
+// twoPages keeps a read of the operation over two full then short pages.
+func (w *world) twoPages(operations string, op contract.OperationID, args map[string]any, sent ...map[string]string) error {
+	c, err := w.prepare(operations, op, args, pagingPage(pagingDocs(1, 2), nil), pagingPage(pagingDocs(3, 3), nil))
+	if err != nil {
+		return err
+	}
+	c.wantSent = sent
+	return nil
+}
+
+func (w *world) anAliasedOffsetRead() error {
+	return w.twoPages(postPagedAliasOp, pagingByOffset, map[string]any{"limit": 2},
+		map[string]string{"startAt": "0", "pageSize": "2"}, map[string]string{"startAt": "2", "pageSize": "2"})
+}
+
+func (w *world) anAliasedCursorRead() error {
+	_, err := w.prepare(postCursorAliasOp, pagingByCursor, nil,
+		pagingPage(pagingDocs(1, 1), map[string]any{"next_cursor": "c2"}),
+		pagingPage(pagingDocs(2, 2), map[string]any{"next_cursor": nil}))
 	return err
 }
 
-// TestPostReads_SendsDeclaredSlotOnce binds a POST read to one request whose body holds the slot as JSON, with the fixed
-// JSON content type.
-// @scenario specs/libs/go-retriever-engine/behaviours/post-reads-and-query-keys.feature: A POST read sends its declared slot once as a JSON value with the fixed JSON content type
-func TestPostReads_SendsDeclaredSlotOnce(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, postQueryOp)
-	tr := rebindReplies(pagingPage(pagingDocs(1, 1), nil))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	if _, err := pagingRead(eng, "example-wiki.docs.query", map[string]any{"query": "first"}); err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	reqs := tr.seen()
-	if len(reqs) != 1 {
-		t.Fatalf("%d requests, want exactly one", len(reqs))
-	}
-	var body map[string]any
-	if err := json.Unmarshal(reqs[0].body, &body); err != nil {
-		t.Fatalf("the body is not JSON: %v", err)
-	}
-	if body["query"] != "first" {
-		t.Fatalf("the body holds %v, want the slot as a JSON value", body["query"])
-	}
-	if got := reqs[0].header.Get("Content-Type"); got != "application/json" {
-		t.Fatalf("the content type is %q, want application/json", got)
-	}
-}
-
-// TestPostReads_UndeclaredArgumentRefused binds a POST read with an argument the spec does not declare to a refusal before
-// any request.
-// @scenario specs/libs/go-retriever-engine/behaviours/post-reads-and-query-keys.feature: A POST read with an argument the spec does not declare is refused before any request
-func TestPostReads_UndeclaredArgumentRefused(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, postQueryOp)
-	rebindTransport := rebindReplies(pagingPage(pagingDocs(1, 1), nil))
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	_, err := pagingRead(eng, "example-wiki.docs.query", map[string]any{"query": "first", "extra": "x"})
-	if !errors.Is(err, domain.ErrUnknownArgument) {
-		t.Fatalf("the error is %v, want the refused argument", err)
-	}
-	if n := len(rebindTransport.seen()); n != 0 {
-		t.Fatalf("%d requests were sent, want none", n)
-	}
-}
-
-// TestPostReads_BodyOneByteOverLimitRefused binds a rendered POST body one byte over 64 KiB to a refusal before any request.
-// @scenario specs/libs/go-retriever-engine/behaviours/post-reads-and-query-keys.feature: A POST read body one byte over 64 KiB is refused before any request
-func TestPostReads_BodyOneByteOverLimitRefused(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, postQueryOp)
-	rebindTransport := rebindReplies(pagingPage(pagingDocs(1, 1), nil))
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	// The rendered body is {"query":"<text>"}, which is 12 bytes around the text, so the text takes the rest of the 64 KiB.
-	empty, err := json.Marshal(map[string]string{"query": ""})
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := strings.Repeat("a", 64*1024+1-len(empty))
-	raw, err := json.Marshal(map[string]string{"query": text})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(raw) != 64*1024+1 {
-		t.Fatalf("the rendered body is %d bytes, want 64 KiB plus one", len(raw))
-	}
-	_, err = pagingRead(eng, "example-wiki.docs.query", map[string]any{"query": text})
-	if !errors.Is(err, engine.ErrBodyLimit) {
-		t.Fatalf("the error is %v, want the body limit", err)
-	}
-	if n := len(rebindTransport.seen()); n != 0 {
-		t.Fatalf("%d requests were sent, want none", n)
-	}
-}
-
-// TestPostReads_BodyNestingPastEightRefused binds a POST body whose list slot adds a ninth level of nesting to a refusal
-// before any request.
-// @scenario specs/libs/go-retriever-engine/behaviours/post-reads-and-query-keys.feature: A POST read whose body nests past eight levels is refused before any request
-func TestPostReads_BodyNestingPastEightRefused(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, postIDsOp)
-	rebindTransport := rebindReplies(pagingPage(pagingDocs(1, 1), nil))
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	_, err := pagingRead(eng, "example-wiki.docs.nested", map[string]any{"ids": []string{"doc-1"}})
-	if !errors.Is(err, engine.ErrBodyLimit) {
-		t.Fatalf("the error is %v, want the body limit", err)
-	}
-	if n := len(rebindTransport.seen()); n != 0 {
-		t.Fatalf("%d requests were sent, want none", n)
-	}
-}
-
-// TestPostReads_HandBuiltModelRefusedAtBuild binds a hand-built model that breaks the access matrix or the POST read rules
-// to a refusal when the engine is built.
-// @scenario specs/libs/go-retriever-engine/behaviours/post-reads-and-query-keys.feature: A hand-built model that breaks the access matrix or the POST read rules is refused when the engine is built
-func TestPostReads_HandBuiltModelRefusedAtBuild(t *testing.T) {
-	t.Parallel()
-
-	rows := []struct {
-		name   string
-		mutate func(s *spec.Spec)
-	}{
-		{name: "an access label that the matrix refuses", mutate: func(s *spec.Spec) {
-			s.Operations[0].Access = "admin"
-		}},
-		{name: "a POST read that breaks its rules", mutate: func(s *spec.Spec) {
-			s.Operations[0].Headers = map[string]string{"Content-Type": "text/plain"}
-		}},
-	}
-	for _, row := range rows {
-		t.Run(row.name, func(t *testing.T) {
-			t.Parallel()
-
-			s := rebindSpec(t, postQueryOp)
-			row.mutate(s)
-			if err := postBuildErr(t, s); err == nil {
-				t.Fatalf("the engine is built from the model, want a refusal")
-			}
-		})
-	}
-}
-
-// TestPostReads_AliasedQueryParameterTravelsUnderItsKey binds a query parameter with a wire key of its own to the key on the
-// request, and to an example that still binds through the replay stub.
-// @scenario specs/libs/go-retriever-engine/behaviours/post-reads-and-query-keys.feature: A query parameter with a wire key of its own travels under that key and the example still binds
-func TestPostReads_AliasedQueryParameterTravelsUnderItsKey(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, postAliasOp)
-	stub := rebindStub(t, s)
-	eng := rebindEngine(t, s, stub, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.alias", map[string]any{"limit": 2})
-	if err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	reqs := stub.Requests()
-	if len(reqs) != 1 || !strings.Contains(reqs[0].Query, "maxResults=2") || strings.Contains(reqs[0].Query, "limit=") {
-		t.Fatalf("the request query is %q, want the wire key maxResults", reqs[0].Query)
-	}
-	if got := strings.Join(rebindIDs(rec), ","); got != "doc-1" {
-		t.Fatalf("the mapped record is %s, want the example's document", got)
-	}
-}
-
-// TestPostReads_AliasedOffsetStopsAtShortPage binds an offset read with aliased keys to the aliased offset of each request
-// and to a stop at the short page.
-// @scenario specs/libs/go-retriever-engine/behaviours/post-reads-and-query-keys.feature: An aliased offset read advances the aliased offset and stops at the short page
-func TestPostReads_AliasedOffsetStopsAtShortPage(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, postPagedAliasOp)
-	tr := rebindReplies(pagingPage(pagingDocs(1, 2), nil), pagingPage(pagingDocs(3, 3), nil))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	if _, err := pagingRead(eng, "example-wiki.docs.page", map[string]any{"limit": 2}); err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	reqs := tr.seen()
-	if len(reqs) != 2 {
-		t.Fatalf("%d requests, want the two pages up to the short page", len(reqs))
-	}
-	for i, want := range []string{"0", "2"} {
-		q := reqs[i].url.Query()
-		if q.Get("startAt") != want || q.Get("pageSize") != "2" {
-			t.Fatalf("request %d carries startAt %q and pageSize %q, want %s and 2", i, q.Get("startAt"), q.Get("pageSize"), want)
+// sentQuery runs check on the query of the request with the given index, out of the number of requests.
+func (w *world) sentQuery(index, count int, check func(query url.Values) error) error {
+	return w.succeeded(func(c *call) error {
+		if err := requested(c, count); err != nil {
+			return err
 		}
-	}
+		query, err := url.ParseQuery(c.requests()[index].rawQuery)
+		if err != nil {
+			return err
+		}
+		return check(query)
+	})
 }
 
-// TestPostReads_AliasedCursorNeverSentUnderCatalogName binds an aliased cursor to the second request under its alias only.
-// @scenario specs/libs/go-retriever-engine/behaviours/post-reads-and-query-keys.feature: An aliased cursor read sends the cursor under its alias and never under the catalog name
-func TestPostReads_AliasedCursorNeverSentUnderCatalogName(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, postCursorAliasOp)
-	rebindTransport := rebindReplies(
-		pagingPage(pagingDocs(1, 1), map[string]any{"next_cursor": "c2"}),
-		pagingPage(pagingDocs(2, 2), map[string]any{"next_cursor": nil}),
-	)
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	if _, err := pagingRead(eng, "example-wiki.docs.list", nil); err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	reqs := rebindTransport.seen()
-	if len(reqs) != 2 {
-		t.Fatalf("%d requests, want 2", len(reqs))
-	}
-	q := reqs[1].url.Query()
-	if q.Get("pageToken") != "c2" || q.Has("cursor") {
-		t.Fatalf("the second request carries pageToken %q and cursor %v, want the alias only", q.Get("pageToken"), q.Has("cursor"))
-	}
+func (w *world) theCursorTravelsUnderItsAlias() error {
+	return w.sentQuery(1, 2, func(query url.Values) error {
+		if query.Get("pageToken") != "c2" || query.Has("cursor") {
+			return fmt.Errorf("the second request is %q, want the cursor under pageToken only", query.Encode())
+		}
+		return nil
+	})
 }
 
-// TestPostReads_AliasedFilterTravelsUnderAlias binds an aliased filter of a page-all read to its alias, while the fixed
-// paging keys keep the names limit and offset.
-// @scenario specs/libs/go-retriever-engine/behaviours/post-reads-and-query-keys.feature: An aliased filter in a page-all read travels under its alias while the fixed paging keys keep their names
-func TestPostReads_AliasedFilterTravelsUnderAlias(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, postFilterAliasOp)
-	tr := rebindReplies(pagingPage(pagingDocs(1, 2), nil), pagingPage(pagingDocs(3, 3), nil))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	if _, err := pagingRead(eng, "example-wiki.docs.all", map[string]any{"filter": "urgent"}); err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	reqs := tr.seen()
-	if len(reqs) == 0 {
-		t.Fatalf("no request was sent")
-	}
-	q := reqs[0].url.Query()
-	if q.Get("q") != "urgent" || q.Has("filter") {
-		t.Fatalf("the filter travels as q %q and as filter %v, want q only", q.Get("q"), q.Has("filter"))
-	}
-	if !q.Has("limit") || !q.Has("offset") {
-		t.Fatalf("the fixed paging keys limit and offset are missing from %q", reqs[0].url.RawQuery)
-	}
+func (w *world) anAliasedFilter() error {
+	return w.twoPages(postFilterAliasOp, pagingByPage, map[string]any{"filter": "urgent"})
 }
 
-// TestPostReads_HandBuiltPathAliasRefusedAtBuild binds a hand-built model whose path parameter has a wire key to a refusal
-// when the engine is built.
-// @scenario specs/libs/go-retriever-engine/behaviours/post-reads-and-query-keys.feature: A hand-built model with an alias on a path parameter is refused when the engine is built
-func TestPostReads_HandBuiltPathAliasRefusedAtBuild(t *testing.T) {
-	t.Parallel()
+// firstQuery runs check on the query of the first request, and fails when none was sent.
+func (w *world) firstQuery(check func(query url.Values) error) error {
+	return w.succeeded(func(c *call) error {
+		sent := c.requests()
+		if len(sent) == 0 {
+			return errors.New("no request was sent")
+		}
+		query, err := url.ParseQuery(sent[0].rawQuery)
+		if err != nil {
+			return err
+		}
+		return check(query)
+	})
+}
 
-	s := rebindSpec(t, postPathOp)
-	s.Operations[0].Params[0].QueryKey = "docId"
-	if err := postBuildErr(t, s); err == nil {
-		t.Fatalf("the engine is built from a path alias, want a refusal")
-	}
+func (w *world) theFilterTravelsUnderItsAlias() error {
+	return w.firstQuery(func(query url.Values) error {
+		if query.Get("q") != "urgent" || query.Has("filter") {
+			return fmt.Errorf("the query is %q, want the filter under q only", query.Encode())
+		}
+		return nil
+	})
+}
+
+func (w *world) thePagingKeysStay() error {
+	return w.firstQuery(func(query url.Values) error {
+		if !query.Has("limit") || !query.Has("offset") {
+			return fmt.Errorf("the fixed paging keys limit and offset are missing from %q", query.Encode())
+		}
+		return nil
+	})
 }

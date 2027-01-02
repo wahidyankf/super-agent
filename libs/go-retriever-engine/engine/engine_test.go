@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -22,7 +22,7 @@ func TestAListOperationSendsOneDeclaredRequestAndMapsItsFields(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(map[string]any{"limit": 20}))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.list", contract.NewArgs(map[string]any{"limit": 20}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -62,7 +62,7 @@ func TestAnObjectReadMapsEachDeclaredField(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.search", domain.NewArgs(map[string]any{"note": "first"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.search", contract.NewArgs(map[string]any{"note": "first"}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -85,7 +85,7 @@ func TestPagingOffsetCollectsEachPageUntilAShortPage(t *testing.T) {
 	stub.Script("GET", "/v1/docs/page?limit=2&offset=0", page(`{"items":[{"id":"doc-1"},{"id":"doc-2"}]}`))
 	stub.Script("GET", "/v1/docs/page?limit=2&offset=2", page(`{"items":[{"id":"doc-3"},{"id":"doc-4"}]}`))
 	stub.Script("GET", "/v1/docs/page?limit=2&offset=4", page(`{"items":[{"id":"doc-5"}]}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.page", domain.NewArgs(map[string]any{"limit": 2}))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.page", contract.NewArgs(map[string]any{"limit": 2}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -110,7 +110,7 @@ func TestPagingStopsAtTheSpecPageCap(t *testing.T) {
 	stub.Script("GET", "/v1/docs/page?limit=2&offset=0", page(`{"items":[{"id":"doc-1"},{"id":"doc-2"}]}`))
 	stub.Script("GET", "/v1/docs/page?limit=2&offset=2", page(`{"items":[{"id":"doc-3"},{"id":"doc-4"}]}`))
 	stub.Script("GET", "/v1/docs/page?limit=2&offset=4", page(`{"items":[{"id":"doc-5"}]}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.page", domain.NewArgs(map[string]any{"limit": 2}))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.page", contract.NewArgs(map[string]any{"limit": 2}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -133,7 +133,7 @@ func TestCursorPagingFollowsTheNextCursorUntilItIsNull(t *testing.T) {
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	stub.Script("GET", "/v1/docs?limit=20", page(`{"items":[{"id":"doc-1"}],"next_cursor":"c2"}`))
 	stub.Script("GET", "/v1/docs?cursor=c2&limit=20", page(`{"items":[{"id":"doc-2"}],"next_cursor":null}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.list", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -154,7 +154,7 @@ func TestCursorPagingStopsAtTheCapWithoutAContinuation(t *testing.T) {
 	stub.Script("GET", "/v1/docs?limit=20", page(`{"items":[{"id":"doc-1"}],"next_cursor":"c2"}`))
 	stub.Script("GET", "/v1/docs?cursor=c2&limit=20", page(`{"items":[{"id":"doc-2"}],"next_cursor":"c3"}`))
 	stub.Script("GET", "/v1/docs?cursor=c3&limit=20", page(`{"items":[{"id":"doc-3"}],"next_cursor":null}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.list", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -183,18 +183,18 @@ func TestGatewayReadsWithoutARoleAreUnsupported(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
-	col, err := domain.NewCollectionID("col-1")
+	col, err := contract.NewCollectionID("col-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := domain.NewDocumentID("doc-1")
+	doc, err := contract.NewDocumentID("doc-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := eng.CollectionTree(context.Background(), col); !errors.Is(err, domain.ErrUnsupportedOperation) {
+	if _, err := eng.CollectionTree(context.Background(), col); !errors.Is(err, contract.ErrUnsupportedOperation) {
 		t.Fatalf("CollectionTree err = %v, want ErrUnsupportedOperation", err)
 	}
-	if _, err := eng.Document(context.Background(), doc); !errors.Is(err, domain.ErrUnsupportedOperation) {
+	if _, err := eng.Document(context.Background(), doc); !errors.Is(err, contract.ErrUnsupportedOperation) {
 		t.Fatalf("Document err = %v, want ErrUnsupportedOperation", err)
 	}
 	if n := len(stub.Requests()); n != 0 {
@@ -207,8 +207,8 @@ func TestAWriteOperationIsRefusedBeforeAnyRequest(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
-	_, err := eng.Read(context.Background(), "example-wiki.docs.create", domain.NewArgs(map[string]any{"title": "x"}))
-	if !errors.Is(err, domain.ErrWrongOperationClass) {
+	_, err := eng.Read(context.Background(), "example-wiki.docs.create", contract.NewArgs(map[string]any{"title": "x"}))
+	if !errors.Is(err, contract.ErrWrongOperationClass) {
 		t.Fatalf("Read of a write = %v, want ErrWrongOperationClass", err)
 	}
 	if n := len(stub.Requests()); n != 0 {
@@ -221,7 +221,7 @@ func TestAnUnknownOperationIsUnsupported(t *testing.T) {
 	t.Parallel()
 
 	eng, _, _ := newStubEngine(t, loadSpec(t))
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.nothing", domain.NewArgs(nil)); !errors.Is(err, domain.ErrUnsupportedOperation) {
+	if _, err := eng.Read(context.Background(), "example-wiki.docs.nothing", contract.NewArgs(nil)); !errors.Is(err, contract.ErrUnsupportedOperation) {
 		t.Fatalf("err = %v, want ErrUnsupportedOperation", err)
 	}
 }
@@ -232,8 +232,8 @@ func TestAConverterIsUnsupportedBeforeAnyRequest(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
-	_, err := eng.Read(context.Background(), "example-wiki.docs.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
-	if !errors.Is(err, domain.ErrUnsupportedOperation) {
+	_, err := eng.Read(context.Background(), "example-wiki.docs.get", contract.NewArgs(map[string]any{"id": "doc-1"}))
+	if !errors.Is(err, contract.ErrUnsupportedOperation) {
 		t.Fatalf("err = %v, want ErrUnsupportedOperation", err)
 	}
 	if n := len(stub.Requests()); n != 0 {
@@ -247,8 +247,8 @@ func TestS2_AnUndeclaredArgumentIsRefusedBeforeAnyRequest(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
-	_, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(map[string]any{"undeclared": "x"}))
-	if !errors.Is(err, domain.ErrUnknownArgument) {
+	_, err := eng.Read(context.Background(), "example-wiki.docs.list", contract.NewArgs(map[string]any{"undeclared": "x"}))
+	if !errors.Is(err, contract.ErrUnknownArgument) {
 		t.Fatalf("err = %v, want ErrUnknownArgument", err)
 	}
 	if n := len(stub.Requests()); n != 0 {
@@ -262,7 +262,7 @@ func TestS2_ARequestCarriesOnlyTheDeclaredHeaders(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil)); err != nil {
+	if _, err := eng.Read(context.Background(), "example-wiki.docs.list", contract.NewArgs(nil)); err != nil {
 		t.Fatalf("Read: %v", err)
 	}
 	got := map[string]bool{}
@@ -286,10 +286,10 @@ func TestAMissingPathArgumentIsRefusedBeforeAnyRequest(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.get", domain.NewArgs(nil)); !errors.Is(err, domain.ErrMissingArgument) {
+	if _, err := eng.Read(context.Background(), "example-wiki.docs.get", contract.NewArgs(nil)); !errors.Is(err, contract.ErrMissingArgument) {
 		t.Fatalf("a missing path argument = %v, want ErrMissingArgument", err)
 	}
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.page", domain.NewArgs(map[string]any{"limit": "many"})); err == nil {
+	if _, err := eng.Read(context.Background(), "example-wiki.docs.page", contract.NewArgs(map[string]any{"limit": "many"})); err == nil {
 		t.Fatal("a text limit was accepted, want a refusal by the Limit kind")
 	}
 	if n := len(stub.Requests()); n != 0 {
@@ -316,7 +316,7 @@ func TestTheTimeLimitIsTheSpecLimitWhenLowerAndTheDefaultOtherwise(t *testing.T)
 			t.Parallel()
 
 			eng, _, clock := newStubEngineFrom(t, loadSpecFrom(t, item.doc))
-			if _, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil)); err != nil {
+			if _, err := eng.Read(context.Background(), "example-wiki.docs.list", contract.NewArgs(nil)); err != nil {
 				t.Fatalf("Read: %v", err)
 			}
 			if got := clock.limitsSeen()[0].String(); got != item.want {
@@ -330,7 +330,7 @@ func TestTheTimeLimitIsTheSpecLimitWhenLowerAndTheDefaultOtherwise(t *testing.T)
 func TestNewRefusesAnotherKind(t *testing.T) {
 	t.Parallel()
 
-	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false}, domain.KindDefinition{Name: "other-wiki", Display: "", UsesIdentity: false})
+	kinds, err := contract.NewKindSet(contract.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false}, contract.KindDefinition{Name: "other-wiki", Display: "", UsesIdentity: false})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +339,7 @@ func TestNewRefusesAnotherKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := testSourceOfKind(t, other)
-	if _, err := engine.New(loadSpec(t), src, stubPortsFor(t, loadSpec(t))); !errors.Is(err, domain.ErrWrongSourceKind) {
+	if _, err := engine.New(loadSpec(t), src, stubPortsFor(t, loadSpec(t))); !errors.Is(err, contract.ErrWrongSourceKind) {
 		t.Fatalf("err = %v, want ErrWrongSourceKind", err)
 	}
 }
@@ -349,7 +349,7 @@ func TestNewRefusesAHostOutsideTheSuffixOfTheSpec(t *testing.T) {
 	t.Parallel()
 
 	src := testSourceAt(t, "https://docs.example.invalid")
-	if _, err := engine.New(loadSpec(t), src, stubPortsFor(t, loadSpec(t))); !errors.Is(err, domain.ErrInvalidEndpoint) {
+	if _, err := engine.New(loadSpec(t), src, stubPortsFor(t, loadSpec(t))); !errors.Is(err, contract.ErrInvalidEndpoint) {
 		t.Fatalf("err = %v, want ErrInvalidEndpoint", err)
 	}
 }
@@ -418,7 +418,7 @@ func TestBasicAuthSendsTheIdentityAndTheKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	stub.Script("GET", "/v1/docs?limit=20", page(`{"items":[{"id":"doc-1"}],"next_cursor":null}`))
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil)); err != nil {
+	if _, err := eng.Read(context.Background(), "example-wiki.docs.list", contract.NewArgs(nil)); err != nil {
 		t.Fatalf("Read: %v", err)
 	}
 	want := "Basic " + base64.StdEncoding.EncodeToString([]byte("reader@example.test:"+fixtureKey))
@@ -435,7 +435,7 @@ func TestHeaderAuthSendsTheKeyInTheDeclaredHeader(t *testing.T) {
 	doc = replaceIn(t, doc, "  credential_env: EXAMPLE_WIKI_API_KEY", "  credential_env: EXAMPLE_WIKI_API_KEY\n  header_name: X-Example-Token")
 	s := loadSpecFrom(t, doc)
 	eng, stub, _ := newStubEngineFrom(t, s)
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil)); err != nil {
+	if _, err := eng.Read(context.Background(), "example-wiki.docs.list", contract.NewArgs(nil)); err != nil {
 		t.Fatalf("Read: %v", err)
 	}
 	if got := stub.Requests()[0].Header.Get("X-Example-Token"); got != fixtureKey {
@@ -512,9 +512,9 @@ func basicSpec(t *testing.T) *spec.Spec {
 }
 
 // basicSource returns a source of the fixture kind that names an identity variable.
-func basicSource(t *testing.T) domain.Source {
+func basicSource(t *testing.T) contract.Source {
 	t.Helper()
-	id, err := domain.NewIdentityRef("EXAMPLE_WIKI_EMAIL")
+	id, err := contract.NewIdentityRef("EXAMPLE_WIKI_EMAIL")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -522,31 +522,31 @@ func basicSource(t *testing.T) domain.Source {
 }
 
 // testSourceOfKind returns a source of the given kind on the documentation host.
-func testSourceOfKind(t *testing.T, kind domain.SourceKind) domain.Source {
+func testSourceOfKind(t *testing.T, kind contract.SourceKind) contract.Source {
 	t.Helper()
-	sourceID, err := domain.NewSourceID("wiki-other")
+	sourceID, err := contract.NewSourceID("wiki-other")
 	if err != nil {
 		t.Fatal(err)
 	}
-	endpoint, err := domain.NewEndpoint("https://docs.example.test")
+	endpoint, err := contract.NewEndpoint("https://docs.example.test")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cred, err := domain.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
+	cred, err := contract.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
 	if err != nil {
 		t.Fatal(err)
 	}
-	tags, err := domain.NewTagSet()
+	tags, err := contract.NewTagSet()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return domain.NewSource(sourceID, kind, tags, endpoint, cred)
+	return contract.NewSource(sourceID, kind, tags, endpoint, cred)
 }
 
 // testSourceAt returns a source of the fixture kind on the given endpoint.
-func testSourceAt(t *testing.T, endpointURL string) domain.Source {
+func testSourceAt(t *testing.T, endpointURL string) contract.Source {
 	t.Helper()
-	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false})
+	kinds, err := contract.NewKindSet(contract.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -554,23 +554,23 @@ func testSourceAt(t *testing.T, endpointURL string) domain.Source {
 	if err != nil {
 		t.Fatal(err)
 	}
-	endpoint, err := domain.NewEndpoint(endpointURL)
+	endpoint, err := contract.NewEndpoint(endpointURL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sourceID, err := domain.NewSourceID("wiki-main")
+	sourceID, err := contract.NewSourceID("wiki-main")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cred, err := domain.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
+	cred, err := contract.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
 	if err != nil {
 		t.Fatal(err)
 	}
-	tags, err := domain.NewTagSet()
+	tags, err := contract.NewTagSet()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return domain.NewSource(sourceID, kind, tags, endpoint, cred)
+	return contract.NewSource(sourceID, kind, tags, endpoint, cred)
 }
 
 // noDial is a dialer that the test never expects to be called.

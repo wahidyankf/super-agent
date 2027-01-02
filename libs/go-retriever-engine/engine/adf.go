@@ -16,7 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 const (
@@ -123,7 +123,7 @@ type renderer struct {
 
 // RenderADF returns the Markdown of one ADF value. A missing or null value, or a document with no text, returns "", and the
 // caller writes its own placeholder. A plain JSON string is one escaped paragraph. Input that is not JSON, or not an object
-// or string, returns domain.ErrUnexpectedResponse. Unknown nodes render their children, or the marker "[unsupported
+// or string, returns contract.ErrUnexpectedResponse. Unknown nodes render their children, or the marker "[unsupported
 // content]". A tree over the depth or node limit, or an output over MaxTextBytes, renders what fits and ends with
 // "[truncated]". The result holds no control or bidirectional character.
 func RenderADF(raw json.RawMessage) (string, error) {
@@ -153,18 +153,18 @@ func parseADF(trimmed []byte) (adfNode, error) {
 	if trimmed[0] == '"' {
 		var text string
 		if err := json.Unmarshal(trimmed, &text); err != nil {
-			return adfNode{}, domain.ErrUnexpectedResponse
+			return adfNode{}, contract.ErrUnexpectedResponse
 		}
 		textNode := adfNode{Type: nodeText, Text: text, Attrs: nil, Marks: nil, Content: nil}
 		paragraph := adfNode{Type: "paragraph", Text: "", Attrs: nil, Marks: nil, Content: []adfNode{textNode}}
 		return adfNode{Type: nodeDoc, Text: "", Attrs: nil, Marks: nil, Content: []adfNode{paragraph}}, nil
 	}
 	if trimmed[0] != '{' {
-		return adfNode{}, domain.ErrUnexpectedResponse
+		return adfNode{}, contract.ErrUnexpectedResponse
 	}
 	var root adfNode
 	if err := json.Unmarshal(trimmed, &root); err != nil {
-		return adfNode{}, domain.ErrUnexpectedResponse
+		return adfNode{}, contract.ErrUnexpectedResponse
 	}
 	return root, nil
 }
@@ -636,14 +636,14 @@ func adfConvert(raw any, budget *int) (any, error) {
 	}
 	body, err := json.Marshal(raw)
 	if err != nil {
-		return nil, domain.ErrUnexpectedResponse
+		return nil, contract.ErrUnexpectedResponse
 	}
 	out, err := RenderADF(json.RawMessage(body))
 	if err != nil {
 		return nil, err
 	}
 	if len(out) > *budget {
-		return nil, domain.ErrReplyTooLarge
+		return nil, contract.ErrReplyTooLarge
 	}
 	*budget -= len(out)
 	return out, nil

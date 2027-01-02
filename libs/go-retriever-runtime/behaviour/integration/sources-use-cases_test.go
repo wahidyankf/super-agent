@@ -5,74 +5,85 @@ package integration_test
 import (
 	"context"
 	"errors"
-	"os"
+	"fmt"
 	"path/filepath"
 	"strings"
-	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/registry"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
-// exportService returns a service over the one outline source docs, whose gateway answers the document with markdown.
-func exportService(t *testing.T, markdown string) sources.Service {
-	t.Helper()
-	cat, err := domain.NewCatalog([]domain.Source{outlineSource(t, "docs")})
+// sourcesCase is the export that a scenario prepared, and what it gave back.
+type sourcesCase struct {
+	service sources.Service
+	// dir is the folder the sink writes into.
+	dir      string
+	location string
+}
+
+// serveDocument makes the service over the one outline source of the ID, whose gateway answers one document.
+func (w *world) serveDocument(id string, gateway docsGateway) error {
+	source, err := outlineSource(id)
 	if err != nil {
-		t.Fatalf("NewCatalog: %v", err)
+		return err
 	}
-	return sources.Service{
-		Catalog: cat,
-		Gateways: registry.New(map[domain.SourceKind]registry.Builder{
-			domain.KindOutline: func(domain.Source) (ports.SourceGateway, error) {
-				return docsGateway{markdown: markdown}, nil
-			},
+	catalog, err := contract.NewCatalog([]contract.Source{source})
+	if err != nil {
+		return fmt.Errorf("NewCatalog: %w", err)
+	}
+	w.sources.service = sources.Service{
+		Catalog: catalog,
+		Gateways: registry.New(map[contract.SourceKind]registry.Builder{
+			contract.KindOutline: func(contract.Source) (ports.SourceGateway, error) { return gateway, nil },
 		}),
 	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: An export writes the Markdown under a file name made from the ID
-func TestAnExportWritesTheMarkdownUnderAFileNameMadeFromTheID(t *testing.T) {
-	t.Parallel()
-
-	cases := []string{"doc-1", "doc-2"}
-	for _, ident := range cases {
-		t.Run(ident, func(t *testing.T) {
-			t.Parallel()
-
-			dir := t.TempDir()
-			location, err := sources.ExportDocument(context.Background(), exportService(t, "# Notes"), realSink(dir),
-				domain.KindOutline, nil, ident)
-			if err != nil {
-				t.Fatalf("ExportDocument error = %v", err)
-			}
-			if want := filepath.Join(dir, ident+".md"); location != want {
-				t.Fatalf("location = %q, want %q", location, want)
-			}
-			data, err := os.ReadFile(filepath.Join(dir, ident+".md"))
-			if err != nil || string(data) != "# Notes" {
-				t.Fatalf("file %s.md holds %q, error %v; want the body", ident, data, err)
-			}
+func (w *world) registerSourceSteps(bind *bddsuite.Binder) {
+	bind.Given(`^the outline source "([^"]*)" with the document "([^"]*)" titled "([^"]*)" and the body "([^"]*)"$`,
+		func(id, document, title, body string) error {
+			w.sources.dir = w.tempDir()
+			return w.serveDocument(id, docsGateway{document: document, title: title, markdown: body})
 		})
-	}
+	bind.Given(`^the outline source "([^"]*)" with the document "([^"]*)" and a sink that cannot write$`, w.cannotWrite)
+	bind.When(`^the caller exports the document "([^"]*)"$`, func(ctx context.Context, document string) {
+		w.sources.location, w.err = sources.ExportDocument(ctx, w.sources.service, realSink(w.sources.dir),
+			contract.KindOutline, nil, document)
+	})
+	bind.Then(`^the file "([^"]*)" holds the body "([^"]*)"$`, func(name, body string) error {
+		if err := w.succeeded(); err != nil {
+			return err
+		}
+		if want := filepath.Join(w.sources.dir, name); w.sources.location != want {
+			return fmt.Errorf("location = %q, want %q", w.sources.location, want)
+		}
+		return fileHolds(filepath.Join(w.sources.dir, name), body)
+	})
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/sources-use-cases.feature: An export whose file write fails returns the write error
-func TestAnExportWhoseFileWriteFailsReturnsTheWriteError(t *testing.T) {
-	t.Parallel()
+// cannotWrite prepares an export whose folder cannot be created, so the sink's folder step fails on the real disk.
+func (w *world) cannotWrite(sourceID, document string) error {
+	blocker, err := w.blockingFile()
+	if err != nil {
+		return err
+	}
+	w.sources.dir = filepath.Join(blocker, "exports")
+	w.judge = exportWriteFailure
+	return w.serveDocument(sourceID, docsGateway{document: document, title: "Notes", markdown: "# Notes"})
+}
 
-	// A regular file where the export folder should be makes the sink's folder step fail on the real disk.
-	blocker := filepath.Join(t.TempDir(), "blocker")
-	writeFiles(t, filepath.Dir(blocker), map[string]string{"blocker": "not a folder"})
-	_, err := sources.ExportDocument(context.Background(), exportService(t, "# Notes"),
-		realSink(filepath.Join(blocker, "exports")), domain.KindOutline, nil, "doc-1")
-	if !errors.Is(err, domain.ErrExportWriteFailed) {
-		t.Fatalf("error = %v, want the export write error", err)
+// exportWriteFailure reports whether err is the export write error, whose text starts with message.
+func exportWriteFailure(err error, message string) error {
+	if !errors.Is(err, contract.ErrExportWriteFailed) {
+		return fmt.Errorf("error = %w, want the export write error", err)
 	}
-	if !strings.HasPrefix(err.Error(), "could not write the exported document") {
-		t.Fatalf("error text = %q, want the export write text", err.Error())
+	if !strings.HasPrefix(err.Error(), message) {
+		return fmt.Errorf("error text = %q, want it to start with %q", err.Error(), message)
 	}
+	return nil
 }

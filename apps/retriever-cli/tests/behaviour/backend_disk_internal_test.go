@@ -19,14 +19,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/catalog"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/markdownfiles"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/graphql"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/graphql"
 )
 
 // errNoBinary is the error of a process at a level without a built binary.
@@ -203,10 +203,10 @@ func (d *diskBackend) credentials(name string, _ func(string) string) (*envfile.
 }
 
 // loadCatalog reads the catalog from the real disk, as the composition root does.
-func (d *diskBackend) loadCatalog(name string, kinds domain.KindSet, digests map[string]string, profile string) (domain.Catalog, error) {
+func (d *diskBackend) loadCatalog(name string, kinds contract.KindSet, digests map[string]string, profile string) (contract.Catalog, error) {
 	loader, err := catalog.NewWithFiles(name, catalog.Files{FS: os.DirFS(filepath.Dir(name)), SameFile: os.SameFile}, kinds)
 	if err != nil {
-		return domain.Catalog{}, err
+		return contract.Catalog{}, err
 	}
 	return loader.WithSpecDigests(digests).WithProfile(profile).Load()
 }
