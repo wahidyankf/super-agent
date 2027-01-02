@@ -16,8 +16,8 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"testing"
 
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
 )
 
@@ -62,12 +62,12 @@ func newKiwiStub(opts ...kiwistub.Option) *kiwistub.Stub {
 }
 
 // kiwiRequest posts one JSON-RPC call through the in-process transport of stub, under ctx.
-func kiwiRequest(ctx context.Context, stub *kiwistub.Stub, auth, method string, params any) (int, map[string]any, error) {
+func kiwiRequest(ctx context.Context, stub *kiwistub.Stub, endpoint, auth, method string, params any) (int, map[string]any, error) {
 	body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
 	if err != nil {
 		return 0, nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, kiwiEndpoint, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return 0, nil, err
 	}
@@ -91,395 +91,453 @@ func kiwiRequest(ctx context.Context, stub *kiwistub.Stub, auth, method string, 
 	return resp.StatusCode, envelope, nil
 }
 
-// kiwiCall posts one call with the synthetic key and fails the test on a transport error.
-func kiwiCall(t *testing.T, stub *kiwistub.Stub, method string, params any) (int, map[string]any) {
-	t.Helper()
-	status, envelope, err := kiwiRequest(context.Background(), stub, "Bearer "+kiwiKey, method, params)
-	if err != nil {
-		t.Fatalf("call %s: %v", method, err)
-	}
-	return status, envelope
+// kiwiState is the Kiwi stub of one scenario, and what its calls got.
+type kiwiState struct {
+	command kiwiCommandState
+
+	stub    *kiwistub.Stub
+	key     string
+	host    string
+	table   string
+	client  *http.Client
+	replies []map[string]any
+	caseID  any
+
+	// url and authority are what a caller read of the stub.
+	url       string
+	authority []byte
 }
 
-// resultRows returns the result of an envelope as a list of rows.
-func resultRows(t *testing.T, envelope map[string]any) []any {
-	t.Helper()
-	rows, ok := envelope["result"].([]any)
-	if !ok {
-		t.Fatalf("the reply holds no result list: %v", envelope)
-	}
-	return rows
+// newKiwi gives the scenario a Kiwi stub with the synthetic key and the options.
+func (w *world) newKiwi(opts ...kiwistub.Option) {
+	w.kiwi.stub = newKiwiStub(opts...)
+	w.kiwi.host = "kiwi.example.test"
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: The stub listens on the loopback and certifies the catalog hosts
-func TestStubListensOnLoopbackAndCertifiesCatalogHosts(t *testing.T) {
-	t.Parallel()
-
-	stub := newKiwiStub(
+// aStartableKiwi gives the scenario a stub with the key that starts on a fake listener, so it opens no socket.
+func (w *world) aStartableKiwi(key string) {
+	w.kiwi.host = "kiwi.example.test"
+	w.kiwi.stub = kiwistub.New(key,
+		kiwistub.WithClock(fixedClock),
 		kiwistub.WithListener(newFakeListener().listen),
 		kiwistub.WithRandom(&fixedRandom{}),
 	)
-	if err := stub.Start(); err != nil {
-		t.Fatalf("start the stub: %v", err)
+}
+
+// startKiwi starts the stub, and closes it after the scenario.
+func (w *world) startKiwi() error {
+	if err := w.kiwi.stub.Start(); err != nil {
+		return fmt.Errorf("start the stub: %w", err)
 	}
-	t.Cleanup(func() { stub.Close() })
-	if !strings.HasPrefix(stub.URL(), "https://127.0.0.1:") {
-		t.Fatalf("the stub URL %q is not a loopback TLS address", stub.URL())
-	}
-	block, _ := pem.Decode(stub.CAPEM())
-	if block == nil {
-		t.Fatal("the CA file holds no PEM certificate")
-	}
-	leaf, err := x509.ParseCertificate(block.Bytes)
+	stub := w.kiwi.stub
+	w.undo = append(w.undo, func() error {
+		stub.Close()
+		return nil
+	})
+	return nil
+}
+
+// kiwiCallAs posts one call with the Authorization header auth, and keeps the reply.
+func (w *world) kiwiCallAs(auth, method string, params any) error {
+	endpoint := "https://" + w.kiwi.host + "/json-rpc/"
+	status, envelope, err := kiwiRequest(context.Background(), w.kiwi.stub, endpoint, auth, method, params)
 	if err != nil {
-		t.Fatalf("parse the certificate: %v", err)
+		return fmt.Errorf("call %s: %w", method, err)
 	}
-	for _, host := range append([]string{"127.0.0.1"}, kiwistub.CatalogHosts()...) {
-		if err := leaf.VerifyHostname(host); err != nil {
-			t.Fatalf("the certificate does not cover %s: %v", host, err)
-		}
-	}
+	w.status = status
+	w.statuses = append(w.statuses, status)
+	w.kiwi.replies = append(w.kiwi.replies, envelope)
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: A stub that was never started has no URL and no certificate
-func TestStubNeverStartedHasNoURLAndNoCertificate(t *testing.T) {
-	t.Parallel()
-
-	stub := newKiwiStub()
-	if stub.URL() != "" {
-		t.Fatalf("the URL of an unstarted stub is %q", stub.URL())
-	}
-	if stub.CAPEM() != nil {
-		t.Fatal("an unstarted stub holds a certificate")
-	}
+// kiwiCall posts one call with the synthetic key.
+func (w *world) kiwiCall(method string, params any) error {
+	return w.kiwiCallAs("Bearer "+kiwiKey, method, params)
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: A filter method answers the lookup table of its kind from the dataset
-func TestFilterMethodAnswersLookupTableOfItsKind(t *testing.T) {
-	t.Parallel()
+// emptyQuery is the parameters of a filter call that selects every entry.
+func emptyQuery() map[string]any { return map[string]any{"query": map[string]any{}} }
 
-	cases := []struct {
-		method string
-		table  string
-		want   int
-	}{
-		{"Product.filter", "products", 2},
-		{"TestCase.filter", "cases", 1},
+// lastReply returns the envelope of the last call.
+func (w *world) lastReply() map[string]any {
+	if len(w.kiwi.replies) == 0 {
+		return nil
 	}
-	for _, item := range cases {
-		t.Run(item.table, func(t *testing.T) {
-			t.Parallel()
-
-			stub := newKiwiStub(kiwistub.WithDataset(kiwistub.Dataset{
-				Products: []kiwistub.Product{{ID: 1, Name: "Example"}, {ID: 2, Name: "Second"}},
-				Cases:    []kiwistub.Case{{ID: 1, Summary: "Login", Text: "", Plans: nil, Sortkey: 0, Status: 0, Priority: 0, Category: 0, Legacy: kiwistub.Legacy{}}},
-			}))
-			status, envelope := kiwiCall(t, stub, item.method, map[string]any{"query": map[string]any{}})
-			if status != http.StatusOK {
-				t.Fatalf("status = %d, want 200", status)
-			}
-			if rows := resultRows(t, envelope); len(rows) != item.want {
-				t.Fatalf("the %s answer holds %d rows, want %d", item.table, len(rows), item.want)
-			}
-		})
-	}
+	return w.kiwi.replies[len(w.kiwi.replies)-1]
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: A wrong Bearer key is refused with HTTP 401 and its digest is recorded
-func TestWrongBearerKeyRefusedWith401AndDigestRecorded(t *testing.T) {
-	t.Parallel()
-
-	stub := newKiwiStub()
-	const header = "Bearer EXAMPLE_OTHER"
-	status, _, err := kiwiRequest(context.Background(), stub, header, "Product.filter", map[string]any{"query": map[string]any{}})
+// resultRows returns the result of the last reply as a list of rows.
+func (w *world) resultRows() ([]any, error) {
+	rows, err := as[[]any](w.lastReply()["result"])
 	if err != nil {
-		t.Fatalf("call: %v", err)
+		return nil, fmt.Errorf("the reply holds no result list: %v: %w", w.lastReply(), err)
 	}
-	if status != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401", status)
-	}
-	records := stub.Requests()
-	if len(records) != 1 {
-		t.Fatalf("the record holds %d requests, want 1", len(records))
-	}
-	sum := sha256.Sum256([]byte(header))
-	if records[0].AuthDigest != hex.EncodeToString(sum[:]) {
-		t.Fatalf("the recorded digest is %q", records[0].AuthDigest)
-	}
-	if records[0].AuthOK || strings.Contains(records[0].AuthDigest, "EXAMPLE_OTHER") {
-		t.Fatal("the record keeps the header value or accepts the wrong key")
-	}
+	return rows, nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: A missing or non-Bearer header is refused when any key is accepted
-func TestMissingOrNonBearerHeaderRefusedWhenAnyKeyAccepted(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		header string
-		auth   string
-	}{
-		{"", ""},
-		{"Basic EXAMPLE_KEY", "Basic EXAMPLE_KEY"},
-	}
-	for _, c := range cases {
-		t.Run(c.header, func(t *testing.T) {
-			t.Parallel()
-
-			stub := newKiwiStub(kiwistub.WithAnyBearer())
-			status, _, err := kiwiRequest(context.Background(), stub, c.auth, "Product.filter", map[string]any{"query": map[string]any{}})
-			if err != nil {
-				t.Fatalf("call: %v", err)
-			}
-			if status != http.StatusUnauthorized {
-				t.Fatalf("status = %d, want 401", status)
-			}
-		})
-	}
+// registerKiwiSteps binds the steps of the Kiwi TCMS stub.
+func (w *world) registerKiwiSteps(bind *bddsuite.Binder) {
+	w.registerKiwiGivens(bind)
+	w.registerKiwiDataGivens(bind)
+	w.registerKiwiWhens(bind)
+	w.registerKiwiThens(bind)
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: A non-empty Bearer key of any value is accepted in any-key mode
-func TestNonEmptyBearerKeyOfAnyValueAcceptedInAnyKeyMode(t *testing.T) {
-	t.Parallel()
-
-	stub := newKiwiStub(kiwistub.WithAnyBearer())
-	status, envelope, err := kiwiRequest(context.Background(), stub, "Bearer EXAMPLE_ANY", "Product.filter", map[string]any{"query": map[string]any{}})
-	if err != nil {
-		t.Fatalf("call: %v", err)
-	}
-	if status != http.StatusOK {
-		t.Fatalf("status = %d, want 200", status)
-	}
-	resultRows(t, envelope)
+func (w *world) registerKiwiGivens(bind *bddsuite.Binder) {
+	bind.Given(`^the Kiwi stub with the key "([^"]*)"$`, w.aStartableKiwi)
+	bind.Given(`^the Kiwi stub that was never started$`, func() { w.newKiwi() })
+	bind.Given(`^the Kiwi stub$`, func() { w.newKiwi() })
+	bind.Given(`^the Kiwi stub with its dataset$`, func() { w.newKiwi() })
+	bind.Given(`^the Kiwi stub that accepts any non-empty Bearer key$`, func() { w.newKiwi(kiwistub.WithAnyBearer()) })
+	bind.Given(`^the Kiwi stub that is started$`, func() error {
+		w.aStartableKiwi(kiwiKey)
+		return w.startKiwi()
+	})
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: A call that names an argument the stub never accepts is refused
-func TestCallNamingUnacceptedArgumentIsRefused(t *testing.T) {
-	t.Parallel()
-
-	stub := newKiwiStub()
-	_, envelope := kiwiCall(t, stub, "Product.filter", map[string]any{"query": map[string]any{"password": "EXAMPLE"}})
-	if _, ok := envelope["error"]; !ok {
-		t.Fatalf("the call with a refused argument was answered: %v", envelope)
-	}
+func (w *world) registerKiwiDataGivens(bind *bddsuite.Binder) {
+	bind.Given(`^the Kiwi stub with a dataset that holds the "([^"]*)" entries$`, w.kiwiWithEntries)
+	bind.Given(`^the Kiwi stub with a plan and a product$`, w.kiwiWithAPlan)
+	bind.Given(`^the Kiwi stub with the fault status (\d+) set for every call$`, func(status int) {
+		w.newKiwi()
+		w.kiwi.stub.SetFault(kiwistub.Fault{Status: status})
+	})
+	bind.Given(`^the Kiwi stub with a fault status (\d+) set for the next call$`, func(status int) {
+		w.newKiwi()
+		w.kiwi.stub.SetFaultFirst(kiwistub.Fault{Status: status})
+	})
+	bind.Given(`^the Kiwi stub with a persistent fault status (\d+) and a fault status (\d+) for the method "([^"]*)"$`, func(persistent, status int, method string) {
+		w.newKiwi()
+		w.kiwi.stub.SetFault(kiwistub.Fault{Status: persistent})
+		w.kiwi.stub.SetMethodFault(method, kiwistub.Fault{Status: status, RetryAfter: "1"})
+	})
+	bind.Given(`^the Kiwi stub with the error code (\d+) and the message "([^"]*)" set for the method "([^"]*)"$`, func(code int, message, method string) {
+		w.newKiwi()
+		w.kiwi.stub.SetMethodError(method, code, message)
+	})
+	bind.Given(`^the Kiwi stub with a case whose text holds "([^"]*)"$`, func(text string) {
+		w.newKiwi(kiwistub.WithDataset(kiwistub.Dataset{
+			Cases: []kiwistub.Case{{ID: 1, Summary: "Login", Text: text, Plans: nil, Sortkey: 0, Status: 0, Priority: 0, Category: 0, Legacy: kiwistub.Legacy{}}},
+		}))
+	})
+	bind.Given(`^the Kiwi stub with the host "([^"]*)" set to its own dataset$`, func(host string) {
+		w.newKiwi()
+		w.kiwi.host = host
+		w.kiwi.stub.SetHostDataset(host, kiwistub.Dataset{Products: []kiwistub.Product{{ID: 9, Name: "Own product"}}})
+	})
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: A create, an update, and an add-case call write to the dataset
-func TestCreateUpdateAndAddCaseWriteToDataset(t *testing.T) {
-	t.Parallel()
+// kiwiWithEntries gives the stub two products and one case.
+func (w *world) kiwiWithEntries(table string) {
+	w.kiwi.table = table
+	w.newKiwi(kiwistub.WithDataset(kiwistub.Dataset{
+		Products: []kiwistub.Product{{ID: 1, Name: "Example"}, {ID: 2, Name: "Second"}},
+		Cases:    []kiwistub.Case{{ID: 1, Summary: "Login", Text: "", Plans: nil, Sortkey: 0, Status: 0, Priority: 0, Category: 0, Legacy: kiwistub.Legacy{}}},
+	}))
+}
 
-	stub := newKiwiStub(kiwistub.WithDataset(kiwistub.Dataset{
+func (w *world) kiwiWithAPlan() {
+	w.newKiwi(kiwistub.WithDataset(kiwistub.Dataset{
 		Products:   []kiwistub.Product{{ID: 1, Name: "Example"}},
 		Plans:      []kiwistub.Plan{{ID: 5, Name: "Plan", Product: 1, Parent: 0, Text: ""}},
 		Categories: []kiwistub.Category{{ID: 1, Name: "Functional", Product: 1}},
 		Priorities: []kiwistub.Priority{{ID: 1, Value: "P1"}},
 		Statuses:   []kiwistub.Status{{ID: 1, Name: "CONFIRMED"}},
 	}))
-	_, created := kiwiCall(t, stub, "TestCase.create", map[string]any{"values": map[string]any{
+}
+
+func (w *world) registerKiwiWhens(bind *bddsuite.Binder) {
+	bind.When(`^the caller starts the stub$`, w.startKiwi)
+	bind.When(`^the caller reads its URL and its certificate$`, func() {
+		w.kiwi.url, w.kiwi.authority = w.kiwi.stub.URL(), w.kiwi.stub.CAPEM()
+	})
+	bind.When(`^the client calls the filter method "([^"]*)"$`, func(method string) error { return w.kiwiCall(method, emptyQuery()) })
+	bind.When(`^the client calls a method with the key "([^"]*)"$`, func(key string) error {
+		w.kiwi.key = key
+		return w.kiwiCallAs("Bearer "+key, "Product.filter", emptyQuery())
+	})
+	bind.When(`^the client calls a method with the header "([^"]*)"$`, func(header string) error {
+		return w.kiwiCallAs(header, "Product.filter", emptyQuery())
+	})
+	bind.When(`^the client calls a filter method with the key "([^"]*)"$`, func(key string) error {
+		return w.kiwiCallAs("Bearer "+key, "Product.filter", emptyQuery())
+	})
+	bind.When(`^the client calls a method with an argument name that the stub never accepts$`, func() error {
+		return w.kiwiCall("Product.filter", map[string]any{"query": map[string]any{"password": "EXAMPLE"}})
+	})
+	bind.When(`^the client creates a test case, updates it, and adds it to the plan$`, w.createsUpdatesAndAdds)
+	w.registerKiwiMoreWhens(bind)
+}
+
+func (w *world) registerKiwiMoreWhens(bind *bddsuite.Binder) {
+	bind.When(`^the client calls the update of a case with no case ID$`, func() error {
+		return w.kiwiCall("TestCase.update", map[string]any{"values": map[string]any{"summary": "x"}})
+	})
+	bind.When(`^the client calls the sort-key method with no plan$`, func() error {
+		return w.kiwiCall("TestCase.sortkeys", emptyQuery())
+	})
+	bind.When(`^the client calls a method twice, then the stub clears the fault and the client calls the method again$`, w.callsAroundClearingTheFault)
+	bind.When(`^the client calls a method twice$`, func() error {
+		return errors.Join(w.kiwiCall("Product.filter", emptyQuery()), w.kiwiCall("Product.filter", emptyQuery()))
+	})
+	bind.When(`^the client calls the method "([^"]*)"$`, func(method string) error { return w.kiwiCall(method, emptyQuery()) })
+	bind.When(`^the client reads the case$`, func() error {
+		return w.kiwiCall("TestCase.filter", map[string]any{"query": map[string]any{"id": 1}})
+	})
+	bind.When(`^the client sends two requests at the same time$`, w.sendsTwoAtOnce)
+	bind.When(`^the client calls a filter method with that host$`, func() error { return w.kiwiCall("Product.filter", emptyQuery()) })
+	bind.When(`^the caller makes a client from the stub$`, w.makesAClient)
+	bind.When(`^the caller makes a round trip through the in-process transport$`, func() error {
+		return w.kiwiCall("Product.filter", emptyQuery())
+	})
+}
+
+func (w *world) registerKiwiThens(bind *bddsuite.Binder) {
+	bind.Then(`^the stub listens on a loopback address over TLS and its certificate covers the catalog hosts$`, w.listensAndCovers)
+	bind.Then(`^the URL is empty and the certificate is nil$`, w.hasNoURLAndNoCertificate)
+	bind.Then(`^the stub answers the entries of the table "([^"]*)"$`, w.answersTheEntries)
+	bind.Then(`^the stub answers with the status (\d+) and records the digest of the header and not the key$`, w.recordsTheDigest)
+	bind.Then(`^the stub answers the filter$`, w.answersTheFilter)
+	bind.Then(`^the stub refuses the call$`, w.refusesTheCall)
+	bind.Then(`^the stub holds the created case, the updated fields, and its membership of the plan$`, w.planHoldsTheRenamedCase)
+	bind.Then(`^the first two calls are answered with the status (\d+) and the third is answered normally$`, w.firstTwoFail)
+	bind.Then(`^the stub answers with the status (\d+) and a JSON-RPC error object with the code (\d+)$`, w.answersAnErrorObject)
+	bind.Then(`^the text is answered as "([^"]*)"$`, w.answersTheText)
+	bind.Then(`^the request record holds both requests and the peak in flight is (\d+)$`, w.recordHoldsBoth)
+	bind.Then(`^the stub answers from the dataset of that host$`, w.answersTheHostDataset)
+	bind.Then(`^the client connects to the stub and an other TLS server is refused$`, w.clientTrustsTheStubOnly)
+	bind.Then(`^the stub answers the request in process$`, w.answersTheFilter)
+}
+
+// listensAndCovers checks the loopback TLS address of the started stub and the names of its certificate.
+func (w *world) listensAndCovers() error {
+	stub := w.kiwi.stub
+	if !strings.HasPrefix(stub.URL(), "https://127.0.0.1:") {
+		return fmt.Errorf("the stub URL %q is not a loopback TLS address", stub.URL())
+	}
+	block, _ := pem.Decode(stub.CAPEM())
+	if block == nil {
+		return errors.New("the CA file holds no PEM certificate")
+	}
+	leaf, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return fmt.Errorf("parse the certificate: %w", err)
+	}
+	for _, host := range append([]string{"127.0.0.1"}, kiwistub.CatalogHosts()...) {
+		if err := leaf.VerifyHostname(host); err != nil {
+			return fmt.Errorf("the certificate does not cover %s: %w", host, err)
+		}
+	}
+	return nil
+}
+
+func (w *world) hasNoURLAndNoCertificate() error {
+	if w.kiwi.url != "" {
+		return fmt.Errorf("the URL of an unstarted stub is %q", w.kiwi.url)
+	}
+	if w.kiwi.authority != nil {
+		return errors.New("an unstarted stub holds a certificate")
+	}
+	return nil
+}
+
+func (w *world) answersTheEntries(table string) error {
+	want, known := map[string]int{"products": 2, "cases": 1}[table]
+	if !known || table != w.kiwi.table {
+		return fmt.Errorf("the dataset holds no table %q", table)
+	}
+	if w.status != http.StatusOK {
+		return fmt.Errorf("status = %d, want 200", w.status)
+	}
+	rows, err := w.resultRows()
+	if err != nil {
+		return err
+	}
+	if len(rows) != want {
+		return fmt.Errorf("the %s answer holds %d rows, want %d", table, len(rows), want)
+	}
+	return nil
+}
+
+func (w *world) recordsTheDigest(status int) error {
+	if w.status != status {
+		return fmt.Errorf("status = %d, want %d", w.status, status)
+	}
+	records := w.kiwi.stub.Requests()
+	if len(records) != 1 {
+		return fmt.Errorf("the record holds %d requests, want 1", len(records))
+	}
+	sum := sha256.Sum256([]byte("Bearer " + w.kiwi.key))
+	if records[0].AuthDigest != hex.EncodeToString(sum[:]) {
+		return fmt.Errorf("the recorded digest is %q", records[0].AuthDigest)
+	}
+	if records[0].AuthOK || strings.Contains(records[0].AuthDigest, w.kiwi.key) {
+		return errors.New("the record keeps the header value or accepts the wrong key")
+	}
+	return nil
+}
+
+func (w *world) answersTheFilter() error {
+	if w.status != http.StatusOK {
+		return fmt.Errorf("status = %d, want 200", w.status)
+	}
+	_, err := w.resultRows()
+	return err
+}
+
+func (w *world) refusesTheCall() error {
+	if _, ok := w.lastReply()["error"]; !ok {
+		return fmt.Errorf("the call was answered: %v", w.lastReply())
+	}
+	return nil
+}
+
+// createsUpdatesAndAdds writes one case through the three write methods, and reads the cases of the plan.
+func (w *world) createsUpdatesAndAdds() error {
+	if err := w.kiwiCall("TestCase.create", map[string]any{"values": map[string]any{
 		"summary": "New case", "category": 1, "priority": 1, "case_status": 1,
-	}})
-	result, ok := created["result"].(map[string]any)
-	if !ok {
-		t.Fatalf("the create holds no result: %v", created)
+	}}); err != nil {
+		return err
 	}
-	caseID := result["id"]
-	kiwiCall(t, stub, "TestCase.update", map[string]any{"case_id": caseID, "values": map[string]any{"summary": "Renamed"}})
-	kiwiCall(t, stub, "TestPlan.add_case", map[string]any{"plan_id": 5, "case_id": caseID})
-	_, members := kiwiCall(t, stub, "TestCase.filter", map[string]any{"query": map[string]any{"plan": 5}})
-	rows := resultRows(t, members)
+	result, err := as[map[string]any](w.lastReply()["result"])
+	if err != nil {
+		return fmt.Errorf("the create holds no result: %v: %w", w.lastReply(), err)
+	}
+	w.kiwi.caseID = result["id"]
+	return errors.Join(
+		w.kiwiCall("TestCase.update", map[string]any{"case_id": w.kiwi.caseID, "values": map[string]any{"summary": "Renamed"}}),
+		w.kiwiCall("TestPlan.add_case", map[string]any{"plan_id": 5, "case_id": w.kiwi.caseID}),
+		w.kiwiCall("TestCase.filter", map[string]any{"query": map[string]any{"plan": 5}}),
+	)
+}
+
+// onlyRow returns the one row of the last reply.
+func (w *world) onlyRow() (map[string]any, error) {
+	rows, err := w.resultRows()
+	if err != nil {
+		return nil, err
+	}
 	if len(rows) != 1 {
-		t.Fatalf("the plan holds %d cases, want the one added", len(rows))
+		return nil, fmt.Errorf("the reply holds %d rows, want 1", len(rows))
 	}
-	row := as[map[string]any](t, rows[0])
-	if row["summary"] != "Renamed" || row["id"] != caseID {
-		t.Fatalf("the plan's case is %v, want the renamed case %v", row, caseID)
-	}
+	return as[map[string]any](rows[0])
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: An update of a case with no case ID is refused
-func TestUpdateOfCaseWithNoCaseIDIsRefused(t *testing.T) {
-	t.Parallel()
-
-	stub := newKiwiStub()
-	_, envelope := kiwiCall(t, stub, "TestCase.update", map[string]any{"values": map[string]any{"summary": "x"}})
-	if _, ok := envelope["error"]; !ok {
-		t.Fatalf("an update with no case ID was answered: %v", envelope)
+func (w *world) planHoldsTheRenamedCase() error {
+	row, err := w.onlyRow()
+	if err != nil {
+		return err
 	}
+	if row["summary"] != "Renamed" || row["id"] != w.kiwi.caseID {
+		return fmt.Errorf("the plan's case is %v, want the renamed case %v", row, w.kiwi.caseID)
+	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: A sort-key call with no plan is refused
-func TestSortKeyCallWithNoPlanIsRefused(t *testing.T) {
-	t.Parallel()
-
-	stub := newKiwiStub()
-	_, envelope := kiwiCall(t, stub, "TestCase.sortkeys", map[string]any{"query": map[string]any{}})
-	if _, ok := envelope["error"]; !ok {
-		t.Fatalf("a sort-key call with no plan was answered: %v", envelope)
-	}
+func (w *world) callsAroundClearingTheFault() error {
+	first := errors.Join(w.kiwiCall("Product.filter", emptyQuery()), w.kiwiCall("Product.filter", emptyQuery()))
+	w.kiwi.stub.ClearFault()
+	return errors.Join(first, w.kiwiCall("Product.filter", emptyQuery()))
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: A fault set for every call answers with its failure until it is cleared
-func TestFaultForEveryCallAnswersUntilCleared(t *testing.T) {
-	t.Parallel()
-
-	stub := newKiwiStub()
-	stub.SetFault(kiwistub.Fault{Status: http.StatusServiceUnavailable})
-	params := map[string]any{"query": map[string]any{}}
-	first, _ := kiwiCall(t, stub, "Product.filter", params)
-	second, _ := kiwiCall(t, stub, "Product.filter", params)
-	stub.ClearFault()
-	third, _ := kiwiCall(t, stub, "Product.filter", params)
-	if first != http.StatusServiceUnavailable || second != http.StatusServiceUnavailable || third != http.StatusOK {
-		t.Fatalf("statuses %d, %d, %d; want 503, 503, 200", first, second, third)
+func (w *world) firstTwoFail(status int) error {
+	got := w.statuses
+	if len(got) != 3 || got[0] != status || got[1] != status || got[2] != http.StatusOK {
+		return fmt.Errorf("statuses %v; want %d, %d, 200", got, status, status)
 	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: A fault set for the next call answers that call only
-func TestFaultForNextCallAnswersThatCallOnly(t *testing.T) {
-	t.Parallel()
-
-	stub := newKiwiStub()
-	stub.SetFaultFirst(kiwistub.Fault{Status: http.StatusInternalServerError})
-	params := map[string]any{"query": map[string]any{}}
-	first, _ := kiwiCall(t, stub, "Product.filter", params)
-	second, _ := kiwiCall(t, stub, "Product.filter", params)
-	if first != http.StatusInternalServerError || second != http.StatusOK {
-		t.Fatalf("statuses %d and %d, want 500 then 200", first, second)
+func (w *world) answersAnErrorObject(status, code int) error {
+	errObj, err := as[map[string]any](w.lastReply()["error"])
+	if err != nil {
+		return err
 	}
+	if w.status != status || errObj["code"] != float64(code) {
+		return fmt.Errorf("status %d and error %v; want %d with code %d", w.status, errObj, status, code)
+	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: A method fault takes precedence over a persistent fault
-func TestMethodFaultTakesPrecedenceOverPersistentFault(t *testing.T) {
-	t.Parallel()
-
-	stub := newKiwiStub()
-	stub.SetFault(kiwistub.Fault{Status: http.StatusInternalServerError})
-	stub.SetMethodFault("Product.filter", kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "1"})
-	status, _ := kiwiCall(t, stub, "Product.filter", map[string]any{"query": map[string]any{}})
-	if status != http.StatusTooManyRequests {
-		t.Fatalf("status = %d, want 429", status)
+func (w *world) answersTheText(text string) error {
+	row, err := w.onlyRow()
+	if err != nil {
+		return err
 	}
+	if row["text"] != text {
+		return fmt.Errorf("the text is %v, want %s", row["text"], text)
+	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: A method error answers inside HTTP 200 with a JSON-RPC error object
-func TestMethodErrorAnswersInsideHTTP200(t *testing.T) {
-	t.Parallel()
-
-	stub := newKiwiStub()
-	stub.SetMethodError("Product.filter", 1234, "EXAMPLE error")
-	status, envelope := kiwiCall(t, stub, "Product.filter", map[string]any{"query": map[string]any{}})
-	errObj := as[map[string]any](t, envelope["error"])
-	if status != http.StatusOK || errObj["code"] != float64(1234) {
-		t.Fatalf("status %d and error %v; want 200 with code 1234", status, envelope["error"])
-	}
-}
-
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: A text with HTML characters is escaped unless the stub is set to raw text
-func TestTextWithHTMLCharactersIsEscaped(t *testing.T) {
-	t.Parallel()
-
-	stub := newKiwiStub(kiwistub.WithDataset(kiwistub.Dataset{
-		Cases: []kiwistub.Case{{ID: 1, Summary: "Login", Text: "<b>", Plans: nil, Sortkey: 0, Status: 0, Priority: 0, Category: 0, Legacy: kiwistub.Legacy{}}},
-	}))
-	_, envelope := kiwiCall(t, stub, "TestCase.filter", map[string]any{"query": map[string]any{"id": 1}})
-	rows := resultRows(t, envelope)
-	if len(rows) != 1 {
-		t.Fatalf("the read returned %d cases", len(rows))
-	}
-	row := as[map[string]any](t, rows[0])
-	if row["text"] != "&lt;b&gt;" {
-		t.Fatalf("the text is %v, want &lt;b&gt;", row["text"])
-	}
-}
-
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: The request record holds each request and the peak in flight
-func TestRequestRecordHoldsEachRequestAndPeakInFlight(t *testing.T) {
-	t.Parallel()
-
-	stub := newKiwiStub()
+// sendsTwoAtOnce holds two requests in the stub at once, and ends both by ending their context.
+func (w *world) sendsTwoAtOnce() error {
+	stub := w.kiwi.stub
 	stub.SetFault(kiwistub.Fault{Never: true})
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
+	defer cancel()
 	var waitGroup sync.WaitGroup
 	for range 2 {
 		waitGroup.Go(func() {
 			//nolint:errcheck // both requests end when the context is cancelled, so their outcome is not the subject
-			_, _, _ = kiwiRequest(ctx, stub, "Bearer "+kiwiKey, "Product.filter", map[string]any{"query": map[string]any{}})
+			_, _, _ = kiwiRequest(ctx, stub, kiwiEndpoint, "Bearer "+kiwiKey, "Product.filter", emptyQuery())
 		})
 	}
 	// Both requests are held in the stub until the context ends, so their overlap is seen without any wait on the clock.
 	for i := 0; stub.PeakInFlight() < 2; i++ {
 		if i > 1<<20 {
-			t.Fatal("the two requests never overlapped")
+			return errors.New("the two requests never overlapped")
 		}
 		runtime.Gosched()
 	}
 	cancel()
 	waitGroup.Wait()
-	if n := len(stub.Requests()); n != 2 {
-		t.Fatalf("the record holds %d requests, want 2", n)
-	}
-	if peak := stub.PeakInFlight(); peak != 2 {
-		t.Fatalf("the peak in flight is %d, want 2", peak)
-	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: A request to a host with its own dataset is served from that dataset
-func TestRequestToHostWithOwnDatasetIsServedFromThatDataset(t *testing.T) {
-	t.Parallel()
-
-	stub := newKiwiStub()
-	stub.SetHostDataset("kiwi.example.test", kiwistub.Dataset{
-		Products: []kiwistub.Product{{ID: 9, Name: "Own product"}},
-	})
-	_, envelope := kiwiCall(t, stub, "Product.filter", map[string]any{"query": map[string]any{}})
-	rows := resultRows(t, envelope)
-	if len(rows) != 1 {
-		t.Fatalf("the host dataset holds %d products, want 1", len(rows))
+func (w *world) recordHoldsBoth(peak int) error {
+	if n := len(w.kiwi.stub.Requests()); n != 2 {
+		return fmt.Errorf("the record holds %d requests, want 2", n)
 	}
-	row := as[map[string]any](t, rows[0])
-	if row["name"] != "Own product" {
-		t.Fatalf("the product is %v, want the host's own", row["name"])
+	if got := w.kiwi.stub.PeakInFlight(); got != peak {
+		return fmt.Errorf("the peak in flight is %d, want %d", got, peak)
 	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: A client made from the stub trusts the stub only
-func TestClientMadeFromStubTrustsStubCertificateOnly(t *testing.T) {
-	t.Parallel()
-
-	stub := newKiwiStub(
-		kiwistub.WithListener(newFakeListener().listen),
-		kiwistub.WithRandom(&fixedRandom{}),
-	)
-	if err := stub.Start(); err != nil {
-		t.Fatalf("start the stub: %v", err)
-	}
-	t.Cleanup(func() { stub.Close() })
-	client, err := stub.Client()
+func (w *world) answersTheHostDataset() error {
+	row, err := w.onlyRow()
 	if err != nil {
-		t.Fatalf("make the client: %v", err)
+		return err
 	}
-	transport, ok := client.Transport.(*http.Transport)
+	if row["name"] != "Own product" {
+		return fmt.Errorf("the product is %v, want the host's own", row["name"])
+	}
+	return nil
+}
+
+func (w *world) makesAClient() error {
+	client, err := w.kiwi.stub.Client()
+	if err != nil {
+		return fmt.Errorf("make the client: %w", err)
+	}
+	w.kiwi.client = client
+	return nil
+}
+
+// clientTrustsTheStubOnly checks the trust of the client. A unit test opens no socket, so it compares the certificate
+// pool of the client with the certificate of the stub.
+func (w *world) clientTrustsTheStubOnly() error {
+	transport, ok := w.kiwi.client.Transport.(*http.Transport)
 	if !ok || transport.TLSClientConfig == nil {
-		t.Fatal("the client has no TLS transport")
+		return errors.New("the client has no TLS transport")
 	}
 	want := x509.NewCertPool()
-	if !want.AppendCertsFromPEM(stub.CAPEM()) {
-		t.Fatal("the CA file holds no certificate")
+	if !want.AppendCertsFromPEM(w.kiwi.stub.CAPEM()) {
+		return errors.New("the CA file holds no certificate")
 	}
 	if !transport.TLSClientConfig.RootCAs.Equal(want) {
-		t.Fatal("the client trusts a certificate other than the stub's")
+		return errors.New("the client trusts a certificate other than the stub's")
 	}
-}
-
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub.feature: The in-process round trip answers a request without a socket
-func TestInProcessRoundTripAnswersRequestWithoutSocket(t *testing.T) {
-	t.Parallel()
-
-	stub := newKiwiStub()
-	status, envelope := kiwiCall(t, stub, "Product.filter", map[string]any{"query": map[string]any{}})
-	if status != http.StatusOK {
-		t.Fatalf("status = %d, want 200", status)
-	}
-	resultRows(t, envelope)
+	return nil
 }

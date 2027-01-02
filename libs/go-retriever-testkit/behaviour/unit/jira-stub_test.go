@@ -10,9 +10,9 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"testing"
 	"time"
 
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/jirastub"
 )
 
@@ -52,14 +52,6 @@ func basicHeader(email, token string) string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte(email+":"+token))
 }
 
-// newJiraStub returns a stub with the synthetic credentials and the fixed clock.
-func newJiraStub(t *testing.T) *jirastub.Stub {
-	t.Helper()
-	stub := jirastub.New(jiraEmail, jiraToken)
-	stub.SetClock(fixedClock)
-	return stub
-}
-
 // callReply is what a scenario reads of a reply after the call has read and closed its body.
 type callReply struct {
 	StatusCode int
@@ -94,403 +86,412 @@ func sendJira(stub *jirastub.Stub, method, path, auth, body string) (*callReply,
 	return reply, data, nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub.feature: The stub certificate covers the catalog hosts and loopback for a year
-func TestStubCertificateCoversCatalogHostsAndLoopbackForYear(t *testing.T) {
-	t.Parallel()
+// jiraState is the Jira command and the Jira stub of one scenario, and what their calls got.
+type jiraState struct {
+	command jiraCommandState
 
+	stub *jirastub.Stub
+	path string
+
+	reply   *callReply
+	data    []byte
+	err     error
+	leaf    *x509.Certificate
+	cookies []string
+	cookie  string
+	// size is the page size a search asked for.
+	size int
+
+	written, reread []byte
+}
+
+// newStub gives the scenario a Jira stub with the synthetic credentials and the fixed clock.
+func (w *world) newStub() {
+	w.jira.stub = jirastub.New(jiraEmail, jiraToken)
+	w.jira.stub.SetClock(fixedClock)
+}
+
+// jiraAuth is the Basic header of the synthetic account.
+func jiraAuth() string { return basicHeader(jiraEmail, jiraToken) }
+
+// jiraCall sends one call with the Authorization header auth, and keeps the reply.
+func (w *world) jiraCall(method, path, auth, body string) error {
+	reply, data, err := sendJira(w.jira.stub, method, path, auth, body)
+	if err != nil {
+		return fmt.Errorf("call %s %s: %w", method, path, err)
+	}
+	w.jira.reply, w.jira.data, w.status = reply, data, reply.StatusCode
+	return nil
+}
+
+// registerJiraSteps binds the steps of the Jira Cloud stub.
+func (w *world) registerJiraSteps(bind *bddsuite.Binder) {
+	w.registerJiraGivens(bind)
+	w.registerJiraCertificateAndCallSteps(bind)
+	w.registerJiraReadSteps(bind)
+	w.registerJiraFaultSteps(bind)
+}
+
+func (w *world) registerJiraGivens(bind *bddsuite.Binder) {
+	bind.Given(`^the Jira stub with the catalog hosts$`, w.newStub)
+	bind.Given(`^the Jira stub with the account "([^"]*)" and the token "([^"]*)"$`, func(email, token string) {
+		w.jira.stub = jirastub.New(email, token)
+		w.jira.stub.SetClock(fixedClock)
+	})
+	bind.Given(`^the Jira stub with the account and the token$`, w.newStub)
+	bind.Given(`^the Jira stub with the issues of the project "([^"]*)"(?: in more than one page)?$`, func(project string) {
+		w.newStub()
+		w.jira.stub.SetIssues(jirastub.NumberedIssues(project, 5))
+	})
+	bind.Given(`^the Jira stub with comments on the issue "([^"]*)"$`, w.stubWithComments)
+	bind.Given(`^the Jira stub with the issue "([^"]*)" that holds the summary "([^"]*)" and the description "([^"]*)"$`, func(key, summary, description string) {
+		w.newStub()
+		w.jira.stub.SetIssues([]jirastub.Issue{jirastub.NewIssue(key, summary, json.RawMessage(fmt.Sprintf("%q", description)))})
+	})
+	bind.Given(`^the Jira stub with the issue "([^"]*)" whose description is "([^"]*)"$`, func(key, description string) {
+		w.newStub()
+		w.jira.stub.SetIssues([]jirastub.Issue{jirastub.NewIssue(key, "Notes", json.RawMessage(description))})
+	})
+	bind.Given(`^the Jira stub with the comment whose body is not JSON$`, func() {
+		w.newStub()
+		w.jira.stub.SetIssues([]jirastub.Issue{jirastub.NewIssue("EXAMPLE-1", "Login", nil)})
+		w.jira.stub.SetComments(map[string][]jirastub.Comment{"EXAMPLE-1": {{ID: "c1", Body: json.RawMessage("not json"), Author: "", Created: "", Updated: ""}}})
+	})
+}
+
+func (w *world) stubWithComments(key string) {
+	w.newStub()
+	w.jira.stub.SetIssues([]jirastub.Issue{jirastub.NewIssue(key, "Login", nil)})
+	comment := func(id string) jirastub.Comment {
+		return jirastub.Comment{
+			ID: id, Author: "Fixture Author", Created: "2026-11-05T11:00:00.000+0700",
+			Updated: "2026-11-05T11:00:00.000+0700", Body: json.RawMessage(`{"type":"doc"}`),
+		}
+	}
+	w.jira.stub.SetComments(map[string][]jirastub.Comment{key: {comment("c1"), comment("c2"), comment("c3")}})
+	w.jira.path = "/rest/api/3/issue/" + key + "/comment"
+}
+
+func (w *world) registerJiraCertificateAndCallSteps(bind *bddsuite.Binder) {
+	bind.When(`^the caller makes the certificate of the stub$`, w.makesTheCertificate)
+	bind.When(`^the client calls the path "([^"]*)" with the header "([^"]*)"$`, w.callsWithTheHeader)
+	bind.When(`^the client calls a path that the stub does not offer with the right header$`, func() error {
+		return w.jiraCall(http.MethodGet, "/rest/api/3/unknown", jiraAuth(), "")
+	})
+	bind.When(`^the client calls the path "([^"]*)" with the Basic header$`, func(path string) error {
+		w.jira.path = path
+		return w.jiraCall(http.MethodGet, path, jiraAuth(), "")
+	})
+	bind.When(`^the client searches with the JQL "(.*)" and the page size "(\d+)"$`, func(jql string, size int) error {
+		w.jira.size = size
+		return w.jiraCall(http.MethodPost, jiraSearch, jiraAuth(), fmt.Sprintf(`{"jql":%q,"maxResults":%d}`, jql, size))
+	})
+	bind.When(`^the client searches with the JQL "(.*)" and the next page token "([^"]*)"$`, func(jql, token string) error {
+		return w.jiraCall(http.MethodPost, jiraSearch, jiraAuth(), fmt.Sprintf(`{"jql":%q,"maxResults":2,"nextPageToken":%q}`, jql, token))
+	})
+	bind.When(`^the client sends a search body that is a JSON list instead of a JSON object$`, func() error {
+		return w.jiraCall(http.MethodPost, jiraSearch, jiraAuth(), `[{"jql":"project = EXAMPLE"}]`)
+	})
+	bind.Then(`^the certificate covers the catalog hosts and the loopback address and is valid for one year$`, w.certificateCoversForAYear)
+	bind.Then(`^the record holds the method, the path, and the status, and no header value$`, w.recordHoldsNoHeaderValue)
+}
+
+func (w *world) registerJiraReadSteps(bind *bddsuite.Binder) {
+	bind.When(`^the client lists the comments with the query "([^"]*)"$`, func(query string) error {
+		return w.jiraCall(http.MethodGet, w.jira.path+"?"+query, jiraAuth(), "")
+	})
+	bind.When(`^the client reads the issue "([^"]*)"$`, func(key string) error {
+		return w.jiraCall(http.MethodGet, "/rest/api/3/issue/"+key, jiraAuth(), "")
+	})
+	bind.When(`^the client reads the comments of the issue$`, func() error {
+		return w.jiraCall(http.MethodGet, "/rest/api/3/issue/EXAMPLE-1/comment", jiraAuth(), "")
+	})
+	bind.Then(`^the stub answers the issues of the project "([^"]*)" in one page of at most the page size$`, w.onePageOfTheProject)
+	bind.Then(`^the stub answers the second page of issues$`, func() error { return w.pageStartsAt("EXAMPLE-3") })
+	bind.Then(`^the stub answers the first page of issues$`, func() error { return w.pageStartsAt("EXAMPLE-1") })
+	bind.Then(`^the stub does not answer the search with a page of issues$`, w.noPageOfIssues)
+	bind.Then(`^the stub answers the comments from the offset "(\d+)"$`, w.commentsStartAtOffset)
+	bind.Then(`^the reply holds the summary "([^"]*)" and the description "([^"]*)"$`, w.replyHoldsTheFields)
+	bind.Then(`^the reply holds the description "([^"]*)" as text$`, w.replyHoldsTheText)
+}
+
+func (w *world) registerJiraFaultSteps(bind *bddsuite.Binder) {
+	bind.Given(`^the Jira stub with a hang fault for the path "([^"]*)"$`, func(path string) {
+		w.newStub()
+		w.jira.path = path
+		w.jira.stub.SetFault(jirastub.Fault{Path: path, Hang: true})
+	})
+	bind.Given(`^the Jira stub with a drop fault for the path "([^"]*)"$`, func(path string) {
+		w.newStub()
+		w.jira.path = path
+		w.jira.stub.SetFault(jirastub.Fault{Path: path, Drop: true})
+	})
+	bind.Given(`^the Jira stub with a fault status (\d+) set for the next call to the path "([^"]*)"$`, func(status int, path string) {
+		w.newStub()
+		w.jira.path = path
+		w.jira.stub.SetFaultFirst(1, jirastub.Fault{Path: path, Status: status})
+	})
+	bind.Given(`^the Jira stub with the cookie "([^"=]*)=[^"]*"$`, func(name string) {
+		w.newStub()
+		w.jira.cookie = name
+		w.jira.stub.SetCookie(name)
+	})
+	bind.Given(`^a Jira stub configuration with its account, its issues, and its faults$`, w.aConfiguredStub)
+	bind.When(`^the client calls the path with a short timeout$`, w.callsTheFaultedPath)
+	bind.When(`^the client calls the path$`, w.callsTheFaultedPath)
+	bind.When(`^the client calls the path twice$`, w.callsThePathTwice)
+	bind.When(`^the client calls two paths and then the stub clears the cookie and the client calls one path$`, w.callsAroundClearingTheCookie)
+	bind.When(`^the caller writes the configuration to JSON and reads it back$`, w.writesAndReadsTheConfiguration)
+	bind.Then(`^the client gives up and no reply arrives$`, w.gaveUp)
+	bind.Then(`^the client reports a closed connection and no reply arrives$`, w.reportsAClosedConnection)
+	bind.Then(`^the first two replies carry the cookie and the last reply does not$`, w.cookieOnTheFirstTwo)
+	bind.Then(`^the stub configuration is the same$`, w.sameConfiguration)
+}
+
+func (w *world) makesTheCertificate() error {
 	cert, err := jirastub.NewCertificate(fixedNow, &fixedRandom{})
 	if err != nil {
-		t.Fatalf("make the certificate: %v", err)
+		return fmt.Errorf("make the certificate: %w", err)
 	}
 	leaf, err := x509.ParseCertificate(cert.Certificate[0])
 	if err != nil {
-		t.Fatalf("parse the certificate: %v", err)
+		return fmt.Errorf("parse the certificate: %w", err)
 	}
+	w.jira.leaf = leaf
+	return nil
+}
+
+func (w *world) certificateCoversForAYear() error {
+	leaf := w.jira.leaf
 	for _, host := range append([]string{"127.0.0.1", "::1"}, jirastub.CatalogHosts()...) {
 		if err := leaf.VerifyHostname(host); err != nil {
-			t.Fatalf("the certificate does not cover %s: %v", host, err)
+			return fmt.Errorf("the certificate does not cover %s: %w", host, err)
 		}
 	}
 	if !leaf.NotBefore.Equal(fixedNow.Add(-time.Hour)) {
-		t.Fatalf("the certificate starts at %v", leaf.NotBefore)
+		return fmt.Errorf("the certificate starts at %v", leaf.NotBefore)
 	}
 	if !leaf.NotAfter.Equal(fixedNow.Add(365 * 24 * time.Hour)) {
-		t.Fatalf("the certificate ends at %v, not one year after %v", leaf.NotAfter, fixedNow)
+		return fmt.Errorf("the certificate ends at %v, not one year after %v", leaf.NotAfter, fixedNow)
 	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub.feature: A call with a wrong account or token, or no Basic header, is refused
-func TestCallWithWrongAccountOrTokenOrNoBasicHeaderIsRefused(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		header string
-		auth   string
-	}{
-		{"Basic with the other token", basicHeader(jiraEmail, "OTHER_TOKEN")},
-		{"Basic with the other account", basicHeader("other@example.test", jiraToken)},
-		{"Bearer with the token", "Bearer " + jiraToken},
-		{"no header", ""},
+func (w *world) callsWithTheHeader(path, header string) error {
+	auth, known := map[string]string{
+		"Basic with the other token":   basicHeader(jiraEmail, "OTHER_TOKEN"),
+		"Basic with the other account": basicHeader("other@example.test", jiraToken),
+		"Bearer with the token":        "Bearer " + jiraToken,
+		"no header":                    "",
+	}[header]
+	if !known {
+		return fmt.Errorf("no header is called %q", header)
 	}
-	for _, c := range cases {
-		t.Run(c.header, func(t *testing.T) {
-			t.Parallel()
-
-			resp, _, err := sendJira(newJiraStub(t), http.MethodGet, jiraMyself, c.auth, "")
-			if err != nil {
-				t.Fatalf("call: %v", err)
-			}
-			if resp.StatusCode != http.StatusUnauthorized {
-				t.Fatalf("status = %d, want 401", resp.StatusCode)
-			}
-		})
-	}
+	return w.jiraCall(http.MethodGet, path, auth, "")
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub.feature: A path the stub does not offer is answered with HTTP 404
-func TestPathStubDoesNotOfferIsAnsweredWith404(t *testing.T) {
-	t.Parallel()
-
-	resp, _, err := sendJira(newJiraStub(t), http.MethodGet, "/rest/api/3/unknown", basicHeader(jiraEmail, jiraToken), "")
-	if err != nil {
-		t.Fatalf("call: %v", err)
-	}
-	if resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("status = %d, want 404", resp.StatusCode)
-	}
-}
-
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub.feature: A JQL search returns the page size asked for and the project of the clause
-func TestJQLSearchReturnsPageSizeAndProjectOfClause(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		jql     string
-		size    int
-		project string
-	}{
-		{"project = EXAMPLE", 2, "EXAMPLE"},
-		{`project = "EXAMPLE"`, 50, "EXAMPLE"},
-	}
-	for _, item := range cases {
-		t.Run(item.jql, func(t *testing.T) {
-			t.Parallel()
-
-			stub := newJiraStub(t)
-			stub.SetIssues(jirastub.NumberedIssues("EXAMPLE", 5))
-			body := fmt.Sprintf(`{"jql":%q,"maxResults":%d}`, item.jql, item.size)
-			_, data, err := sendJira(stub, http.MethodPost, jiraSearch, basicHeader(jiraEmail, jiraToken), body)
-			if err != nil {
-				t.Fatalf("search: %v", err)
-			}
-			var reply struct {
-				Issues []struct {
-					Key string `json:"key"`
-				} `json:"issues"`
-			}
-			if err := json.Unmarshal(data, &reply); err != nil {
-				t.Fatalf("decode the page: %v", err)
-			}
-			if len(reply.Issues) == 0 || len(reply.Issues) > item.size {
-				t.Fatalf("the page holds %d issues, want between 1 and %d", len(reply.Issues), item.size)
-			}
-			for _, issue := range reply.Issues {
-				if !strings.HasPrefix(issue.Key, item.project+"-") {
-					t.Fatalf("issue %s is not of project %s", issue.Key, item.project)
-				}
-			}
-		})
-	}
-}
-
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub.feature: A JQL search answers the page that its next page token names
-func TestJQLSearchAnswersPageNamedByNextPageToken(t *testing.T) {
-	t.Parallel()
-
-	stub := newJiraStub(t)
-	stub.SetIssues(jirastub.NumberedIssues("EXAMPLE", 5))
-	body := `{"jql":"project = EXAMPLE","maxResults":2,"nextPageToken":"p2"}`
-	_, data, err := sendJira(stub, http.MethodPost, jiraSearch, basicHeader(jiraEmail, jiraToken), body)
-	if err != nil {
-		t.Fatalf("search: %v", err)
-	}
+// issueKeys returns the keys of the page of issues in the last reply.
+func (w *world) issueKeys() ([]string, error) {
 	var reply struct {
 		Issues []struct {
 			Key string `json:"key"`
 		} `json:"issues"`
 	}
-	if err := json.Unmarshal(data, &reply); err != nil {
-		t.Fatalf("decode the page: %v", err)
+	if err := json.Unmarshal(w.jira.data, &reply); err != nil {
+		return nil, fmt.Errorf("decode the page: %w", err)
 	}
-	if len(reply.Issues) == 0 || reply.Issues[0].Key != "EXAMPLE-3" {
-		t.Fatalf("the page does not start at the second page: %+v", reply.Issues)
+	keys := make([]string, 0, len(reply.Issues))
+	for _, issue := range reply.Issues {
+		keys = append(keys, issue.Key)
 	}
+	return keys, nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub.feature: A JQL search with an unknown next page token answers the first page
-func TestJQLSearchWithUnknownNextPageTokenAnswersFirstPage(t *testing.T) {
-	t.Parallel()
-
-	stub := newJiraStub(t)
-	stub.SetIssues(jirastub.NumberedIssues("EXAMPLE", 5))
-	body := `{"jql":"project = EXAMPLE","maxResults":2,"nextPageToken":"bad"}`
-	_, data, err := sendJira(stub, http.MethodPost, jiraSearch, basicHeader(jiraEmail, jiraToken), body)
+func (w *world) onePageOfTheProject(project string) error {
+	keys, err := w.issueKeys()
 	if err != nil {
-		t.Fatalf("search: %v", err)
+		return err
 	}
+	if len(keys) == 0 || len(keys) > w.jira.size {
+		return fmt.Errorf("the page holds %d issues, want between 1 and %d", len(keys), w.jira.size)
+	}
+	for _, key := range keys {
+		if !strings.HasPrefix(key, project+"-") {
+			return fmt.Errorf("issue %s is not of project %s", key, project)
+		}
+	}
+	return nil
+}
+
+func (w *world) pageStartsAt(first string) error {
+	keys, err := w.issueKeys()
+	if err != nil {
+		return err
+	}
+	if len(keys) == 0 || keys[0] != first {
+		return fmt.Errorf("the page %v does not start at %s", keys, first)
+	}
+	return nil
+}
+
+func (w *world) noPageOfIssues() error {
+	if w.jira.reply.StatusCode == http.StatusOK || strings.Contains(string(w.jira.data), `"issues"`) {
+		return fmt.Errorf("a JSON list body was answered with a page: status %d, body %s", w.jira.reply.StatusCode, w.jira.data)
+	}
+	return nil
+}
+
+func (w *world) commentsStartAtOffset(offset int) error {
 	var reply struct {
-		Issues []struct {
-			Key string `json:"key"`
-		} `json:"issues"`
+		Comments []struct {
+			ID string `json:"id"`
+		} `json:"comments"`
 	}
-	if err := json.Unmarshal(data, &reply); err != nil {
-		t.Fatalf("decode the page: %v", err)
+	if err := json.Unmarshal(w.jira.data, &reply); err != nil {
+		return fmt.Errorf("decode the comments: %w", err)
 	}
-	if len(reply.Issues) == 0 || reply.Issues[0].Key != "EXAMPLE-1" {
-		t.Fatalf("the page does not start at the first issue: %+v", reply.Issues)
+	want := fmt.Sprintf("c%d", offset+1)
+	if len(reply.Comments) == 0 || reply.Comments[0].ID != want {
+		return fmt.Errorf("the first comment is not %s: %+v", want, reply.Comments)
 	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub.feature: A JQL search reads only a JSON object body within its size cap
-func TestJQLSearchReadsOnlyJSONObjectBody(t *testing.T) {
-	t.Parallel()
-
-	stub := newJiraStub(t)
-	stub.SetIssues(jirastub.NumberedIssues("EXAMPLE", 5))
-	resp, data, err := sendJira(stub, http.MethodPost, jiraSearch, basicHeader(jiraEmail, jiraToken), `[{"jql":"project = EXAMPLE"}]`)
-	if err != nil {
-		t.Fatalf("search: %v", err)
-	}
-	if resp.StatusCode == http.StatusOK || strings.Contains(string(data), `"issues"`) {
-		t.Fatalf("a JSON list body was answered with a page: status %d, body %s", resp.StatusCode, data)
-	}
-}
-
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub.feature: The comments list pages from startAt and falls back on a bad value
-func TestCommentsListPagesFromStartAtAndFallsBack(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		query  string
-		offset int
-	}{
-		{"startAt=1", 1},
-		{"startAt=not-a-number", 0},
-	}
-	for _, item := range cases {
-		t.Run(item.query, func(t *testing.T) {
-			t.Parallel()
-
-			stub := newJiraStub(t)
-			stub.SetIssues([]jirastub.Issue{jirastub.NewIssue("EXAMPLE-1", "Login", nil)})
-			comment := func(id string) jirastub.Comment {
-				return jirastub.Comment{
-					ID: id, Author: "Fixture Author", Created: "2026-11-05T11:00:00.000+0700",
-					Updated: "2026-11-05T11:00:00.000+0700", Body: json.RawMessage(`{"type":"doc"}`),
-				}
-			}
-			stub.SetComments(map[string][]jirastub.Comment{"EXAMPLE-1": {comment("c1"), comment("c2"), comment("c3")}})
-			_, data, err := sendJira(stub, http.MethodGet, "/rest/api/3/issue/EXAMPLE-1/comment?"+item.query, basicHeader(jiraEmail, jiraToken), "")
-			if err != nil {
-				t.Fatalf("list comments: %v", err)
-			}
-			var reply struct {
-				Comments []struct {
-					ID string `json:"id"`
-				} `json:"comments"`
-			}
-			if err := json.Unmarshal(data, &reply); err != nil {
-				t.Fatalf("decode the comments: %v", err)
-			}
-			want := fmt.Sprintf("c%d", item.offset+1)
-			if len(reply.Comments) == 0 || reply.Comments[0].ID != want {
-				t.Fatalf("the first comment is not %s: %+v", want, reply.Comments)
-			}
-		})
-	}
-}
-
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub.feature: An issue answers each field it holds
-func TestIssueAnswersEachFieldItHolds(t *testing.T) {
-	t.Parallel()
-
-	stub := newJiraStub(t)
-	stub.SetIssues([]jirastub.Issue{jirastub.NewIssue("EXAMPLE-1", "Login", json.RawMessage(`"Steps"`))})
-	_, data, err := sendJira(stub, http.MethodGet, "/rest/api/3/issue/EXAMPLE-1", basicHeader(jiraEmail, jiraToken), "")
-	if err != nil {
-		t.Fatalf("read the issue: %v", err)
-	}
+func (w *world) replyHoldsTheFields(summary, description string) error {
 	var reply struct {
 		Fields struct {
 			Summary     string `json:"summary"`
 			Description string `json:"description"`
 		} `json:"fields"`
 	}
-	if err := json.Unmarshal(data, &reply); err != nil {
-		t.Fatalf("decode the issue: %v", err)
+	if err := json.Unmarshal(w.jira.data, &reply); err != nil {
+		return fmt.Errorf("decode the issue: %w", err)
 	}
-	if reply.Fields.Summary != "Login" || reply.Fields.Description != "Steps" {
-		t.Fatalf("the reply holds summary %q and description %q", reply.Fields.Summary, reply.Fields.Description)
+	if reply.Fields.Summary != summary || reply.Fields.Description != description {
+		return fmt.Errorf("the reply holds summary %q and description %q", reply.Fields.Summary, reply.Fields.Description)
 	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub.feature: An issue whose description is not JSON is sent as it is
-func TestIssueWhoseDescriptionIsNotJSONIsSentAsItIs(t *testing.T) {
-	t.Parallel()
-
-	stub := newJiraStub(t)
-	stub.SetIssues([]jirastub.Issue{jirastub.NewIssue("EXAMPLE-2", "Notes", json.RawMessage("not json"))})
-	resp, data, err := sendJira(stub, http.MethodGet, "/rest/api/3/issue/EXAMPLE-2", basicHeader(jiraEmail, jiraToken), "")
-	if err != nil {
-		t.Fatalf("read the issue: %v", err)
+func (w *world) replyHoldsTheText(text string) error {
+	if w.jira.reply.StatusCode != http.StatusOK || !strings.Contains(string(w.jira.data), text) {
+		return fmt.Errorf("status %d, body %s: the description is not sent as text", w.jira.reply.StatusCode, w.jira.data)
 	}
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(data), "not json") {
-		t.Fatalf("status %d, body %s: the description is not sent as text", resp.StatusCode, data)
-	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub.feature: A comment whose body is not JSON fails the reply with HTTP 500
-func TestCommentWhoseBodyIsNotJSONFailsReplyWith500(t *testing.T) {
-	t.Parallel()
-
-	stub := newJiraStub(t)
-	stub.SetIssues([]jirastub.Issue{jirastub.NewIssue("EXAMPLE-1", "Login", nil)})
-	stub.SetComments(map[string][]jirastub.Comment{"EXAMPLE-1": {{ID: "c1", Body: json.RawMessage("not json"), Author: "", Created: "", Updated: ""}}})
-	resp, _, err := sendJira(stub, http.MethodGet, "/rest/api/3/issue/EXAMPLE-1/comment", basicHeader(jiraEmail, jiraToken), "")
-	if err != nil {
-		t.Fatalf("list comments: %v", err)
-	}
-	if resp.StatusCode != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500", resp.StatusCode)
-	}
+// callsTheFaultedPath calls the path of the fault, and keeps whatever the client got.
+func (w *world) callsTheFaultedPath() {
+	w.jira.reply, w.jira.data, w.jira.err = sendJira(w.jira.stub, http.MethodGet, w.jira.path, jiraAuth(), "")
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub.feature: A hang fault times the client out at once, a drop fault closes it
-func TestHangFaultTimesClientOutAtOnce(t *testing.T) {
-	t.Parallel()
-
-	stub := newJiraStub(t)
-	stub.SetFault(jirastub.Fault{Path: jiraMyself, Hang: true})
-	resp, _, err := sendJira(stub, http.MethodGet, jiraMyself, basicHeader(jiraEmail, jiraToken), "")
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("error = %v, want the client to give up", err)
+func (w *world) gaveUp() error {
+	if !errors.Is(w.jira.err, context.DeadlineExceeded) {
+		return fmt.Errorf("error = %s, want the client to give up", errorText(w.jira.err))
 	}
-	if resp != nil {
-		t.Fatalf("a reply arrived for a hung request: status %d", resp.StatusCode)
+	if w.jira.reply != nil {
+		return fmt.Errorf("a reply arrived for a hung request: status %d", w.jira.reply.StatusCode)
 	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub.feature: A drop fault closes the connection with no reply
-func TestDropFaultClosesConnectionWithNoReply(t *testing.T) {
-	t.Parallel()
-
-	stub := newJiraStub(t)
-	stub.SetFault(jirastub.Fault{Path: jiraMyself, Drop: true})
-	resp, _, err := sendJira(stub, http.MethodGet, jiraMyself, basicHeader(jiraEmail, jiraToken), "")
-	if err == nil || !strings.Contains(err.Error(), "closed") {
-		t.Fatalf("error = %v, want a closed connection", err)
+func (w *world) reportsAClosedConnection() error {
+	if w.jira.err == nil || !strings.Contains(w.jira.err.Error(), "closed") {
+		return fmt.Errorf("error = %s, want a closed connection", errorText(w.jira.err))
 	}
-	if resp != nil {
-		t.Fatalf("a reply arrived for a dropped request: status %d", resp.StatusCode)
+	if w.jira.reply != nil {
+		return fmt.Errorf("a reply arrived for a dropped request: status %d", w.jira.reply.StatusCode)
 	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub.feature: A fault set for the next matching call answers that call only
-func TestFaultSetForNextMatchingCallAnswersThatCallOnly(t *testing.T) {
-	t.Parallel()
-
-	stub := newJiraStub(t)
-	stub.SetFaultFirst(1, jirastub.Fault{Path: jiraMyself, Status: http.StatusInternalServerError})
-	auth := basicHeader(jiraEmail, jiraToken)
-	first, _, err := sendJira(stub, http.MethodGet, jiraMyself, auth, "")
-	if err != nil {
-		t.Fatalf("first call: %v", err)
-	}
-	second, _, err := sendJira(stub, http.MethodGet, jiraMyself, auth, "")
-	if err != nil {
-		t.Fatalf("second call: %v", err)
-	}
-	if first.StatusCode != http.StatusInternalServerError || second.StatusCode != http.StatusOK {
-		t.Fatalf("statuses %d and %d, want 500 then 200", first.StatusCode, second.StatusCode)
-	}
-}
-
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub.feature: A cookie set on the stub is sent on every reply until it is cleared
-func TestCookieIsSentOnEveryReplyUntilCleared(t *testing.T) {
-	t.Parallel()
-
-	stub := newJiraStub(t)
-	stub.SetCookie("EXAMPLE_SESSION")
-	auth := basicHeader(jiraEmail, jiraToken)
-	cookies := make([]string, 0, 2)
+func (w *world) callsThePathTwice() error {
 	for range 2 {
-		resp, _, err := sendJira(stub, http.MethodGet, jiraMyself, auth, "")
-		if err != nil {
-			t.Fatalf("call: %v", err)
+		if err := w.jiraCall(http.MethodGet, w.jira.path, jiraAuth(), ""); err != nil {
+			return err
 		}
-		cookies = append(cookies, resp.Header.Get("Set-Cookie"))
+		w.statuses = append(w.statuses, w.status)
 	}
-	stub.SetCookie("")
-	resp, _, err := sendJira(stub, http.MethodGet, jiraMyself, auth, "")
-	if err != nil {
-		t.Fatalf("call after clearing: %v", err)
-	}
-	if cookies[0] == "" || cookies[1] == "" {
-		t.Fatalf("the first two replies carry no cookie: %q", cookies)
-	}
-	if got := resp.Header.Get("Set-Cookie"); got != "" {
-		t.Fatalf("the reply after clearing carries cookie %q", got)
-	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub.feature: The request record keeps transport facts, never the header value
-func TestRequestRecordKeepsTransportFactsNeverHeaderValue(t *testing.T) {
-	t.Parallel()
-
-	stub := newJiraStub(t)
-	auth := basicHeader(jiraEmail, jiraToken)
-	if _, _, err := sendJira(stub, http.MethodGet, jiraMyself, auth, ""); err != nil {
-		t.Fatalf("call: %v", err)
+func (w *world) callsAroundClearingTheCookie() error {
+	for range 2 {
+		if err := w.jiraCall(http.MethodGet, jiraMyself, jiraAuth(), ""); err != nil {
+			return err
+		}
+		w.jira.cookies = append(w.jira.cookies, w.jira.reply.Header.Get("Set-Cookie"))
 	}
-	records := stub.Requests()
+	w.jira.stub.SetCookie("")
+	if err := w.jiraCall(http.MethodGet, jiraMyself, jiraAuth(), ""); err != nil {
+		return err
+	}
+	w.jira.cookies = append(w.jira.cookies, w.jira.reply.Header.Get("Set-Cookie"))
+	return nil
+}
+
+func (w *world) cookieOnTheFirstTwo() error {
+	cookies := w.jira.cookies
+	if len(cookies) != 3 {
+		return fmt.Errorf("%d replies were read, want 3", len(cookies))
+	}
+	named := w.jira.cookie + "="
+	if !strings.HasPrefix(cookies[0], named) || !strings.HasPrefix(cookies[1], named) {
+		return fmt.Errorf("the first two replies carry no cookie %s: %q", w.jira.cookie, cookies)
+	}
+	if cookies[2] != "" {
+		return fmt.Errorf("the reply after clearing carries cookie %q", cookies[2])
+	}
+	return nil
+}
+
+func (w *world) recordHoldsNoHeaderValue() error {
+	records := w.jira.stub.Requests()
 	if len(records) != 1 {
-		t.Fatalf("the record holds %d requests, want 1", len(records))
+		return fmt.Errorf("the record holds %d requests, want 1", len(records))
 	}
 	rec := records[0]
-	if rec.Method != http.MethodGet || rec.Path != jiraMyself || rec.Status != http.StatusOK {
-		t.Fatalf("the record holds method %q, path %q, status %d", rec.Method, rec.Path, rec.Status)
+	if rec.Method != http.MethodGet || rec.Path != w.jira.path || rec.Status != http.StatusOK {
+		return fmt.Errorf("the record holds method %q, path %q, status %d", rec.Method, rec.Path, rec.Status)
 	}
 	data, err := json.Marshal(rec)
 	if err != nil {
-		t.Fatalf("encode the record: %v", err)
+		return fmt.Errorf("encode the record: %w", err)
 	}
-	if strings.Contains(string(data), jiraToken) || strings.Contains(string(data), auth) {
-		t.Fatalf("the record holds the header value: %s", data)
+	if strings.Contains(string(data), jiraToken) || strings.Contains(string(data), jiraAuth()) {
+		return fmt.Errorf("the record holds the header value: %s", data)
 	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub.feature: The stub configuration reads back from JSON unchanged
-func TestStubConfigurationReadsBackFromJSONUnchanged(t *testing.T) {
-	t.Parallel()
+func (w *world) aConfiguredStub() {
+	w.newStub()
+	w.jira.stub.SetIssues([]jirastub.Issue{jirastub.NewIssue("EXAMPLE-1", "Login", json.RawMessage(`"Steps"`))})
+	w.jira.stub.SetFault(jirastub.Fault{Path: jiraMyself, Status: http.StatusTooManyRequests, RetryAfter: "1"})
+}
 
-	stub := newJiraStub(t)
-	stub.SetIssues([]jirastub.Issue{jirastub.NewIssue("EXAMPLE-1", "Login", json.RawMessage(`"Steps"`))})
-	stub.SetFault(jirastub.Fault{Path: jiraMyself, Status: http.StatusTooManyRequests, RetryAfter: "1"})
-	first, err := json.Marshal(stub.Config())
+func (w *world) writesAndReadsTheConfiguration() error {
+	first, err := json.Marshal(w.jira.stub.Config())
 	if err != nil {
-		t.Fatalf("write the configuration: %v", err)
+		return fmt.Errorf("write the configuration: %w", err)
 	}
-	var c jirastub.Config
-	if decodeErr := json.Unmarshal(first, &c); decodeErr != nil {
-		t.Fatalf("read the configuration: %v", decodeErr)
+	var config jirastub.Config
+	if decodeErr := json.Unmarshal(first, &config); decodeErr != nil {
+		return fmt.Errorf("read the configuration: %w", decodeErr)
 	}
 	reloaded := jirastub.New("", "")
-	reloaded.ApplyConfig(c)
+	reloaded.ApplyConfig(config)
 	second, err := json.Marshal(reloaded.Config())
 	if err != nil {
-		t.Fatalf("write the reloaded configuration: %v", err)
+		return fmt.Errorf("write the reloaded configuration: %w", err)
 	}
-	if string(first) != string(second) {
-		t.Fatalf("the configuration changed:\n%s\n%s", first, second)
+	w.jira.written, w.jira.reread = first, second
+	return nil
+}
+
+func (w *world) sameConfiguration() error {
+	if len(w.jira.written) == 0 || string(w.jira.written) != string(w.jira.reread) {
+		return fmt.Errorf("the configuration changed:\n%s\n%s", w.jira.written, w.jira.reread)
 	}
+	return nil
 }

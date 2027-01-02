@@ -5,34 +5,45 @@ package e2e_test
 import (
 	"bytes"
 	"encoding/json"
-	"io"
+	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"testing"
+
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
-const outlinePrefix = "outline stub listening on "
+const outlinePrefix = "outline stub listening on"
+
+// outlineState is the collection flag of the Outline stub command, what the command answered with it, and the address and
+// client of a serving command.
+type outlineState struct {
+	flag   string
+	served bool
+	name   string
+
+	base   string
+	client *http.Client
+}
 
 // outlineCollectionInfo asks the running Outline stub for one collection and returns its name.
-func outlineCollectionInfo(t *testing.T, client *http.Client, base, collectionID string) string {
-	t.Helper()
+func outlineCollectionInfo(client *http.Client, base, collectionID string) (string, error) {
 	body, err := json.Marshal(map[string]string{"id": collectionID})
 	if err != nil {
-		t.Fatalf("encode the body: %v", err)
+		return "", fmt.Errorf("encode the body: %w", err)
 	}
 	resp, err := postWithContext(client, base+"/api/collections.info", "application/json", bytes.NewReader(body))
 	if err != nil {
-		t.Fatalf("call the stub: %v", err)
+		return "", fmt.Errorf("call the stub: %w", err)
 	}
-	defer closeReply(t, resp)
-	data, err := io.ReadAll(resp.Body)
+	data, err := readReply(resp)
 	if err != nil {
-		t.Fatalf("read the reply: %v", err)
+		return "", err
 	}
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("the stub answered %d for %s: %s", resp.StatusCode, collectionID, data)
+		return "", fmt.Errorf("the stub answered %d for %s: %s", resp.StatusCode, collectionID, data)
 	}
 	var reply struct {
 		Data struct {
@@ -40,136 +51,143 @@ func outlineCollectionInfo(t *testing.T, client *http.Client, base, collectionID
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(data, &reply); err != nil {
-		t.Fatalf("the reply is not JSON: %v", err)
+		return "", fmt.Errorf("the reply is not JSON: %w", err)
 	}
-	return reply.Data.Name
+	return reply.Data.Name, nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/outline-stub-command.feature: The command refuses to start without a certificate file path
-func TestOutlineCommandRefusesToStartWithoutCAFile(t *testing.T) {
-	t.Parallel()
+// outlineCommand builds the Outline stub command.
+func (w *world) outlineCommand() error { return w.build("outlinestubcmd") }
 
-	bin := commandBinary(t, "outlinestubcmd")
-	res := runCommand(t, nil, bin)
-	if res.code != 1 || !strings.Contains(res.stderr, "the -ca-file flag is required") {
-		t.Fatalf("status %d and stderr %q; want 1 with the -ca-file message", res.code, res.stderr)
-	}
-	if strings.Contains(res.stdout, "listening on") {
-		t.Fatalf("the command listened: %q", res.stdout)
-	}
+// outlineServing prepares a run of the Outline stub command with its certificate path and the more arguments.
+func (w *world) outlineServing(more ...string) error {
+	err := w.outlineCommand()
+	w.command.args = append([]string{"-ca-file", w.command.authority}, more...)
+	return err
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/outline-stub-command.feature: The command refuses both status faults at once
-func TestOutlineCommandRefusesBothStatusFaultsAtOnce(t *testing.T) {
-	t.Parallel()
-
-	bin := commandBinary(t, "outlinestubcmd")
-	ca := filepath.Join(t.TempDir(), "ca.pem")
-	res := runCommand(t, nil, bin, "-ca-file", ca, "-list-status", "500", "-document-status", "503")
-	if res.code != 1 || !strings.Contains(res.stderr, "only one of -list-status and -document-status can be set") {
-		t.Fatalf("status %d and stderr %q; want 1 with the two-faults message", res.code, res.stderr)
-	}
-	if strings.Contains(res.stdout, "listening on") {
-		t.Fatalf("the command listened: %q", res.stdout)
-	}
+// registerOutlineCommandSteps binds the steps of the Outline stub command.
+func (w *world) registerOutlineCommandSteps(bind *bddsuite.Binder) {
+	w.registerOutlineCommandGivens(bind)
+	bind.When(`^the command reads the collection flag$`, w.readsTheCollectionFlag)
+	bind.When(`^the context ends$`, w.theContextEnds)
+	bind.Then(`^the result is "the collection (\S+) named (\S+)"$`, w.theCollectionIsNamed)
+	bind.Then(`^the result is "an error that holds "(.+)""$`, w.theFlagIsRefused)
+	bind.Then(`^the command stops listening and returns$`, w.stoppedListening)
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/outline-stub-command.feature: A collection flag is read as id=name in the order given
-func TestOutlineCollectionFlagIsReadAsIDNameInOrderGiven(t *testing.T) {
-	t.Parallel()
-
-	bin := commandBinary(t, "outlinestubcmd")
-	cases := []struct {
-		name  string
-		value string
-		want  string
-	}{
-		{"c1=Eng", "c1=Eng", "Eng"},
-		{"c1=", "c1=", "-collection wants id=name"},
-	}
-	for _, item := range cases {
-		t.Run(item.name, func(t *testing.T) {
-			t.Parallel()
-
-			authority := filepath.Join(t.TempDir(), "ca.pem")
-			if item.value != "c1=Eng" {
-				res := runCommand(t, nil, bin, "-ca-file", authority, "-collection", item.value)
-				if res.code != 1 || !strings.Contains(res.stderr, item.want) {
-					t.Fatalf("status %d and stderr %q; want 1 with an error that holds %q", res.code, res.stderr, item.want)
-				}
-				return
-			}
-			r := startCommand(t, nil, bin, "-ca-file", authority, "-collection", item.value)
-			defer r.stop(t)
-			base := announcedURL(t, r.announce, outlinePrefix)
-			if got := outlineCollectionInfo(t, tlsClient(t, authority), base, "c1"); got != item.want {
-				t.Fatalf("the collection c1 is named %q, want %q", got, item.want)
-			}
-		})
-	}
+func (w *world) registerOutlineCommandGivens(bind *bddsuite.Binder) {
+	bind.Given(`^the Outline stub command with no -ca-file flag$`, w.outlineCommand)
+	bind.Given(`^the Outline stub command with the -list-status (\d+) and -document-status (\d+) flags$`, func(list, document string) error {
+		return w.outlineServing("-list-status", list, "-document-status", document)
+	})
+	bind.Given(`^the collection flag value "([^"]*)"$`, func(value string) error {
+		w.outline.flag = value
+		return w.outlineServing("-collection", value)
+	})
+	bind.Given(`^the Outline stub command with the -ca-file flag and a free port$`, func() error { return w.outlineServing() })
+	bind.Given(`^the Outline stub command started with its context$`, w.startedWithItsContext)
+	bind.Given(`^the Outline stub command with a documents file that is not JSON$`, w.aBadDocumentsFile)
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/outline-stub-command.feature: The command announces its loopback address after it writes the certificate
-func TestOutlineCommandAnnouncesLoopbackAddressAfterWritingCertificate(t *testing.T) {
-	t.Parallel()
-
-	bin := commandBinary(t, "outlinestubcmd")
-	authority := filepath.Join(t.TempDir(), "ca.pem")
-	r := startCommand(t, nil, bin, "-ca-file", authority)
-	t.Cleanup(func() { r.stop(t) })
-	base := announcedURL(t, r.announce, outlinePrefix)
-	if !strings.HasPrefix(base, "https://127.0.0.1:") {
-		t.Fatalf("the announced address %q is not a loopback TLS address", base)
+func (w *world) aBadDocumentsFile() error {
+	if err := w.outlineServing(); err != nil {
+		return err
 	}
-	data, err := os.ReadFile(authority)
-	if err != nil {
-		t.Fatalf("the certificate file is not written before the announcement: %v", err)
-	}
-	if !bytes.Contains(data, []byte("BEGIN CERTIFICATE")) {
-		t.Fatal("the certificate file holds no PEM certificate")
-	}
-}
-
-// @scenario specs/libs/go-retriever-testkit/behaviours/outline-stub-command.feature: The command stops answering when its context ends
-func TestOutlineCommandStopsAnsweringWhenContextEnds(t *testing.T) {
-	t.Parallel()
-
-	bin := commandBinary(t, "outlinestubcmd")
-	ca := filepath.Join(t.TempDir(), "ca.pem")
-	running := startCommand(t, nil, bin, "-ca-file", ca)
-	base := announcedURL(t, running.announce, outlinePrefix)
-	client := tlsClient(t, ca)
-	before, err := postWithContext(client, base+"/api/collections.list", "application/json", strings.NewReader(`{"offset":0,"limit":1}`))
-	if err != nil {
-		t.Fatalf("call the stub before the stop: %v", err)
-	}
-	closeReply(t, before)
-	if before.StatusCode != http.StatusOK {
-		t.Fatalf("the stub answered %d before the stop, want 200", before.StatusCode)
-	}
-	if code := running.stop(t); code != 0 {
-		t.Fatalf("the command returned %d, want 0", code)
-	}
-	resp, err := postWithContext(client, base+"/api/collections.info", "application/json", strings.NewReader("{}"))
-	if err == nil {
-		closeReply(t, resp)
-		t.Fatalf("the stub still answers at %s after its context ended", base)
-	}
-}
-
-// @scenario specs/libs/go-retriever-testkit/behaviours/outline-stub-command.feature: A documents file that is not JSON is refused with its parse error
-func TestOutlineDocumentsFileThatIsNotJSONIsRefused(t *testing.T) {
-	t.Parallel()
-
-	bin := commandBinary(t, "outlinestubcmd")
-	dir := t.TempDir()
-	ca := filepath.Join(dir, "ca.pem")
-	documents := filepath.Join(dir, "documents.json")
+	documents := filepath.Join(w.command.dir, "documents.json")
 	if err := os.WriteFile(documents, []byte("not json"), 0o600); err != nil {
-		t.Fatalf("write the documents file: %v", err)
+		return fmt.Errorf("write the documents file: %w", err)
 	}
-	res := runCommand(t, nil, bin, "-ca-file", ca, "-documents-file", documents)
-	if res.code != 1 || !strings.HasPrefix(res.stderr, "parse the documents file") {
-		t.Fatalf("status %d and stderr %q; want 1 with an error that starts with the parse message", res.code, res.stderr)
+	w.command.args = append(w.command.args, "-documents-file", documents)
+	return nil
+}
+
+// readsTheCollectionFlag starts the command with the flag. When the command serves, it asks for the collection that the
+// flag names.
+func (w *world) readsTheCollectionFlag() error {
+	started, err := launch(w.command.env, w.command.bin, w.command.args...)
+	if err != nil {
+		return err
 	}
+	if started.run == nil {
+		w.command.result = started.ended
+		return nil
+	}
+	w.undo = append(w.undo, started.run.release)
+	w.outline.served = true
+	base, err := announcedURL(started.run.announce, outlinePrefix)
+	if err != nil {
+		return err
+	}
+	client, err := tlsClient(w.command.authority)
+	if err != nil {
+		return err
+	}
+	id, _, _ := strings.Cut(w.outline.flag, "=")
+	w.outline.name, err = outlineCollectionInfo(client, base, id)
+	return err
+}
+
+func (w *world) theCollectionIsNamed(collectionID, name string) error {
+	if !w.outline.served {
+		return fmt.Errorf("status %d and stderr %q: the command did not serve", w.command.result.code, w.command.result.stderr)
+	}
+	if w.outline.name != name {
+		return fmt.Errorf("the collection %s is named %q, want %q", collectionID, w.outline.name, name)
+	}
+	return nil
+}
+
+func (w *world) theFlagIsRefused(message string) error {
+	if w.outline.served {
+		return errors.New("the command served with a flag it must refuse")
+	}
+	return w.failedWith(1, message)
+}
+
+// startedWithItsContext starts the command, and checks that it answers before its context ends.
+func (w *world) startedWithItsContext() error {
+	if err := w.outlineServing(); err != nil {
+		return err
+	}
+	run, err := w.start()
+	if err != nil {
+		return err
+	}
+	if w.outline.base, err = announcedURL(run.announce, outlinePrefix); err != nil {
+		return err
+	}
+	if w.outline.client, err = tlsClient(w.command.authority); err != nil {
+		return err
+	}
+	before, err := postWithContext(w.outline.client, w.outline.base+"/api/collections.list", "application/json",
+		strings.NewReader(`{"offset":0,"limit":1}`))
+	if err != nil {
+		return fmt.Errorf("call the stub before the stop: %w", err)
+	}
+	if _, err := readReply(before); err != nil {
+		return err
+	}
+	if before.StatusCode != http.StatusOK {
+		return fmt.Errorf("the stub answered %d before the stop, want 200", before.StatusCode)
+	}
+	return nil
+}
+
+func (w *world) theContextEnds() error {
+	code, err := w.command.run.stop()
+	w.command.result.code = code
+	return err
+}
+
+func (w *world) stoppedListening() error {
+	if err := w.exited(0); err != nil {
+		return err
+	}
+	resp, err := postWithContext(w.outline.client, w.outline.base+"/api/collections.info", "application/json", strings.NewReader("{}"))
+	if err == nil {
+		_, readErr := readReply(resp)
+		return errors.Join(fmt.Errorf("the stub still answers at %s after its context ended", w.outline.base), readErr)
+	}
+	return nil
 }

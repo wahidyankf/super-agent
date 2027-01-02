@@ -4,18 +4,19 @@ package e2e_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"testing"
 )
 
-// closeReply closes the body of a reply, and fails the test when the close fails.
-func closeReply(t *testing.T, resp *http.Response) {
-	t.Helper()
-	if err := resp.Body.Close(); err != nil {
-		t.Errorf("close the reply body: %v", err)
+// readReply reads the body of a reply to its end and closes it.
+func readReply(resp *http.Response) ([]byte, error) {
+	data, readErr := io.ReadAll(resp.Body)
+	if err := errors.Join(readErr, resp.Body.Close()); err != nil {
+		return nil, fmt.Errorf("read the reply: %w", err)
 	}
+	return data, nil
 }
 
 // postWithContext sends a POST of body with the given content type, as client.Post does, with a request that carries a

@@ -3,102 +3,85 @@
 package e2e_test
 
 import (
-	"bytes"
-	"os"
+	"fmt"
 	"path/filepath"
 	"strings"
-	"testing"
+
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
-const kiwiPrefix = "kiwi stub listening on "
+const kiwiPrefix = "kiwi stub listening on"
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub-command.feature: The command refuses to start without a certificate file path
-func TestKiwiCommandRefusesToStartWithoutCAFile(t *testing.T) {
-	t.Parallel()
-
-	bin := commandBinary(t, "kiwistubcmd")
-	res := runCommand(t, environment(kiwiKey), bin)
-	if res.code != 1 || !strings.Contains(res.stderr, "the -ca-file flag is required") {
-		t.Fatalf("status %d and stderr %q; want 1 with the -ca-file message", res.code, res.stderr)
-	}
-	if strings.Contains(res.stdout, "listening on") {
-		t.Fatalf("the command listened: %q", res.stdout)
-	}
+// kiwiCommand builds the Kiwi stub command, with the key variable set to key, or unset when key is empty.
+func (w *world) kiwiCommand(key string) error {
+	w.command.env = environment(key)
+	return w.build("kiwistubcmd")
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub-command.feature: The command refuses to start when the key variable is not set
-func TestKiwiCommandRefusesToStartWhenKeyVariableIsNotSet(t *testing.T) {
-	t.Parallel()
-
-	bin := commandBinary(t, "kiwistubcmd")
-	ca := filepath.Join(t.TempDir(), "ca.pem")
-	res := runCommand(t, environment(""), bin, "-ca-file", ca)
-	if res.code != 1 || !strings.Contains(res.stderr, "KIWISTUB_API_KEY must hold the synthetic key") {
-		t.Fatalf("status %d and stderr %q; want 1 with the key message", res.code, res.stderr)
-	}
-	if strings.Contains(res.stdout, "listening on") {
-		t.Fatalf("the command listened: %q", res.stdout)
-	}
+// kiwiServing prepares a run of the Kiwi stub command that serves.
+func (w *world) kiwiServing() error {
+	err := w.kiwiCommand(kiwiKey)
+	w.command.args = []string{"-ca-file", w.command.authority}
+	return err
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub-command.feature: The command refuses a flag that it does not know and names the flag
-func TestKiwiCommandRefusesUnknownFlagAndNamesIt(t *testing.T) {
-	t.Parallel()
-
-	bin := commandBinary(t, "kiwistubcmd")
-	res := runCommand(t, environment(kiwiKey), bin, "-no-such-flag")
-	if res.code != 1 || !strings.Contains(res.stderr, "-no-such-flag") {
-		t.Fatalf("status %d and stderr %q; want 1 with the flag named", res.code, res.stderr)
-	}
-	if strings.Contains(res.stdout, "listening on") {
-		t.Fatalf("the command listened: %q", res.stdout)
-	}
+// registerKiwiCommandSteps binds the steps of the Kiwi stub command.
+func (w *world) registerKiwiCommandSteps(bind *bddsuite.Binder) {
+	w.registerKiwiCommandGivens(bind)
+	bind.When(`^the command runs and the stop signal arrives$`, w.kiwiRunsUntilStopped)
+	bind.Then(`^the command exits with status (\d+) and prints a diagnostic that names the flag and listens on no port$`, w.namesTheFlag)
+	bind.Then(`^the stub is stopped, the command exits with status (\d+), and the failure is printed on standard error$`, w.stopsAndPrintsTheFailure)
+	bind.Then(`^the command exits with status (\d+)$`, w.exitsCleanly)
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub-command.feature: The command writes the certificate and then prints its listening address
-func TestKiwiCommandWritesCertificateAndThenPrintsAddress(t *testing.T) {
-	t.Parallel()
+func (w *world) registerKiwiCommandGivens(bind *bddsuite.Binder) {
+	bind.Given(`^the Kiwi stub command with no -ca-file flag and the key set$`, func() error { return w.kiwiCommand(kiwiKey) })
+	bind.Given(`^the Kiwi stub command with the -ca-file flag and no key set$`, func() error {
+		err := w.kiwiCommand("")
+		w.command.args = []string{"-ca-file", w.command.authority}
+		return err
+	})
+	bind.Given(`^the Kiwi stub command with the flag "([^"]*)"$`, func(flag string) error {
+		w.command.args, w.command.flag = []string{flag}, flag
+		return w.kiwiCommand(kiwiKey)
+	})
+	bind.Given(`^the Kiwi stub command with the -ca-file flag and the key set$`, w.kiwiServing)
+	bind.Given(`^the Kiwi stub command with the -ca-file flag and the key set that runs until its stop signal$`, w.kiwiServing)
+	bind.Given(`^the Kiwi stub command whose certificate file cannot be written$`, func() error {
+		err := w.kiwiCommand(kiwiKey)
+		w.command.args = []string{"-ca-file", filepath.Join(w.command.dir, "missing", "ca.pem")}
+		return err
+	})
+}
 
-	bin := commandBinary(t, "kiwistubcmd")
-	authority := filepath.Join(t.TempDir(), "ca.pem")
-	r := startCommand(t, environment(kiwiKey), bin, "-ca-file", authority)
-	t.Cleanup(func() { r.stop(t) })
-	base := announcedURL(t, r.announce, kiwiPrefix)
-	if !strings.HasPrefix(base, "https://127.0.0.1:") {
-		t.Fatalf("the announced address %q is not a loopback TLS address", base)
-	}
-	data, err := os.ReadFile(authority)
+// kiwiRunsUntilStopped starts the command, and sends its stop signal.
+func (w *world) kiwiRunsUntilStopped() error {
+	run, err := w.start()
 	if err != nil {
-		t.Fatalf("the certificate file is not written before the announcement: %v", err)
+		return err
 	}
-	if !bytes.Contains(data, []byte("BEGIN CERTIFICATE")) {
-		t.Fatal("the certificate file holds no PEM certificate")
-	}
+	w.command.result.code, err = run.stop()
+	return err
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub-command.feature: A failure after start stops the stub and prints to standard error
-func TestKiwiCommandFailureAfterStartExitsOneWithErrorOnStandardError(t *testing.T) {
-	t.Parallel()
-
-	bin := commandBinary(t, "kiwistubcmd")
-	missing := filepath.Join(t.TempDir(), "missing", "ca.pem")
-	res := runCommand(t, environment(kiwiKey), bin, "-ca-file", missing)
-	if res.code != 1 || !strings.Contains(res.stderr, "no such file") {
-		t.Fatalf("status %d and stderr %q; want 1 with the write error on standard error", res.code, res.stderr)
+func (w *world) namesTheFlag(status int) error {
+	if err := w.failedWith(status, w.command.flag); err != nil {
+		return err
 	}
-	if strings.Contains(res.stdout, "listening on") {
-		t.Fatalf("the command announced an address before the failure: %q", res.stdout)
-	}
+	return w.listenedNowhere()
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub-command.feature: A clean run exits with status 0
-func TestKiwiCleanRunExitsWithStatusZeroOnStopSignal(t *testing.T) {
-	t.Parallel()
-
-	bin := commandBinary(t, "kiwistubcmd")
-	ca := filepath.Join(t.TempDir(), "ca.pem")
-	r := startCommand(t, environment(kiwiKey), bin, "-ca-file", ca)
-	if code := r.stop(t); code != 0 {
-		t.Fatalf("the clean run exited %d, want 0", code)
+// stopsAndPrintsTheFailure checks the ended process: its stub stopped with it.
+func (w *world) stopsAndPrintsTheFailure(status int) error {
+	if err := w.failedWith(status, "no such file"); err != nil {
+		return err
 	}
+	return w.listenedNowhere()
+}
+
+func (w *world) exitsCleanly(status int) error {
+	if !strings.HasPrefix(w.command.run.announce, kiwiPrefix) {
+		return fmt.Errorf("the announcement = %q", w.command.run.announce)
+	}
+	return w.exited(status)
 }

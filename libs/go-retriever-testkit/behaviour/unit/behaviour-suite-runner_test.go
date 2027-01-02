@@ -2,6 +2,7 @@ package unit_test
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"sync/atomic"
 	"testing"
@@ -36,7 +37,7 @@ const taggedCorpus = openCorpus + `
     Then the room is dark
 `
 
-// room is the world of one scenario.
+// room is the world of one scenario of a lamp corpus.
 type room struct{ lamps int }
 
 func (r *room) register(b *bddsuite.Binder) {
@@ -67,106 +68,149 @@ func lampSuite(corpus string) bddsuite.Suite {
 	}
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/behaviour-suite-runner.feature: A corpus whose every step is defined passes
-func TestCorpusWhoseEveryStepIsDefinedPasses(t *testing.T) {
-	t.Parallel()
+// runnerState is the suite under test, what it built and tore down, and what its run reported.
+type runnerState struct {
+	suite       bddsuite.Suite
+	declared    int
+	built, torn atomic.Int64
+	passed      bool
+	err         error
+}
 
-	var worlds atomic.Int64
-	suite := lampSuite(openCorpus)
-	suite.Scenario = func(b *bddsuite.Binder) {
-		worlds.Add(1)
+// registerRunnerSteps binds the steps of the behaviour suite runner.
+func (w *world) registerRunnerSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a directory with a plain scenario and an outline of two rows$`, w.aCorpusOfThreeScenarios)
+	bind.Given(`^a suite with "([^"]*)"$`, w.aSuiteWithTheFault)
+	bind.Given(`^a corpus with one scenario that carries the excused tag$`, w.aCorpusWithAnExcusedScenario)
+	bind.Given(`^a suite of (\d+) scenarios that counts its worlds and teardowns$`, w.aSuiteThatCounts)
+	bind.When(`^the suite runs with a definition for every step$`, w.theSuiteRunsAsASubtest)
+	bind.When(`^the suite is checked$`, w.theSuiteIsChecked)
+	bind.When(`^the suite runs with that tag filtered and excused$`, w.theSuiteRunsWithTheTagExcused)
+	bind.When(`^the suite runs$`, w.theSuiteIsChecked)
+	bind.Then(`^the run passes after (\d+) scenarios$`, w.theRunPassesAfter)
+	bind.Then(`^the check reports "([^"]*)"$`, w.theCheckReports)
+	bind.Then(`^the run passes and the tagged scenario did not run$`, w.theTaggedScenarioDidNotRun)
+	bind.Then(`^(\d+) worlds are built and (\d+) are torn down$`, w.worldsAreBuiltAndTornDown)
+}
+
+// countingSuite makes the suite under test build a lamp world that counts itself for each scenario.
+func (w *world) countingSuite(corpus string) {
+	w.runner.suite = lampSuite(corpus)
+	w.runner.suite.Scenario = func(b *bddsuite.Binder) {
+		w.runner.built.Add(1)
 		(&room{}).register(b)
-	}
-	bddsuite.Run(t, suite)
-	if got := worlds.Load(); got != 3 {
-		t.Fatalf("%d scenarios ran, want 3", got)
 	}
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/behaviour-suite-runner.feature: A run that breaks a rule of the suite is refused
-func TestRunThatBreaksARuleOfTheSuiteIsRefused(t *testing.T) {
-	t.Parallel()
+func (w *world) aCorpusOfThreeScenarios() { w.countingSuite(openCorpus) }
 
-	cases := []struct {
-		fault  string
-		inject func(*bddsuite.Suite)
-		want   error
-	}{
-		{"a step that no definition matches", func(s *bddsuite.Suite) {
+func (w *world) aCorpusWithAnExcusedScenario() { w.countingSuite(taggedCorpus) }
+
+func (w *world) aSuiteThatCounts(scenarios int) {
+	w.countingSuite(taggedCorpus)
+	counted := w.runner.suite.Scenario
+	w.runner.suite.Scenario = func(b *bddsuite.Binder) {
+		counted(b)
+		b.Teardown(func() error {
+			w.runner.torn.Add(1)
+			return nil
+		})
+	}
+	w.runner.declared = scenarios
+}
+
+// suiteFaults returns how each fault of the corpus breaks a green suite.
+func suiteFaults() map[string]func(*bddsuite.Suite) {
+	return map[string]func(*bddsuite.Suite){
+		"a step that no definition matches": func(s *bddsuite.Suite) {
 			*s = lampSuite(taggedCorpus + "\n  Scenario: unknown\n    Given a bright room\n")
-		}, bddsuite.ErrSuiteFailed},
-		{"a step that returns an error", func(s *bddsuite.Suite) {
+		},
+		"a step that returns an error": func(s *bddsuite.Suite) {
 			*s = lampSuite(taggedCorpus + "\n  Scenario: wrong\n    Given a dark room\n    Then the room is lit\n")
-		}, bddsuite.ErrSuiteFailed},
-		{"a teardown that returns an error", func(s *bddsuite.Suite) {
+		},
+		"a teardown that returns an error": func(s *bddsuite.Suite) {
 			s.Scenario = func(b *bddsuite.Binder) {
 				(&room{}).register(b)
 				b.Teardown(func() error { return errors.New("the teardown failed") })
 			}
-		}, bddsuite.ErrSuiteFailed},
-		{"a tag that leaves out an expected case", func(s *bddsuite.Suite) {
-			s.FilteredTag = "@away"
-		}, bddsuite.ErrScenarioCount},
-		{"a step definition that matches no step", func(s *bddsuite.Suite) {
+		},
+		"a tag that leaves out an expected case": func(s *bddsuite.Suite) { s.FilteredTag = "@away" },
+		"a step definition that matches no step": func(s *bddsuite.Suite) {
 			s.Scenario = func(b *bddsuite.Binder) {
 				(&room{}).register(b)
 				b.When(`^the sun rises$`, func() {})
 			}
-		}, bddsuite.ErrUnusedStep},
-		{"a feature directory that does not exist", func(s *bddsuite.Suite) {
-			s.FeatureDir = "nowhere"
-		}, bddsuite.ErrCorpus},
-	}
-	for _, broken := range cases {
-		t.Run(broken.fault, func(t *testing.T) {
-			t.Parallel()
-
-			suite := lampSuite(taggedCorpus)
-			broken.inject(&suite)
-			if err := bddsuite.Check(suite); !errors.Is(err, broken.want) {
-				t.Fatalf("the check reported %v, want %v", err, broken.want)
-			}
-		})
+		},
+		"a feature directory that does not exist": func(s *bddsuite.Suite) { s.FeatureDir = "nowhere" },
 	}
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/behaviour-suite-runner.feature: A scenario with the excused tag is neither run nor counted
-func TestScenarioWithExcusedTagIsNeitherRunNorCounted(t *testing.T) {
-	t.Parallel()
-
-	var worlds atomic.Int64
-	suite := lampSuite(taggedCorpus)
-	suite.FilteredTag, suite.ExcusedTag = "@away", "@away"
-	suite.Scenario = func(b *bddsuite.Binder) {
-		worlds.Add(1)
-		(&room{}).register(b)
+func (w *world) aSuiteWithTheFault(fault string) error {
+	inject, known := suiteFaults()[fault]
+	if !known {
+		return fmt.Errorf("no suite fault is called %q", fault)
 	}
-	if err := bddsuite.Check(suite); err != nil {
-		t.Fatalf("the run failed: %v", err)
-	}
-	if got := worlds.Load(); got != 3 {
-		t.Fatalf("%d scenarios ran, want 3", got)
-	}
+	w.runner.suite = lampSuite(taggedCorpus)
+	inject(&w.runner.suite)
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/behaviour-suite-runner.feature: Each scenario has its own world, which is torn down
-func TestEachScenarioHasItsOwnWorldWhichIsTornDown(t *testing.T) {
-	t.Parallel()
+func (w *world) theSuiteRunsAsASubtest() {
+	w.runner.passed = w.t.Run("A corpus whose every step is defined passes: the lamp suite", func(t *testing.T) { bddsuite.Run(t, w.runner.suite) })
+}
 
-	var built, torn atomic.Int64
-	suite := lampSuite(taggedCorpus)
-	suite.Scenario = func(b *bddsuite.Binder) {
-		built.Add(1)
-		(&room{}).register(b)
-		b.Teardown(func() error {
-			torn.Add(1)
-			return nil
-		})
+func (w *world) theSuiteIsChecked() { w.runner.err = bddsuite.Check(w.runner.suite) }
+
+func (w *world) theSuiteRunsWithTheTagExcused() {
+	w.runner.suite.FilteredTag, w.runner.suite.ExcusedTag = "@away", "@away"
+	w.theSuiteIsChecked()
+}
+
+func (w *world) theRunPassesAfter(scenarios int) error {
+	if !w.runner.passed {
+		return errors.New("the run failed")
 	}
-	if err := bddsuite.Check(suite); err != nil {
-		t.Fatalf("the run failed: %v", err)
+	if got := w.runner.built.Load(); got != int64(scenarios) {
+		return fmt.Errorf("%d scenarios ran, want %d", got, scenarios)
 	}
-	if built.Load() != 4 || torn.Load() != 4 {
-		t.Fatalf("built %d worlds and tore down %d, want 4 of each", built.Load(), torn.Load())
+	return nil
+}
+
+func (w *world) theCheckReports(failure string) error {
+	want, known := map[string]error{
+		"a failed suite":       bddsuite.ErrSuiteFailed,
+		"a wrong count":        bddsuite.ErrScenarioCount,
+		"an unused step":       bddsuite.ErrUnusedStep,
+		"an unreadable corpus": bddsuite.ErrCorpus,
+	}[failure]
+	if !known {
+		return fmt.Errorf("no failure of a check is called %q", failure)
 	}
+	if !errors.Is(w.runner.err, want) {
+		return fmt.Errorf("the check reported %s, want %q", errorText(w.runner.err), want.Error())
+	}
+	return nil
+}
+
+func (w *world) theTaggedScenarioDidNotRun() error {
+	if w.runner.err != nil {
+		return fmt.Errorf("the run failed: %w", w.runner.err)
+	}
+	if got := w.runner.built.Load(); got != 3 {
+		return fmt.Errorf("%d scenarios ran, want 3", got)
+	}
+	return nil
+}
+
+func (w *world) worldsAreBuiltAndTornDown(built, torn int) error {
+	if w.runner.err != nil {
+		return fmt.Errorf("the run failed: %w", w.runner.err)
+	}
+	if w.runner.declared != built {
+		return fmt.Errorf("the suite was set up with %d scenarios, not %d", w.runner.declared, built)
+	}
+	if gotBuilt, gotTorn := w.runner.built.Load(), w.runner.torn.Load(); gotBuilt != int64(built) || gotTorn != int64(torn) {
+		return fmt.Errorf("built %d worlds and tore down %d, want %d and %d", gotBuilt, gotTorn, built, torn)
+	}
+	return nil
 }

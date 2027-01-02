@@ -1,7 +1,7 @@
 // Package bddsuite runs one behaviour suite, one level of one module, with godog. It holds the strictness every suite
 // of the repository shares: an undefined, pending, or ambiguous step fails the run, godog must run exactly the
-// scenarios the corpus holds, and every step definition must match a step. A suite test names its feature files in
-// "@scenario" comments, fills a Suite, and calls Run.
+// scenarios the corpus holds, a corpus with no scenario to run fails, and every step definition must match a step. A
+// suite test names its feature files in "@scenario" comments, fills a Suite, and calls Run.
 package bddsuite
 
 import (
@@ -23,6 +23,8 @@ import (
 var (
 	// ErrCorpus reports a feature directory that cannot be read or parsed.
 	ErrCorpus = errors.New("parse the behaviour corpus")
+	// ErrNoScenario reports a run that has no scenario to run. A suite that executes nothing proves nothing.
+	ErrNoScenario = errors.New("the corpus holds no scenario to run")
 	// ErrSuiteFailed reports a scenario that failed: a step or a teardown returned an error, or a step was undefined,
 	// pending, or ambiguous.
 	ErrSuiteFailed = errors.New("the behaviour suite failed")
@@ -93,9 +95,10 @@ func Run(t *testing.T, suite Suite) {
 	conclude(t, suite, got, err)
 }
 
-// Check runs the suite outside any test and returns the first rule that the run breaks: a scenario that fails or has an
-// undefined step (ErrSuiteFailed), a run that differs from the corpus (ErrScenarioCount), or a step definition that
-// matched no step (ErrUnusedStep). A suite test calls Run; Check serves a test of a run that must fail.
+// Check runs the suite outside any test and returns the first rule that the run breaks: a corpus with no scenario to
+// run (ErrNoScenario), a scenario that fails or has an undefined step (ErrSuiteFailed), a run that differs from the
+// corpus (ErrScenarioCount), or a step definition that matched no step (ErrUnusedStep). A suite test calls Run; Check
+// serves a test of a run that must fail.
 func Check(suite Suite) error {
 	_, err := execute(suite, runOptions{testingT: nil})
 	return err
@@ -124,11 +127,16 @@ func conclude(t reporter, suite Suite, got result, err error) {
 	}
 }
 
-// execute runs the suite and returns the first rule that the run breaks.
+// execute runs the suite and returns the first rule that the run breaks. A corpus with no scenario to run breaks a
+// rule before godog starts.
 func execute(suite Suite, opts runOptions) (result, error) {
 	expected, err := corpusCount(suite)
 	if err != nil {
 		return result{executed: 0, expected: 0}, err
+	}
+	if expected == 0 {
+		return result{executed: 0, expected: 0}, fmt.Errorf("%w: %s holds none without %q",
+			ErrNoScenario, suite.FeatureDir, suite.ExcusedTag)
 	}
 	seen := &tally{mu: sync.Mutex{}, scenarios: 0, texts: map[string]bool{}, exprs: map[string]bool{}}
 	tags := ""

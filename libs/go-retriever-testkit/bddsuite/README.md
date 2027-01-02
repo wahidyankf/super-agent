@@ -5,12 +5,13 @@ The runner of one behaviour suite: one level of one library's feature corpus, ru
 
 ## What a run requires
 
+- The corpus holds at least one scenario that does not carry the excused tag. A suite that executes nothing fails.
 - Every step is defined and unambiguous, and no step or teardown returns an error.
 - godog runs exactly the scenarios that do not carry the excused tag, one for each Examples row.
 - Every step definition matches a step of the run.
 
-The count comes from the same feature directory, so a directory that holds no scenario passes with none. A suite names
-its feature files in `@scenario` comments, which RHINO's coverage check reads.
+The count comes from the same feature directory. A suite names its feature files in `@scenario` comments, which RHINO's
+coverage check reads.
 
 ## Use
 
@@ -37,7 +38,7 @@ bddsuite.Run(t, bddsuite.Suite{
   level with exemptions sets both to its exemption tag. A level without them leaves `ExcusedTag` empty, so a scenario
   that gains the filtered tag fails the run.
 - `Run` runs each scenario as a subtest. `Check` runs outside any test and returns an error that wraps `ErrCorpus`,
-  `ErrSuiteFailed`, `ErrScenarioCount`, or `ErrUnusedStep`.
+  `ErrNoScenario`, `ErrSuiteFailed`, `ErrScenarioCount`, or `ErrUnusedStep`.
 - `Features` and `Output` stay nil to read the disk and write to the standard output.
 
 The package imports the standard library and godog alone. The contract's tests may not import the testkit, so they

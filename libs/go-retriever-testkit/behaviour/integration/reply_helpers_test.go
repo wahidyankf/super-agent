@@ -4,18 +4,19 @@ package integration_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"testing"
 )
 
-// closeReply closes the body of a reply, and fails the test when the close fails.
-func closeReply(t *testing.T, resp *http.Response) {
-	t.Helper()
-	if err := resp.Body.Close(); err != nil {
-		t.Errorf("close the reply body: %v", err)
+// drain reads the body of a reply to its end and closes it.
+func drain(resp *http.Response) error {
+	_, readErr := io.Copy(io.Discard, resp.Body)
+	if err := errors.Join(readErr, resp.Body.Close()); err != nil {
+		return fmt.Errorf("read the reply: %w", err)
 	}
+	return nil
 }
 
 // postWithContext sends a POST of body with the given content type, as client.Post does, with a request that carries a

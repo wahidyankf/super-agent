@@ -111,6 +111,52 @@ func TestExecuteSaysWhyARunBreaksARule(t *testing.T) {
 	}
 }
 
+// TestExecuteRefusesARunWithNoScenario holds that a suite which executes nothing fails: a vacuous pass is a skipped
+// test.
+func TestExecuteRefusesARunWithNoScenario(t *testing.T) {
+	t.Parallel()
+	const exempt = "Feature: sums\n\n  @exempt\n  Scenario: an exempt sum\n    Given the number 5\n"
+	cases := []struct {
+		name    string
+		corpus  fstest.MapFS
+		filter  string
+		excused string
+	}{
+		{
+			name:    "on a directory that holds no feature file",
+			corpus:  fstest.MapFS{"behaviours/README.md": {Data: []byte("# Nothing\n")}},
+			filter:  "",
+			excused: "",
+		},
+		{
+			name:    "on a feature file that holds no scenario",
+			corpus:  fstest.MapFS{"behaviours/empty.feature": {Data: []byte("Feature: nothing\n")}},
+			filter:  "",
+			excused: "",
+		},
+		{
+			name:    "on a corpus whose every scenario is excused",
+			corpus:  fstest.MapFS{"behaviours/sums.feature": {Data: []byte(exempt)}},
+			filter:  "@exempt",
+			excused: "@exempt",
+		},
+	}
+	for _, empty := range cases {
+		t.Run(empty.name, func(t *testing.T) {
+			t.Parallel()
+			suite := sumSuite()
+			suite.Features, suite.FilteredTag, suite.ExcusedTag = empty.corpus, empty.filter, empty.excused
+			got, err := quietly(suite)
+			if !errors.Is(err, ErrNoScenario) {
+				t.Fatalf("got error %v after %d scenarios, want %v", err, got.executed, ErrNoScenario)
+			}
+			if check := Check(suite); !errors.Is(check, ErrNoScenario) {
+				t.Fatalf("the check reported %v, want %v", check, ErrNoScenario)
+			}
+		})
+	}
+}
+
 // recorder is a reporter that keeps what a run would tell its test.
 type recorder struct{ logs, fatals []string }
 

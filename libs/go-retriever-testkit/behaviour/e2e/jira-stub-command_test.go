@@ -7,188 +7,202 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"testing"
+
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
-const jiraPrefix = "jira stub listening on "
+const jiraPrefix = "jira stub listening on"
 
-// jiraMyself makes one GET of the account path of the Jira stub command, with the Basic header of the account.
-func jiraMyself(t *testing.T, client *http.Client, base string) int {
-	t.Helper()
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, base+"/rest/api/3/myself", nil)
+// jiraState is the record file of the Jira stub command, and what the calls got.
+type jiraState struct {
+	record   string
+	answered int
+	clean    int
+}
+
+// jiraMyself makes one GET of path of the Jira stub command, with the Basic header of the account.
+func jiraMyself(client *http.Client, base, path string) (int, error) {
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, base+path, nil)
 	if err != nil {
-		t.Fatalf("build the request: %v", err)
+		return 0, fmt.Errorf("build the request: %w", err)
 	}
 	req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(jiraEmail+":"+jiraToken)))
 	resp, err := client.Do(req)
 	if err != nil {
-		t.Fatalf("call the stub: %v", err)
+		return 0, fmt.Errorf("call the stub: %w", err)
 	}
-	defer closeReply(t, resp)
-	return resp.StatusCode
+	_, err = readReply(resp)
+	return resp.StatusCode, err
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub-command.feature: The command refuses to start without a certificate file path
-func TestJiraCommandRefusesToStartWithoutCAFile(t *testing.T) {
-	t.Parallel()
+// jiraCommand builds the Jira stub command.
+func (w *world) jiraCommand() error { return w.build("jirastubcmd") }
 
-	bin := commandBinary(t, "jirastubcmd")
-	res := runCommand(t, nil, bin, "-email", jiraEmail, "-token", jiraToken)
-	if res.code != 1 || !strings.Contains(res.stderr, "the -ca-file flag is required") {
-		t.Fatalf("status %d and stderr %q; want 1 with the -ca-file message", res.code, res.stderr)
-	}
-	if strings.Contains(res.stdout, "listening on") {
-		t.Fatalf("the command listened: %q", res.stdout)
-	}
+// jiraServingArgs are the flags of a run that has its CA file and the synthetic credentials.
+func jiraServingArgs(authority string) []string {
+	return []string{"-ca-file", authority, "-email", jiraEmail, "-token", jiraToken}
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub-command.feature: The command refuses to start with no account, no token, and no config file
-func TestJiraCommandRefusesToStartWithNoAccountTokenOrConfig(t *testing.T) {
-	t.Parallel()
-
-	bin := commandBinary(t, "jirastubcmd")
-	ca := filepath.Join(t.TempDir(), "ca.pem")
-	res := runCommand(t, nil, bin, "-ca-file", ca)
-	if res.code != 1 || !strings.Contains(res.stderr, "the -email and -token flags are required, or a -config file") {
-		t.Fatalf("status %d and stderr %q; want 1 with the credentials message", res.code, res.stderr)
-	}
-	if strings.Contains(res.stdout, "listening on") {
-		t.Fatalf("the command listened: %q", res.stdout)
-	}
+// registerJiraCommandSteps binds the steps of the Jira stub command.
+func (w *world) registerJiraCommandSteps(bind *bddsuite.Binder) {
+	w.registerJiraCommandGivens(bind)
+	bind.When(`^the command starts and the client calls the path "([^"]*)" with the account and the token$`, w.jiraStartsAndCalls)
+	bind.When(`^the client calls the path "([^"]*)" with the account and the token$`, w.jiraCallsAndStops)
+	bind.When(`^the command runs both times$`, w.jiraRunsBothTimes)
+	bind.Then(`^the command exits with status (\d+) and prints the diagnostic on the error output$`, w.printsTheDiagnostic)
+	bind.Then(`^the stub answers the call with the status (\d+)$`, w.jiraAnswersTheCall)
+	bind.Then(`^the record file holds one JSON line for the request and the line does not hold the token$`, w.jiraRecordHoldsOneLine)
+	bind.Then(`^the clean run exits with status (\d+) and the failed run prints its error and exits with status (\d+)$`, w.jiraCleanAndFailed)
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub-command.feature: The command reports a flag it does not know on its diagnostic output
-func TestJiraCommandReportsUnknownFlagOnDiagnosticOutput(t *testing.T) {
-	t.Parallel()
-
-	bin := commandBinary(t, "jirastubcmd")
-	res := runCommand(t, nil, bin, "-no-such-flag")
-	if res.code != 1 || !strings.Contains(res.stderr, "-no-such-flag") {
-		t.Fatalf("status %d and stderr %q; want 1 with the flag named", res.code, res.stderr)
-	}
+func (w *world) registerJiraCommandGivens(bind *bddsuite.Binder) {
+	bind.Given(`^the Jira stub command with the account and the token but no -ca-file flag$`, func() error {
+		err := w.jiraCommand()
+		w.command.args = []string{"-email", jiraEmail, "-token", jiraToken}
+		return err
+	})
+	bind.Given(`^the Jira stub command with the -ca-file flag and no account, token, or config file$`, func() error {
+		err := w.jiraCommand()
+		w.command.args = []string{"-ca-file", w.command.authority}
+		return err
+	})
+	bind.Given(`^the Jira stub command with the flag "([^"]*)"$`, func(flag string) error {
+		w.command.args, w.command.flag = []string{flag}, flag
+		return w.jiraCommand()
+	})
+	bind.Given(`^the Jira stub command with the -ca-file flag and a config file that holds the account and the token$`, w.jiraConfigAccount)
+	bind.Given(`^the Jira stub command with a config file that "([^"]*)"$`, w.jiraBadConfig)
+	bind.Given(`^the Jira stub command with the -record flag and the account and the token$`, func() error {
+		err := w.jiraCommand()
+		w.jira.record = filepath.Join(w.command.dir, "record.jsonl")
+		w.command.args = append(jiraServingArgs(w.command.authority), "-record", w.jira.record)
+		return err
+	})
+	bind.Given(`^the Jira stub command with the -ca-file flag and the account and the token$`, w.jiraServing)
+	bind.Given(`^the Jira stub command with a clean run and then with a certificate file that cannot be written$`, w.jiraServing)
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub-command.feature: A config file supplies the account and the token in place of the flags
-func TestJiraConfigFileSuppliesAccountAndToken(t *testing.T) {
-	t.Parallel()
+// jiraServing prepares a run of the Jira stub command that serves.
+func (w *world) jiraServing() error {
+	err := w.jiraCommand()
+	w.command.args = jiraServingArgs(w.command.authority)
+	return err
+}
 
-	bin := commandBinary(t, "jirastubcmd")
-	dir := t.TempDir()
-	authority := filepath.Join(dir, "ca.pem")
-	config := filepath.Join(dir, "config.json")
+func (w *world) jiraConfigAccount() error {
+	if err := w.jiraCommand(); err != nil {
+		return err
+	}
+	config := filepath.Join(w.command.dir, "config.json")
 	if err := os.WriteFile(config, []byte(`{"Email": "`+jiraEmail+`", "Token": "`+jiraToken+`"}`), 0o600); err != nil {
-		t.Fatalf("write the config file: %v", err)
+		return fmt.Errorf("write the config file: %w", err)
 	}
-	r := startCommand(t, nil, bin, "-ca-file", authority, "-config", config)
-	t.Cleanup(func() { r.stop(t) })
-	base := announcedURL(t, r.announce, jiraPrefix)
-	if status := jiraMyself(t, tlsClient(t, authority), base); status != http.StatusOK {
-		t.Fatalf("the stub answered %d, want 200", status)
-	}
+	w.command.args = []string{"-ca-file", w.command.authority, "-config", config}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub-command.feature: A config file that cannot be read or parsed is refused with its error
-func TestJiraConfigFileThatCannotBeReadOrParsedIsRefused(t *testing.T) {
-	t.Parallel()
-
-	bin := commandBinary(t, "jirastubcmd")
-	cases := []struct {
-		name    string
-		problem string
-		message string
-	}{
-		{"cannot be read", "cannot be read", "read the config file"},
-		{"is not valid JSON", "is not valid JSON", "parse the config file"},
+func (w *world) jiraBadConfig(problem string) error {
+	if err := w.jiraCommand(); err != nil {
+		return err
 	}
-	for _, item := range cases {
-		t.Run(item.name, func(t *testing.T) {
-			t.Parallel()
-
-			dir := t.TempDir()
-			authority := filepath.Join(dir, "ca.pem")
-			config := filepath.Join(dir, "config.json")
-			if item.problem == "is not valid JSON" {
-				if err := os.WriteFile(config, []byte("{not json"), 0o600); err != nil {
-					t.Fatalf("write the config file: %v", err)
-				}
-			}
-			res := runCommand(t, nil, bin, "-ca-file", authority, "-config", config)
-			if res.code != 1 || !strings.HasPrefix(res.stderr, item.message) {
-				t.Fatalf("status %d and stderr %q; want 1 with an error that starts with %q", res.code, res.stderr, item.message)
-			}
-		})
+	config := filepath.Join(w.command.dir, "config.json")
+	switch problem {
+	case "cannot be read":
+	case "is not valid JSON":
+		if err := os.WriteFile(config, []byte("{not json"), 0o600); err != nil {
+			return fmt.Errorf("write the config file: %w", err)
+		}
+	default:
+		return fmt.Errorf("no config file problem is called %q", problem)
 	}
+	w.command.args = []string{"-ca-file", w.command.authority, "-config", config}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub-command.feature: The record file holds one JSON line for each request and never the token
-func TestJiraRecordFileHoldsOneLinePerRequestAndNeverToken(t *testing.T) {
-	t.Parallel()
-
-	bin := commandBinary(t, "jirastubcmd")
-	dir := t.TempDir()
-	ca := filepath.Join(dir, "ca.pem")
-	record := filepath.Join(dir, "record.jsonl")
-	r := startCommand(t, nil, bin, "-ca-file", ca, "-email", jiraEmail, "-token", jiraToken, "-record", record)
-	base := announcedURL(t, r.announce, jiraPrefix)
-	if status := jiraMyself(t, tlsClient(t, ca), base); status != http.StatusOK {
-		t.Fatalf("the stub answered %d, want 200", status)
-	}
-	if code := r.stop(t); code != 0 {
-		t.Fatalf("the command exited %d, want 0", code)
-	}
-	data, err := os.ReadFile(record)
+// jiraStartsAndCalls starts the command and calls path of the announced address. The command stays running until the
+// scenario ends.
+func (w *world) jiraStartsAndCalls(path string) error {
+	run, err := w.start()
 	if err != nil {
-		t.Fatalf("read the record file: %v", err)
+		return err
+	}
+	base, err := announcedURL(run.announce, jiraPrefix)
+	if err != nil {
+		return err
+	}
+	client, err := tlsClient(w.command.authority)
+	if err != nil {
+		return err
+	}
+	w.jira.answered, err = jiraMyself(client, base, path)
+	return err
+}
+
+// jiraCallsAndStops calls the command and then stops it, so its record file is complete.
+func (w *world) jiraCallsAndStops(path string) error {
+	if err := w.jiraStartsAndCalls(path); err != nil {
+		return err
+	}
+	code, err := w.command.run.stop()
+	w.command.result.code = code
+	return err
+}
+
+// jiraRunsBothTimes runs the command cleanly, and then with a certificate path in a folder that is missing.
+func (w *world) jiraRunsBothTimes() error {
+	clean, err := w.start()
+	if err != nil {
+		return err
+	}
+	if w.jira.clean, err = clean.stop(); err != nil {
+		return err
+	}
+	w.command.args = jiraServingArgs(filepath.Join(w.command.dir, "missing", "ca.pem"))
+	return w.commandRuns()
+}
+
+func (w *world) printsTheDiagnostic(status int) error { return w.failedWith(status, w.command.flag) }
+
+func (w *world) jiraAnswersTheCall(status int) error {
+	if w.jira.answered != status {
+		return fmt.Errorf("the stub answered %d, want %d", w.jira.answered, status)
+	}
+	return nil
+}
+
+func (w *world) jiraRecordHoldsOneLine() error {
+	if err := w.jiraAnswersTheCall(http.StatusOK); err != nil {
+		return err
+	}
+	if err := w.exited(0); err != nil {
+		return err
+	}
+	data, err := os.ReadFile(w.jira.record)
+	if err != nil {
+		return fmt.Errorf("read the record file: %w", err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
 	if len(lines) != 1 {
-		t.Fatalf("the record holds %d lines, want one for the request", len(lines))
+		return fmt.Errorf("the record holds %d lines, want one for the request", len(lines))
 	}
 	if !json.Valid([]byte(lines[0])) {
-		t.Fatalf("the record line is not JSON: %q", lines[0])
+		return fmt.Errorf("the record line is not JSON: %q", lines[0])
 	}
 	if bytes.Contains(data, []byte(jiraToken)) {
-		t.Fatal("the record file holds the token")
+		return errors.New("the record file holds the token")
 	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub-command.feature: The command writes the certificate, then announces its address
-func TestJiraCommandWritesCertificateThenAnnouncesAddress(t *testing.T) {
-	t.Parallel()
-
-	bin := commandBinary(t, "jirastubcmd")
-	authority := filepath.Join(t.TempDir(), "ca.pem")
-	r := startCommand(t, nil, bin, "-ca-file", authority, "-email", jiraEmail, "-token", jiraToken)
-	t.Cleanup(func() { r.stop(t) })
-	base := announcedURL(t, r.announce, jiraPrefix)
-	if !strings.HasPrefix(base, "https://127.0.0.1:") {
-		t.Fatalf("the announced address %q is not a loopback TLS address", base)
+func (w *world) jiraCleanAndFailed(clean, failed int) error {
+	if w.jira.clean != clean {
+		return fmt.Errorf("the clean run exited %d, want %d", w.jira.clean, clean)
 	}
-	data, err := os.ReadFile(authority)
-	if err != nil {
-		t.Fatalf("the certificate file is not written before the announcement: %v", err)
-	}
-	if !bytes.Contains(data, []byte("BEGIN CERTIFICATE")) {
-		t.Fatal("the certificate file holds no PEM certificate")
-	}
-}
-
-// @scenario specs/libs/go-retriever-testkit/behaviours/jira-stub-command.feature: A clean run exits 0, and a failed run prints its error and exits 1
-func TestJiraCleanRunExitsZeroAndFailedRunExitsOne(t *testing.T) {
-	t.Parallel()
-
-	bin := commandBinary(t, "jirastubcmd")
-	clean := startCommand(t, nil, bin, "-ca-file", filepath.Join(t.TempDir(), "ca.pem"), "-email", jiraEmail, "-token", jiraToken)
-	if code := clean.stop(t); code != 0 {
-		t.Fatalf("the clean run exited %d, want 0", code)
-	}
-	missing := filepath.Join(t.TempDir(), "missing", "ca.pem")
-	failed := runCommand(t, nil, bin, "-ca-file", missing, "-email", jiraEmail, "-token", jiraToken)
-	if failed.code != 1 || !strings.Contains(failed.stderr, "no such file") {
-		t.Fatalf("the failed run exited %d with stderr %q; want 1 with the error", failed.code, failed.stderr)
-	}
+	return w.failedWith(failed, "no such file")
 }

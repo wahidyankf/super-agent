@@ -287,6 +287,9 @@ policies:
       - libs/go-retriever-connector-kiwi/behaviour/integration/suite_test.go
       - libs/go-retriever-runtime/behaviour/unit/suite_test.go
       - libs/go-retriever-runtime/behaviour/integration/suite_test.go
+      - libs/go-retriever-testkit/behaviour/unit/suite_test.go
+      - libs/go-retriever-testkit/behaviour/integration/suite_test.go
+      - libs/go-retriever-testkit/behaviour/e2e/suite_test.go
 
 gates:
   composition:

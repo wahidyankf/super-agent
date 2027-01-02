@@ -3,18 +3,18 @@
 package integration_test
 
 import (
-	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
-	"testing"
 	"time"
 
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
 	kiwicmd "github.com/wahidyankf/super-agent/libs/go-retriever-testkit/stubcmd/kiwi"
 )
@@ -46,90 +46,108 @@ func (l *watchedListener) Close() error {
 	return l.Listener.Close()
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub-command.feature: The command writes the certificate and then prints its listening address
-func TestKiwiCommandWritesTheCertificateAndAnnouncesALoopbackURL(t *testing.T) {
-	t.Parallel()
+// kiwiCommandState is the listener of a run whose certificate cannot be written.
+type kiwiCommandState struct {
+	watch *watchedListener
+}
 
-	authority := filepath.Join(t.TempDir(), "ca.pem")
-	commandRun := startCommandRun(t, func(stdout, stderr io.Writer, notify commandNotify) int {
-		return kiwicmd.Run([]string{"-ca-file", authority}, stdout, stderr, kiwiCommandHost(notify))
-	})
-	base, found := strings.CutPrefix(commandRun.readLine(t), "kiwi stub listening on ")
-	if !found || !strings.HasPrefix(base, "https://127.0.0.1:") {
-		t.Fatalf("the announcement is not a loopback TLS address: %q", base)
-	}
-	data, err := os.ReadFile(authority)
-	if err != nil || !bytes.Contains(data, []byte("BEGIN CERTIFICATE")) {
-		t.Fatalf("the certificate file = %v, want a PEM certificate", err)
-	}
-
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, base+kiwistub.Endpoint, strings.NewReader(`{"jsonrpc":"2.0","method":"Product.filter","params":{"query":{}},"id":1}`))
-	if err != nil {
-		t.Fatalf("build the request: %v", err)
-	}
-	req.Header.Set("Authorization", "Bearer "+kiwiKey)
-	resp, err := commandCAClient(t, authority).Do(req)
-	if err != nil {
-		t.Fatalf("the trusting client could not reach the announced address: %v", err)
-	}
-	t.Cleanup(func() { closeReply(t, resp) })
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("the stub answered %d to the synthetic key, want 200", resp.StatusCode)
-	}
-	if status := commandRun.finish(t); status != 0 {
-		t.Fatalf("status %d after the stop signal, want 0", status)
+// kiwiCommand prepares the Kiwi command with the certificate path and the host.
+func (w *world) kiwiCommand(authority string, host func(commandNotify) kiwicmd.Host) {
+	w.command.authority = authority
+	w.command.body = func(stdout, stderr io.Writer, notify commandNotify) int {
+		return kiwicmd.Run([]string{"-ca-file", authority}, stdout, stderr, host(notify))
 	}
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub-command.feature: A failure after start stops the stub and prints to standard error
-func TestKiwiCommandFailureAfterStartReleasesThePortAndPrintsTheError(t *testing.T) {
-	t.Parallel()
+// probeKiwi posts one filter call with the synthetic key to the serving stub, through a client that trusts only the
+// certificate that the command wrote.
+func (w *world) probeKiwi(base string) (int, error) {
+	client, err := commandCAClient(w.command.authority)
+	if err != nil {
+		return 0, err
+	}
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, base+kiwistub.Endpoint,
+		strings.NewReader(`{"jsonrpc":"2.0","method":"Product.filter","params":{"query":{}},"id":1}`))
+	if err != nil {
+		return 0, fmt.Errorf("build the request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+kiwiKey)
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	return resp.StatusCode, drain(resp)
+}
 
+// registerKiwiCommandSteps binds the steps of the Kiwi stub command.
+func (w *world) registerKiwiCommandSteps(bind *bddsuite.Binder) {
+	bind.Given(`^the Kiwi stub command with the -ca-file flag and the key set$`, func() {
+		w.kiwiCommand(filepath.Join(w.t.TempDir(), "ca.pem"), kiwiCommandHost)
+		w.command.probe = w.probeKiwi
+	})
+	bind.Given(`^the Kiwi stub command whose certificate file cannot be written$`, w.kiwiCannotWrite)
+	bind.Given(`^the Kiwi stub command with the -ca-file flag and the key set that runs until its stop signal$`, func() {
+		w.kiwiCommand(filepath.Join(w.t.TempDir(), "ca.pem"), kiwiCommandHost)
+	})
+	bind.When(`^the command runs and the stop signal arrives$`, w.kiwiRunsUntilStopped)
+	bind.Then(`^the stub is stopped, the command exits with status (\d+), and the failure is printed on standard error$`, w.stopsAndPrintsTheFailure)
+	bind.Then(`^the command exits with status (\d+)$`, w.exitsCleanly)
+}
+
+// kiwiCannotWrite prepares the command with a certificate path in a folder that is missing, and a watched listener.
+func (w *world) kiwiCannotWrite() {
 	watch := &watchedListener{closed: make(chan struct{})}
-	host := kiwiCommandHost(stopAtOnceNotify)
-	host.Listen = func(network, address string) (net.Listener, error) {
-		l, err := (&net.ListenConfig{}).Listen(context.Background(), network, address)
-		if err != nil {
-			return nil, err
+	w.kiwi.command.watch = watch
+	w.kiwiCommand(filepath.Join(w.t.TempDir(), "missing", "ca.pem"), func(notify commandNotify) kiwicmd.Host {
+		host := kiwiCommandHost(notify)
+		host.Listen = func(network, address string) (net.Listener, error) {
+			l, err := (&net.ListenConfig{}).Listen(context.Background(), network, address)
+			if err != nil {
+				return nil, err
+			}
+			watch.Listener = l
+			return watch, nil
 		}
-		watch.Listener = l
-		return watch, nil
-	}
-	var out bytes.Buffer
-	var errOut bytes.Buffer
-	missing := filepath.Join(t.TempDir(), "missing", "ca.pem")
+		return host
+	})
+}
 
-	status := kiwicmd.Run([]string{"-ca-file", missing}, &out, &errOut, host)
+// kiwiRunsUntilStopped starts the command, reads its announcement, and sends its stop signal.
+func (w *world) kiwiRunsUntilStopped() error {
+	run, err := w.startRun()
+	if err != nil {
+		return err
+	}
+	if w.command.announced, err = run.readLine(); err != nil {
+		return err
+	}
+	w.command.status, err = run.finish()
+	return err
+}
 
-	if status != 1 || !strings.Contains(errOut.String(), "no such file") {
-		t.Fatalf("status %d and stderr %q, want 1 with the write error", status, errOut.String())
+func (w *world) stopsAndPrintsTheFailure(status int) error {
+	if w.command.status != status || !strings.Contains(w.command.stderr, "no such file") {
+		return fmt.Errorf("status %d and stderr %q, want %d with the write error", w.command.status, w.command.stderr, status)
 	}
-	if out.Len() != 0 {
-		t.Fatalf("the command announced %q before the failure", out.String())
+	if w.command.stdout != "" {
+		return fmt.Errorf("the command announced %q before the failure", w.command.stdout)
 	}
+	watch := w.kiwi.command.watch
 	select {
 	case <-watch.closed:
 	case <-time.After(commandWait):
-		t.Fatalf("the listener was not released within %v", commandWait)
+		return fmt.Errorf("the listener was not released within %v", commandWait)
 	}
 	if conn, err := (&net.Dialer{}).DialContext(context.Background(), "tcp", watch.Addr().String()); err == nil {
-		_ = conn.Close() //nolint:errcheck // the test fails on the next line either way
-		t.Fatal("the port still accepts connections after the failed run")
+		_ = conn.Close() //nolint:errcheck // the step fails on the next line either way
+		return errors.New("the port still accepts connections after the failed run")
 	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-testkit/behaviours/kiwi-stub-command.feature: A clean run exits with status 0
-func TestKiwiCleanRunExitsWithStatusZeroOnItsStopSignalOverRealSocket(t *testing.T) {
-	t.Parallel()
-
-	ca := filepath.Join(t.TempDir(), "ca.pem")
-	commandRun := startCommandRun(t, func(stdout, stderr io.Writer, notify commandNotify) int {
-		return kiwicmd.Run([]string{"-ca-file", ca}, stdout, stderr, kiwiCommandHost(notify))
-	})
-	if line := commandRun.readLine(t); !strings.HasPrefix(line, "kiwi stub listening on https://127.0.0.1:") {
-		t.Fatalf("the announcement = %q", line)
+func (w *world) exitsCleanly(status int) error {
+	if !strings.HasPrefix(w.command.announced, "kiwi stub listening on https://127.0.0.1:") {
+		return fmt.Errorf("the announcement = %q", w.command.announced)
 	}
-	if status := commandRun.finish(t); status != 0 {
-		t.Fatalf("status %d after the stop signal, want 0", status)
-	}
+	return w.exited(status)
 }
