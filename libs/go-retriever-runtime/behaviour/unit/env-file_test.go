@@ -2,13 +2,14 @@ package unit_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"strings"
-	"testing"
 	"testing/fstest"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
 )
@@ -27,289 +28,251 @@ func (o openLog) Open(name string) (fs.File, error) {
 	return o.FS.Open(name)
 }
 
-// credentials returns the env-file reader over the process variables and the env file content given. The env file is
-// named .env.local in the working directory /work. Empty content leaves the file absent.
-func credentials(t *testing.T, process map[string]string, file string) *envfile.Credentials {
-	t.Helper()
-	folder := fstest.MapFS{}
-	if file != "" {
-		folder = fileSet(map[string]string{".env.local": file})
-	}
-	c, err := envfile.NewWithFiles("/work/.env.local", lookup(process), envfile.Files{FS: folder, SameFile: sameByName})
-	if err != nil {
-		t.Fatalf("NewWithFiles: %v", err)
-	}
-	return c
+// envCase is the process and the env file that a scenario prepared, and what the reader gave back. The env file is
+// named .env.local in the working directory /work.
+type envCase struct {
+	process map[string]string
+	folder  fstest.MapFS
+	// neverRead asks that a scenario opens the env file at no time.
+	neverRead bool
+
+	// The variable that the Given names, the value that it gave it, and the line that it made wrong.
+	variable, value, line string
+
+	opened, reads []string
+	key           domain.ApiKey
+	identity      domain.Identity
+	texts         []string
 }
 
-// outlineKeyRef returns the reference to the credential variable EXAMPLE_OUTLINE_API_KEY.
-func outlineKeyRef(t *testing.T) domain.CredentialRef {
-	t.Helper()
-	ref, err := domain.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
-	if err != nil {
-		t.Fatalf("NewCredentialRef(EXAMPLE_OUTLINE_API_KEY): %v", err)
-	}
-	return ref
+// newEnvCase returns a process with no variable and no env file.
+func newEnvCase() envCase {
+	return envCase{process: map[string]string{}, folder: fstest.MapFS{}}
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/env-file.feature: The process value wins and the env file is not read
-func TestTheProcessValueWinsAndTheEnvFileIsNotRead(t *testing.T) {
-	t.Parallel()
+// write puts content in the env file.
+func (e *envCase) write(content string) {
+	e.folder = fileSet(map[string]string{".env.local": content})
+}
 
-	var opened []string
-	folder := openLog{FS: fileSet(map[string]string{".env.local": "EXAMPLE_OUTLINE_API_KEY=EXAMPLE-FILE-KEY\n"}), opened: &opened}
-	c, err := envfile.NewWithFiles("/work/.env.local", lookup(map[string]string{"EXAMPLE_OUTLINE_API_KEY": "EXAMPLE-PROCESS-KEY"}),
+// reader returns the env-file reader of the prepared process, which records each variable it reads.
+func (e *envCase) reader() (*envfile.Credentials, error) {
+	var folder fs.FS = e.folder
+	if e.neverRead {
+		// The wrapper hides the link check of the folder, so only a scenario without a link uses it.
+		folder = openLog{FS: e.folder, opened: &e.opened}
+	}
+	return envfile.NewWithFiles("/work/.env.local", countingLookup(e.process, &e.reads),
 		envfile.Files{FS: folder, SameFile: sameByName})
-	if err != nil {
-		t.Fatalf("NewWithFiles: %v", err)
-	}
-	key, err := c.APIKey(outlineKeyRef(t))
-	if err != nil {
-		t.Fatalf("APIKey error = %v", err)
-	}
-	if key.Reveal() != "EXAMPLE-PROCESS-KEY" {
-		t.Fatalf("key = %q, want the process value", key.Reveal())
-	}
-	if len(opened) != 0 {
-		t.Fatalf("env file opened %v, want it never read", opened)
-	}
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/env-file.feature: The env file value is read when the process has none
-func TestTheEnvFileValueIsReadWhenTheProcessHasNone(t *testing.T) {
-	t.Parallel()
-
-	c := credentials(t, nil, "EXAMPLE_OUTLINE_API_KEY=EXAMPLE-FILE-KEY\n")
-	key, err := c.APIKey(outlineKeyRef(t))
-	if err != nil {
-		t.Fatalf("APIKey error = %v", err)
-	}
-	if key.Reveal() != "EXAMPLE-FILE-KEY" {
-		t.Fatalf("key = %q, want the env file value", key.Reveal())
-	}
+func (w *world) registerEnvFileSteps(bind *bddsuite.Binder) {
+	w.registerEnvValueGivens(bind)
+	w.registerEnvFileGivens(bind)
+	w.registerEnvWhens(bind)
+	w.registerEnvKeyThens(bind)
+	w.registerEnvIdentityThens(bind)
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/env-file.feature: An empty process value counts as missing, so the file value is read
-func TestAnEmptyProcessValueCountsAsMissingSoTheFileValueIsRead(t *testing.T) {
-	t.Parallel()
-
-	c := credentials(t, map[string]string{"EXAMPLE_OUTLINE_API_KEY": ""}, "EXAMPLE_OUTLINE_API_KEY=EXAMPLE-FILE-KEY\n")
-	key, err := c.APIKey(outlineKeyRef(t))
-	if err != nil {
-		t.Fatalf("APIKey error = %v", err)
-	}
-	if key.Reveal() != "EXAMPLE-FILE-KEY" {
-		t.Fatalf("key = %q, want the env file value", key.Reveal())
-	}
+func (w *world) registerEnvValueGivens(bind *bddsuite.Binder) {
+	bind.Given(`^the variable "([^"]*)" set to "([^"]*)" in the process and to "([^"]*)" in the env file$`,
+		w.setInBothPlaces)
+	bind.Given(`^the variable "([^"]*)" set to "([^"]*)" in the env file and not set in the process$`, w.setInTheFile)
+	bind.Given(`^the variable "([^"]*)" that is set to "([^"]*)" in the env file and not set in the process$`,
+		w.setInTheFile)
+	bind.Given(`^the variable "([^"]*)" set to "([^"]*)" in the env file$`, w.setInTheFile)
+	bind.Given(`^no env file and the variable "([^"]*)" not set in the process$`, func(variable string) {
+		w.env.variable = variable
+	})
+	bind.Given(`^the zero credential reference$`, func() { w.env.variable = "" })
+	bind.Given(`^a key and an account address read from the environment with the values "([^"]*)" and "([^"]*)"$`,
+		w.readFromTheEnvironment)
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/env-file.feature: A key missing from both places names its variable in the error
-func TestAKeyMissingFromBothPlacesNamesItsVariableInTheError(t *testing.T) {
-	t.Parallel()
-
-	c := credentials(t, nil, "EXAMPLE_OUTLINE_API_KEY=\n")
-	key, err := c.APIKey(outlineKeyRef(t))
-	wantError(t, err, "EXAMPLE_OUTLINE_API_KEY is not set")
-	if key.Reveal() != "" {
-		t.Fatalf("key = %q, want no key", key.Reveal())
-	}
+func (w *world) registerEnvFileGivens(bind *bddsuite.Binder) {
+	bind.Given(`^an env file with the line "(.*)"$`, func(line string) { w.env.write(line + "\n") })
+	bind.Given(`^an env file with the lines "([^"]*)" and "([^"]*)"$`, func(first, second string) {
+		w.env.write(first + "\n" + second + "\n")
+	})
+	bind.Given(`^an env file whose line 2 "([^"]*)"$`, w.secondLineThat)
+	bind.Given(`^an env file path that is a "([^"]*)"$`, func(kind string) error {
+		mode, err := modeOf(kind)
+		if err != nil {
+			return err
+		}
+		w.env.folder = fstest.MapFS{".env.local": &fstest.MapFile{Mode: mode}}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/env-file.feature: A key whose env file is absent is a missing key
-func TestAKeyWhoseEnvFileIsAbsentIsAMissingKey(t *testing.T) {
-	t.Parallel()
-
-	c := credentials(t, nil, "")
-	_, err := c.APIKey(outlineKeyRef(t))
-	wantError(t, err, "EXAMPLE_OUTLINE_API_KEY is not set")
+func (w *world) registerEnvWhens(bind *bddsuite.Binder) {
+	bind.When(`^the caller reads the key of the variable$`, func() error { return w.readKeyOf(w.env.variable) })
+	bind.When(`^the caller reads the key of the variable "([^"]*)"$`, w.readKeyOf)
+	bind.When(`^the caller reads the key of the reference$`, func() error {
+		reader, err := w.env.reader()
+		if err != nil {
+			return fmt.Errorf("make the reader: %w", err)
+		}
+		var zero domain.CredentialRef
+		w.env.key, w.err = reader.APIKey(zero)
+		return nil
+	})
+	bind.When(`^the caller reads the identity of the variable$`, w.readIdentity)
+	bind.When(`^the caller formats the key and the address with the standard formats$`, w.formatBoth)
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/env-file.feature: The zero credential reference is refused before any read
-func TestTheZeroCredentialReferenceIsRefusedBeforeAnyRead(t *testing.T) {
-	t.Parallel()
-
-	var reads []string
-	c, err := envfile.NewWithFiles("/work/.env.local", countingLookup(nil, &reads), envfile.Files{FS: fstest.MapFS{}, SameFile: sameByName})
-	if err != nil {
-		t.Fatalf("NewWithFiles: %v", err)
-	}
-	var zero domain.CredentialRef
-	if _, err := c.APIKey(zero); err == nil {
-		t.Fatalf("APIKey(zero) error = nil, want a refusal")
-	}
-	if len(reads) != 0 {
-		t.Fatalf("the environment was read for %v, want no read", reads)
-	}
+func (w *world) registerEnvKeyThens(bind *bddsuite.Binder) {
+	bind.Then(`^the key is "([^"]*)"$`, w.keyIs)
+	bind.Then(`^the call returns the error "([^"]*)" and no key$`, func(message string) error {
+		if w.env.key.Reveal() != "" {
+			return fmt.Errorf("key = %q, want no key", w.env.key.Reveal())
+		}
+		return exactly(w.err, message)
+	})
+	bind.Then(`^the call returns an error and no read of the environment is made$`, func() error {
+		if w.err == nil {
+			return errors.New("error = nil, want a refusal")
+		}
+		if len(w.env.reads) != 0 {
+			return fmt.Errorf("the environment was read for %v, want no read", w.env.reads)
+		}
+		return nil
+	})
+	bind.Then(`^the call returns the error "([^"]*)" and the line text is not in the error$`, func(message string) error {
+		if err := exactly(w.err, message); err != nil {
+			return err
+		}
+		return omits(w.err, w.env.line)
+	})
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/env-file.feature: A value in the env file is read with its quotes and comments taken off
-func TestAValueInTheEnvFileIsReadWithItsQuotesAndCommentsTakenOff(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		line  string
-		value string
-	}{
-		{"EXAMPLE_OUTLINE_API_KEY=EXAMPLE-KEY", "EXAMPLE-KEY"},
-		{"export EXAMPLE_OUTLINE_API_KEY=EXAMPLE-KEY", "EXAMPLE-KEY"},
-		{`EXAMPLE_OUTLINE_API_KEY="EXAMPLE KEY"`, "EXAMPLE KEY"},
-		{"EXAMPLE_OUTLINE_API_KEY=EXAMPLE-KEY # a comment", "EXAMPLE-KEY"},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.line, func(t *testing.T) {
-			t.Parallel()
-
-			c := credentials(t, nil, testCase.line+"\n")
-			key, err := c.APIKey(outlineKeyRef(t))
-			if err != nil {
-				t.Fatalf("APIKey error = %v", err)
-			}
-			if key.Reveal() != testCase.value {
-				t.Fatalf("key = %q, want %q", key.Reveal(), testCase.value)
-			}
-		})
-	}
+func (w *world) registerEnvIdentityThens(bind *bddsuite.Binder) {
+	bind.Then(`^the identity is built$`, func() error {
+		if err := w.succeeded(); err != nil {
+			return err
+		}
+		if w.env.value == "" || w.env.identity.Reveal() != w.env.value {
+			return fmt.Errorf("identity = %q, want the address from the env file", w.env.identity.Reveal())
+		}
+		return nil
+	})
+	bind.Then(`^the call returns the error "([^"]*)" and the address is not in the error$`, func(message string) error {
+		if err := exactly(w.err, message); err != nil {
+			return err
+		}
+		return omits(w.err, w.env.value)
+	})
+	bind.Then(`^neither value appears in any formatted text$`, w.showsNoValue)
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/env-file.feature: A repeated variable in the env file takes its last value
-func TestARepeatedVariableInTheEnvFileTakesItsLastValue(t *testing.T) {
-	t.Parallel()
-
-	c := credentials(t, nil, "EXAMPLE_OUTLINE_API_KEY=FIRST\nEXAMPLE_OUTLINE_API_KEY=LAST\n")
-	key, err := c.APIKey(outlineKeyRef(t))
-	if err != nil {
-		t.Fatalf("APIKey error = %v", err)
-	}
-	if key.Reveal() != "LAST" {
-		t.Fatalf("key = %q, want LAST", key.Reveal())
-	}
+func (w *world) setInBothPlaces(variable, process, file string) {
+	w.env.variable = variable
+	w.env.process[variable] = process
+	w.env.neverRead = process != ""
+	w.env.write(variable + "=" + file + "\n")
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/env-file.feature: A malformed env file line is refused and the error gives its number
-func TestAMalformedEnvFileLineIsRefusedAndTheErrorGivesItsNumber(t *testing.T) {
-	t.Parallel()
+func (w *world) setInTheFile(variable, value string) {
+	w.env.variable = variable
+	w.env.value = value
+	w.env.write(variable + "=" + value + "\n")
+}
 
+func (w *world) secondLineThat(problem string) error {
 	const secretLine = "EXAMPLE-SECRET-VALUE"
-	cases := []struct {
-		name   string
-		line   string
-		reason string
-	}{
-		{"has no equals sign", secretLine, "expected NAME=VALUE"},
-		{"has an unclosed quote", `EXAMPLE_OUTLINE_API_KEY="` + secretLine, "unclosed quote"},
-		{"has text after a closing quote", `EXAMPLE_OUTLINE_API_KEY="a" ` + secretLine, "text after a closing quote"},
+	lines := map[string]string{
+		"has no equals sign":             secretLine,
+		"has an unclosed quote":          `EXAMPLE_OUTLINE_API_KEY="` + secretLine,
+		"has text after a closing quote": `EXAMPLE_OUTLINE_API_KEY="a" ` + secretLine,
 	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			c := credentials(t, nil, "EXAMPLE_OUTLINE_API_KEY=FIRST\n"+testCase.line+"\n")
-			_, err := c.APIKey(outlineKeyRef(t))
-			wantError(t, err, "env file line 2: "+testCase.reason)
-			if strings.Contains(err.Error(), testCase.line) {
-				t.Fatalf("error %q holds the line text", err.Error())
-			}
-		})
+	line, known := lines[problem]
+	if !known {
+		return fmt.Errorf("unknown problem %q", problem)
 	}
+	w.env.line = line
+	w.env.write("EXAMPLE_OUTLINE_API_KEY=FIRST\n" + line + "\n")
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/env-file.feature: An env file that is a symbolic link or a folder is refused
-func TestAnEnvFileThatIsASymbolicLinkOrAFolderIsRefused(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name string
-		mode fs.FileMode
-	}{
-		{"symbolic link", fs.ModeSymlink},
-		{"folder", fs.ModeDir},
+func (w *world) readFromTheEnvironment(key, address string) error {
+	w.env.process["EXAMPLE_OUTLINE_API_KEY"] = key
+	w.env.process["EXAMPLE_JIRA_EMAIL"] = address
+	w.env.variable = "EXAMPLE_JIRA_EMAIL"
+	if err := w.readKeyOf("EXAMPLE_OUTLINE_API_KEY"); err != nil {
+		return err
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			folder := fstest.MapFS{".env.local": &fstest.MapFile{Mode: tc.mode}}
-			c, err := envfile.NewWithFiles("/work/.env.local", lookup(nil), envfile.Files{FS: folder, SameFile: sameByName})
-			if err != nil {
-				t.Fatalf("NewWithFiles: %v", err)
-			}
-			key, err := c.APIKey(outlineKeyRef(t))
-			wantError(t, err, "env file on this machine must be a regular file, not a symlink or a folder")
-			if key.Reveal() != "" {
-				t.Fatalf("key = %q, want no key", key.Reveal())
-			}
-		})
+	if err := w.succeeded(); err != nil {
+		return err
 	}
+	if err := w.readIdentity(); err != nil {
+		return err
+	}
+	return w.succeeded()
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/env-file.feature: An account address held in the env file is read when the process has none
-func TestAnAccountAddressHeldInTheEnvFileIsReadWhenTheProcessHasNone(t *testing.T) {
-	t.Parallel()
-
-	c := credentials(t, nil, "EXAMPLE_JIRA_EMAIL=name@example.test\n")
-	ref, err := domain.NewIdentityRef("EXAMPLE_JIRA_EMAIL")
+func (w *world) readKeyOf(variable string) error {
+	ref, err := domain.NewCredentialRef(variable)
 	if err != nil {
-		t.Fatalf("NewIdentityRef: %v", err)
+		return fmt.Errorf("make the credential reference: %w", err)
 	}
-	identity, err := c.Identity(ref)
+	reader, err := w.env.reader()
 	if err != nil {
-		t.Fatalf("Identity error = %v, want the built identity", err)
+		return fmt.Errorf("make the reader: %w", err)
 	}
-	if identity.Reveal() != "name@example.test" {
-		t.Fatalf("identity = %q, want the address from the env file", identity.Reveal())
-	}
+	w.env.key, w.err = reader.APIKey(ref)
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/env-file.feature: A malformed account address is refused, naming the variable only
-func TestAMalformedAccountAddressIsRefusedNamingTheVariableOnly(t *testing.T) {
-	t.Parallel()
-
-	c := credentials(t, nil, "EXAMPLE_JIRA_EMAIL=EXAMPLE-NOT-AN-ADDRESS\n")
-	ref, err := domain.NewIdentityRef("EXAMPLE_JIRA_EMAIL")
+func (w *world) readIdentity() error {
+	ref, err := domain.NewIdentityRef(w.env.variable)
 	if err != nil {
-		t.Fatalf("NewIdentityRef: %v", err)
+		return fmt.Errorf("make the identity reference: %w", err)
 	}
-	_, err = c.Identity(ref)
-	wantError(t, err, "EXAMPLE_JIRA_EMAIL is not a valid e-mail address")
-	if strings.Contains(err.Error(), "EXAMPLE-NOT-AN-ADDRESS") {
-		t.Fatalf("error %q holds the address", err.Error())
+	reader, err := w.env.reader()
+	if err != nil {
+		return fmt.Errorf("make the reader: %w", err)
 	}
+	w.env.identity, w.err = reader.Identity(ref)
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/env-file.feature: A key or account address shows as redacted in every format
-func TestAKeyOrAccountAddressShowsAsRedactedInEveryFormat(t *testing.T) {
-	t.Parallel()
-
-	creds := credentials(t, map[string]string{
-		"EXAMPLE_OUTLINE_API_KEY": "EXAMPLE-KEY",
-		"EXAMPLE_JIRA_EMAIL":      "name@example.test",
-	}, "")
-	key, err := creds.APIKey(outlineKeyRef(t))
-	if err != nil {
-		t.Fatalf("APIKey error = %v", err)
-	}
-	ref, err := domain.NewIdentityRef("EXAMPLE_JIRA_EMAIL")
-	if err != nil {
-		t.Fatalf("NewIdentityRef: %v", err)
-	}
-	identity, err := creds.Identity(ref)
-	if err != nil {
-		t.Fatalf("Identity error = %v", err)
-	}
+func (w *world) formatBoth() error {
+	key, identity := w.env.key, w.env.identity
 	encoded, err := json.Marshal(map[string]any{"key": key, "identity": identity})
 	if err != nil {
-		t.Fatalf("json.Marshal error = %v", err)
+		return fmt.Errorf("encode the key and the address: %w", err)
 	}
-	texts := []string{
+	w.env.texts = []string{
 		fmt.Sprintf("%v %s %+v %#v", key, key, key, key),
 		fmt.Sprintf("%v %s %+v %#v", identity, identity, identity, identity),
 		string(encoded),
 	}
-	for _, text := range texts {
-		for _, value := range []string{"EXAMPLE-KEY", "name@example.test"} {
+	return nil
+}
+
+func (w *world) keyIs(want string) error {
+	if err := w.succeeded(); err != nil {
+		return err
+	}
+	if w.env.key.Reveal() != want {
+		return fmt.Errorf("key = %q, want %q", w.env.key.Reveal(), want)
+	}
+	if len(w.env.opened) != 0 {
+		return fmt.Errorf("env file opened %v, want it never read", w.env.opened)
+	}
+	return nil
+}
+
+func (w *world) showsNoValue() error {
+	if len(w.env.texts) == 0 {
+		return errors.New("nothing was formatted")
+	}
+	for _, text := range w.env.texts {
+		for _, value := range w.env.process {
 			if strings.Contains(text, value) {
-				t.Fatalf("formatted text %q holds %q", text, value)
+				return fmt.Errorf("formatted text %q holds %q", text, value)
 			}
 		}
 	}
+	return nil
 }

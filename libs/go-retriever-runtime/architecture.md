@@ -55,6 +55,7 @@ flowchart TD
   of its package. It embeds the source, so it is a hermetic unit test that runs in `test:unit`. Its own fixtures
   plant each kind of violation and check that the rule catches it.
 - `apps/retriever-cli/tests/architecture` checks the layering across the modules.
+- Only the behaviour suites import the testkit, and only its `bddsuite` runner, which `depguard` lists for test files.
 - The `lint` target runs the strict `.golangci.yml` of this module at zero findings, then NilAway over the module's
   packages with the `integration` and `e2e` tags.
 - The `deps:audit` target runs govulncheck.

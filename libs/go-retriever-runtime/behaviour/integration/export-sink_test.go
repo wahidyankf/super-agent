@@ -4,105 +4,136 @@ package integration_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
-	"testing"
+
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
-// hasTempFile reports whether dir holds a temporary export file, which the sink names with the prefix .export-.
-func hasTempFile(t *testing.T, dir string) bool {
-	t.Helper()
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatalf("read the export folder: %v", err)
-	}
-	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".export-") {
-			return true
-		}
-	}
-	return false
+// sinkCase is the export that a scenario prepared, and what the write of it gave back. The paths that a feature file
+// names stand under root, a temporary folder of the scenario.
+type sinkCase struct {
+	root, dir, name string
+	data            string
+	// blocker is the regular file that keeps the export folder from being created.
+	blocker string
+	path    string
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/export-sink.feature: A write stores the file under the folder and returns its path
-func TestAWriteStoresTheFileUnderTheFolderAndReturnsItsPath(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	path, err := realSink(dir).Write(context.Background(), "doc-1.md", []byte("# Notes"))
-	if err != nil {
-		t.Fatalf("Write error = %v", err)
-	}
-	if want := filepath.Join(dir, "doc-1.md"); path != want {
-		t.Fatalf("path = %q, want %q", path, want)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil || string(data) != "# Notes" {
-		t.Fatalf("file holds %q, error %v; want the bytes", data, err)
-	}
+func (w *world) registerExportSinkSteps(bind *bddsuite.Binder) {
+	w.registerSinkGivens(bind)
+	w.registerSinkWhens(bind)
+	w.registerSinkWriteThens(bind)
+	w.registerSinkRefusalThens(bind)
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/export-sink.feature: A write creates the folder when it is missing
-func TestAWriteCreatesTheFolderWhenItIsMissing(t *testing.T) {
-	t.Parallel()
-
-	dir := filepath.Join(t.TempDir(), "new")
-	if _, err := realSink(dir).Write(context.Background(), "doc-1.md", []byte("# Notes")); err != nil {
-		t.Fatalf("Write error = %v", err)
+// nameFolder gives the export folder its path under a fresh root, and makes the folder at exists, which is named in the
+// same way.
+func (w *world) nameFolder(dir, exists string) error {
+	w.sink.root = w.tempDir()
+	w.sink.dir = filepath.Join(w.sink.root, dir)
+	if err := os.MkdirAll(filepath.Join(w.sink.root, exists), 0o750); err != nil {
+		return fmt.Errorf("make the folder %s: %w", exists, err)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "doc-1.md"))
-	if err != nil || string(data) != "# Notes" {
-		t.Fatalf("file holds %q, error %v; want the bytes in the new folder", data, err)
-	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/export-sink.feature: A write replaces an existing file and leaves no temporary file
-func TestAWriteReplacesAnExistingFileAndLeavesNoTemporaryFile(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	writeFiles(t, dir, map[string]string{"doc-1.md": "old"})
-	if _, err := realSink(dir).Write(context.Background(), "doc-1.md", []byte("new")); err != nil {
-		t.Fatalf("Write error = %v", err)
-	}
-	data, err := os.ReadFile(filepath.Join(dir, "doc-1.md"))
-	if err != nil || string(data) != "new" {
-		t.Fatalf("file holds %q, error %v; want new", data, err)
-	}
-	if hasTempFile(t, dir) {
-		t.Fatalf("a temporary file was left in the folder")
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/export-sink.feature: A file name that is not one plain .md name is refused before any folder
-func TestAFileNameThatIsNotOnePlainMdNameIsRefusedBeforeAnyFolder(t *testing.T) {
-	t.Parallel()
-
-	names := []string{"../doc.md", "sub/doc.md", "doc.txt", ".md", ".", "..", ""}
-	for _, name := range names {
-		t.Run("name "+name, func(t *testing.T) {
-			t.Parallel()
-
-			dir := filepath.Join(t.TempDir(), "exports")
-			_, err := realSink(dir).Write(context.Background(), name, []byte("x"))
-			wantError(t, err, "the export file name must be one plain name ending in .md")
-			if _, statErr := os.Stat(dir); !os.IsNotExist(statErr) {
-				t.Fatalf("the export folder was created although the name was refused")
-			}
+func (w *world) registerSinkGivens(bind *bddsuite.Binder) {
+	bind.Given(`^an export folder "([^"]*)" and the file name "([^"]*)" with the bytes "([^"]*)"$`,
+		func(dir, name, data string) error {
+			w.sink.name, w.sink.data = name, data
+			return w.nameFolder(dir, dir)
 		})
-	}
+	bind.Given(`^an export folder "([^"]*)" that does not exist and the file name "([^"]*)"$`,
+		func(dir, name string) error {
+			w.sink.name, w.sink.data = name, "# Notes"
+			return w.nameFolder(dir, filepath.Dir(dir))
+		})
+	bind.Given(`^an export folder "([^"]*)" with the file "([^"]*)" that holds "([^"]*)"$`,
+		func(dir, name, data string) error {
+			if err := w.nameFolder(dir, dir); err != nil {
+				return err
+			}
+			return writeFiles(w.sink.dir, map[string]string{name: data})
+		})
+	bind.Given(`^an export folder "([^"]*)" and the file name "([^"]*)"$`, func(dir, name string) error {
+		w.sink.name = name
+		return w.nameFolder(dir, filepath.Dir(dir))
+	})
+	bind.Given(`^an export folder that cannot be created$`, func() error {
+		blocker, err := w.blockingFile()
+		if err != nil {
+			return err
+		}
+		w.sink.blocker, w.sink.dir = blocker, filepath.Join(blocker, "exports")
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/export-sink.feature: A folder that cannot be created returns the folder error
-func TestAFolderThatCannotBeCreatedReturnsTheFolderError(t *testing.T) {
-	t.Parallel()
+func (w *world) registerSinkWhens(bind *bddsuite.Binder) {
+	bind.When(`^the caller writes the export$`, func(ctx context.Context) { w.writeExport(ctx) })
+	bind.When(`^the caller writes the export of "([^"]*)"$`, func(ctx context.Context, name string) {
+		w.sink.name = name
+		w.writeExport(ctx)
+	})
+	bind.When(`^the caller writes the export of "([^"]*)" with the bytes "([^"]*)"$`,
+		func(ctx context.Context, name, data string) {
+			w.sink.name, w.sink.data = name, data
+			w.writeExport(ctx)
+		})
+}
 
-	// A regular file where the export folder should be makes the folder impossible to create on the real disk.
-	blocker := filepath.Join(t.TempDir(), "blocker")
-	writeFiles(t, filepath.Dir(blocker), map[string]string{"blocker": "not a folder"})
-	_, err := realSink(filepath.Join(blocker, "exports")).Write(context.Background(), "doc-1.md", []byte("x"))
-	if err == nil || !strings.HasPrefix(err.Error(), "creating the export folder") {
-		t.Fatalf("error = %v, want the folder error", err)
-	}
+func (w *world) registerSinkWriteThens(bind *bddsuite.Binder) {
+	bind.Then(`^the file "([^"]*)" holds the bytes "([^"]*)" and the path "([^"]*)" is returned$`,
+		func(file, data, returned string) error {
+			if err := w.succeeded(); err != nil {
+				return err
+			}
+			if want := filepath.Join(w.sink.root, returned); w.sink.path != want {
+				return fmt.Errorf("path = %q, want %q", w.sink.path, want)
+			}
+			return fileHolds(filepath.Join(w.sink.root, file), data)
+		})
+	bind.Then(`^the folder is created and the file holds the bytes$`, func() error {
+		if err := w.succeeded(); err != nil {
+			return err
+		}
+		return fileHolds(filepath.Join(w.sink.dir, w.sink.name), w.sink.data)
+	})
+	bind.Then(`^the file "([^"]*)" holds "([^"]*)" and no temporary file is left in the folder$`,
+		func(name, data string) error {
+			if err := w.succeeded(); err != nil {
+				return err
+			}
+			if err := fileHolds(filepath.Join(w.sink.dir, name), data); err != nil {
+				return err
+			}
+			return noTempFile(w.sink.dir)
+		})
+}
+
+func (w *world) registerSinkRefusalThens(bind *bddsuite.Binder) {
+	bind.Then(`^the call returns the error "([^"]*)" and nothing is written$`, func(message string) error {
+		// The export folder did not exist, and a refused name must not create it.
+		if err := absent(w.sink.dir); err != nil {
+			return err
+		}
+		return exactly(w.err, message)
+	})
+	bind.Then(`^the call returns an error that starts with "([^"]*)" and nothing is written$`, func(start string) error {
+		if w.err == nil || !strings.HasPrefix(w.err.Error(), start) {
+			return fmt.Errorf("error = %w, want one that starts with %q", w.err, start)
+		}
+		info, err := os.Lstat(w.sink.blocker)
+		if err != nil || !info.Mode().IsRegular() {
+			return fmt.Errorf("the file in the way of the folder changed: %w", err)
+		}
+		return fileHolds(w.sink.blocker, "not a folder")
+	})
+}
+
+func (w *world) writeExport(ctx context.Context) {
+	w.sink.path, w.err = realSink(w.sink.dir).Write(ctx, w.sink.name, []byte(w.sink.data))
 }

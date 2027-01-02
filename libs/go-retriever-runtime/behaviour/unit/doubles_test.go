@@ -2,9 +2,9 @@ package unit_test
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"strings"
-	"testing"
 	"testing/fstest"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
@@ -49,82 +49,64 @@ func credentialFor(id string) string {
 }
 
 // outlineSource returns an outline source with the ID and tags given.
-func outlineSource(t *testing.T, id string, tags ...string) domain.Source {
-	t.Helper()
-	return source(t, id, domain.KindOutline, credentialFor(id), tags...)
+func outlineSource(id string, tags ...string) (domain.Source, error) {
+	return source(id, domain.KindOutline, credentialFor(id), tags...)
 }
 
 // kiwiSource returns a Kiwi source with the ID and tags given.
-func kiwiSource(t *testing.T, id string, tags ...string) domain.Source {
-	t.Helper()
-	return source(t, id, domain.KindKiwi, credentialFor(id), tags...)
+func kiwiSource(id string, tags ...string) (domain.Source, error) {
+	return source(id, domain.KindKiwi, credentialFor(id), tags...)
 }
 
 // source builds one source of the kind, on the example host of its ID.
-func source(t *testing.T, ident string, kind domain.SourceKind, credential string, tags ...string) domain.Source {
-	t.Helper()
+func source(ident string, kind domain.SourceKind, credential string, tags ...string) (domain.Source, error) {
 	sid, err := domain.NewSourceID(ident)
 	if err != nil {
-		t.Fatalf("NewSourceID(%q): %v", ident, err)
+		return domain.Source{}, fmt.Errorf("NewSourceID(%q): %w", ident, err)
 	}
 	endpoint, err := domain.NewEndpoint("https://" + ident + ".example.test")
 	if err != nil {
-		t.Fatalf("NewEndpoint: %v", err)
+		return domain.Source{}, fmt.Errorf("NewEndpoint: %w", err)
 	}
 	ref, err := domain.NewCredentialRef(credential)
 	if err != nil {
-		t.Fatalf("NewCredentialRef: %v", err)
+		return domain.Source{}, fmt.Errorf("NewCredentialRef: %w", err)
 	}
 	set, err := domain.NewTagSet(tags...)
 	if err != nil {
-		t.Fatalf("NewTagSet: %v", err)
+		return domain.Source{}, fmt.Errorf("NewTagSet: %w", err)
 	}
-	return domain.NewSource(sid, kind, set, endpoint, ref)
-}
-
-// catalogOf returns the catalog of the sources given.
-func catalogOf(t *testing.T, list ...domain.Source) domain.Catalog {
-	t.Helper()
-	cat, err := domain.NewCatalog(list)
-	if err != nil {
-		t.Fatalf("NewCatalog: %v", err)
-	}
-	return cat
-}
-
-// rowOf returns the built-in catalog row of the operation, or fails the test when the catalog has none.
-func rowOf(t *testing.T, op domain.OperationID) operations.Row {
-	t.Helper()
-	row, ok := operations.BuiltinCatalog().Lookup(op)
-	if !ok {
-		t.Fatalf("the built-in catalog has no operation %q", op)
-	}
-	return row
+	return domain.NewSource(sid, kind, set, endpoint, ref), nil
 }
 
 // objectReply returns one object reply that holds every field the operation's row declares, each with the value given.
-func objectReply(t *testing.T, op domain.OperationID, value any) domain.Record {
-	t.Helper()
-	row := rowOf(t, op)
+func objectReply(op domain.OperationID, value any) (domain.Record, error) {
+	row, ok := operations.BuiltinCatalog().Lookup(op)
+	if !ok {
+		return domain.Record{}, fmt.Errorf("the built-in catalog has no operation %q", op)
+	}
 	fields := make([]domain.Field, 0, len(row.Fields))
 	for _, name := range row.Fields {
 		fields = append(fields, domain.Field{Name: name, Value: value})
 	}
-	return domain.NewRecord(fields...)
+	return domain.NewRecord(fields...), nil
 }
 
 // listReply returns one list reply of count items, each holding every field the operation's row declares.
-func listReply(t *testing.T, op domain.OperationID, count int) domain.Record {
-	t.Helper()
+func listReply(op domain.OperationID, count int) (domain.Record, error) {
 	items := make([]domain.Record, 0, count)
 	for range count {
-		items = append(items, objectReply(t, op, "value"))
+		item, err := objectReply(op, "value")
+		if err != nil {
+			return domain.Record{}, err
+		}
+		items = append(items, item)
 	}
-	return domain.NewList(items)
+	return domain.NewList(items), nil
 }
 
 // wiki is a source gateway that counts each call in asked, under its own ID. Each function it is given answers the calls of
-// its kind. A nil function means the gateway was not given that answer, which fails the test that reached it.
+// its kind. A nil function means the gateway was not given that answer, which fails the scenario that reached it.
 type wiki struct {
 	id    string
 	asked *[]string

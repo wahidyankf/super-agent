@@ -282,6 +282,8 @@ policies:
       - apps/retriever-cli/tests/behaviour/e2e_suite_internal_test.go
       - libs/go-retriever-plugin/behaviour/unit/suite_test.go
       - libs/go-retriever-plugin/behaviour/integration/suite_test.go
+      - libs/go-retriever-runtime/behaviour/unit/suite_test.go
+      - libs/go-retriever-runtime/behaviour/integration/suite_test.go
 
 gates:
   composition:

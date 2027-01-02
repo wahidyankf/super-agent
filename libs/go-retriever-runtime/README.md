@@ -6,7 +6,8 @@ It imports the contract only.
 
 - Module path: `github.com/wahidyankf/super-agent/libs/go-retriever-runtime`.
 - Nx project `go-retriever-runtime`, with the tags `type:runtime`, `lang:go`, and `domain:retriever`.
-- `go.mod` requires the contract at `v0.4.0`, and `go.yaml.in/yaml/v3`, which the catalog loader parses with.
+- `go.mod` requires the contract at `v0.4.0`, and `go.yaml.in/yaml/v3`, which the catalog loader parses with. Its
+  tests also require the testkit, for the behaviour suite runner.
 
 ## Packages
 
@@ -29,5 +30,6 @@ Read [architecture.md](./architecture.md) for the dependency rule of the module 
 
 ## Tests
 
-- `behaviour/` binds every scenario of [the runtime specs](../../specs/libs/go-retriever-runtime/behaviours/): `unit/`
-  with injected fakes, and `integration/` with real temporary files and folders. See [behaviour](./behaviour/README.md).
+- `behaviour/` runs every scenario of [the runtime specs](../../specs/libs/go-retriever-runtime/behaviours/) with
+  godog: `unit/` with injected fakes, and `integration/` with real temporary files and folders. See
+  [behaviour](./behaviour/README.md).

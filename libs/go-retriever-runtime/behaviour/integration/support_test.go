@@ -4,10 +4,12 @@ package integration_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
-	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
@@ -15,38 +17,81 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/markdownfiles"
 )
 
-// This file holds the helpers that the integration bindings share. They work on real files, real folders, and real
-// environment variables, and each one undoes its change when the test ends.
+// This file holds the helpers that the integration bindings share. They work on real files and folders, each in a
+// temporary folder of its own.
 
 // writeFiles writes each named file under dir, creating the parent folders it needs.
-func writeFiles(t *testing.T, dir string, files map[string]string) {
-	t.Helper()
+func writeFiles(dir string, files map[string]string) error {
 	for name, content := range files {
 		path := filepath.Join(dir, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-			t.Fatalf("make the folder of %s: %v", name, err)
+			return fmt.Errorf("make the folder of %s: %w", name, err)
 		}
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-			t.Fatalf("write %s: %v", name, err)
+			return fmt.Errorf("write %s: %w", name, err)
 		}
 	}
+	return nil
 }
 
-// wantError fails the test unless err is non-nil and its text is exactly message.
-func wantError(t *testing.T, err error, message string) {
-	t.Helper()
-	if err == nil {
-		t.Fatalf("error = nil, want %q", message)
-	}
-	if err.Error() != message {
-		t.Fatalf("error = %q, want %q", err.Error(), message)
+// makeThing puts a symbolic link or a folder at path, as a feature file names it. The link points at a real file of the
+// same folder, which holds content.
+func makeThing(path, kind, target, content string) error {
+	switch kind {
+	case "symbolic link":
+		if err := writeFiles(filepath.Dir(path), map[string]string{target: content}); err != nil {
+			return err
+		}
+		return os.Symlink(filepath.Join(filepath.Dir(path), target), path)
+	case "folder":
+		return os.Mkdir(path, 0o750)
+	default:
+		return fmt.Errorf("unknown kind of path %q", kind)
 	}
 }
 
-// padToSize returns the YAML with a comment that fills it to exactly size bytes. The parser ignores a comment.
-func padToSize(yaml string, size int) string {
-	base := yaml + "# "
-	return base + strings.Repeat("x", size-len(base))
+// blockingFile returns a new regular file. No folder can be created under it, because it stands where the parent folder
+// should be.
+func (w *world) blockingFile() (string, error) {
+	blocker := filepath.Join(w.tempDir(), "blocker")
+	if err := writeFiles(filepath.Dir(blocker), map[string]string{"blocker": "not a folder"}); err != nil {
+		return "", err
+	}
+	return blocker, nil
+}
+
+// fileHolds reports whether the file at path holds data.
+func fileHolds(path, data string) error {
+	got, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read the file: %w", err)
+	}
+	if string(got) != data {
+		return fmt.Errorf("%s holds %q, want %q", filepath.Base(path), got, data)
+	}
+	return nil
+}
+
+// noTempFile reports whether dir holds no temporary export file, which the sink names with the prefix .export-.
+func noTempFile(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return fmt.Errorf("read the export folder: %w", err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".export-") {
+			return errors.New("a temporary file was left in the folder")
+		}
+	}
+	return nil
+}
+
+// absent reports whether nothing exists at path.
+func absent(path string) error {
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("stat = %w, want nothing at the path", err)
+	}
+	return nil
 }
 
 // outlineDocsYAML is a valid catalog with one outline source named docs.
@@ -59,31 +104,30 @@ sources:
 `
 
 // outlineSource returns an outline source with the ID given, served by the Outline API key.
-func outlineSource(t *testing.T, ident string) domain.Source {
-	t.Helper()
+func outlineSource(ident string) (domain.Source, error) {
 	sid, err := domain.NewSourceID(ident)
 	if err != nil {
-		t.Fatalf("NewSourceID: %v", err)
+		return domain.Source{}, fmt.Errorf("NewSourceID: %w", err)
 	}
 	endpoint, err := domain.NewEndpoint("https://" + ident + ".example.test")
 	if err != nil {
-		t.Fatalf("NewEndpoint: %v", err)
+		return domain.Source{}, fmt.Errorf("NewEndpoint: %w", err)
 	}
 	ref, err := domain.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
 	if err != nil {
-		t.Fatalf("NewCredentialRef: %v", err)
+		return domain.Source{}, fmt.Errorf("NewCredentialRef: %w", err)
 	}
 	set, err := domain.NewTagSet()
 	if err != nil {
-		t.Fatalf("NewTagSet: %v", err)
+		return domain.Source{}, fmt.Errorf("NewTagSet: %w", err)
 	}
-	return domain.NewSource(sid, domain.KindOutline, set, endpoint, ref)
+	return domain.NewSource(sid, domain.KindOutline, set, endpoint, ref), nil
 }
 
-// docsGateway is the outline gateway of the integration bindings. It answers one fixed document, so the export has a
-// body to write, and it serves no other call.
+// docsGateway is the outline gateway of the integration bindings. It answers one document, so the export has a body to
+// write, and it serves no other call.
 type docsGateway struct {
-	markdown string
+	document, title, markdown string
 }
 
 var _ ports.SourceGateway = docsGateway{}
@@ -96,9 +140,12 @@ func (docsGateway) CollectionTree(context.Context, domain.CollectionID) ([]domai
 	return nil, nil
 }
 
-// Document returns the fixed document, with the ID asked for.
+// Document returns the one document, and refuses any other ID.
 func (g docsGateway) Document(_ context.Context, id domain.DocumentID) (domain.SourceDocument, error) {
-	return domain.SourceDocument{ID: id.String(), Title: "Notes", Markdown: g.markdown, URL: "", CollectionID: ""}, nil
+	if id.String() != g.document {
+		return domain.SourceDocument{}, domain.ErrNotFound
+	}
+	return domain.SourceDocument{ID: g.document, Title: g.title, Markdown: g.markdown, URL: "", CollectionID: ""}, nil
 }
 
 // realCreateTemp is the temporary-file call of the export sink over the real disk.

@@ -4,16 +4,27 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
+	"path"
 	"strings"
-	"testing"
 	"testing/fstest"
+
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/specfolder"
 )
 
 // specSizeLimit is the most bytes one spec file may hold: 256 KiB, the limit of a spec document.
 const specSizeLimit = 256 << 10
+
+// specsCase is the spec folder that a scenario prepared, and what the read of it gave back.
+type specsCase struct {
+	folder fs.FS
+	// content holds the bytes that the Given put in each file of the folder.
+	content map[string]string
+	files   []specfolder.File
+}
 
 // digestOf returns the lower-case hex SHA-256 of text.
 func digestOf(text string) string {
@@ -67,161 +78,127 @@ func (unreadableFolder) Open(name string) (fs.File, error) {
 	return nil, &fs.PathError{Op: "open", Path: name, Err: errors.New("permission denied")}
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/connector-spec-folder.feature: Every YAML spec file of the folder is read in name order with its digest
-func TestEveryYAMLSpecFileOfTheFolderIsReadInNameOrderWithItsDigest(t *testing.T) {
-	t.Parallel()
-
-	folder := fileSet(map[string]string{"b.yml": "kind: b\n", "a.yaml": "kind: a\n"})
-	files, err := specfolder.Read(folder, specSizeLimit)
-	if err != nil {
-		t.Fatalf("Read error = %v", err)
+// holdSpecs fills the folder with one regular file for each name. Its content names the file, so no two files hold the
+// same bytes.
+func (w *world) holdSpecs(names ...string) {
+	w.specs.content = map[string]string{}
+	for _, name := range names {
+		stem := strings.TrimSuffix(name, path.Ext(name))
+		if path.Ext(name) == ".yml" || path.Ext(name) == ".yaml" {
+			w.specs.content[name] = "kind: " + stem + "\n"
+			continue
+		}
+		w.specs.content[name] = stem
 	}
-	if len(files) != 2 || files[0].Name != "a.yaml" || files[1].Name != "b.yml" {
-		t.Fatalf("files = %+v, want a.yaml then b.yml", files)
+	w.specs.folder = fileSet(w.specs.content)
+}
+
+func (w *world) registerSpecFolderSteps(bind *bddsuite.Binder) {
+	w.registerSpecFolderGivens(bind)
+	w.registerFaultyFolderGivens(bind)
+	bind.When(`^the caller reads the connector spec folder$`, func() {
+		w.specs.files, w.err = specfolder.Read(w.specs.folder, specSizeLimit)
+	})
+	w.registerSpecFolderThens(bind)
+}
+
+func (w *world) registerSpecFolderGivens(bind *bddsuite.Binder) {
+	bind.Given(`^a folder with the spec files "([^"]*)" and "([^"]*)"$`, func(first, second string) {
+		w.holdSpecs(first, second)
+	})
+	bind.Given(`^a folder with the spec file "([^"]*)" and the entries "([^"]*)" and "([^"]*)"$`,
+		func(spec, first, second string) { w.holdSpecs(spec, first, second) })
+	bind.Given(`^an empty connector spec folder$`, func() { w.holdSpecs() })
+	bind.Given(`^a folder with the spec entry "([^"]*)" that is a "([^"]*)"$`, w.specEntryThatIs)
+	bind.Given(`^a folder with the spec file "([^"]*)" of more than the size limit$`, func(name string) {
+		w.specs.folder = fileSet(map[string]string{name: strings.Repeat("x", specSizeLimit+1)})
+	})
+	bind.Given(`^a folder with the spec file "([^"]*)" of exactly the size limit$`, func(name string) {
+		w.specs.folder = fileSet(map[string]string{name: strings.Repeat("x", specSizeLimit)})
+	})
+}
+
+func (w *world) registerFaultyFolderGivens(bind *bddsuite.Binder) {
+	bind.Given(`^a connector spec folder that does not exist$`, func() { w.specs.folder = missingFolder{} })
+	bind.Given(`^a connector spec folder that exists and cannot be read$`, func() { w.specs.folder = unreadableFolder{} })
+	bind.Given(`^a folder with the spec file "([^"]*)" that "(cannot be opened|fails while it is being read)"$`,
+		func(name, fault string) {
+			w.specs.folder = faultyFolder{
+				FS:        fileSet(map[string]string{name: "kind: a\n"}),
+				name:      name,
+				openFails: fault == "cannot be opened",
+			}
+		})
+}
+
+func (w *world) registerSpecFolderThens(bind *bddsuite.Binder) {
+	bind.Then(`^the files are returned in the order "([^"]*)", "([^"]*)" and each holds its bytes and its SHA-256 digest$`,
+		w.returnsSpecsInOrder)
+	bind.Then(`^only "([^"]*)" is returned$`, w.returnsOnlyTheSpec)
+	bind.Then(`^the file "([^"]*)" is returned$`, w.returnsOnlyTheSpec)
+	bind.Then(`^no files are returned and no error is returned$`, func() error {
+		if err := w.succeeded(); err != nil {
+			return err
+		}
+		if len(w.specs.files) != 0 {
+			return fmt.Errorf("files = %+v, want none", w.specs.files)
+		}
+		return nil
+	})
+	bind.Then(`^the call returns the error "([^"]*)" and no files$`, func(message string) error {
+		if w.specs.files != nil {
+			return fmt.Errorf("files = %+v, want none", w.specs.files)
+		}
+		return exactly(w.err, message)
+	})
+	bind.Then(`^the call returns the error "([^"]*)" and the error holds no path$`, func(message string) error {
+		// Each folder of these scenarios reports its failure with the path it was asked for.
+		if err := exactly(w.err, message); err != nil {
+			return err
+		}
+		return omits(w.err, "/")
+	})
+}
+
+func (w *world) specEntryThatIs(name, kind string) error {
+	mode, err := modeOf(kind)
+	if err != nil {
+		return err
+	}
+	// A good spec file beside the entry shows that the whole read is refused.
+	w.specs.folder = fstest.MapFS{
+		"a.yml": &fstest.MapFile{Data: []byte("kind: a\n")},
+		name:    &fstest.MapFile{Mode: mode},
+	}
+	return nil
+}
+
+func (w *world) returnsSpecsInOrder(first, second string) error {
+	if err := w.succeeded(); err != nil {
+		return err
+	}
+	files := w.specs.files
+	if len(files) != 2 || files[0].Name != first || files[1].Name != second {
+		return fmt.Errorf("files = %+v, want %s then %s", files, first, second)
 	}
 	for _, file := range files {
-		want := map[string]string{"a.yaml": "kind: a\n", "b.yml": "kind: b\n"}[file.Name]
-		if string(file.Data) != want {
-			t.Fatalf("%s holds %q, want its bytes", file.Name, file.Data)
+		want := w.specs.content[file.Name]
+		if want == "" || string(file.Data) != want {
+			return fmt.Errorf("%s holds %q, want its bytes", file.Name, file.Data)
 		}
 		if file.Digest != digestOf(want) {
-			t.Fatalf("%s digest = %s, want the SHA-256 of its bytes", file.Name, file.Digest)
+			return fmt.Errorf("%s digest = %s, want the SHA-256 of its bytes", file.Name, file.Digest)
 		}
 	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-runtime/behaviours/connector-spec-folder.feature: Entries that are not YAML spec files are skipped
-func TestEntriesThatAreNotYAMLSpecFilesAreSkipped(t *testing.T) {
-	t.Parallel()
-
-	folder := fstest.MapFS{
-		"a.yml":     &fstest.MapFile{Data: []byte("kind: a\n")},
-		"notes.txt": &fstest.MapFile{Data: []byte("notes")},
-		"readme":    &fstest.MapFile{Data: []byte("readme")},
+func (w *world) returnsOnlyTheSpec(name string) error {
+	if err := w.succeeded(); err != nil {
+		return err
 	}
-	files, err := specfolder.Read(folder, specSizeLimit)
-	if err != nil {
-		t.Fatalf("Read error = %v", err)
+	if len(w.specs.files) != 1 || w.specs.files[0].Name != name {
+		return fmt.Errorf("files = %+v, want only %s", w.specs.files, name)
 	}
-	if len(files) != 1 || files[0].Name != "a.yml" {
-		t.Fatalf("files = %+v, want only a.yml", files)
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/connector-spec-folder.feature: An empty folder has no spec files
-func TestAnEmptyFolderHasNoSpecFiles(t *testing.T) {
-	t.Parallel()
-
-	files, err := specfolder.Read(fstest.MapFS{}, specSizeLimit)
-	if err != nil {
-		t.Fatalf("Read error = %v, want none", err)
-	}
-	if len(files) != 0 {
-		t.Fatalf("files = %+v, want none", files)
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/connector-spec-folder.feature: A spec file that is a symbolic link or a folder refuses the whole read
-func TestASpecFileThatIsASymbolicLinkOrAFolderRefusesTheWholeRead(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name string
-		mode fs.FileMode
-	}{
-		{"symbolic link", fs.ModeSymlink},
-		{"folder", fs.ModeDir},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			folder := fstest.MapFS{
-				"a.yml":   &fstest.MapFile{Data: []byte("kind: a\n")},
-				"bad.yml": &fstest.MapFile{Mode: testCase.mode},
-			}
-			files, err := specfolder.Read(folder, specSizeLimit)
-			wantError(t, err, "connector spec file bad.yml: must be a regular file, not a symlink or a folder")
-			if files != nil {
-				t.Fatalf("files = %+v, want none", files)
-			}
-		})
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/connector-spec-folder.feature: A spec file over the size limit refuses the read and names the file
-func TestASpecFileOverTheSizeLimitRefusesTheReadAndNamesTheFile(t *testing.T) {
-	t.Parallel()
-
-	folder := fileSet(map[string]string{"big.yml": strings.Repeat("x", specSizeLimit+1)})
-	files, err := specfolder.Read(folder, specSizeLimit)
-	wantError(t, err, "connector spec file big.yml: is larger than the size limit")
-	if files != nil {
-		t.Fatalf("files = %+v, want none", files)
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/connector-spec-folder.feature: A spec file of exactly the size limit is read
-func TestASpecFileOfExactlyTheSizeLimitIsRead(t *testing.T) {
-	t.Parallel()
-
-	folder := fileSet(map[string]string{"edge.yml": strings.Repeat("x", specSizeLimit)})
-	files, err := specfolder.Read(folder, specSizeLimit)
-	if err != nil {
-		t.Fatalf("Read error = %v, want the file", err)
-	}
-	if len(files) != 1 || files[0].Name != "edge.yml" {
-		t.Fatalf("files = %+v, want edge.yml", files)
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/connector-spec-folder.feature: A folder that does not exist returns the no-folder error without a path
-func TestAFolderThatDoesNotExistReturnsTheNoFolderErrorWithoutAPath(t *testing.T) {
-	t.Parallel()
-
-	_, err := specfolder.Read(missingFolder{}, specSizeLimit)
-	wantError(t, err, "the connectors folder does not exist")
-	if strings.Contains(err.Error(), "/") {
-		t.Fatalf("error %q holds a path", err.Error())
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/connector-spec-folder.feature: A folder that cannot be read returns the unreadable error, no path
-func TestAFolderThatCannotBeReadReturnsTheUnreadableErrorWithoutAPath(t *testing.T) {
-	t.Parallel()
-
-	_, err := specfolder.Read(unreadableFolder{}, specSizeLimit)
-	wantError(t, err, "could not read the connectors folder")
-	if strings.Contains(err.Error(), "/") {
-		t.Fatalf("error %q holds a path", err.Error())
-	}
-}
-
-// @scenario specs/libs/go-retriever-runtime/behaviours/connector-spec-folder.feature: A spec file that cannot be opened or read refuses the whole read
-func TestASpecFileThatCannotBeOpenedOrReadRefusesTheWholeRead(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name      string
-		openFails bool
-	}{
-		{"cannot be opened", true},
-		{"fails while it is being read", false},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			folder := faultyFolder{
-				FS:        fileSet(map[string]string{"locked.yml": "kind: a\n"}),
-				name:      "locked.yml",
-				openFails: testCase.openFails,
-			}
-			files, err := specfolder.Read(folder, specSizeLimit)
-			wantError(t, err, "connector spec file locked.yml: could not be read")
-			if files != nil {
-				t.Fatalf("files = %+v, want none", files)
-			}
-		})
-	}
+	return nil
 }
