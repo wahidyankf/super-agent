@@ -17,8 +17,8 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/outlinestub"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/synthetic"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/jiraseam"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/outlineseam"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/jiraseam"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/outlineseam"
 )
 
 // Names of the environment variables that hold the synthetic keys the stubs check.

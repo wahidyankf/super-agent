@@ -26,7 +26,7 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/markdownfiles"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/graphql"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/graphql"
 )
 
 // errNoBinary is the error of a process at a level without a built binary.

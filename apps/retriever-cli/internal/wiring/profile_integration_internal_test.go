@@ -14,7 +14,7 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/catalog"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
 
-	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
 )
 
 // profileTree writes a profiles folder under home with a work and a personal profile, each holding a catalog with one

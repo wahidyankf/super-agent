@@ -18,7 +18,7 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/registry"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/connectorspec"
 )
 
 // The in-process levels run a loaded spec through the generic engine, as the composition root does. What the engine may

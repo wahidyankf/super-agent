@@ -88,10 +88,10 @@ do. The suite is in
 
 In the app, add the new kind in these places:
 
-- `apps/retriever-cli/internal/adapters/out/host/seams.go`: its variable names, a `seamRule` in `rules()`, and its place
-  in `seamOrder()`, so the startup read checks its settings;
-- `apps/retriever-cli/internal/adapters/out/host/environment.go`: a literal `os.Getenv` read of each name in
-  `ReadEnvironment`, and the name in `snapshotNames`;
+- `apps/retriever-cli/internal/retrieval/adapters/outbound/host/seams.go`: its variable names, a `seamRule` in
+  `rules()`, and its place in `seamOrder()`, so the startup read checks its settings;
+- `apps/retriever-cli/internal/retrieval/adapters/outbound/host/environment.go`: a literal `os.Getenv` read of each name
+  in `ReadEnvironment`, and the name in `snapshotNames`;
 - `repo-config.yml`, under `environment.contracts`, and `.env.example`: the name, so the gates check it;
 - `apps/retriever-cli/internal/wiring/wiring.go`: a case in `seamClientOf` that builds its client with the seam's
   `ClientFromPEM`; and

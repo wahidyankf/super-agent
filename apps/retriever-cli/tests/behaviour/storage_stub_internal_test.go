@@ -8,7 +8,7 @@ import (
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/outlineattach"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/outlineattach"
 )
 
 // storageBody is the file that the storage host holds in the default answer.

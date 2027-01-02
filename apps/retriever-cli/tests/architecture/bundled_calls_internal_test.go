@@ -37,14 +37,14 @@ func bundledCallers(files map[string][]byte) []string {
 func TestBundledCallersFindsTheProductionCallers(t *testing.T) {
 	t.Parallel()
 	files := map[string][]byte{
-		"apps/retriever-cli/internal/connectorspec/bundled.go":      []byte("package connectorspec\nvar _ = spec.ParseBundled(nil)\n"),
-		"apps/retriever-cli/internal/connectorspec/bundled_test.go": []byte("package connectorspec\nvar _ = spec.ParseBundled(nil)\n"),
-		"libs/go-retriever-spec/bundled.go":                         []byte("package spec\nfunc ParseBundled() {}\n"),
-		"libs/go-retriever-spec/validate.go":                        []byte("package spec\nfunc Parse() {}\n"),
-		"docs/note.md":                                              []byte("ParseBundled(\n"),
+		"apps/retriever-cli/internal/retrieval/adapters/outbound/connectorspec/bundled.go":      []byte("package connectorspec\nvar _ = spec.ParseBundled(nil)\n"),
+		"apps/retriever-cli/internal/retrieval/adapters/outbound/connectorspec/bundled_test.go": []byte("package connectorspec\nvar _ = spec.ParseBundled(nil)\n"),
+		"libs/go-retriever-spec/bundled.go":                                                     []byte("package spec\nfunc ParseBundled() {}\n"),
+		"libs/go-retriever-spec/validate.go":                                                    []byte("package spec\nfunc Parse() {}\n"),
+		"docs/note.md":                                                                          []byte("ParseBundled(\n"),
 	}
 	got := bundledCallers(files)
-	if len(got) != 1 || got[0] != "apps/retriever-cli/internal/connectorspec/bundled.go" {
+	if len(got) != 1 || got[0] != "apps/retriever-cli/internal/retrieval/adapters/outbound/connectorspec/bundled.go" {
 		t.Fatalf("callers = %q, want the embed loader only", got)
 	}
 }

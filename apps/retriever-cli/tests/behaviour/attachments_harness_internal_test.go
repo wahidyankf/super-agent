@@ -7,7 +7,7 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/outlineattach"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/outlineattach"
 )
 
 // errNoAttachmentNetwork reports that a level without an Outline seam has no network for an attachment.

@@ -15,7 +15,7 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/specfolder"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/connectorspec"
 )
 
 // minimalSpec is a valid spec of one read operation, with one example. It is the smallest spec that the run can list and

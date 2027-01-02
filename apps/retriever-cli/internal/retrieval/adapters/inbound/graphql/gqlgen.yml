@@ -1,5 +1,5 @@
 # gqlgen configuration. Paths are relative to this file.
-# Regenerate with: go generate ./internal/adapters/in/graphql/
+# Regenerate with: go generate ./internal/retrieval/adapters/inbound/graphql/
 # (runs the pinned tool: go tool gqlgen generate, see generate.go).
 schema:
   - schema.graphqls

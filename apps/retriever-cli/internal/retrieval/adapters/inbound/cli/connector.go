@@ -11,8 +11,7 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/specfolder"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/mcp"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/conformance"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/application/conformance"
 )
 
 // The stable codes of the connector commands. A refused spec file keeps the
@@ -175,14 +174,14 @@ func issueSuffix(issue conformance.Issue) string {
 // user spec with the real adapters: the help of its command-line surface, the
 // JSON of its MCP tools, and the plain-text review. A spec of a built-in kind
 // is refused here as it is in the user folder: only the bundled suite checks
-// those, so a deliberate copy can never pass as a user spec. The spec loader is the one the composition root passes;
-// without one, the command reports that the tool is not configured for it.
-func connectorDerived(rt *runtime, model *spec.Spec, base string, data []byte) (conformance.Derived, error) {
-	if rt.loadSpec == nil {
+// those, so a deliberate copy can never pass as a user spec. The spec loader and the renderer of the MCP tools are the
+// ones the composition root passes; without either one, the command reports that the tool is not configured for it.
+func connectorDerived(rtm *runtime, model *spec.Spec, base string, data []byte) (conformance.Derived, error) {
+	if rtm.loadSpec == nil || rtm.toolsText == nil {
 		return conformance.Derived{}, errNotConfigured
 	}
 	sum := sha256.Sum256(data)
-	set, err := rt.loadSpec(specfolder.File{
+	set, err := rtm.loadSpec(specfolder.File{
 		Name:   base,
 		Data:   data,
 		Digest: hex.EncodeToString(sum[:]),
@@ -190,7 +189,7 @@ func connectorDerived(rt *runtime, model *spec.Spec, base string, data []byte) (
 	if err != nil {
 		return conformance.Derived{}, err
 	}
-	tools := mcp.ToolsJSON(toolRowsOf(set, model))
+	tools := rtm.toolsText(toolRowsOf(set, model))
 	return conformance.Derived{
 		CLI:    specCLIText(set, model),
 		MCP:    string(tools),

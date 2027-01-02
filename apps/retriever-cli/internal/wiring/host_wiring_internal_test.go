@@ -8,7 +8,7 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/catalog"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/configpaths"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/cli"
 )
 
 // exampleCatalogYAML is a catalog with one source of each kind, all on example hosts.

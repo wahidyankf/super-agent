@@ -9,7 +9,7 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
 
-	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
 )
 
 // attachmentSource returns an Outline source for the resolver tests, or a source of kind when kind is given.

@@ -10,8 +10,9 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/configpaths"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
-	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/cli"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/mcp"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
 )
 
 // Main runs one command line of the real process on the real host, and returns the process exit code. It reads the
@@ -46,8 +47,10 @@ func runEnv(argv []string, env oshost.Environment, hostDeps host) int {
 		ReadFile: os.ReadFile,
 		OpenFile: openValuesFile,
 		LoadSpec: loadSpec,
-		Now:      hostDeps.now,
-		Sink:     hostDeps.exportSink,
+		// The connector test command renders the MCP text of a spec with the MCP adapter's own renderer.
+		ToolsText: mcp.ToolsJSON,
+		Now:       hostDeps.now,
+		Sink:      hostDeps.exportSink,
 		// The attachment commands read and write the local disk through the host's files.
 		AttachmentFiles: hostDeps.attachments,
 	}

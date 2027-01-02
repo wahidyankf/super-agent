@@ -9,7 +9,7 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/catalog"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/cli"
 )
 
 // personalCatalogYAML is a catalog with one Outline source whose credential carries the personal prefix.

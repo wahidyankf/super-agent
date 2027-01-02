@@ -22,7 +22,7 @@ func TestImportRulesByKind(t *testing.T) {
 		kiwiPk    = workspacePrefix + "libs/go-retriever-connector-kiwi/kiwi"
 		runtimePk = workspacePrefix + "libs/go-retriever-runtime/sources"
 		kitPkg    = workspacePrefix + "libs/go-retriever-testkit/outlinestub"
-		appPkg    = workspacePrefix + "apps/retriever-cli/internal/adapters/in/cli"
+		appPkg    = workspacePrefix + "apps/retriever-cli/internal/retrieval/adapters/inbound/cli"
 		specPk    = workspacePrefix + "libs/go-retriever-spec"
 		engine    = "libs/go-retriever-engine"
 		enginePk  = workspacePrefix + "libs/go-retriever-engine/engine"

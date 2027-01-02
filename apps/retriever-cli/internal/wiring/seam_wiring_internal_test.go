@@ -15,7 +15,7 @@ import (
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 
-	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
 )
 
 // seamDetReader feeds the test key from a counter, so the certificate is the same on every run.

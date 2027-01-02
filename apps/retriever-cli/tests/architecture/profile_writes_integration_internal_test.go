@@ -29,7 +29,7 @@ var profileWriteMembers = map[string]bool{
 //
 //nolint:gochecknoglobals // a read-only fixture table the tests share; nothing assigns it after package load.
 var profileWriteAllowlist = map[string]map[string]string{
-	"apps/retriever-cli/internal/adapters/out/host/disk.go": {
+	"apps/retriever-cli/internal/retrieval/adapters/outbound/host/disk.go": {
 		"CreateTemp": "the export sink writes its temporary file into the --out folder",
 		"MkdirAll":   "the export sink creates the --out folder",
 		"Remove":     "the export sink removes its temporary file",

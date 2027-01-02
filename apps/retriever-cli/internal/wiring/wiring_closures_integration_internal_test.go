@@ -21,10 +21,10 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/graphql"
-	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/jiraseam"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/outlineseam"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/graphql"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/jiraseam"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/outlineseam"
 )
 
 // newSeamFixture starts a loopback TLS server for the test and writes its certificate as the CA file.

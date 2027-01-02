@@ -113,11 +113,12 @@ check that each module's `go.mod` requires and replaces the siblings it imports.
 The rules above cover the contract and the runtime's `sources` package. They do not cover the rest of the libraries, so
 two exceptions exist:
 
-- The retired Outline connector's seam lives in the app at `apps/retriever-cli/internal/outlineseam`, where the root
-  and the behaviour harness both read it, because the engine still reaches the stub Outline server through it. The
-  retired Jira connector's seam lives beside it at `apps/retriever-cli/internal/jiraseam`, with its issue and project
-  ID checks, where the root, the gateway, and the behaviour harness all read it, because the engine still reaches the
-  stub Jira server through it.
+- The retired Outline connector's seam lives in the app at
+  `apps/retriever-cli/internal/retrieval/adapters/outbound/outlineseam`, where the root and the behaviour harness both
+  read it, because the engine still reaches the stub Outline server through it. The retired Jira connector's seam lives
+  beside it at `apps/retriever-cli/internal/retrieval/adapters/outbound/jiraseam`, with its issue and project ID checks,
+  where the root, the gateway, and the behaviour harness all read it, because the engine still reaches the stub Jira
+  server through it.
 - The runtime's other packages, such as `catalog` and `markdownfiles`, name `os` types and take the file system as a
   parameter. Their production code calls no `os` function that reaches the disk. The app's composition root passes the
   real calls in.

@@ -7,10 +7,11 @@ adapters do not.
 - `run.go` holds `Main`, which reads the environment once at startup through the host adapter and runs one command line
   on the real host. `run` resolves the configuration paths and
   attaches the source commands through `attachSourcesFrom`, which loads the connector specs first, so their commands
-  exist before the catalog is read.
+  exist before the catalog is read. It also passes the MCP adapter's tool renderer to the CLI port
+  `cli.ToolsTextFunc`.
 - `host.go` defines the host that `run` takes: the streams, the working directory, the clock, the export sink, the
   connectors folder opener, and the engine ports. `realHost` is the host of the real process, built from the
-  [host adapters](../adapters/out/host/README.md), and only `Main` passes it.
+  [host adapters](../retrieval/adapters/outbound/host/README.md), and only `Main` passes it.
 - `connectors.go` reads the connectors folder and validates each spec. A folder that `--connectors-dir` names must
   exist, and a missing default folder loads no spec. It also builds one engine for each spec kind, and `loadSpec` is
   the spec loader that the CLI port `cli.SpecLoader` takes for the `connector test` command.

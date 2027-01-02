@@ -1,7 +1,6 @@
-package retrievercli_test
+package internal_test
 
 import (
-	"embed"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -13,14 +12,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-)
 
-// moduleSource is the production source tree of this module: the binary's main package and the internal packages. The
-// architecture test reads it through embed, so it opens no file and stays a hermetic unit test that runs in the unit
-// gate. The tests folder holds test code only, so it is not embedded.
-//
-//go:embed cmd internal
-var moduleSource embed.FS
+	retrievercli "github.com/wahidyankf/super-agent/apps/retriever-cli"
+)
 
 // modulePath is the import path of this module.
 const modulePath = "github.com/wahidyankf/super-agent/apps/retriever-cli"
@@ -85,19 +79,19 @@ func effectPackages() []string {
 	}
 }
 
-// App package folders, relative to the module root.
+// App package folders, relative to the module root. The folders of the layers are in layout_test.go.
 const (
 	mainDir          = "cmd/retriever"
 	wiringDir        = "internal/wiring"
-	cliDir           = "internal/adapters/in/cli"
-	mcpDir           = "internal/adapters/in/mcp"
-	graphqlDir       = "internal/adapters/in/graphql"
-	hostDir          = "internal/adapters/out/host"
-	specsDir         = "internal/connectorspec"
-	jiraSeamDir      = "internal/jiraseam"
-	outlineSeamDir   = "internal/outlineseam"
-	conformanceDir   = "internal/conformance"
-	outlineAttachDir = "internal/adapters/out/outlineattach"
+	cliDir           = inboundDir + "/cli"
+	mcpDir           = inboundDir + "/mcp"
+	graphqlDir       = inboundDir + "/graphql"
+	hostDir          = outboundDir + "/host"
+	specsDir         = outboundDir + "/connectorspec"
+	jiraSeamDir      = outboundDir + "/jiraseam"
+	outlineSeamDir   = outboundDir + "/outlineseam"
+	conformanceDir   = applicationDir + "/conformance"
+	outlineAttachDir = outboundDir + "/outlineattach"
 )
 
 // Library modules of the repository, relative to the repository root.
@@ -110,9 +104,10 @@ const (
 	kiwiLib     = "libs/go-retriever-connector-kiwi"
 )
 
-// moduleRules is the architecture of the app, a hexagon around the use cases of the runtime library. The inbound
-// adapters (the CLI, the MCP server, and the GraphQL service) may reach the application package conformance and, for
-// the CLI, the MCP adapter's tool texts; never an outbound adapter. The outbound adapters (the host, the connector spec
+// moduleRules is the architecture of the app, a hexagon around the use cases of the runtime library. The app holds one
+// bounded context, retrieval, whose domain is the contract library. No adapter imports another adapter: what the CLI
+// needs of one reaches it through its Deps. The CLI alone of the inbound adapters (the CLI, the MCP server, and the
+// GraphQL service) may reach the application package conformance. The outbound adapters (the host, the connector spec
 // loader, and the two test seams) import no other package of the app. The application package imports no adapter.
 // Only the composition root in internal/wiring imports the adapters, and the main package imports only the root. No
 // production package imports the test kit or the app's test stubs: no rule lists them, so an import of one fails.
@@ -136,7 +131,7 @@ func moduleRules() ruleSet {
 				clock:       true,
 			},
 			cliDir: {
-				role: "inbound command-line adapter", ownPackages: []string{mcpDir, conformanceDir},
+				role: "inbound command-line adapter", ownPackages: []string{conformanceDir},
 				siblings: []string{contractLib, runtimeLib, specLib, pluginLib},
 				effects:  []string{"os", "os/signal", "syscall", "path/filepath"},
 				clock:    true,
@@ -193,6 +188,7 @@ func violationFixtures() []violationFixture {
 	app := func(dir string) string { return modulePath + "/" + dir }
 	return []violationFixture{
 		{"the CLI imports the connector spec loader", sourceFile{dir: cliDir, name: "connector.go", imports: []string{app(specsDir)}}},
+		{"the CLI imports the MCP adapter", sourceFile{dir: cliDir, name: "connector.go", imports: []string{app(mcpDir)}}},
 		{"the CLI imports the host adapter", sourceFile{dir: cliDir, name: "cli.go", imports: []string{app(hostDir)}}},
 		{"the GraphQL service imports a test seam", sourceFile{dir: graphqlDir, name: "server.go", imports: []string{app(jiraSeamDir)}}},
 		{"the MCP server imports the composition root", sourceFile{dir: mcpDir, name: "server.go", imports: []string{app(wiringDir)}}},
@@ -206,6 +202,13 @@ func violationFixtures() []violationFixture {
 		{"the MCP server reads the clock", sourceFile{dir: mcpDir, name: "server.go", clockRefs: []string{"server.go:1:1"}}},
 		{"the CLI starts a process", sourceFile{dir: cliDir, name: "cli.go", imports: []string{"os/exec"}}},
 		{"the spec loader reads the disk", sourceFile{dir: specsDir, name: "connectors.go", imports: []string{"os"}}},
+		{"a use case imports an outbound adapter", sourceFile{dir: conformanceDir, name: "replay.go", imports: []string{app(hostDir)}}},
+		{"an outbound adapter file sits in the application layer", sourceFile{dir: conformanceDir, name: "disk.go", imports: []string{"os"}}},
+		{"an inbound adapter file sits in the application layer", sourceFile{dir: conformanceDir, name: "cli.go", imports: []string{"os/signal"}}},
+		{"an inbound adapter sits among the outbound ones", sourceFile{dir: outboundDir + "/cli", name: "cli.go"}},
+		{"a package keeps the old layout", sourceFile{dir: "internal/adapters/in/cli", name: "cli.go"}},
+		{"domain code sits in the app", sourceFile{dir: contextDir + "/domain", name: "source.go"}},
+		{"the root imports the source tree of these tests", sourceFile{dir: wiringDir, name: "wiring.go", imports: []string{modulePath}}},
 	}
 }
 
@@ -320,7 +323,7 @@ func clockReferences(fset *token.FileSet, file *ast.File, timeName string) []str
 func loadSource(t *testing.T, rules ruleSet) []sourceFile {
 	t.Helper()
 	var files []sourceFile
-	err := fs.WalkDir(moduleSource, ".", func(name string, entry fs.DirEntry, walkErr error) error {
+	err := fs.WalkDir(retrievercli.Source, ".", func(name string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -333,7 +336,7 @@ func loadSource(t *testing.T, rules ruleSet) []sourceFile {
 		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			return nil
 		}
-		src, err := fs.ReadFile(moduleSource, name)
+		src, err := fs.ReadFile(retrievercli.Source, name)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", name, err)
 		}

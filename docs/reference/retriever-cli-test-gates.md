@@ -99,8 +99,8 @@ The exclusions are data in each module's `scripts/coverage-exclusions.tsv`. Each
 reason, separated by tabs. The only kind allowed is `generated`: a Go file whose `Code generated ... DO NOT EDIT.` line
 comes before its package clause.
 
-- The app excludes two files, `internal/adapters/in/graphql/generated.go` and
-  `internal/adapters/in/graphql/models_gen.go`, which gqlgen writes.
+- The app excludes two files, `internal/retrieval/adapters/inbound/graphql/generated.go` and
+  `internal/retrieval/adapters/inbound/graphql/models_gen.go`, which gqlgen writes.
 - No library excludes anything, because none has a generated Go file.
 
 The gate fails on any other kind, on an entry with no reason, on a path pattern, on a path that does not exist, and on a
@@ -149,10 +149,10 @@ does not follow a call into production code. The rule lives in
 
 ### Where the real wrappers sit
 
-The host adapter, `apps/retriever-cli/internal/adapters/out/host`, holds the real calls to the disk, the clock, and the
-network. The composition root, `apps/retriever-cli/internal/wiring`, passes them, the standard streams, and the
-environment to the libraries. The integration tests of both packages exercise those wrappers under the `integration`
-tag.
+The host adapter, `apps/retriever-cli/internal/retrieval/adapters/outbound/host`, holds the real calls to the disk, the
+clock, and the network. The composition root, `apps/retriever-cli/internal/wiring`, passes them, the standard streams,
+and the environment to the libraries. The integration tests of both packages exercise those wrappers under the
+`integration` tag.
 
 The two gaps that earlier versions named are closed. `disk_open_internal_test.go` keeps only the hermetic checks, and
 the real opener is tested in `disk_open_integration_internal_test.go`. Each connector's `seam.go` takes a `getenv`
@@ -235,16 +235,16 @@ listed in the RHINO documentation for the `behaviour coverage validate` command.
 
 ### Outline read surface
 
-`internal/adapters/in/mcp/testdata/outline-read-tools.golden` holds the MCP tools of the Outline reads: their names,
-descriptions, input schemas, and hints. `TestOutlineReadToolsMatchTheGoBackedGolden` compares the server's list to it
-byte for byte. A change to a read tool must update the golden in the same change, on purpose.
+`internal/retrieval/adapters/inbound/mcp/testdata/outline-read-tools.golden` holds the MCP tools of the Outline reads:
+their names, descriptions, input schemas, and hints. `TestOutlineReadToolsMatchTheGoBackedGolden` compares the server's
+list to it byte for byte. A change to a read tool must update the golden in the same change, on purpose.
 
 ### Connector spec scenarios
 
 `specs/behaviours/connectors/spec-connectors.feature` covers the connectors folder, the CLI and MCP switches, the
 catalog pin, the start-up refusals, and the Markdown converter that the engine refuses. Each scenario runs at the unit
-level and the integration level. Most also run at the end-to-end level. The two exemptions are a spec command that prints its
-mapped document and a read sent over POST, which both need a source that answers over HTTPS:
+level and the integration level. Most also run at the end-to-end level. The two exemptions are a spec command that
+prints its mapped document and a read sent over POST, which both need a source that answers over HTTPS:
 
 ```gherkin
 # Exemption(e2e): <reason>; alternative-proof: retriever-cli:test:integration TestIntegrationBehaviours

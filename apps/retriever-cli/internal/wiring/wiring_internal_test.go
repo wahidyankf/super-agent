@@ -8,7 +8,7 @@ import (
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 
-	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
 )
 
 // emptyEnv reads every variable as unset, so no test seam is on.

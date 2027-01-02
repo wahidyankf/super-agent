@@ -1,7 +1,7 @@
-# internal/adapters/out/host
+# internal/retrieval/adapters/outbound/host
 
 The outbound host adapters of the app: the only production code that calls the operating system for the disk, the
-clock, the environment, and the network. The [composition root](../../../wiring/README.md) passes them to the
+clock, the environment, and the network. The [composition root](../../../../wiring/README.md) passes them to the
 libraries as functions and values, so the libraries receive those calls and do not reach the operating system on their
 own.
 

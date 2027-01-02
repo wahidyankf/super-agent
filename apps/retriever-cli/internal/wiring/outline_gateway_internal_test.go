@@ -19,7 +19,7 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/connectorspec"
 )
 
 // cannedEngineTransport answers the Outline methods a gateway test names. Unnamed methods get a 404 without a

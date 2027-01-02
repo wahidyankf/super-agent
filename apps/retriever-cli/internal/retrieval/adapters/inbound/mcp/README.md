@@ -1,4 +1,4 @@
-# internal/adapters/in/mcp
+# internal/retrieval/adapters/inbound/mcp
 
 The Model Context Protocol server. It exposes the source use cases as tools. Standard output carries only the protocol,
 and each tool call writes one log line to standard error. The tools are limited by `--tools`, and the `list_sources`
@@ -9,7 +9,8 @@ Source files:
 - `mcp.go` runs one protocol session over standard input and standard output.
 - `operation_tools.go` builds one tool for each operation row of the service's catalog, with its input schema and its
   handler. The catalog holds the built-in rows and the rows of each loaded connector spec whose `mcp` is on, so a spec
-  adds its tools without a Go change.
+  adds its tools without a Go change. Its `ToolsJSON` renders the same tools as text, which the composition root passes
+  to the command-line interface for `connector test`.
 - `tools.go` defines the hand-written tools, such as `list_sources`, and binds each one to its use case.
 - `fit.go` fits a result to the size that a client accepts.
 - `page.go` pages a list result.

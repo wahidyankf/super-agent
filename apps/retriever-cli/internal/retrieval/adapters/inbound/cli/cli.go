@@ -87,6 +87,10 @@ type Deps struct {
 	// CLI and MCP texts of the spec from it. The composition root passes the connector spec loader. Nil means no loader,
 	// and the connector test command then reports that the tool is not configured for it.
 	LoadSpec SpecLoader
+	// ToolsText renders the MCP tools of the rows it is given. The connector test command derives the MCP text of a spec
+	// from it. The composition root passes the MCP adapter's renderer. Nil means no renderer, and the connector test
+	// command then reports that the tool is not configured for it.
+	ToolsText ToolsTextFunc
 	// Specs are the connector specs that the run loaded. Their commands exist even when the wiring failed, so that the failure
 	// is reported by the command that names the kind. The zero value registers no spec.
 	Specs Specs
@@ -103,6 +107,9 @@ type Specs struct {
 // spec is an error that names the file, the field, and the rule, never a value.
 type SpecLoader func(file specfolder.File) (Specs, error)
 
+// ToolsTextFunc returns the canonical JSON of the MCP tools of the given rows, in order.
+type ToolsTextFunc func(rows []operations.Row) []byte
+
 // runtime is what a leaf action reads: the ports, the output writers, the parsed output format, and the wiring.
 type runtime struct {
 	ports    ports.Ports
@@ -114,17 +121,18 @@ type runtime struct {
 	getenv   func(string) string
 	readFile func(string) ([]byte, error)
 	// tree is the command tree of the run, which the describe command prints.
-	tree     *command
-	loadSpec SpecLoader
-	format   domain.OutputFormat
-	service  sources.Service
-	serve    ServeFunc
-	mcp      MCPFunc
-	sink     SinkFactory
-	files    ports.AttachmentFiles
-	notify   func(c chan<- os.Signal, sig ...os.Signal)
-	stop     func(c chan<- os.Signal)
-	setupErr error
+	tree      *command
+	loadSpec  SpecLoader
+	toolsText ToolsTextFunc
+	format    domain.OutputFormat
+	service   sources.Service
+	serve     ServeFunc
+	mcp       MCPFunc
+	sink      SinkFactory
+	files     ports.AttachmentFiles
+	notify    func(c chan<- os.Signal, sig ...os.Signal)
+	stop      func(c chan<- os.Signal)
+	setupErr  error
 	// command is the full path of the command that runs, such as "retriever outline documents get", for the failure body.
 	command string
 }
@@ -282,25 +290,26 @@ func runtimeFor(deps Deps, format domain.OutputFormat, command string) *runtime 
 		stdin = strings.NewReader("")
 	}
 	return &runtime{
-		ports:    deps.Ports,
-		ctx:      deps.Context,
-		out:      deps.Stdout,
-		stdin:    stdin,
-		stdout:   deps.Stdout,
-		stderr:   deps.Stderr,
-		getenv:   deps.Getenv,
-		readFile: deps.ReadFile,
-		loadSpec: deps.LoadSpec,
-		format:   format,
-		service:  deps.Service,
-		serve:    deps.Serve,
-		mcp:      deps.MCP,
-		sink:     deps.Sink,
-		files:    deps.AttachmentFiles,
-		notify:   deps.Notify,
-		stop:     deps.Stop,
-		setupErr: deps.SetupErr,
-		command:  command,
+		ports:     deps.Ports,
+		ctx:       deps.Context,
+		out:       deps.Stdout,
+		stdin:     stdin,
+		stdout:    deps.Stdout,
+		stderr:    deps.Stderr,
+		getenv:    deps.Getenv,
+		readFile:  deps.ReadFile,
+		loadSpec:  deps.LoadSpec,
+		toolsText: deps.ToolsText,
+		format:    format,
+		service:   deps.Service,
+		serve:     deps.Serve,
+		mcp:       deps.MCP,
+		sink:      deps.Sink,
+		files:     deps.AttachmentFiles,
+		notify:    deps.Notify,
+		stop:      deps.Stop,
+		setupErr:  deps.SetupErr,
+		command:   command,
 	}
 }
 

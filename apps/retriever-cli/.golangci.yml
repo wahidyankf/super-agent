@@ -81,7 +81,7 @@ linters:
       allow-empty-patterns:
         - 'github\.com/wahidyankf/super-agent/libs/go-retriever-contract/domain\.(SourceKind|Endpoint|CredentialRef|IdentityRef)'
       enforce-patterns:
-        - 'github\.com/wahidyankf/super-agent/apps/retriever-cli/internal/(conformance\.(Issue|Derived)|connectorspec\.(Spec|Error|Set)|adapters/in/cli\.(exitStatusError|flag|Globals|invocation|pipeWatch)|adapters/in/mcp\.tool)'
+        - 'github\.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/(application/conformance\.(Issue|Derived)|adapters/outbound/connectorspec\.(Spec|Error|Set)|adapters/inbound/cli\.(exitStatusError|flag|Globals|invocation|pipeWatch)|adapters/inbound/mcp\.tool)'
         - 'github\.com/wahidyankf/super-agent/libs/go-retriever-contract/domain\.(Field|TreeNode|SourceDocument|KindDefinition|SourceSummary|Collection|Page|CatalogError|SourceKind|IdentityRef|Endpoint|CredentialRef)'
         - 'github\.com/wahidyankf/super-agent/libs/go-retriever-spec\.(Result|InvalidError|Finding|Surface|Fallback|Merge|MergeList|DocPair|Echo|Truncated|Resolve)'
         - 'github\.com/wahidyankf/super-agent/libs/go-retriever-runtime/(configpaths\.Paths|catalog\.(Files|Loader)|markdownfiles\.Folder)'
@@ -236,8 +236,8 @@ linters:
               "!**/*_e2e_test.go",
               "!**/*_integration_internal_test.go",
               "!**/*_e2e_internal_test.go",
-              "!**/in/cli/environment_internal_test.go",
-              "!**/in/graphql/integration_internal_test.go",
+              "!**/inbound/cli/environment_internal_test.go",
+              "!**/inbound/graphql/integration_internal_test.go",
               "!**/behaviour/backend_disk_internal_test.go",
               "!**/behaviour/e2e_suite_internal_test.go",
               "!**/behaviour/integration_suite_internal_test.go",
@@ -259,12 +259,12 @@ linters:
         linters: [err113, wrapcheck, mnd]
       # The generated MCP tools spell their JSON schema with the literal schema keywords, so each schema reads as the
       # wire shape it sends; a named constant would hide that shape.
-      - path: ^internal/adapters/in/mcp/operation_tools\.go$
+      - path: ^internal/retrieval/adapters/inbound/mcp/operation_tools\.go$
         linters: [goconst]
-      # core-clock judges the one application package of the app, the conformance use case, which reads no clock.
-      # The adapters and the composition root may read the real clock; architecture_test.go holds the clock rule of
-      # each of them, so it, not this rule, keeps the clock out of connectorspec and the test seams.
-      - path-except: ^internal/conformance/
+      # core-clock judges the application layer of the app, which reads no clock. The adapters and the composition root
+      # may read the real clock; internal/arch_test.go holds the clock rule of each of them, so it, not this rule,
+      # keeps the clock out of connectorspec and the test seams.
+      - path-except: ^internal/retrieval/application/
         linters: [forbidigo]
         text: core-clock
       # Only the process entry point may end the process.
@@ -279,7 +279,7 @@ linters:
         linters: [forbidigo]
         text: a unit test|a skipped test
       # A file with the integration or e2e build tag is not a unit test, so the hermetic rules skip it.
-      - path: _(integration|e2e)(_internal)?_test\.go$|^internal/adapters/in/(cli/environment|graphql/integration)_internal_test\.go$|^tests/behaviour/(backend_disk|e2e_suite|integration_suite)_internal_test\.go$|^tests/conformance/exemption_pairs_internal_test\.go$
+      - path: _(integration|e2e)(_internal)?_test\.go$|^internal/retrieval/adapters/inbound/(cli/environment|graphql/integration)_internal_test\.go$|^tests/behaviour/(backend_disk|e2e_suite|integration_suite)_internal_test\.go$|^tests/conformance/exemption_pairs_internal_test\.go$
         linters: [forbidigo]
         text: a unit test|a skipped test
       # Test code runs the binaries it built and reads the files it wrote; no suppression comment is needed.

@@ -11,9 +11,9 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/mcp"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/conformance"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/mcp"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/connectorspec"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/application/conformance"
 )
 
 // The stored texts the suite compares the bundled specs against live beside

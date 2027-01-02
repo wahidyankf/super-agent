@@ -8,8 +8,8 @@ import (
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
-	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/cli"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
 )
 
 // readOnlyEnv returns an environment lookup that sets RETRIEVER_READ_ONLY to value and every other name to unset.

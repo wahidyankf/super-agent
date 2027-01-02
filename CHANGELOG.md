@@ -36,7 +36,7 @@ upgrade.
 - **Breaking**: the Outline and Jira test seams have the same change in their internal packages, `outlineseam` and
   `jiraseam`: `TestSeamFromEnvWithFiles` and `Seam` are replaced by `ClientFromPEM`. Both packages are internal to
   the CLI module, so no caller outside it is affected. Their base address rule is checked by the configuration
-  adapter, in `internal/adapters/out/host/seams.go`, before the wiring builds the client.
+  adapter, in `internal/retrieval/adapters/outbound/host/seams.go`, before the wiring builds the client.
 
 ### Added
 

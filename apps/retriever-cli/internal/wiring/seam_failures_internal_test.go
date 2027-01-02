@@ -3,7 +3,7 @@ package wiring
 import (
 	"testing"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/outlineseam"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/outlineseam"
 )
 
 // TestReadSeamRefusesAnOutlineSeamWithoutItsCAFile checks the error path of one kind's seam: an Outline base without the

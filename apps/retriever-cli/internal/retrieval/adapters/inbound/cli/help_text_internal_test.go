@@ -5,7 +5,7 @@ import (
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/connectorspec"
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/tests/hostword"
 )
 

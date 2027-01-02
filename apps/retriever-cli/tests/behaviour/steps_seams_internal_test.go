@@ -9,7 +9,7 @@ import (
 	"github.com/cucumber/godog"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 
-	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
 )
 
 // seamState is what the test seam steps of one scenario share: the variables the scenario sets, the CA reads that the

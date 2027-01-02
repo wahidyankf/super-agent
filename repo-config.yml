@@ -107,7 +107,7 @@ environment:
   detectors:
     - language: go
       paths:
-        - apps/retriever-cli/internal/adapters/out/host/environment.go
+        - apps/retriever-cli/internal/retrieval/adapters/outbound/host/environment.go
 
 toolchains:
   entries:

@@ -1,4 +1,4 @@
-# internal/adapters/in
+# internal/retrieval/adapters/inbound
 
 The inbound adapters. Each one parses an outside request and calls the core use cases.
 

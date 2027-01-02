@@ -12,7 +12,7 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/outlineseam"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/outlineseam"
 )
 
 // collectionNotFoundReads are the engine-served reads whose 404 names a missing collection, and documentNotFoundReads

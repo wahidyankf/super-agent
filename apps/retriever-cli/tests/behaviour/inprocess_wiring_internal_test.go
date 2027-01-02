@@ -25,14 +25,14 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/specfolder"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/graphql"
-	mcpadapter "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/mcp"
-	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/outlineattach"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/jiraseam"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/outlineseam"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/cli"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/graphql"
+	mcpadapter "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/mcp"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/connectorspec"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/jiraseam"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/outlineattach"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/outlineseam"
 )
 
 // The in-process levels mirror the composition root in internal/wiring (run.go and wiring.go). The root keeps its host
@@ -763,17 +763,18 @@ func mcpFunc(svc sources.Service) cli.MCPFunc {
 func (w *world) protocolDeps(ctx context.Context, stdin io.Reader, stdout io.Writer, argv []string) cli.Deps {
 	w.be.adoptEnv(w.env)
 	deps := cli.Deps{
-		Ports:    ports.Ports{},
-		Stdin:    stdin,
-		Stdout:   stdout,
-		Stderr:   io.Discard,
-		Getenv:   w.getenv,
-		Now:      w.clock.Now,
-		Notify:   noSignalNotify,
-		Stop:     noSignalStop,
-		Sink:     w.be.sink,
-		Context:  ctx,
-		LoadSpec: loadSpec,
+		Ports:     ports.Ports{},
+		Stdin:     stdin,
+		Stdout:    stdout,
+		Stderr:    io.Discard,
+		Getenv:    w.getenv,
+		Now:       w.clock.Now,
+		Notify:    noSignalNotify,
+		Stop:      noSignalStop,
+		Sink:      w.be.sink,
+		Context:   ctx,
+		LoadSpec:  loadSpec,
+		ToolsText: mcpadapter.ToolsJSON,
 	}
 	seams, err := w.readSeamSet()
 	if err != nil {

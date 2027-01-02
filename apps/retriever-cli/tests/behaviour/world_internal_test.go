@@ -18,7 +18,8 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/in/cli"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/cli"
+	mcpadapter "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/mcp"
 )
 
 // level names the test level a scenario runs at. The same step definitions serve every level. Only the place the
@@ -183,9 +184,10 @@ func (w *world) deps(stdout, stderr *bytes.Buffer) cli.Deps {
 			}
 			return io.NopCloser(bytes.NewReader(data)), nil
 		},
-		LoadSpec: loadSpec,
-		Now:      w.clock.Now,
-		Sink:     w.be.sink,
+		LoadSpec:  loadSpec,
+		ToolsText: mcpadapter.ToolsJSON,
+		Now:       w.clock.Now,
+		Sink:      w.be.sink,
 		// The attachment commands read and write the level's disk.
 		AttachmentFiles: w.be.attachmentFiles(),
 	}

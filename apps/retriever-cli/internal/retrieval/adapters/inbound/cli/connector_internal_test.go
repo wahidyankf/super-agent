@@ -11,7 +11,8 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/specfolder"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/connectorspec"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/mcp"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/connectorspec"
 )
 
 // errTestUnreadable is the ReadFile failure of the unreadable-spec test.
@@ -139,7 +140,8 @@ func runConnector(t *testing.T, argv []string, files map[string]string, readErr 
 			}
 			return []byte(data), nil
 		},
-		LoadSpec: loadConnectorSpec,
+		LoadSpec:  loadConnectorSpec,
+		ToolsText: mcp.ToolsJSON,
 	}
 	code := Run(argv, deps)
 	return code, stdout.String(), stderr.String()
@@ -168,6 +170,25 @@ func TestConnectorTestWithoutASpecLoaderIsNotConfigured(t *testing.T) {
 	code := Run([]string{"connector", "test", "wiki.yml"}, deps)
 	if code != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "not configured") {
 		t.Fatalf("connector test without a loader = %d, stdout %q, stderr %q; want 2 and not configured",
+			code, stdout.String(), stderr.String())
+	}
+}
+
+// TestConnectorTestWithoutAToolsRendererIsNotConfigured checks the port of the MCP tool texts: a run with no renderer
+// cannot derive the MCP text of a spec, so the connector test command exits 2 and reports that the tool is not configured.
+func TestConnectorTestWithoutAToolsRendererIsNotConfigured(t *testing.T) {
+	t.Parallel()
+	var stdout, stderr bytes.Buffer
+	deps := Deps{
+		Stdout:   &stdout,
+		Stderr:   &stderr,
+		Getenv:   func(string) string { return "" },
+		ReadFile: func(string) ([]byte, error) { return []byte(connectorWikiSpec), nil },
+		LoadSpec: loadConnectorSpec,
+	}
+	code := Run([]string{"connector", "test", "wiki.yml"}, deps)
+	if code != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "not configured") {
+		t.Fatalf("connector test without a tools renderer = %d, stdout %q, stderr %q; want 2 and not configured",
 			code, stdout.String(), stderr.String())
 	}
 }

@@ -1,4 +1,4 @@
-# internal/adapters/in/graphql
+# internal/retrieval/adapters/inbound/graphql
 
 The read-only GraphQL service that `retriever serve` runs. It listens on the loopback address only. It exposes the
 `sources`, `collections`, `collectionTree`, and `document` queries, and it has no mutation. Introspection is off.

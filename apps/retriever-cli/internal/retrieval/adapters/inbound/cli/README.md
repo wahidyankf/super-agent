@@ -1,8 +1,8 @@
-# internal/adapters/in/cli
+# internal/retrieval/adapters/inbound/cli
 
 The command-line interface. It parses the arguments, calls the use cases through the ports it is given, and writes the
 text or JSON output and the failure body. The exit statuses are in
-[exit codes](../../../../../../docs/reference/retriever-cli-exit-codes.md).
+[exit codes](../../../../../../../docs/reference/retriever-cli-exit-codes.md).
 
 Production files:
 
@@ -14,6 +14,8 @@ Production files:
   the variables that the sources name.
 - `failure.go` writes the failure body, in text or JSON.
 - `print.go` holds the write helpers. A failed write is left to the closed-pipe check that `Run` wraps the output in.
+- `connector.go` holds the `connector` commands. The composition root passes in the spec loader and the renderer of
+  the MCP tool texts, so this package imports no other adapter.
 - `sources.go` holds the `sources` and `document` commands.
 - `outline.go`, `outline_read.go`, and `outline_write.go` hold the `outline` commands, split by read and write.
   `outline_read.go` also adds one command group for each loaded connector spec kind, named by the kind. A spec operation

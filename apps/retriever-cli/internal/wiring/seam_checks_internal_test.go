@@ -9,9 +9,9 @@ import (
 	"github.com/wahidyankf/super-agent/libs/go-retriever-connector-kiwi/kiwi"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 
-	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/adapters/out/host"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/jiraseam"
-	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/outlineseam"
+	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/jiraseam"
+	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/outlineseam"
 )
 
 // seamTestKinds lists the kinds that have a test seam, in the order the adapter checks them.
