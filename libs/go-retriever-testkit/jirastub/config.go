@@ -13,8 +13,8 @@ const (
 	projectIDBase = 30000
 )
 
-// Config is everything a stub holds: the synthetic credentials, the dataset, the faults, and the cookie. The end-to-end
-// layer writes a Config as JSON and gives it to the jirastubcmd process, so the process answers exactly what the test
+// Config is everything a stub holds: the synthetic credentials, the dataset, the faults, and the cookie. A test writes a
+// Config as JSON and gives it to the jirastubcmd process, so the process answers exactly what the test
 // configured. A nil Fault means no fault is set. FaultLeft counts the replies the fault still applies to, where zero with
 // a fault set means every reply, as SetFault does.
 type Config struct {

@@ -81,14 +81,6 @@
       },
       "cache": false
     },
-    "test:e2e": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "go test -tags e2e -count=1 ./behaviour/e2e/",
-        "cwd": "libs/go-retriever-testkit"
-      },
-      "cache": false
-    },
     "format": {
       "executor": "nx:run-commands",
       "options": {

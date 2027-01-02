@@ -7,7 +7,7 @@ Feature: Shared source contract suite
   # Behaviour: TK-054
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The reference fake gateway passes the whole source contract suite
     Given the reference fake gateway
@@ -17,7 +17,7 @@ Feature: Shared source contract suite
   # Behaviour: TK-055
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A read of an operation that the fake does not serve is refused
     Given the reference fake gateway
@@ -27,7 +27,7 @@ Feature: Shared source contract suite
   # Behaviour: TK-056
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The documents of an unknown collection report collection not found
     Given the reference fake gateway
@@ -37,7 +37,7 @@ Feature: Shared source contract suite
   # Behaviour: TK-056
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The documents read filters by collection
     Given the reference fake gateway with the documents of two collections
@@ -47,7 +47,7 @@ Feature: Shared source contract suite
   # Behaviour: TK-057
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A check that a gateway fails reports its defect once
     Given a gateway with one defect in a check
@@ -57,7 +57,7 @@ Feature: Shared source contract suite
   # Behaviour: TK-057
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: Every check of the suite passes the fake gateway when run on its own
     Given the reference fake gateway
@@ -67,7 +67,7 @@ Feature: Shared source contract suite
   # Behaviour: TK-058
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A nested record is shown as plain values
     Given a record with a nested record and a list of fields

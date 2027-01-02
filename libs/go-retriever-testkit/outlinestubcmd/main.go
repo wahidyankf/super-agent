@@ -1,6 +1,7 @@
 // Package main is a test-only command. It serves the scripted Outline stub over TLS on a loopback port, as a process,
-// so the end-to-end layer can point the real retriever binary at it through the loopback seam. The command logic lives
-// in the stubcmd/outline library, which a unit test runs with fakes. This shell only passes the process to it.
+// so a test can reach the stub from outside its own process. The testkit integration suite builds and runs it. The
+// command logic lives in the stubcmd/outline library, which a unit test runs with fakes. This shell only passes the
+// process to it.
 package main
 
 import (

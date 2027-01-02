@@ -1,5 +1,6 @@
-# The three test seams of the Outline, Kiwi, and Jira adapters. The startup read checks their variables, and the scenarios run
-# in process with a fake CA file reader, so they read no real file. They run at the unit and integration levels.
+# The three test seams of the Outline, Kiwi, and Jira adapters. The startup read checks their variables. At the unit and
+# integration levels the scenarios run in process with a fake CA file reader, so they read no real file. The scenario of
+# the missing CA file also runs the built binary, which reads the real disk.
 Feature: Test seam settings
   An operator may point an adapter at a local test server by setting its seam variables. With no seam variable set, every
   seam is off and reads no file. A bad setting stops every command with a message that names its variable, and it never
@@ -45,8 +46,6 @@ Feature: Test seam settings
       | a timeout of zero                                               |
 
   # Behaviour: CLI-585
-  # Exemption(e2e): the scenario runs in process with a fake CA reader; alternative-proof: retriever-cli:test:integration TestIntegrationBehaviours
-  @e2e-exempt
   Scenario: A Kiwi CA file that is missing names only the variable and not its path
     Given a Kiwi seam whose CA file variable names a file that does not exist
     When the startup read checks the Kiwi seam

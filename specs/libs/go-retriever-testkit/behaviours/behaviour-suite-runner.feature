@@ -5,7 +5,7 @@ Feature: Behaviour suite runner
   The run fails unless every scenario that is expected runs, and every step definition is used.
 
   # Behaviour: TK-080
-  # Exemption(e2e): the runner is linked into tests and has no process boundary of its own; alternative-proof: go-retriever-testkit:test:integration TestIntegrationBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: A corpus whose every step is defined passes
     Given a directory with a plain scenario and an outline of two rows
@@ -13,9 +13,7 @@ Feature: Behaviour suite runner
     Then the run passes after 3 scenarios
 
   # Behaviour: TK-081
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
-  @integration-exempt
-  # Exemption(e2e): the runner is linked into tests and has no process boundary of its own; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario Outline: A run that breaks a rule of the suite is refused
     Given a suite with "<fault>"
@@ -32,9 +30,7 @@ Feature: Behaviour suite runner
       | a feature directory that does not exist | an unreadable corpus |
 
   # Behaviour: TK-082
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
-  @integration-exempt
-  # Exemption(e2e): the runner is linked into tests and has no process boundary of its own; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: A scenario with the excused tag is neither run nor counted
     Given a corpus with one scenario that carries the excused tag
@@ -42,9 +38,7 @@ Feature: Behaviour suite runner
     Then the run passes and the tagged scenario did not run
 
   # Behaviour: TK-083
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
-  @integration-exempt
-  # Exemption(e2e): the runner is linked into tests and has no process boundary of its own; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: Each scenario has its own world, which is torn down
     Given a suite of 4 scenarios that counts its worlds and teardowns

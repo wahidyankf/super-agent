@@ -1,6 +1,8 @@
 # go-retriever-testkit architecture
 
 The test kit is a test-support library of the one bounded context of this repository, retrieval. Only tests import it.
+It is a library and not a product: its stub command mains are test tools that no release ships. So it keeps no
+end-to-end suite, and its integration suite runs the built stub commands as processes on the loopback address.
 It does not use domain-driven design folders, because it holds no domain: each package is a test double, a shared
 check, or a test runner. The stubs are fake servers that stand in for the outbound adapters' upstream systems, and the source contract
 suite is the one behaviour check that every gateway adapter of the contract, the shared kernel, must pass.

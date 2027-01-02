@@ -68,9 +68,10 @@ notices a break decides how a behaviour is proved:
 - **A developer detail** is noticed only by a developer: a branch, an internal helper, a configuration mapping, a
   structure rule. It must be a plain test beside the code, never a scenario.
 
-A detail written as a scenario buries the contract in noise. A contract left as a plain test can change unseen. A
-scenario that needs both an integration exemption and an end-to-end exemption is a detail: only the unit level proves
-it, so it becomes a plain test beside the code.
+A detail written as a scenario buries the contract in noise. A contract left as a plain test can change unseen. In
+`behaviours/`, a scenario that needs both an integration exemption and an end-to-end exemption is a detail: only the
+unit level proves it, so it becomes a plain test beside the code. A library scenario can carry both, because a library
+ships no command of its own and its exported API can be a pure in-memory rule. Its unit binding is then its proof.
 
 ## One corpus, three levels
 
@@ -144,9 +145,13 @@ which needs review.
 
 The behaviour-coverage check is `rhino behaviour coverage validate`. It fails on each of these:
 
-- a scenario with no binding at a level it is not exempt from;
-- an exemption with no valid reason and target, and a stale exemption whose level is already bound; and
-- a scenario exempt at both the integration and end-to-end levels, which is a detail for a plain test.
+- a scenario with no binding at a level it is not exempt from; and
+- an exemption with no valid reason and target, and a stale exemption whose level is already bound.
+
+RHINO accepts a scenario that is exempt at both the integration and end-to-end levels. For `behaviours/` alone, the
+application's conformance test
+[`exemption_pairs_internal_test.go`](../apps/retriever-cli/tests/conformance/exemption_pairs_internal_test.go) fails on
+one, and `test:conformance` runs it. No check applies that rule to the library corpora under `libs/`.
 
 The alternative-proof check, `scripts/check-alternative-proofs.mjs`, reads every feature file under `specs/`. It
 fails on each of these:

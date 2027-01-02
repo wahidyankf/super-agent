@@ -7,7 +7,7 @@ Feature: In-memory file tree
   # Behaviour: TK-044
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The root folder is always present
     Given a new in-memory file tree
@@ -17,7 +17,7 @@ Feature: In-memory file tree
   # Behaviour: TK-045
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A written file reads back with the same bytes
     Given a tree with the folder "/work"
@@ -27,7 +27,7 @@ Feature: In-memory file tree
   # Behaviour: TK-045
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A write that replaces a file keeps the new bytes only
     Given a tree with the file "/work/sources.yml" that holds "old"
@@ -37,7 +37,7 @@ Feature: In-memory file tree
   # Behaviour: TK-046
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: A relative path is refused
     Given a new in-memory file tree
@@ -52,7 +52,7 @@ Feature: In-memory file tree
   # Behaviour: TK-047
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A missing file reads as not existing
     Given a new in-memory file tree
@@ -62,7 +62,7 @@ Feature: In-memory file tree
   # Behaviour: TK-048
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A file cannot be written where a folder is
     Given a tree with the folder "/work"
@@ -72,7 +72,7 @@ Feature: In-memory file tree
   # Behaviour: TK-048
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A file cannot take a child
     Given a tree with the file "/work/a.yml"
@@ -82,7 +82,7 @@ Feature: In-memory file tree
   # Behaviour: TK-049
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The stat of a folder is not a regular file, and the stat of a file is
     Given a tree with the folder "/work" and the file "/work/a.yml"
@@ -92,7 +92,7 @@ Feature: In-memory file tree
   # Behaviour: TK-050
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A walk of the root returns every file under it and no folder
     Given a tree with the files "/a/one.yml" and "/a/b/two.yml" and the folder "/empty"
@@ -102,7 +102,7 @@ Feature: In-memory file tree
   # Behaviour: TK-050
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A walk of a missing root returns nothing
     Given a new in-memory file tree
@@ -112,7 +112,7 @@ Feature: In-memory file tree
   # Behaviour: TK-051
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A folder view names its entries relative to the folder
     Given a tree with the files "/work/a.yml" and "/work/b.yml" and the folder "/work/sub"
@@ -122,7 +122,7 @@ Feature: In-memory file tree
   # Behaviour: TK-051
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A folder view of a missing folder reads nothing
     Given a new in-memory file tree
@@ -132,7 +132,7 @@ Feature: In-memory file tree
   # Behaviour: TK-052
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: Listing a folder names its direct children only
     Given a tree with the files "/work/a.yml" and "/work/sub/b.yml"
@@ -142,7 +142,7 @@ Feature: In-memory file tree
   # Behaviour: TK-052
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: Listing a missing folder is empty and listing a file is an error
     Given a tree with the file "/work/a.yml"
@@ -152,7 +152,7 @@ Feature: In-memory file tree
   # Behaviour: TK-053
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: Two files that are written apart are not the same file
     Given a tree with the files "/work/a.yml" and "/work/b.yml"

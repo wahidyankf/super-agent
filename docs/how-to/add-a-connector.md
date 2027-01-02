@@ -76,7 +76,7 @@ A connector's tests run against a stub on loopback. Follow Kiwi:
   rule, an HTTPS URL on a loopback IP address with no user information, and builds the client from the CA bytes, so a
   caller outside the repository gets the same rule;
 - a stub in `libs/go-retriever-testkit/<name>stub/`, which answers the source's requests from a dataset; and
-- a command in `libs/go-retriever-testkit/<name>stubcmd/`, when the end-to-end suite needs the stub as a process.
+- a command in `libs/go-retriever-testkit/<name>stubcmd/`, when a test needs the stub as a separate process.
 
 ## 6. Run the source contract
 

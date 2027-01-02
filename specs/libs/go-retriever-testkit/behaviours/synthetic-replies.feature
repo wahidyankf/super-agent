@@ -7,7 +7,7 @@ Feature: Synthetic Outline replies
   # Behaviour: TK-059
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The package holds one valid JSON reply for each method
     Given the synthetic replies of the package
@@ -17,7 +17,7 @@ Feature: Synthetic Outline replies
   # Behaviour: TK-060
   # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the scenario calls the Go API of a package that is linked into tests, and no built command exposes that call; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
+  # Exemption(e2e): the library ships no built program of its own, and its stub commands are test tools that the integration level runs; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: The package holds the reply of each named method
     Given the synthetic replies of the package

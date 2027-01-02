@@ -102,11 +102,11 @@ Exemptions](../../specs/README.md#bindings-and-exemptions).
   feature file on every pull request, whatever projects the change affects.
 - **End-to-end on pull requests.** No `test:e2e` runs on a pull request. It runs in the scheduled workflow, so a slow
   suite never blocks a merge.
-- **End-to-end for libraries.** Most library scenarios carry `@e2e-exempt`. A library ships no command of its own, so
-  no built program exposes its exported API at that level. The alternative proof is the library's own suite, at the
-  integration level when the scenario runs there and at the unit level otherwise. Only `go-retriever-testkit` declares
-  `test:e2e`, for its stub commands. Its e2e-tagged files under `libs/go-retriever-testkit/behaviour/e2e/` run in the
-  scheduled end-to-end workflow, not on pull requests. The reviewed reasons are in
+- **End-to-end for libraries.** A library has no end-to-end suite and declares no `test:e2e` target, and every library
+  scenario carries `@e2e-exempt`. A library ships no built program of its own to exercise at that level. The
+  alternative proof is the library's own suite, at the integration level when the scenario runs there and at the unit
+  level otherwise. `go-retriever-testkit` is such a library: its stub commands are test tools, and its integration suite
+  runs them as processes on the loopback address. The reviewed reasons are in
   [`specs/e2e-exemption-reasons.tsv`](../../specs/e2e-exemption-reasons.tsv).
 - **Hermetic unit tests.** The architecture guard in `apps/retriever-cli/tests/architecture/hermetic_internal_test.go`
   reads each untagged test file and flags calls to the environment, the disk, processes, sockets, and the real clock.

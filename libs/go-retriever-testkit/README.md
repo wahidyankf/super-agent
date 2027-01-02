@@ -5,7 +5,9 @@ the test suites. Each
 stub answers over loopback TLS and records every request, so a test can assert what the client sent. None of them holds
 a real key, and the request log never holds a secret value.
 
-Only tests import this module, and no production code does. Its own production code imports no module of the repository
+It is a test-support library, not a product. Only tests import this module, and no production code does. It ships no
+built program of its own: its stub commands are test tools. So it has no end-to-end suite and no `test:e2e` target, and
+its integration suite runs those commands as processes on the loopback address. Its own production code imports no module of the repository
 but the contract. Read
 [architecture.md](./architecture.md) for the dependency rule of each package and the checks that hold it.
 
