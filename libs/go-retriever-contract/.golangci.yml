@@ -178,7 +178,7 @@ linters:
         tests:
           list-mode: strict
           files: [$test]
-          allow: ["$gostd", "github.com/wahidyankf/super-agent/libs/go-retriever-contract"]
+          allow: ["$gostd", "github.com/cucumber/godog", "github.com/wahidyankf/super-agent/libs/go-retriever-contract"]
         unit-scope:
           files:
             [

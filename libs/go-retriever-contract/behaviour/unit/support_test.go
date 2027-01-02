@@ -1,15 +1,11 @@
-// Package unit_test holds the hermetic unit bindings of the go-retriever-contract scenarios. Each test names the scenario it
-// covers in an @scenario comment and calls only the exported API of the library, with no file, clock, environment,
-// process, network, or randomness. The helpers in this file build the values the scenarios give.
 package unit_test
 
 import (
-	"errors"
+	"fmt"
 	"slices"
-	"testing"
+	"strings"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
 // The hosts, the credential names, and the plugin pin that the scenarios use.
@@ -22,125 +18,67 @@ const (
 	validPluginPin = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 )
 
-// noError fails the test when err is not nil.
-func noError(t *testing.T, err error) {
-	t.Helper()
+// sourceSpec is the text that one valid source of a scenario is built from.
+type sourceSpec struct {
+	kind       domain.SourceKind
+	id         string
+	host       string
+	credential string
+	tags       []string
+}
+
+// outlineSpec returns the text of an outline source with the given ID, on the Outline host with its credential name.
+func outlineSpec(id string, tags ...string) sourceSpec {
+	return sourceSpec{kind: domain.KindOutline, id: id, host: outlineHost, credential: outlineKey, tags: tags}
+}
+
+// kiwiSpec returns the text of a Kiwi source with the given ID, on the Kiwi host with its credential name.
+func kiwiSpec(id string, tags ...string) sourceSpec {
+	return sourceSpec{kind: domain.KindKiwi, id: id, host: kiwiHost, credential: kiwiKey, tags: tags}
+}
+
+// source returns the source of the text, and fails when a value of it is refused.
+func (s sourceSpec) source() (domain.Source, error) {
+	var none domain.Source
+	sourceID, err := domain.NewSourceID(s.id)
 	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+		return none, fmt.Errorf("source ID %q: %w", s.id, err)
 	}
+	tags, err := domain.NewTagSet(s.tags...)
+	if err != nil {
+		return none, fmt.Errorf("tags %v: %w", s.tags, err)
+	}
+	endpoint, err := domain.NewEndpoint("https://" + s.host)
+	if err != nil {
+		return none, fmt.Errorf("endpoint %q: %w", s.host, err)
+	}
+	credential, err := domain.NewCredentialRef(s.credential)
+	if err != nil {
+		return none, fmt.Errorf("credential %q: %w", s.credential, err)
+	}
+	return domain.NewSource(sourceID, s.kind, tags, endpoint, credential), nil
 }
 
-// wantText fails the test unless err is not nil and its text is text.
-func wantText(t *testing.T, err error, text string) {
-	t.Helper()
-	if err == nil {
-		t.Fatalf("error = nil, want the error %q", text)
-	}
-	if got := err.Error(); got != text {
-		t.Errorf("error text = %q, want %q", got, text)
-	}
-}
-
-// wantSentinel fails the test unless err matches the sentinel and its text is the sentinel's text.
-func wantSentinel(t *testing.T, err, sentinel error) {
-	t.Helper()
-	if err == nil || !errors.Is(err, sentinel) {
-		t.Fatalf("error = %v, want it to match %v", err, sentinel)
-	}
-	if got, want := err.Error(), sentinel.Error(); got != want {
-		t.Errorf("error text = %q, want %q", got, want)
-	}
-}
-
-// rowByCLI returns the built-in catalog row whose command path is cli, such as "outline documents get".
-func rowByCLI(t *testing.T, cli string) operations.Row {
-	t.Helper()
-	for _, row := range operations.Rows() {
-		if row.CLI == cli {
-			return row
+// sourcesOf returns the sources of the texts, in the order given.
+func sourcesOf(specs ...sourceSpec) ([]domain.Source, error) {
+	sources := make([]domain.Source, 0, len(specs))
+	for _, spec := range specs {
+		source, err := spec.source()
+		if err != nil {
+			return nil, err
 		}
+		sources = append(sources, source)
 	}
-	t.Fatalf("no catalog row has the command path %q", cli)
-	return operations.Row{}
+	return sources, nil
 }
 
-// rowByID returns the built-in catalog row of the operation id, such as "documents.get".
-func rowByID(t *testing.T, id string) operations.Row {
-	t.Helper()
-	row, ok := operations.Lookup(domain.OperationID(id))
-	if !ok {
-		t.Fatalf("the catalog holds no operation %q", id)
+// withIdentity returns source with the identity variable name raw.
+func withIdentity(source domain.Source, raw string) (domain.Source, error) {
+	identity, err := domain.NewIdentityRef(raw)
+	if err != nil {
+		return source, fmt.Errorf("identity %q: %w", raw, err)
 	}
-	return row
-}
-
-// sourceIDOf returns the validated source ID of raw.
-func sourceIDOf(t *testing.T, raw string) domain.SourceID {
-	t.Helper()
-	id, err := domain.NewSourceID(raw)
-	noError(t, err)
-	return id
-}
-
-// tagsOf returns the validated tag set of raw.
-func tagsOf(t *testing.T, raw ...string) domain.TagSet {
-	t.Helper()
-	set, err := domain.NewTagSet(raw...)
-	noError(t, err)
-	return set
-}
-
-// endpointOf returns the endpoint of the HTTPS host.
-func endpointOf(t *testing.T, host string) domain.Endpoint {
-	t.Helper()
-	endpoint, err := domain.NewEndpoint("https://" + host)
-	noError(t, err)
-	return endpoint
-}
-
-// credentialOf returns the validated credential name of raw.
-func credentialOf(t *testing.T, raw string) domain.CredentialRef {
-	t.Helper()
-	ref, err := domain.NewCredentialRef(raw)
-	noError(t, err)
-	return ref
-}
-
-// identityOf returns the validated identity name of raw.
-func identityOf(t *testing.T, raw string) domain.IdentityRef {
-	t.Helper()
-	ref, err := domain.NewIdentityRef(raw)
-	noError(t, err)
-	return ref
-}
-
-// outlineSource returns a valid outline source with the given ID, host, credential name, and tags.
-func outlineSource(t *testing.T, id, host, credential string, tags ...string) domain.Source {
-	t.Helper()
-	return domain.NewSource(sourceIDOf(t, id), domain.KindOutline, tagsOf(t, tags...), endpointOf(t, host),
-		credentialOf(t, credential))
-}
-
-// kiwiSource returns a valid Kiwi source with the given ID and tags, on the Kiwi host with the Kiwi credential name.
-func kiwiSource(t *testing.T, id string, tags ...string) domain.Source {
-	t.Helper()
-	return domain.NewSource(sourceIDOf(t, id), domain.KindKiwi, tagsOf(t, tags...), endpointOf(t, kiwiHost),
-		credentialOf(t, kiwiKey))
-}
-
-// jiraSource returns a valid Jira source with the given ID, host, credential name, and identity name.
-func jiraSource(t *testing.T, id, host, credential, identity string) domain.Source {
-	t.Helper()
-	return domain.NewSource(sourceIDOf(t, id), domain.KindJira, tagsOf(t), endpointOf(t, host),
-		credentialOf(t, credential)).WithIdentity(identityOf(t, identity))
-}
-
-// catalogOf returns the catalog of the sources and fails the test when the catalog is refused.
-func catalogOf(t *testing.T, sources ...domain.Source) domain.Catalog {
-	t.Helper()
-	catalog, err := domain.NewCatalog(sources)
-	noError(t, err)
-	return catalog
+	return source.WithIdentity(identity), nil
 }
 
 // idsOf returns the source IDs of the sources, in the order given.
@@ -152,7 +90,18 @@ func idsOf(sources []domain.Source) []string {
 	return ids
 }
 
-// sameStrings reports whether two lists hold the same texts in the same order.
-func sameStrings(a, b []string) bool {
-	return slices.Equal(a, b)
+// listOf splits a list that a sentence writes with commas, such as "docs, team". The word none is the empty list.
+func listOf(text string) []string {
+	if text == "none" {
+		return nil
+	}
+	return strings.Split(text, ", ")
+}
+
+// sameList fails unless the two lists hold the same texts in the same order.
+func sameList(what string, got, want []string) error {
+	if !slices.Equal(got, want) {
+		return fmt.Errorf("%s = %v, want %v", what, got, want)
+	}
+	return nil
 }

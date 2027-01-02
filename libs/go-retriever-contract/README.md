@@ -17,7 +17,7 @@ The module is the pure shared kernel of the retrieval context; see [architecture
   `Credentials`.
 - [operations/](./operations/README.md) holds the operation catalog, with one row for each operation.
 - [scripts/](./scripts/README.md) holds the coverage exclusions that this module's gate reads.
-- [behaviour/](./behaviour/README.md) holds the unit and integration bindings of the behaviour scenarios in
+- [behaviour/](./behaviour/README.md) holds the godog suite of the behaviour scenarios in
   `specs/libs/go-retriever-contract/behaviours`.
 
 ## Files
