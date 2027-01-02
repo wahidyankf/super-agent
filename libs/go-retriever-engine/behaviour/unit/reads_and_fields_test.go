@@ -1,24 +1,17 @@
 package unit_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
-	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
-	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
-
-	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
-	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
-// The reads of this file map a reply to the fields that a spec declares. Each spec is built from one of the heads below
-// and a block of fields, so each test shows the one field rule that it binds.
-
-// readsListDoc is the list read of the example wiki: a GET of the documents with a constant header, a cursor, and one
-// canned example.
+// The operations of the read scenarios.
 const readsListDoc = `  - id: example-wiki.docs.list
     summary: List documents.
     access: read
@@ -63,7 +56,6 @@ const readsListDoc = `  - id: example-wiki.docs.list
           title: First document
 `
 
-// readsObjectHead opens the single-document read, which takes a document id in its path.
 const readsObjectHead = `  - id: example-wiki.docs.one
     summary: Read one document.
     access: read
@@ -80,7 +72,6 @@ const readsObjectHead = `  - id: example-wiki.docs.one
           pointer: /title
 `
 
-// readsObjectExamples is the canned example of the single-document read.
 const readsObjectExamples = `    examples:
       - request:
           id: doc-1
@@ -93,12 +84,11 @@ const readsObjectExamples = `    examples:
           title: First document
 `
 
-// readsObjectDoc returns the single-document read with the given extra field block, after the title field.
+// readsObjectDoc is the operation that reads one document, with the extra fields.
 func readsObjectDoc(fields string) string {
 	return readsObjectHead + fields + readsObjectExamples
 }
 
-// readsFirstDoc is the first-item read: it maps item zero of the list at /data, and nothing of the rest.
 const readsFirstDoc = `  - id: example-wiki.docs.first
     summary: Read the first document of a list.
     access: read
@@ -124,7 +114,6 @@ const readsFirstDoc = `  - id: example-wiki.docs.first
           title: First document
 `
 
-// readsIssueDoc is a single-document read whose path takes an issue key.
 const readsIssueDoc = `  - id: example-wiki.issues.get
     summary: Read one issue.
     access: read
@@ -150,7 +139,6 @@ const readsIssueDoc = `  - id: example-wiki.issues.get
           title: First issue
 `
 
-// readsValueDoc is a read whose parameters are the catalog kinds of an icon, a list of URLs, and a list of events.
 const readsValueDoc = `  - id: example-wiki.pages.find
     summary: Find pages by their icon, redirect addresses, and events.
     access: read
@@ -186,611 +174,556 @@ const readsValueDoc = `  - id: example-wiki.pages.find
           id: page-1
 `
 
-// readsStubEngine builds the engine of a spec over its replay stub, and returns the stub to inspect the requests.
-func readsStubEngine(t *testing.T, s *spec.Spec) (*engine.Engine, *replay.Stub) {
-	t.Helper()
-	stub := rebindStub(t, s)
-	return rebindEngine(t, s, stub, &rebindClock{}), stub
-}
+const (
+	readsFirst = "example-wiki.docs.first"
+	readsIssue = "example-wiki.issues.get"
+	readsFind  = "example-wiki.pages.find"
+	// readsEmail is an address that the reply holds and no field declares.
+	readsEmail = "ann@example.test"
+	// readsRefused is a value that the field refuses, and that no failure may show.
+	readsRefused = "not valid!"
 
-// readsFlagsEmpty reports whether the flag map of a record is present and holds no key.
-func readsFlagsEmpty(rec domain.Record) bool {
-	v, ok := rec.Get("flags")
-	if !ok {
-		return false
+	// The fields that a scenario adds to the document operation.
+	readsIDField       = "        id:\n          pointer: /id\n          format: id\n"
+	readsLabelsField   = "        labels:\n          pointer: /labels\n          format: strings\n"
+	readsFlagsField    = "        flags:\n          pointer: /flags\n          bool_map: true\n"
+	readsRequiredTitle = "        title:\n          pointer: /title\n"
+)
+
+// readsValue returns a value of the closed format.
+func readsValue(format string) string {
+	values := map[string]string{
+		"id":       "doc-1",
+		"uuid":     "123e4567-e89b-12d3-a456-426614174000",
+		"share-id": "share-a1-b2",
 	}
-	flags, isRec := v.(domain.Record)
-	return isRec && len(flags.Fields()) == 0
+	return values[format]
 }
 
-// TestReadsFields_ListReadSendsOneRequestAndMapsFields binds the list read to one request with the declared method, path,
-// and header, and to the declared fields of its items.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A list read sends one declared request and maps each declared field
-func TestReadsFields_ListReadSendsOneRequestAndMapsFields(t *testing.T) {
-	t.Parallel()
+// registerReadSteps binds the steps of reads-and-fields.feature.
+func (w *world) registerReadSteps(bind *bddsuite.Binder) {
+	w.registerDeclaredReadSteps(bind)
+	w.registerFirstAndRequiredSteps(bind)
+	w.registerFormatSteps(bind)
+	w.registerStringsAndRecordSteps(bind)
+	w.registerFlagMapSteps(bind)
+	w.registerRefusedCallSteps(bind)
+	w.registerAcceptedCallSteps(bind)
+}
 
-	s := rebindSpec(t, readsListDoc)
-	eng, stub := readsStubEngine(t, s)
-	rec, err := pagingRead(eng, "example-wiki.docs.list", map[string]any{"limit": 20})
+func (w *world) registerDeclaredReadSteps(bind *bddsuite.Binder) {
+	bind.Given(`^the validated example spec and a replay of its list example$`, w.aReplayOfTheListExample)
+	bind.When(`^the caller runs the list read$`, w.runsTheRead)
+	bind.Then(`^one request is sent with the declared method, path, and header$`, w.theDeclaredRequestIsSent)
+	bind.Then(`^the result holds each declared field of the list items$`, w.theListItemsHoldEachField)
+	bind.Given(`^the validated example spec and a replay of its single-document example$`, w.aReplayOfTheDocumentExample)
+	bind.When(`^the caller runs the object read$`, w.runsTheRead)
+	bind.Then(`^the result holds each declared field of the object$`, w.theObjectHoldsEachField)
+	bind.Given(`^a validated object read whose reply is a list$`, w.anObjectReplyThatIsAList)
+	bind.Then(`^the read fails with an unexpected response and returns no record$`, w.unexpectedWithoutARecord)
+	bind.Given(`^a validated read whose declared field holds an object in the reply$`, w.aScalarThatHoldsAnObject)
+	bind.Then(`^the read fails and returns no record$`, w.failsWithoutARecord)
+}
+
+func (w *world) registerFirstAndRequiredSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated first-item read and a reply with two items$`, w.aFirstItemReadOfTwoItems)
+	bind.Then(`^the result holds the fields of the first item only$`, w.theFirstItemOnly)
+	bind.Given(`^a validated first-item read and a reply with an empty list$`, w.aFirstItemReadOfNoItems)
+	bind.Then(`^the read fails with the not-found code of its kind and returns no record$`, w.notFoundWithoutARecord)
+	bind.Given(`^a validated first-item read whose first pointer holds (an object|a text)$`, w.aFirstPointerWithoutAList)
+	bind.Given(`^a validated read whose required field is (missing|null|empty) in the reply$`, w.aRequiredFieldThatIs)
+	bind.Given(`^a validated list read whose second item lacks a required value$`, w.aListItemWithoutARequiredValue)
+	bind.Then(`^the read fails with an unexpected response and returns no partial list$`, w.unexpectedWithoutItems)
+}
+
+func (w *world) registerFormatSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated read whose id field names the format id and the reply holds a value of another shape$`, w.anIDOfAnotherShape)
+	bind.Given(`^a validated read whose field names the format (id|uuid|share-id)$`, w.aFieldOfTheFormat)
+	bind.When(`^the caller runs the read with a reply value of the (id|uuid|share-id) form$`, w.readsAValueOfTheForm)
+	bind.Then(`^the field holds the value$`, w.theFieldHoldsTheValue)
+	bind.Given(`^a validated read whose reply holds a value that a field refuses$`, w.aRefusedReplyValue)
+	bind.Then(`^the error names the field path$`, w.theErrorNamesTheFieldPath)
+	bind.Then(`^the error does not show the value of the reply$`, w.theErrorHidesThePlantedValue)
+}
+
+func (w *world) registerStringsAndRecordSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated read whose field is a strings field and the reply holds a list of strings$`, w.aListOfStrings)
+	bind.Then(`^the field holds the strings in reply order$`, w.theStringsKeepTheirOrder)
+	bind.Given(`^a validated read whose strings field holds (a list with a number in it|a value that is not a list)$`, w.stringsThatAreNotStrings)
+	bind.Given(`^a validated read whose optional strings field is missing from the reply$`, w.aMissingStringsField)
+	bind.Then(`^the strings field is null$`, w.theStringsFieldIsNull)
+	bind.Then(`^the record holds every declared field$`, w.theRecordHoldsEveryField)
+	bind.Given(`^a validated read with a nested record field and a reply that holds an extra e-mail address in the record$`, w.aNestedRecordWithAnExtraAddress)
+	bind.Then(`^the nested record holds the declared sub-fields only$`, w.theNestedRecordHoldsDeclaredFields)
+	bind.Then(`^the e-mail address reaches no output, no error, and no log$`, w.theAddressReachesNoOutput)
+	bind.Given(`^a validated nested record whose sub-field points at an object in the reply$`, w.aSubFieldAtAnObject)
+	bind.Then(`^the read fails with an unexpected response naming the dotted path of the sub-field$`, w.failsAsUnexpectedNamingTheField)
+	bind.Then(`^no record is returned$`, w.noRecordIsReturned)
+	bind.Given(`^a validated nested record whose required sub-field is missing in the reply$`, w.aMissingSubField)
+}
+
+func (w *world) registerFlagMapSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated read whose field is an open flag map and a reply with three keys$`, w.aFlagMapOfThreeKeys)
+	bind.Then(`^the field holds the three keys in sorted order with their flag values$`, w.theFlagsAreSorted)
+	bind.Given(`^a validated read whose field is an open flag map and a reply with an empty object$`, w.anEmptyFlagMap)
+	bind.Then(`^the field holds an empty record and the read succeeds$`, w.theFlagMapIsEmpty)
+	bind.Given(`^a validated read whose flag map holds (a number|a text) under one key$`, w.aFlagThatIsNotAFlag)
+	bind.Then(`^the read fails with an unexpected response naming the dotted path of the key$`, w.failsAsUnexpectedNamingTheField)
+	bind.Then(`^the value is not kept in the record$`, w.noRecordIsReturned)
+	bind.Given(`^a validated read with an optional flag map and a reply that lacks it$`, w.anAbsentOptionalFlagMap)
+	bind.Then(`^the flag map is an empty record$`, w.theFlagMapIsEmpty)
+	bind.Given(`^a validated read with a required flag map and a reply that lacks it$`, w.anAbsentRequiredFlagMap)
+	bind.Given(`^a validated read whose flag map has a fallback pointer and a reply that holds only the fallback object$`, w.aFlagMapInTheFallbackShape)
+	bind.Then(`^the flag map holds the flags of the fallback object$`, w.theFlagsAreTheFallback)
+}
+
+func (w *world) registerRefusedCallSteps(bind *bddsuite.Binder) {
+	bind.When(`^the caller runs a read with an argument the spec does not declare$`, w.readsWithAnUndeclaredArgument)
+	bind.Given(`^the validated example spec and a call with (a missing required path argument|a path argument of the wrong kind)$`, w.aBadPathArgument)
+	bind.Given(`^a read whose path takes an issue key and the caller passes (a lower-case key|a key with a separator)$`, w.aKeyThatIsNotCanonical)
+	bind.Then(`^the call fails with invalid document ID and no request is sent$`, w.refusedWithoutARequest)
+	bind.Then(`^the error does not show the key$`, w.theErrorHidesThePlantedValue)
+	bind.Given(`^a read with an (icon|URL list|event list) argument of the value (a blank icon|a redirect address that is not HTTPS|an event name that is neither a star nor dotted)$`, w.aRefusedParameterValue)
+	bind.Then(`^the call is refused by the catalog and no request is sent$`, w.refusedWithoutARequest)
+}
+
+func (w *world) registerAcceptedCallSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a read whose path takes an issue key and the caller passes a canonical key$`, w.aCanonicalKey)
+	bind.Given(`^a read with a valid icon, URL list, and event list argument$`, w.validCatalogValues)
+	bind.Then(`^the replay answers the rendered request and the read succeeds$`, w.theReplayAnswers)
+}
+
+// documentBody keeps a read of one document with the extra fields, which gets the body.
+func (w *world) documentBody(fields, body string) (*call, error) {
+	return w.prepare(readsObjectDoc(fields), requestsOne, map[string]any{"id": "doc-1"}, rebindJSON(http.StatusOK, body))
+}
+
+// namedReply is documentBody for a read whose failure must name the path.
+func (w *world) namedReply(fields, body, named string) error {
+	c, err := w.documentBody(fields, body)
 	if err != nil {
-		t.Fatalf("the read fails: %v", err)
+		return err
 	}
-	reqs := stub.Requests()
-	if len(reqs) != 1 {
-		t.Fatalf("%d requests, want one", len(reqs))
-	}
-	if reqs[0].Method != http.MethodGet || reqs[0].Path != "/v1/docs" || reqs[0].Header.Get("X-Example-Client") != "retriever" {
-		t.Fatalf("the request is %s %s with client %q, want the declared method, path, and header",
-			reqs[0].Method, reqs[0].Path, reqs[0].Header.Get("X-Example-Client"))
-	}
-	items := rec.Items()
-	if len(items) != 1 || items[0].Str("id") != "doc-1" || items[0].Str("title") != "First document" {
-		t.Fatalf("the items do not hold each declared field: %d items", len(items))
-	}
+	c.named = named
+	return nil
 }
 
-// TestReadsFields_ObjectReadMapsEachDeclaredField binds the single-document read to each declared field of its canned
-// reply.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: An object read maps each declared field of its canned reply
-func TestReadsFields_ObjectReadMapsEachDeclaredField(t *testing.T) {
-	t.Parallel()
+func (w *world) aReplayOfTheListExample() error {
+	_, err := w.prepareStub(readsListDoc, pagingByCursor, map[string]any{"limit": 20})
+	return err
+}
 
-	s := rebindSpec(t, readsObjectDoc("        body:\n          pointer: /body\n"))
-	eng, _ := readsStubEngine(t, s)
-	rec, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
+func (w *world) theDeclaredRequestIsSent() error {
+	return w.onlyExchange(func(sent wireExchange) error {
+		if sent.method != http.MethodGet || sent.path != "/v1/docs" || sent.header.Get("X-Example-Client") != "retriever" {
+			return fmt.Errorf("the request is %s %s with client %q, want the declared method, path, and header",
+				sent.method, sent.path, sent.header.Get("X-Example-Client"))
+		}
+		return nil
+	})
+}
+
+func (w *world) theListItemsHoldEachField() error {
+	return w.succeeded(func(c *call) error {
+		items := c.record.Items()
+		if len(items) != 1 || items[0].Str("id") != "doc-1" || items[0].Str("title") != "First document" {
+			return fmt.Errorf("the items do not hold each declared field: %d items", len(items))
+		}
+		return nil
+	})
+}
+
+func (w *world) aReplayOfTheDocumentExample() error {
+	_, err := w.prepareStub(readsObjectDoc("        body:\n          pointer: /body\n"), requestsOne, map[string]any{"id": "doc-1"})
+	return err
+}
+
+func (w *world) theObjectHoldsEachField() error {
+	return w.succeeded(func(c *call) error {
+		if c.record.Str("title") != "First document" || c.record.Str("body") != "Hello" {
+			return fmt.Errorf("the record holds title %q and body %q, want both declared fields", c.record.Str("title"), c.record.Str("body"))
+		}
+		return nil
+	})
+}
+
+func (w *world) anObjectReplyThatIsAList() error {
+	_, err := w.documentBody("", `[{"title":"First document"}]`)
+	return err
+}
+
+// recordIsEmpty checks that the call returned no field.
+func recordIsEmpty(c *call) error {
+	if n := len(c.record.Fields()); n != 0 {
+		return fmt.Errorf("a record of %d fields is returned, want none", n)
+	}
+	return nil
+}
+
+func (w *world) noRecordIsReturned() error {
+	return w.each(recordIsEmpty)
+}
+
+func (w *world) unexpectedWithoutARecord() error {
+	if err := w.failsAsUnexpected(); err != nil {
+		return err
+	}
+	return w.noRecordIsReturned()
+}
+
+func (w *world) aScalarThatHoldsAnObject() error {
+	_, err := w.documentBody("", `{"title":{"text":"First document"}}`)
+	return err
+}
+
+func (w *world) failsWithoutARecord() error {
+	return w.each(func(c *call) error {
+		if c.err == nil {
+			return errors.New("the read returns no error, want a failure")
+		}
+		return recordIsEmpty(c)
+	})
+}
+
+// firstRead keeps a first-item read, which gets the body.
+func (w *world) firstRead(body string) error {
+	return w.preparing(readsFirstDoc, readsFirst, nil, rebindJSON(http.StatusOK, body))
+}
+
+func (w *world) aFirstItemReadOfTwoItems() error {
+	return w.firstRead(`{"data":[{"id":"doc-1","title":"First document"},{"id":"doc-2","title":"Second"}]}`)
+}
+
+func (w *world) theFirstItemOnly() error {
+	return w.succeeded(func(c *call) error {
+		if c.record.IsList() || c.record.Str("id") != "doc-1" || c.record.Str("title") != "First document" {
+			return fmt.Errorf("the record holds id %q, want the fields of item zero only", c.record.Str("id"))
+		}
+		return nil
+	})
+}
+
+func (w *world) aFirstItemReadOfNoItems() error {
+	return w.firstRead(`{"data":[]}`)
+}
+
+func (w *world) notFoundWithoutARecord() error {
+	if err := w.failsAsNotFound(); err != nil {
+		return err
+	}
+	return w.noRecordIsReturned()
+}
+
+func (w *world) aFirstPointerWithoutAList(value string) error {
+	bodies := map[string]string{"an object": `{"data":{"id":"doc-1"}}`, "a text": `{"data":"doc-1"}`}
+	return w.firstRead(bodies[value])
+}
+
+func (w *world) aRequiredFieldThatIs(state string) error {
+	bodies := map[string]string{
+		"missing": `{"body":"Hello"}`,
+		"null":    `{"title":null,"body":"Hello"}`,
+		"empty":   `{"title":"","body":"Hello"}`,
+	}
+	doc, err := wireReplace(readsObjectDoc(""), readsRequiredTitle, readsRequiredTitle+"          required: true\n")
 	if err != nil {
-		t.Fatalf("the read fails: %v", err)
+		return err
 	}
-	if rec.Str("title") != "First document" || rec.Str("body") != "Hello" {
-		t.Fatalf("the record holds title %q and body %q, want both declared fields", rec.Str("title"), rec.Str("body"))
-	}
+	return w.preparing(doc, requestsOne, map[string]any{"id": "doc-1"}, rebindJSON(http.StatusOK, bodies[state]))
 }
 
-// TestReadsFields_ObjectReadRefusesList binds a single-document read whose reply is a list to an unexpected response with
-// no record.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: An object read refuses a reply that is a list
-func TestReadsFields_ObjectReadRefusesList(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc(""))
-	tr := rebindReplies(rebindJSON(http.StatusOK, `[{"title":"First document"}]`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-	if !errors.Is(err, domain.ErrUnexpectedResponse) || len(rec.Fields()) != 0 {
-		t.Fatalf("the error is %v with %d fields, want an unexpected response and no record", err, len(rec.Fields()))
-	}
-}
-
-// TestReadsFields_ScalarFieldHoldingObjectFailsWholeRead binds a declared scalar field that holds an object to a failure of
-// the whole read, with no record.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A declared scalar field that holds an object fails the whole read
-func TestReadsFields_ScalarFieldHoldingObjectFailsWholeRead(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc(""))
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":{"text":"First document"}}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-	if err == nil || len(rec.Fields()) != 0 {
-		t.Fatalf("the read returns %v with %d fields, want a failure and no record", err, len(rec.Fields()))
-	}
-}
-
-// TestReadsFields_FirstItemMapsOnlyItemZero binds a first-item read to the fields of its first item only.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A first-item read maps only item zero
-func TestReadsFields_FirstItemMapsOnlyItemZero(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsFirstDoc)
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"data":[{"id":"doc-1","title":"First document"},{"id":"doc-2","title":"Second"}]}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.first", nil)
+func (w *world) aListItemWithoutARequiredValue() error {
+	doc, err := wireReplace(readsListDoc, readsRequiredTitle, readsRequiredTitle+"          required: true\n")
 	if err != nil {
-		t.Fatalf("the read fails: %v", err)
+		return err
 	}
-	if rec.IsList() || rec.Str("id") != "doc-1" || rec.Str("title") != "First document" {
-		t.Fatalf("the record holds id %q, want the fields of item zero only", rec.Str("id"))
-	}
+	return w.preparing(doc, pagingByCursor, nil, rebindJSON(http.StatusOK,
+		`{"items":[{"id":"doc-1","title":"First"},{"id":"doc-2"}],"next_cursor":null}`))
 }
 
-// TestReadsFields_FirstItemOfEmptyListIsNotFound binds a first-item read of an empty list to the not-found code, with no
-// record.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A first-item read of an empty list fails with not found and no partial record
-func TestReadsFields_FirstItemOfEmptyListIsNotFound(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsFirstDoc)
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"data":[]}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.first", nil)
-	if !errors.Is(err, domain.ErrNotFound) || len(rec.Fields()) != 0 {
-		t.Fatalf("the error is %v with %d fields, want not found and no record", err, len(rec.Fields()))
-	}
+func (w *world) anIDOfAnotherShape() error {
+	_, err := w.documentBody(readsIDField, `{"id":7,"title":"First document"}`)
+	return err
 }
 
-// TestReadsFields_FirstPointerNotListIsUnexpected binds a first pointer that holds an object or a text to an unexpected
-// response.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A first-item read whose first pointer holds a value that is not a list fails as unexpected
-func TestReadsFields_FirstPointerNotListIsUnexpected(t *testing.T) {
-	t.Parallel()
-
-	rows := []struct{ value, body string }{
-		{value: "an object", body: `{"data":{"id":"doc-1"}}`},
-		{value: "a text", body: `{"data":"doc-1"}`},
-	}
-	for _, row := range rows {
-		t.Run(row.value, func(t *testing.T) {
-			t.Parallel()
-
-			s := rebindSpec(t, readsFirstDoc)
-			tr := rebindReplies(rebindJSON(http.StatusOK, row.body))
-			eng := rebindEngine(t, s, tr, &rebindClock{})
-			if _, err := pagingRead(eng, "example-wiki.docs.first", nil); !errors.Is(err, domain.ErrUnexpectedResponse) {
-				t.Fatalf("the error is %v, want an unexpected response", err)
-			}
-		})
-	}
+// The Given names the format and the When sends the reply, so the call is prepared by the When.
+func (w *world) aFieldOfTheFormat(format string) error {
+	w.formatField = fmt.Sprintf("        value:\n          pointer: /value\n          format: %s\n", format)
+	return nil
 }
 
-// TestReadsFields_RequiredFieldStateFailsRead binds a required reply field that is missing, null, or empty to an unexpected
-// response with no record.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A required reply field that is <state> fails the read with no partial record
-func TestReadsFields_RequiredFieldStateFailsRead(t *testing.T) {
-	t.Parallel()
-
-	rows := []struct{ state, body string }{
-		{state: "missing", body: `{"body":"Hello"}`},
-		{state: "null", body: `{"title":null,"body":"Hello"}`},
-		{state: "empty", body: `{"title":"","body":"Hello"}`},
+func (w *world) readsAValueOfTheForm(ctx context.Context, format string) error {
+	if w.formatField == "" {
+		return errors.New("the scenario named no field format")
 	}
-	for _, row := range rows {
-		t.Run(row.state, func(t *testing.T) {
-			t.Parallel()
-
-			doc := strings.Replace(readsObjectDoc(""), "        title:\n          pointer: /title\n", "        title:\n          pointer: /title\n          required: true\n", 1)
-			s := rebindSpec(t, doc)
-			tr := rebindReplies(rebindJSON(http.StatusOK, row.body))
-			eng := rebindEngine(t, s, tr, &rebindClock{})
-			rec, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-			if !errors.Is(err, domain.ErrUnexpectedResponse) || len(rec.Fields()) != 0 {
-				t.Fatalf("the error is %v with %d fields, want an unexpected response and no record", err, len(rec.Fields()))
-			}
-		})
-	}
-}
-
-// TestReadsFields_ListItemMissingRequiredValueFailsWholeList binds a list whose second item lacks a required value to a
-// failure of the whole list, with no partial list.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: One list item with a missing required value fails the whole list read
-func TestReadsFields_ListItemMissingRequiredValueFailsWholeList(t *testing.T) {
-	t.Parallel()
-
-	doc := strings.Replace(readsListDoc, "        title:\n          pointer: /title\n", "        title:\n          pointer: /title\n          required: true\n", 1)
-	s := rebindSpec(t, doc)
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"items":[{"id":"doc-1","title":"First"},{"id":"doc-2"}],"next_cursor":null}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.list", nil)
-	if !errors.Is(err, domain.ErrUnexpectedResponse) || len(rec.Items()) != 0 {
-		t.Fatalf("the error is %v with %d items, want an unexpected response and no partial list", err, len(rec.Items()))
-	}
-}
-
-// TestReadsFields_ClosedFormatOfAnotherShapeFailsRead binds a value of another shape for a field with the id format to an
-// unexpected response.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A reply value that its closed format refuses fails the read as unexpected
-func TestReadsFields_ClosedFormatOfAnotherShapeFailsRead(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc("        id:\n          pointer: /id\n          format: id\n"))
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"id":7,"title":"First document"}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	if _, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"}); !errors.Is(err, domain.ErrUnexpectedResponse) {
-		t.Fatalf("the error is %v, want an unexpected response", err)
-	}
-}
-
-// TestReadsFields_ClosedFormatShapeMapsToField binds a reply value of the right shape for each closed format name to its
-// field.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A reply value of the right shape for a closed format name maps to its field
-func TestReadsFields_ClosedFormatShapeMapsToField(t *testing.T) {
-	t.Parallel()
-
-	rows := []struct{ format, value string }{
-		{format: "id", value: "doc-1"},
-		{format: "uuid", value: "123e4567-e89b-12d3-a456-426614174000"},
-		{format: "share-id", value: "share-a1-b2"},
-	}
-	for _, row := range rows {
-		t.Run(row.format, func(t *testing.T) {
-			t.Parallel()
-
-			s := rebindSpec(t, readsObjectDoc(fmt.Sprintf("        value:\n          pointer: /value\n          format: %s\n", row.format)))
-			tr := rebindReplies(rebindJSON(http.StatusOK, fmt.Sprintf(`{"title":"First document","value":%q}`, row.value)))
-			eng := rebindEngine(t, s, tr, &rebindClock{})
-			rec, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-			if err != nil {
-				t.Fatalf("the read fails: %v", err)
-			}
-			if rec.Str("value") != row.value {
-				t.Fatalf("the field holds %q, want %q", rec.Str("value"), row.value)
-			}
-		})
-	}
-}
-
-// TestReadsFields_RefusalNamesFieldPathNotValue binds a refused reply value to an error that names the field path and never
-// the value.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A refusal of a reply value names the field path and never the value
-func TestReadsFields_RefusalNamesFieldPathNotValue(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc("        doc_id:\n          pointer: /id\n          format: id\n"))
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"id":"not valid!","title":"First document"}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	_, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-	if err == nil || !strings.Contains(err.Error(), "doc_id") || strings.Contains(err.Error(), "not valid!") {
-		t.Fatalf("the error is %v, want the field path and not the value", err)
-	}
-}
-
-// TestReadsFields_StringsFieldKeepsReplyOrder binds a strings field to the list of strings in the reply order.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A strings field maps a reply list of strings in reply order
-func TestReadsFields_StringsFieldKeepsReplyOrder(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc("        labels:\n          pointer: /labels\n          format: strings\n"))
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document","labels":["b","a"]}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
+	c, err := w.documentBody(w.formatField, fmt.Sprintf(`{"title":"First document","value":%q}`, readsValue(format)))
 	if err != nil {
-		t.Fatalf("the read fails: %v", err)
+		return err
 	}
-	if got, _ := rec.Get("labels"); fmt.Sprint(got) != "[b a]" {
-		t.Fatalf("the strings field holds %v, want the reply order b then a", got)
-	}
+	c.named = readsValue(format)
+	return w.runsTheRead(ctx)
 }
 
-// TestReadsFields_StringsFieldRefusesNonStrings binds a strings field whose reply holds a number, or is not a list, to an
-// unexpected response with no record.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A strings field whose reply is not a list of strings fails the read
-func TestReadsFields_StringsFieldRefusesNonStrings(t *testing.T) {
-	t.Parallel()
-
-	rows := []struct{ reply, body string }{
-		{reply: "a list with a number in it", body: `{"title":"First document","labels":["a",1]}`},
-		{reply: "a value that is not a list", body: `{"title":"First document","labels":"a"}`},
-	}
-	for _, row := range rows {
-		t.Run(row.reply, func(t *testing.T) {
-			t.Parallel()
-
-			s := rebindSpec(t, readsObjectDoc("        labels:\n          pointer: /labels\n          format: strings\n"))
-			tr := rebindReplies(rebindJSON(http.StatusOK, row.body))
-			eng := rebindEngine(t, s, tr, &rebindClock{})
-			rec, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-			if !errors.Is(err, domain.ErrUnexpectedResponse) || len(rec.Fields()) != 0 {
-				t.Fatalf("the error is %v with %d fields, want an unexpected response and no record", err, len(rec.Fields()))
-			}
-		})
-	}
+func (w *world) theFieldHoldsTheValue() error {
+	return w.succeeded(func(c *call) error {
+		if c.named == "" || c.record.Str("value") != c.named {
+			return fmt.Errorf("the field holds %q, want %q", c.record.Str("value"), c.named)
+		}
+		return nil
+	})
 }
 
-// TestReadsFields_MissingOptionalStringsIsNull binds a missing optional strings field to null, with every declared field
-// still in the record.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A missing optional strings field maps to null and the record keeps every declared field
-func TestReadsFields_MissingOptionalStringsIsNull(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc("        labels:\n          pointer: /labels\n          format: strings\n"))
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document"}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
+func (w *world) aRefusedReplyValue() error {
+	c, err := w.documentBody(strings.Replace(readsIDField, "id:", "doc_id:", 1),
+		`{"id":"`+readsRefused+`","title":"First document"}`)
 	if err != nil {
-		t.Fatalf("the read fails: %v", err)
+		return err
 	}
-	if v, ok := rec.Get("labels"); !ok || v != nil {
-		t.Fatalf("the strings field is %v, want null", v)
-	}
-	if rec.Str("title") != "First document" || len(rec.Fields()) != 2 {
-		t.Fatalf("the record holds %d fields, want every declared field", len(rec.Fields()))
-	}
+	c.named, c.planted = "doc_id", readsRefused
+	return nil
 }
 
-// TestReadsFields_NestedRecordWithholdsUndeclaredField binds a nested record to its declared sub-field, with an undeclared
-// e-mail address that reaches no output and no error.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A nested record maps its declared sub-fields and withholds an undeclared one
-func TestReadsFields_NestedRecordWithholdsUndeclaredField(t *testing.T) {
-	t.Parallel()
+func (w *world) theErrorNamesTheFieldPath() error {
+	return w.each(func(c *call) error { return names(c.err, c.named) })
+}
 
-	s := rebindSpec(t, readsObjectDoc("        author:\n          object:\n            name:\n              pointer: /author/name\n"))
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document","author":{"name":"Ann","email":"ann@example.test"}}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
+func (w *world) theErrorHidesThePlantedValue() error {
+	return w.each(func(c *call) error { return hides(c.err, c.planted) })
+}
+
+func (w *world) aListOfStrings() error {
+	_, err := w.documentBody(readsLabelsField, `{"title":"First document","labels":["b","a"]}`)
+	return err
+}
+
+func (w *world) theStringsKeepTheirOrder() error {
+	return w.succeeded(func(c *call) error {
+		if got, _ := c.record.Get("labels"); fmt.Sprint(got) != "[b a]" {
+			return fmt.Errorf("the strings field holds %v, want the reply order b then a", got)
+		}
+		return nil
+	})
+}
+
+func (w *world) stringsThatAreNotStrings(reply string) error {
+	bodies := map[string]string{
+		"a list with a number in it": `{"title":"First document","labels":["a",1]}`,
+		"a value that is not a list": `{"title":"First document","labels":"a"}`,
+	}
+	_, err := w.documentBody(readsLabelsField, bodies[reply])
+	return err
+}
+
+func (w *world) aMissingStringsField() error {
+	_, err := w.documentBody(readsLabelsField, `{"title":"First document"}`)
+	return err
+}
+
+func (w *world) theStringsFieldIsNull() error {
+	return w.fieldIsNull("labels")
+}
+
+func (w *world) theRecordHoldsEveryField() error {
+	return w.succeeded(func(c *call) error {
+		if c.record.Str("title") != "First document" || len(c.record.Fields()) != 2 {
+			return fmt.Errorf("the record holds %d fields, want every declared field", len(c.record.Fields()))
+		}
+		return nil
+	})
+}
+
+func (w *world) aNestedRecordWithAnExtraAddress() error {
+	_, err := w.documentBody("        author:\n          object:\n            name:\n              pointer: /author/name\n",
+		`{"title":"First document","author":{"name":"Ann","email":"`+readsEmail+`"}}`)
+	return err
+}
+
+func (w *world) theNestedRecordHoldsDeclaredFields() error {
+	return w.succeeded(func(c *call) error {
+		nested := c.record.Rec("author")
+		if len(nested.Fields()) != 1 || nested.Str("name") != "Ann" {
+			return fmt.Errorf("the nested record holds %d fields, want the declared name only", len(nested.Fields()))
+		}
+		return nil
+	})
+}
+
+func (w *world) theAddressReachesNoOutput() error {
+	return w.succeeded(func(c *call) error {
+		if strings.Contains(fmt.Sprintf("%v", c.record.Fields()), readsEmail) {
+			return errors.New("the e-mail address reaches the output")
+		}
+		return nil
+	})
+}
+
+func (w *world) aSubFieldAtAnObject() error {
+	return w.namedReply("        author:\n          object:\n            info:\n              pointer: /author\n",
+		`{"title":"First document","author":{"name":"Ann"}}`, "author.info")
+}
+
+func (w *world) aMissingSubField() error {
+	return w.namedReply("        author:\n          object:\n            name:\n              pointer: /author/name\n              required: true\n",
+		`{"title":"First document","author":{"email":"`+readsEmail+`"}}`, "author.name")
+}
+
+// flagsRead keeps a read of one document with a flag map, which gets the body.
+func (w *world) flagsRead(body string) error {
+	_, err := w.documentBody(readsFlagsField, body)
+	return err
+}
+
+func (w *world) aFlagMapOfThreeKeys() error {
+	return w.flagsRead(`{"title":"First document","flags":{"zeta":true,"alpha":false,"mid":true}}`)
+}
+
+func (w *world) theFlagsAreSorted() error {
+	return w.succeeded(func(c *call) error {
+		flags := c.record.Rec("flags").Fields()
+		got := make([]string, 0, len(flags))
+		for _, f := range flags {
+			got = append(got, fmt.Sprintf("%s=%v", f.Name, f.Value))
+		}
+		if want := "alpha=false,mid=true,zeta=true"; strings.Join(got, ",") != want {
+			return fmt.Errorf("the flags are %v, want %s", got, want)
+		}
+		return nil
+	})
+}
+
+func (w *world) anEmptyFlagMap() error {
+	return w.flagsRead(`{"title":"First document","flags":{}}`)
+}
+
+func (w *world) anAbsentOptionalFlagMap() error {
+	return w.flagsRead(`{"title":"First document"}`)
+}
+
+func (w *world) theFlagMapIsEmpty() error {
+	return w.succeeded(func(c *call) error {
+		v, ok := c.record.Get("flags")
+		flags, isRecord := v.(domain.Record)
+		if !ok || !isRecord || len(flags.Fields()) != 0 {
+			return fmt.Errorf("the flag map is %v, want an empty record", v)
+		}
+		return nil
+	})
+}
+
+func (w *world) aFlagThatIsNotAFlag(value string) error {
+	bodies := map[string]string{
+		"a number": `{"title":"First document","flags":{"alpha":5}}`,
+		"a text":   `{"title":"First document","flags":{"alpha":"yes"}}`,
+	}
+	return w.namedReply(readsFlagsField, bodies[value], "flags.alpha")
+}
+
+func (w *world) anAbsentRequiredFlagMap() error {
+	return w.namedReply(readsFlagsField+"          required: true\n", `{"title":"First document"}`, "flags")
+}
+
+func (w *world) aFlagMapInTheFallbackShape() error {
+	_, err := w.documentBody("        flags:\n          pointer: /flags_v2\n          fallback_pointer: /flags\n          bool_map: true\n",
+		`{"title":"First document","flags":{"alpha":true}}`)
+	return err
+}
+
+func (w *world) theFlagsAreTheFallback() error {
+	return w.succeeded(func(c *call) error {
+		if v, _ := c.record.Rec("flags").Get("alpha"); v != true {
+			return fmt.Errorf("the flag map holds alpha %v, want the fallback flags", v)
+		}
+		return nil
+	})
+}
+
+// The Given is the example spec of the construction scenarios. The When adds the argument to its call, and also reads
+// one document with it, so both a list read and a document read are refused.
+func (w *world) readsWithAnUndeclaredArgument(ctx context.Context) error {
+	if _, err := w.documentBody("", `{"title":"First document"}`); err != nil {
+		return err
+	}
+	for _, c := range w.calls {
+		if c.args == nil {
+			c.args = map[string]any{}
+		}
+		c.args["extra"] = "x"
+		c.wantErr = domain.ErrUnknownArgument
+	}
+	return w.runsTheRead(ctx)
+}
+
+// refusedRead keeps a call that the Then expects to be refused with the error.
+func (w *world) refusedRead(operations string, op domain.OperationID, args map[string]any, wantErr error) (*call, error) {
+	c, err := w.prepare(operations, op, args, rebindJSON(http.StatusOK, `{"title":"First document","id":"page-1"}`))
 	if err != nil {
-		t.Fatalf("the read fails: %v", err)
+		return nil, err
 	}
-	nested := rec.Rec("author")
-	if len(nested.Fields()) != 1 || nested.Str("name") != "Ann" {
-		t.Fatalf("the nested record holds %d fields, want the declared name only", len(nested.Fields()))
-	}
-	if strings.Contains(fmt.Sprintf("%v", rec.Fields()), "ann@example.test") {
-		t.Fatalf("the e-mail address reaches the output")
-	}
+	c.wantErr = wantErr
+	return c, nil
 }
 
-// TestReadsFields_NestedSubFieldReachingObjectNamesPath binds a nested sub-field whose pointer reaches a whole object to a
-// failure that names its dotted path, with no record.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A nested sub-field whose pointer reaches a whole object fails the read and names its dotted path
-func TestReadsFields_NestedSubFieldReachingObjectNamesPath(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc("        author:\n          object:\n            info:\n              pointer: /author\n"))
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document","author":{"name":"Ann"}}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-	if !errors.Is(err, domain.ErrUnexpectedResponse) || !strings.Contains(err.Error(), "author.info") || len(rec.Fields()) != 0 {
-		t.Fatalf("the error is %v, want an unexpected response naming author.info and no record", err)
+func (w *world) aBadPathArgument(problem string) error {
+	args, wantErr := map[string]any{}, domain.ErrMissingArgument
+	if problem == "a path argument of the wrong kind" {
+		args, wantErr = map[string]any{"id": 42}, domain.ErrInvalidID
 	}
+	_, err := w.refusedRead(readsObjectDoc(""), requestsOne, args, wantErr)
+	return err
 }
 
-// TestReadsFields_MissingRequiredSubFieldNamesPath binds a missing required nested sub-field to a failure that names its
-// dotted path.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A missing required nested sub-field fails the read and names its dotted path
-func TestReadsFields_MissingRequiredSubFieldNamesPath(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc("        author:\n          object:\n            name:\n              pointer: /author/name\n              required: true\n"))
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document","author":{"email":"ann@example.test"}}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	_, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-	if !errors.Is(err, domain.ErrUnexpectedResponse) || !strings.Contains(err.Error(), "author.name") {
-		t.Fatalf("the error is %v, want an unexpected response naming author.name", err)
-	}
-}
-
-// TestReadsFields_OpenFlagMapKeepsKeysSorted binds an open flag map to its three keys in sorted order with their flag values.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: An open flag map keeps every key in sorted order with its flag value
-func TestReadsFields_OpenFlagMapKeepsKeysSorted(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc("        flags:\n          pointer: /flags\n          bool_map: true\n"))
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document","flags":{"zeta":true,"alpha":false,"mid":true}}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
+func (w *world) aKeyThatIsNotCanonical(kind string) error {
+	key := map[string]string{"a lower-case key": "proj-1", "a key with a separator": "PROJ/1"}[kind]
+	c, err := w.refusedRead(readsIssueDoc, readsIssue, map[string]any{"key": key}, domain.ErrInvalidDocumentID)
 	if err != nil {
-		t.Fatalf("the read fails: %v", err)
+		return err
 	}
-	flags := rec.Rec("flags").Fields()
-	got := make([]string, 0, len(flags))
-	for _, f := range flags {
-		got = append(got, fmt.Sprintf("%s=%v", f.Name, f.Value))
-	}
-	if want := "alpha=false,mid=true,zeta=true"; strings.Join(got, ",") != want {
-		t.Fatalf("the flags are %v, want %s", got, want)
-	}
+	c.planted = key
+	return nil
 }
 
-// TestReadsFields_EmptyFlagMapIsEmptyRecord binds an empty flag object to an empty record and a successful read.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: An open flag map with an empty reply holds an empty record and no failure
-func TestReadsFields_EmptyFlagMapIsEmptyRecord(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc("        flags:\n          pointer: /flags\n          bool_map: true\n"))
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document","flags":{}}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-	if err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	if !readsFlagsEmpty(rec) {
-		t.Fatalf("the flag map is not an empty record")
-	}
-}
-
-// TestReadsFields_FlagValueNotFlagFailsNamingKeyPath binds a flag map holding a value that is not a flag to a failure that
-// names the dotted path of the key, with the value kept out of the record.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: An open flag map that holds a value which is not a flag fails the read naming the dotted path
-func TestReadsFields_FlagValueNotFlagFailsNamingKeyPath(t *testing.T) {
-	t.Parallel()
-
-	rows := []struct{ value, body string }{
-		{value: "a number", body: `{"title":"First document","flags":{"alpha":5}}`},
-		{value: "a text", body: `{"title":"First document","flags":{"alpha":"yes"}}`},
-	}
-	for _, row := range rows {
-		t.Run(row.value, func(t *testing.T) {
-			t.Parallel()
-
-			s := rebindSpec(t, readsObjectDoc("        flags:\n          pointer: /flags\n          bool_map: true\n"))
-			tr := rebindReplies(rebindJSON(http.StatusOK, row.body))
-			eng := rebindEngine(t, s, tr, &rebindClock{})
-			rec, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-			if err == nil || !strings.Contains(err.Error(), "flags.alpha") || len(rec.Fields()) != 0 {
-				t.Fatalf("the error is %v with %d fields, want the path flags.alpha and no record", err, len(rec.Fields()))
-			}
-		})
-	}
-}
-
-// TestReadsFields_AbsentOptionalFlagMapIsEmptyRecord binds an absent optional flag map to an empty record.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: An absent optional flag map maps to an empty record
-func TestReadsFields_AbsentOptionalFlagMapIsEmptyRecord(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc("        flags:\n          pointer: /flags\n          bool_map: true\n"))
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document"}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-	if err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	if !readsFlagsEmpty(rec) {
-		t.Fatalf("the absent flag map is not an empty record")
-	}
-}
-
-// TestReadsFields_AbsentRequiredFlagMapNamesField binds an absent required flag map to a failure that names the field.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: An absent required flag map fails the read naming the field
-func TestReadsFields_AbsentRequiredFlagMapNamesField(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc("        flags:\n          pointer: /flags\n          bool_map: true\n          required: true\n"))
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document"}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	_, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-	if !errors.Is(err, domain.ErrUnexpectedResponse) || !strings.Contains(err.Error(), "flags") {
-		t.Fatalf("the error is %v, want an unexpected response naming flags", err)
-	}
-}
-
-// TestReadsFields_FallbackPointerMapsSecondShape binds a flag map with a fallback pointer to the flags of the fallback
-// shape, when the reply holds only that shape.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A flag map whose fallback pointer holds the second reply shape maps that shape
-func TestReadsFields_FallbackPointerMapsSecondShape(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc("        flags:\n          pointer: /flags_v2\n          fallback_pointer: /flags\n          bool_map: true\n"))
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document","flags":{"alpha":true}}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-	if err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	if v, _ := rec.Rec("flags").Get("alpha"); v != true {
-		t.Fatalf("the flag map holds alpha %v, want the fallback flags", v)
-	}
-}
-
-// TestReadsFields_UndeclaredArgumentRefusedBeforeRequest binds a read with an argument the spec does not declare to a
-// refusal before any request.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: An undeclared argument is refused before any request
-func TestReadsFields_UndeclaredArgumentRefusedBeforeRequest(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc(""))
-	tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document"}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	_, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1", "extra": "x"})
-	if !errors.Is(err, domain.ErrUnknownArgument) || len(tr.seen()) != 0 {
-		t.Fatalf("the error is %v with %d requests, want a refused argument and no request", err, len(tr.seen()))
-	}
-}
-
-// TestReadsFields_BadPathArgumentRefusedBeforeRequest binds a call that leaves out a required path argument, or gives one of
-// the wrong kind, to a refusal before any request.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A call that leaves out a required path argument or gives one of the wrong kind is refused before any request
-func TestReadsFields_BadPathArgumentRefusedBeforeRequest(t *testing.T) {
-	t.Parallel()
-
-	rows := []struct {
-		problem string
-		args    map[string]any
+func (w *world) aRefusedParameterValue(kind, _ string) error {
+	rows := map[string]struct {
+		name    string
+		value   any
+		wantErr error
 	}{
-		{problem: "a missing required path argument", args: map[string]any{}},
-		{problem: "a path argument of the wrong kind", args: map[string]any{"id": 42}},
+		"icon":       {name: "icon", value: "   ", wantErr: domain.ErrInvalidIcon},
+		"URL list":   {name: "urls", value: []string{"http://docs.example.test/callback"}, wantErr: domain.ErrInvalidURL},
+		"event list": {name: "events", value: []string{"bogus"}, wantErr: domain.ErrInvalidName},
 	}
-	for _, row := range rows {
-		t.Run(row.problem, func(t *testing.T) {
-			t.Parallel()
-
-			s := rebindSpec(t, readsObjectDoc(""))
-			tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First document"}`))
-			eng := rebindEngine(t, s, tr, &rebindClock{})
-			if _, err := pagingRead(eng, "example-wiki.docs.one", row.args); err == nil || len(tr.seen()) != 0 {
-				t.Fatalf("the call is served with %d requests, want a refusal and no request", len(tr.seen()))
-			}
-		})
-	}
+	row := rows[kind]
+	_, err := w.refusedRead(readsValueDoc, readsFind, map[string]any{row.name: row.value}, row.wantErr)
+	return err
 }
 
-// TestReadsFields_NonCanonicalIssueKeyRefused binds an issue key that is not in the canonical form to a refusal before any
-// request, and the error does not show the key.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: An issue key that is not in the canonical form is refused before any request
-func TestReadsFields_NonCanonicalIssueKeyRefused(t *testing.T) {
-	t.Parallel()
-
-	rows := []struct{ name, key string }{
-		{name: "a lower-case key", key: "proj-1"},
-		{name: "a key with a separator", key: "PROJ/1"},
-	}
-	for _, row := range rows {
-		t.Run(row.name, func(t *testing.T) {
-			t.Parallel()
-
-			s := rebindSpec(t, readsIssueDoc)
-			tr := rebindReplies(rebindJSON(http.StatusOK, `{"title":"First issue"}`))
-			eng := rebindEngine(t, s, tr, &rebindClock{})
-			_, err := pagingRead(eng, "example-wiki.issues.get", map[string]any{"key": row.key})
-			if !errors.Is(err, domain.ErrInvalidDocumentID) || strings.Contains(err.Error(), row.key) || len(tr.seen()) != 0 {
-				t.Fatalf("the error is %v, want invalid document ID, no key in it, and no request", err)
-			}
-		})
-	}
-}
-
-// TestReadsFields_CanonicalIssueKeyAnsweredByReplay binds a canonical issue key that fills the path to the replay answer of
-// the read.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A canonical issue key fills the path and the replay answers the read
-func TestReadsFields_CanonicalIssueKeyAnsweredByReplay(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsIssueDoc)
-	eng, stub := readsStubEngine(t, s)
-	rec, err := pagingRead(eng, "example-wiki.issues.get", map[string]any{"key": "PROJ-1"})
+// replayRead keeps a read that the replay answers, and the field the reply of the example holds.
+func (w *world) replayRead(operations string, op domain.OperationID, args map[string]any, field, value string) error {
+	c, err := w.prepareStub(operations, op, args)
 	if err != nil {
-		t.Fatalf("the read fails: %v", err)
+		return err
 	}
-	if rec.Str("title") != "First issue" || len(stub.Requests()) != 1 {
-		t.Fatalf("the replay did not answer the rendered request")
-	}
+	c.field, c.named = field, value
+	return nil
 }
 
-// TestReadsFields_InvalidParameterValueRefused binds a parameter value that the catalog refuses to a refusal before any
-// request.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: A parameter value that the catalog refuses is refused before any request
-func TestReadsFields_InvalidParameterValueRefused(t *testing.T) {
-	t.Parallel()
-
-	rows := []struct {
-		kind, name string
-		value      any
-	}{
-		{kind: "icon", name: "icon", value: "   "},
-		{kind: "URL list", name: "urls", value: []string{"http://docs.example.test/callback"}},
-		{kind: "event list", name: "events", value: []string{"bogus"}},
-	}
-	for _, row := range rows {
-		t.Run(row.kind, func(t *testing.T) {
-			t.Parallel()
-
-			s := rebindSpec(t, readsValueDoc)
-			tr := rebindReplies(rebindJSON(http.StatusOK, `{"id":"page-1"}`))
-			eng := rebindEngine(t, s, tr, &rebindClock{})
-			if _, err := pagingRead(eng, "example-wiki.pages.find", map[string]any{row.name: row.value}); err == nil || len(tr.seen()) != 0 {
-				t.Fatalf("the call is served with %d requests, want a refusal and no request", len(tr.seen()))
-			}
-		})
-	}
+func (w *world) aCanonicalKey() error {
+	return w.replayRead(readsIssueDoc, readsIssue, map[string]any{"key": "PROJ-1"}, "title", "First issue")
 }
 
-// TestReadsFields_ValidValuesReachReplay binds icon, URL list, and event list values that the catalog accepts to the replay
-// answer of the read.
-// @scenario specs/libs/go-retriever-engine/behaviours/reads-and-fields.feature: Icon, URL list, and event list values the catalog accepts reach the replay stub
-func TestReadsFields_ValidValuesReachReplay(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsValueDoc)
-	eng, stub := readsStubEngine(t, s)
-	args := map[string]any{
+func (w *world) validCatalogValues() error {
+	return w.replayRead(readsValueDoc, readsFind, map[string]any{
 		"icon":   "star",
 		"urls":   []string{"https://docs.example.test/callback"},
 		"events": []string{"documents.create"},
-	}
-	rec, err := pagingRead(eng, "example-wiki.pages.find", args)
-	if err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	if rec.Str("id") != "page-1" || len(stub.Requests()) != 1 {
-		t.Fatalf("the replay did not answer the rendered request")
-	}
+	}, "id", "page-1")
+}
+
+func (w *world) theReplayAnswers() error {
+	return w.succeeded(func(c *call) error {
+		if c.named == "" || c.record.Str(c.field) != c.named || len(c.requests()) != 1 {
+			return errors.New("the replay did not answer the rendered request")
+		}
+		return nil
+	})
 }

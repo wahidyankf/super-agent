@@ -3,32 +3,30 @@
 package integration_test
 
 import (
-	"context"
-	"errors"
 	"net/http"
-	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
-
-	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
-// TestRequestSafeguards_RealRedirectRefusedAfterOneRequest binds a read whose source answers with a redirect over real TLS to
-// the redirect error, with exactly one request received by the server.
-// @scenario specs/libs/go-retriever-engine/behaviours/request-safeguards.feature: A redirect in the reply is refused and only one request is sent
-func TestRequestSafeguards_RealRedirectRefusedAfterOneRequest(t *testing.T) {
-	t.Parallel()
+// registerRequestSafeguardSteps binds the steps of request-safeguards.feature that run at this level.
+func (w *world) registerRequestSafeguardSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated read whose source answers with a redirect to another host$`, w.aReadRedirectedToAnotherHost)
+	bind.Then(`^the read fails with the redirect error$`, w.theReadFailsRedirected)
+}
 
-	loopback := reintgStart(t, func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Location", "https://elsewhere.example.test/v1/docs/doc-1")
-		w.WriteHeader(http.StatusFound)
-	})
-	eng := reintgEngine(t, reintgSpec(t, reintgObjectOp), loopback, engine.AllowPrivateNetwork())
-	_, err := eng.Read(context.Background(), "example-wiki.docs.one", domain.NewArgs(map[string]any{"id": "doc-1"}))
-	if !errors.Is(err, domain.ErrRedirected) {
-		t.Fatalf("the error is %v, want the redirect error", err)
+// redirecting answers with a redirect to the location.
+func redirecting(location string) http.HandlerFunc {
+	return func(rw http.ResponseWriter, _ *http.Request) {
+		rw.Header().Set("Location", location)
+		rw.WriteHeader(http.StatusFound)
 	}
-	if n := loopback.hits.Load(); n != 1 {
-		t.Fatalf("the server received %d requests, want exactly one", n)
-	}
+}
+
+func (w *world) aReadRedirectedToAnotherHost() error {
+	return w.serveAllowed("20", redirecting("https://elsewhere.example.test/v1/docs/doc-1"))
+}
+
+func (w *world) theReadFailsRedirected() error {
+	return w.failedWith(domain.ErrRedirected)
 }

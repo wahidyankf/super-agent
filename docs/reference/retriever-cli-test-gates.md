@@ -180,8 +180,9 @@ The figure that the gate holds to 99 percent means different things for the app 
   outside the behaviour suite. `TestUnitBehaviours` is untagged, so it runs the unit-level scenarios in memory. The gate
   counts the statements that those scenarios execute.
 - **A library.** Its unit coverage counts its plain unit tests and its unit-level behaviour bindings, which sit in
-  `behaviour/unit`. The godog suites of `go-retriever-runtime`, `go-retriever-plugin`, and
-  `go-retriever-connector-kiwi` are one suite test per level.
+  `behaviour/unit`. Every library runs its corpus through godog suites, with one suite test per level under
+  `libs/*/behaviour/`. `go-retriever-contract` carries its own runner, and the other libraries use
+  `libs/go-retriever-testkit/bddsuite`.
 
 Integration and end-to-end tests stay outside the figure for both.
 
@@ -199,7 +200,8 @@ The corpus and its bindings are declared in `policies.behaviour` in `repo-config
 - The level comes from the test file's location. The app's three suites in `apps/retriever-cli/tests/behaviour` and
   the `libs/*/behaviour/{unit,integration,e2e}` folders map to the levels in the declaration.
 - `<feature-path>: *` covers every scenario of a file. It is allowed only from the suite tests that the
-  `whole-file` list names, because they run whole feature files.
+  `whole-file` list names, because they run whole feature files. The app and every library bind through such suite
+  tests, one per level.
 - A scenario with no unit binding fails. The unit level is never exempt.
 - A scenario that needs no integration or end-to-end test carries `@integration-exempt` or `@e2e-exempt`. The line
   directly above that tag is a comment in this form:

@@ -190,6 +190,7 @@ linters:
               "github.com/wahidyankf/super-agent/libs/go-retriever-engine",
               "github.com/wahidyankf/super-agent/libs/go-retriever-contract",
               "github.com/wahidyankf/super-agent/libs/go-retriever-spec",
+              "github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite",
             ]
         unit-scope:
           files:

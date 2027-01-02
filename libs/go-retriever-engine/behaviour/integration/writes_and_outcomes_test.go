@@ -3,89 +3,145 @@
 package integration_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net"
-	"net/http"
 	"net/netip"
-	"sync/atomic"
-	"testing"
+	"strings"
+	"sync"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 )
 
-// reintgWriteArgs is the argument set of one create of the example wiki.
-func reintgWriteArgs() domain.Args {
-	return domain.NewArgs(map[string]any{"title": "First"})
+// sentBytes records what the engine wrote on each connection it opened.
+type sentBytes struct {
+	mu    sync.Mutex
+	dials int
+	conns []*recordedConn
 }
 
-// TestWritesAndOutcomes_RealRefusalBeforeRequestLeaves binds each failure that happens before a real request leaves to a known
-// failure that is not an unknown outcome. A closed port is refused by a real dial, a plain TCP server fails the TLS handshake,
-// and a private address is refused by the check before any dial.
-// @scenario specs/libs/go-retriever-engine/behaviours/writes-and-outcomes.feature: A failure before the request leaves is a known failure and sends nothing
-func TestWritesAndOutcomes_RealRefusalBeforeRequestLeaves(t *testing.T) {
-	t.Parallel()
+// recordedConn keeps a copy of the bytes written on a connection.
+type recordedConn struct {
+	net.Conn
 
-	t.Run("a connection that never opens", checkWriteOverNeverOpenedConnection)
-	t.Run("a TLS handshake that fails", checkWriteOverFailedHandshake)
-	t.Run("a source name on a private address", checkWriteToPrivateAddress)
+	owner *sentBytes
+	data  bytes.Buffer
 }
 
-// reintgDialTo returns a network port that resolves every name to the loopback address and dials addr instead.
-func reintgDialTo(addr string) engine.Network {
-	return engine.Network{
-		Lookup: func(context.Context, string) ([]netip.Addr, error) {
-			return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
-		},
-		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-			var d net.Dialer
-			return d.DialContext(ctx, network, addr)
-		},
-	}
+// Write records the bytes and passes them on.
+func (c *recordedConn) Write(p []byte) (int, error) {
+	c.owner.mu.Lock()
+	c.data.Write(p)
+	c.owner.mu.Unlock()
+	return c.Conn.Write(p)
 }
 
-// checkKnownWriteFailure runs the create write over the network port and fails unless it fails with a known outcome.
-func checkKnownWriteFailure(t *testing.T, netPort engine.Network) {
-	t.Helper()
-	eng := reintgEngineOver(t, reintgSpec(t, reintgWriteOp), netPort, engine.AllowPrivateNetwork())
-	_, err := eng.Write(context.Background(), "example-wiki.docs.create", reintgWriteArgs())
-	if err == nil || errors.Is(err, domain.ErrWriteOutcomeUnknown) {
-		t.Fatalf("the error is %v, want a known failure", err)
-	}
-}
-
-// checkWriteOverNeverOpenedConnection writes to a port whose listener is closed, so the connection never opens.
-func checkWriteOverNeverOpenedConnection(t *testing.T) {
-	t.Parallel()
-
-	var listenConfig net.ListenConfig
-	closed, err := listenConfig.Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := closed.Addr().String()
-	if closeErr := closed.Close(); closeErr != nil {
-		t.Fatal(closeErr)
-	}
-	checkKnownWriteFailure(t, reintgDialTo(addr))
-}
-
-// checkWriteOverFailedHandshake writes to a plain listener that answers in clear text, so the TLS handshake fails.
-func checkWriteOverFailedHandshake(t *testing.T) {
-	t.Parallel()
-
-	var listenConfig net.ListenConfig
-	plain, err := listenConfig.Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if closeErr := plain.Close(); closeErr != nil {
-			t.Error(closeErr)
+// dialing returns a dialer that reaches the address in place of the checked one, and records the connection.
+func (s *sentBytes) dialing(address string) func(context.Context, string, string) (net.Conn, error) {
+	return func(ctx context.Context, network, checked string) (net.Conn, error) {
+		s.mu.Lock()
+		s.dials++
+		s.mu.Unlock()
+		if address == "" {
+			address = checked
 		}
-	})
+		var d net.Dialer
+		conn, err := d.DialContext(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		recorded := &recordedConn{Conn: conn, owner: s, data: bytes.Buffer{}}
+		s.mu.Lock()
+		s.conns = append(s.conns, recorded)
+		s.mu.Unlock()
+		return recorded, nil
+	}
+}
+
+// requests returns each connection's bytes that hold a request line of a write.
+func (s *sentBytes) requests() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for _, conn := range s.conns {
+		if text := conn.data.String(); strings.Contains(text, "POST /") {
+			out = append(out, text)
+		}
+	}
+	return out
+}
+
+// registerWriteSteps binds the steps of writes-and-outcomes.feature that run at this level.
+func (w *world) registerWriteSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated write whose (a connection that never opens|a TLS handshake that fails|a source name on a private address) happens before the request leaves$`, w.aWriteThatFailsBeforeItLeaves)
+	bind.Then(`^the write is refused as a known failure$`, w.theWriteIsAKnownFailure)
+	bind.Then(`^no request is sent$`, w.noRequestIsSent)
+	bind.Given(`^a validated write whose source answers with a redirect$`, w.aWriteThatIsRedirected)
+	bind.Then(`^the write is refused and exactly one request is sent$`, w.theRedirectedWriteSentOneRequest)
+}
+
+// aWriteThatFailsBeforeItLeaves prepares the engine over a network that fails in the named way.
+func (w *world) aWriteThatFailsBeforeItLeaves(ctx context.Context, failure string) error {
+	sent := &sentBytes{}
+	answer := netip.MustParseAddr("127.0.0.1")
+	var address string
+	var opts []engine.Option
+	switch failure {
+	case "a connection that never opens":
+		closed, err := listenLoopback(ctx)
+		if err != nil {
+			return err
+		}
+		address, opts = closed.Addr().String(), []engine.Option{engine.AllowPrivateNetwork()}
+		if err := closed.Close(); err != nil {
+			return err
+		}
+	case "a TLS handshake that fails":
+		plain, err := w.servePlain(ctx)
+		if err != nil {
+			return err
+		}
+		address, opts = plain, []engine.Option{engine.AllowPrivateNetwork()}
+	default:
+		answer, w.wantErr = netip.AddrFrom4([4]byte{10, 0, 0, 5}), engine.ErrNetworkRefused
+	}
+	w.written = func() []string {
+		requests := sent.requests()
+		// A source name on a private address is refused before any dial, so a dial is a failure on its own.
+		if failure == "a source name on a private address" && sent.dials != 0 {
+			requests = append(requests, fmt.Sprintf("the source was dialed %d times", sent.dials))
+		}
+		return requests
+	}
+	model, err := loopSpec("20")
+	if err != nil {
+		return err
+	}
+	w.eng, err = loopEngine(model, engine.Network{
+		Lookup: func(context.Context, string) ([]netip.Addr, error) { return []netip.Addr{answer}, nil },
+		Dial:   sent.dialing(address),
+	}, nil, opts...)
+	return err
+}
+
+// listenLoopback listens on a free loopback port.
+func listenLoopback(ctx context.Context) (net.Listener, error) {
+	var config net.ListenConfig
+	return config.Listen(ctx, "tcp", "127.0.0.1:0")
+}
+
+// servePlain starts a server that answers in plain text, so a TLS handshake with it fails, and returns its address.
+func (w *world) servePlain(ctx context.Context) (string, error) {
+	plain, err := listenLoopback(ctx)
+	if err != nil {
+		return "", err
+	}
+	w.undo = append(w.undo, plain.Close)
 	go func() {
 		for {
 			c, acceptErr := plain.Accept()
@@ -96,51 +152,36 @@ func checkWriteOverFailedHandshake(t *testing.T) {
 			_ = c.Close()                                                               //nolint:errcheck // the connection is dropped on purpose
 		}
 	}()
-	checkKnownWriteFailure(t, reintgDialTo(plain.Addr().String()))
+	return plain.Addr().String(), nil
 }
 
-// checkWriteToPrivateAddress writes to a source name that resolves to a private address, which the guard refuses
-// before any dial.
-func checkWriteToPrivateAddress(t *testing.T) {
-	t.Parallel()
-
-	var dials atomic.Int32
-	netPort := engine.Network{
-		Lookup: func(context.Context, string) ([]netip.Addr, error) {
-			return []netip.Addr{netip.AddrFrom4([4]byte{10, 0, 0, 5})}, nil
-		},
-		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
-			dials.Add(1)
-			var d net.Dialer
-			return d.DialContext(ctx, network, address)
-		},
+func (w *world) theWriteIsAKnownFailure() error {
+	if w.err == nil || errors.Is(w.err, domain.ErrWriteOutcomeUnknown) {
+		return fmt.Errorf("the error is %w, want a known failure", w.err)
 	}
-	eng := reintgEngineOver(t, reintgSpec(t, reintgWriteOp), netPort)
-	_, err := eng.Write(context.Background(), "example-wiki.docs.create", reintgWriteArgs())
-	if !errors.Is(err, engine.ErrNetworkRefused) {
-		t.Fatalf("the error is %v, want the refused address", err)
+	if w.wantErr != nil {
+		return w.failedWith(w.wantErr)
 	}
-	if d := dials.Load(); d != 0 {
-		t.Fatalf("the source was dialed %d times, want none", d)
-	}
+	return nil
 }
 
-// TestWritesAndOutcomes_RealRedirectWriteRefusedAfterOneRequest binds a write whose source answers with a redirect over real
-// TLS to a refusal after exactly one request received by the server.
-// @scenario specs/libs/go-retriever-engine/behaviours/writes-and-outcomes.feature: A write whose source answers with a redirect is refused after one request
-func TestWritesAndOutcomes_RealRedirectWriteRefusedAfterOneRequest(t *testing.T) {
-	t.Parallel()
+func (w *world) noRequestIsSent() error {
+	if w.written == nil {
+		return errors.New("the scenario recorded no connection")
+	}
+	if requests := w.written(); len(requests) != 0 {
+		return fmt.Errorf("a request left: %q", requests)
+	}
+	return nil
+}
 
-	loopback := reintgStart(t, func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Location", "https://elsewhere.example.test/v1/docs")
-		w.WriteHeader(http.StatusFound)
-	})
-	eng := reintgEngine(t, reintgSpec(t, reintgWriteOp), loopback, engine.AllowPrivateNetwork())
-	_, err := eng.Write(context.Background(), "example-wiki.docs.create", reintgWriteArgs())
-	if !errors.Is(err, domain.ErrRedirected) {
-		t.Fatalf("the error is %v, want the redirect refusal", err)
+func (w *world) aWriteThatIsRedirected() error {
+	return w.serveAllowed("20", redirecting("https://elsewhere.example.test/v1/docs"))
+}
+
+func (w *world) theRedirectedWriteSentOneRequest() error {
+	if err := w.failedWith(domain.ErrRedirected); err != nil {
+		return err
 	}
-	if n := loopback.hits.Load(); n != 1 {
-		t.Fatalf("the server received %d requests, want exactly one", n)
-	}
+	return w.received(1)
 }

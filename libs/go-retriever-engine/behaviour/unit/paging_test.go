@@ -1,25 +1,19 @@
 package unit_test
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"net/http"
-	"strings"
-	"testing"
+	"net/url"
+	"slices"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
-
-	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
-// The paging operations of the bindings. Each one is one operation of its own document, so a test reads exactly the
-// paging rule it names.
-
-// pagingOffsetOp is an offset read with the limit and the offset in the query, a default page of two, and a page cap of
-// five.
+// The operations of the paging scenarios, one for each way of paging.
 const pagingOffsetOp = `  - id: example-wiki.docs.page
     summary: List one page of documents by offset.
     access: read
@@ -59,7 +53,6 @@ const pagingOffsetOp = `  - id: example-wiki.docs.page
           id: doc-1
 `
 
-// pagingCursorOp is a cursor read with the cursor in the query and a default page of twenty, with a page cap of five.
 const pagingCursorOp = `  - id: example-wiki.docs.list
     summary: List documents by cursor.
     access: read
@@ -98,7 +91,6 @@ const pagingCursorOp = `  - id: example-wiki.docs.list
           id: doc-1
 `
 
-// pagingPageAllOp is a page-all read of the query with a page size of two, and a page cap of five.
 const pagingPageAllOp = `  - id: example-wiki.docs.all
     summary: List every document, page by page.
     access: read
@@ -124,8 +116,6 @@ const pagingPageAllOp = `  - id: example-wiki.docs.all
           id: doc-1
 `
 
-// pagingPageAllBodyOp is a page-all read sent as a POST, which declares a filter and a constant limit of 99 in its body.
-// The paging keys must replace the constant, and the filter must survive.
 const pagingPageAllBodyOp = `  - id: example-wiki.docs.search
     summary: Search documents by a filter, page by page.
     access: read
@@ -162,7 +152,6 @@ const pagingPageAllBodyOp = `  - id: example-wiki.docs.search
           id: doc-1
 `
 
-// pagingBodyOffsetOp is an offset read sent as a POST, with the limit and the offset in the body, and a page cap of 20.
 const pagingBodyOffsetOp = `  - id: example-wiki.docs.search
     summary: Search documents by offset in the body.
     access: read
@@ -207,7 +196,6 @@ const pagingBodyOffsetOp = `  - id: example-wiki.docs.search
           id: doc-1
 `
 
-// pagingBodyCursorOp is a cursor read sent as a POST, with the cursor and the limit in the body.
 const pagingBodyCursorOp = `  - id: example-wiki.docs.search
     summary: Search documents by cursor in the body.
     access: read
@@ -251,8 +239,6 @@ const pagingBodyCursorOp = `  - id: example-wiki.docs.search
           id: doc-1
 `
 
-// pagingTruncatedOp is a cursor read with the page-end rule: a last flag, a cut to the limit, and the computed truncated
-// flag of each item, which reads a next-page token.
 const pagingTruncatedOp = `  - id: example-wiki.docs.list
     summary: List documents by cursor, with the page-end rule.
     access: read
@@ -296,17 +282,26 @@ const pagingTruncatedOp = `  - id: example-wiki.docs.list
           id: doc-1
 `
 
-// pagingVary returns the document with one line changed. It fails the test when the line is not in the document, so a
-// variant can never silently equal its base.
-func pagingVary(t *testing.T, doc, from, to string) string {
-	t.Helper()
-	if !strings.Contains(doc, from) {
-		t.Fatalf("the document has no %q to change", from)
+const (
+	pagingByOffset = "example-wiki.docs.page"
+	pagingByCursor = "example-wiki.docs.list"
+	pagingByPage   = "example-wiki.docs.all"
+	pagingBySearch = "example-wiki.docs.search"
+	// pagingOffsetKey is the line of the offset operation after which pagingPageEnd adds a page-end rule.
+	pagingOffsetKey = "      offset_param: offset\n"
+	pagingPageEnd   = pagingOffsetKey + "      last_pointer: /isLast\n      cut_to_limit: limit\n"
+)
+
+// pagingVary returns the operation with one part of it changed.
+func pagingVary(doc string, changes ...string) (string, error) {
+	var err error
+	for i := 0; i+1 < len(changes) && err == nil; i += 2 {
+		doc, err = wireReplace(doc, changes[i], changes[i+1])
 	}
-	return strings.Replace(doc, from, to, 1)
+	return doc, err
 }
 
-// pagingPage returns a reply with the documents of one page under /items, and the extra top-level fields of the reply.
+// pagingPage returns one page of items with the extra members of the reply.
 func pagingPage(ids []string, extra map[string]any) rebindReply {
 	items := make([]map[string]any, 0, len(ids))
 	for _, id := range ids {
@@ -318,12 +313,7 @@ func pagingPage(ids []string, extra map[string]any) rebindReply {
 	return rebindJSON(http.StatusOK, string(raw))
 }
 
-// pagingRead runs one read of the operation with the arguments.
-func pagingRead(eng *engine.Engine, op string, args map[string]any) (domain.Record, error) {
-	return eng.Read(context.Background(), domain.OperationID(op), domain.NewArgs(args))
-}
-
-// pagingDocs returns the document ids doc-(from) to doc-(to) inclusive, as the ids of one page.
+// pagingDocs returns the document IDs from the first number to the last.
 func pagingDocs(from, to int) []string {
 	var ids []string
 	for i := from; i <= to; i++ {
@@ -332,638 +322,659 @@ func pagingDocs(from, to int) []string {
 	return ids
 }
 
-// pagingFullPage answers request n with a full page of two documents, numbered from the request index.
+// pagingFullPage returns the full page of two items with the given index.
 func pagingFullPage(n int) rebindReply {
 	return pagingPage(pagingDocs(2*n+1, 2*n+2), nil)
 }
 
-// TestPaging_OffsetCollectsEachPage binds the offset walk to its short page.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: An offset read collects each page until a short page
-func TestPaging_OffsetCollectsEachPage(t *testing.T) {
-	t.Parallel()
+// pagingEndless answers every request with the next full page.
+func pagingEndless() *rebindTransport {
+	return rebindFunc(func(n int, _ rebindRequest) rebindReply { return pagingFullPage(n) })
+}
 
-	model := rebindSpec(t, pagingOffsetOp)
-	rebindTransport := rebindReplies(
+// pagingThreePages are two full pages of two items and one short page.
+func pagingThreePages() []rebindReply {
+	return []rebindReply{
 		pagingPage(pagingDocs(1, 2), nil),
 		pagingPage(pagingDocs(3, 4), nil),
 		pagingPage(pagingDocs(5, 5), nil),
-	)
-	eng := rebindEngine(t, model, rebindTransport, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.page", map[string]any{"limit": 2})
+	}
+}
+
+// pagingOffsets are the offsets that the requests of the three pages ask for.
+func pagingOffsets(offsets ...string) []map[string]string {
+	sent := make([]map[string]string, 0, len(offsets))
+	for _, offset := range offsets {
+		sent = append(sent, map[string]string{"offset": offset})
+	}
+	return sent
+}
+
+// pagedCall keeps a read of the operations over the transport.
+func (w *world) pagedCall(operations string, op domain.OperationID, args map[string]any, transport *rebindTransport) (*call, error) {
+	model, err := rebindSpec(operations)
 	if err != nil {
-		t.Fatalf("the read fails: %v", err)
+		return nil, err
 	}
-	if got := strings.Join(rebindIDs(rec), ","); got != "doc-1,doc-2,doc-3,doc-4,doc-5" {
-		t.Fatalf("the items are %s, want all three pages", got)
+	return w.addModel(model, op, args, transport)
+}
+
+// registerPagingSteps binds the steps of paging.feature.
+func (w *world) registerPagingSteps(bind *bddsuite.Binder) {
+	w.registerOffsetSteps(bind)
+	w.registerCursorSteps(bind)
+	w.registerPageAllSteps(bind)
+	w.registerBodyPagingSteps(bind)
+	w.registerPageEndSteps(bind)
+}
+
+func (w *world) registerOffsetSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated offset read and a replay of three pages, the last one short$`, w.anOffsetReadOfThreePages)
+	bind.Then(`^the result holds the items of all three pages$`, w.theItemsOfAllThreePages)
+	bind.Given(`^a validated offset read whose spec lowers the page cap and a source with more full pages$`, w.anOffsetReadWithALowPageCap)
+	bind.Then(`^the read returns only the pages within the cap$`, w.onlyThePagesWithinTheCap)
+	bind.Then(`^the result says that more rows exist$`, w.moreRowsExist)
+	bind.Given(`^a validated (cursor|offset) read whose (first page|second page) fails$`, w.aPagedReadWithAFailingPage)
+	bind.Then(`^the read returns the error of the failed page$`, w.theErrorOfTheFailedPage)
+	bind.Then(`^no later page is requested$`, w.noLaterPageIsRequested)
+	bind.Given(`^a validated (offset|cursor) read whose page holds items that are not a list$`, w.aPageWithoutAList)
+	bind.Given(`^a validated offset read whose page size has no value$`, w.anOffsetReadWithoutAPageSize)
+}
+
+func (w *world) registerCursorSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated cursor read and a replay of two pages, the second one ending the cursor$`, w.aCursorReadOfTwoPages)
+	bind.Then(`^the result holds the items of both pages$`, w.theItemsOfBothPages)
+	bind.Then(`^no continuation is reported$`, w.noContinuation)
+	bind.Given(`^a validated cursor read and a source that always returns another cursor$`, w.anEndlessCursor)
+	bind.Then(`^the read stops at the page cap$`, w.theReadStopsAtThePageCap)
+	bind.Then(`^the result reports no continuation$`, w.noContinuation)
+	bind.Given(`^a validated cursor read whose source sends the next cursor as a whole number$`, w.aCursorThatIsAWholeNumber)
+	bind.Then(`^the read follows the cursor to the next page$`, w.theReadFollowsTheCursor)
+	bind.Given(`^a validated cursor read whose next cursor is an object$`, w.aCursorThatIsAnObject)
+}
+
+func (w *world) registerPageAllSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated page-all read and a replay of two full pages and one short page$`, w.aPageAllReadOfThreePages)
+	bind.Given(`^a validated page-all read whose source keeps returning full pages past the cap of three$`, w.aPageAllReadPastItsCap)
+	bind.Then(`^the read fails with the page-cap error after three pages$`, w.failsAtThePageCap)
+	bind.Given(`^a validated page-all read whose page holds items that are not a list$`, w.aPageAllPageWithoutAList)
+	bind.Then(`^the read fails with an unexpected response and returns no items$`, w.unexpectedWithoutItems)
+	bind.Given(`^a validated page-all read with no body location and a replay of two query pages$`, w.aPageAllReadInTheQuery)
+	bind.Then(`^each request carries the fixed offset and limit as query parameters$`, w.theRequestsCarryThePagingKeys)
+	bind.Given(`^a validated page-all read with a declared filter and a declared limit in its body$`, w.aPageAllBodyRead)
+	bind.Then(`^the body carries the declared filter$`, w.theBodyCarriesTheFilter)
+	bind.Then(`^the paging keys replace the declared limit$`, w.thePagingKeysReplaceTheLimit)
+	bind.Given(`^a hand-built page-all model whose page size has no value$`, w.aPageAllModelWithoutAPageSize)
+}
+
+func (w *world) registerBodyPagingSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated body offset read and a replay of 25 full pages against a cap of 20$`, w.aBodyOffsetReadPastItsCap)
+	bind.Then(`^the read returns the first 20 pages$`, w.theFirstTwentyPages)
+	bind.Then(`^the continuation names offset (\d+)$`, w.theContinuationNamesOffset)
+	bind.Given(`^a validated body cursor read whose source returns the cursor it was sent$`, w.aBodyCursorThatEchoes)
+	bind.Then(`^the read stops after the second page$`, w.twoRequestsAnswerTheRead)
+	bind.Given(`^a validated body cursor read and a replay of two pages, the last one ending the read$`, w.aBodyCursorReadOfTwoPages)
+	bind.Then(`^the second request carries the cursor of the second page in its body$`, w.theSecondBodyCarriesTheCursor)
+	bind.Given(`^a validated body offset read whose offset is 2\^31$`, w.aBodyOffsetAtTheIntegerCap)
+}
+
+func (w *world) registerPageEndSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated read with a page-end pointer and a full page whose last flag is true$`, w.aFullLastPage)
+	bind.Then(`^one request answers the read$`, w.oneRequestAnswersTheRead)
+	bind.Given(`^a validated read with a page-end pointer and a page with no last flag$`, w.aPageWithoutALastFlag)
+	bind.Given(`^a validated offset read whose page-end pointer holds a last value that is not a bool$`, w.aLastFlagThatIsNotABool)
+	bind.Then(`^the read fails with an unexpected response naming the pointer path$`, w.failsAsUnexpectedNamingTheField)
+	bind.Given(`^a validated read with a limit of two and a page of three items$`, w.aPageOverTheLimit)
+	bind.Then(`^the result holds the first two items$`, w.theFirstItems)
+	bind.Then(`^the read claims a further page$`, w.moreRowsExist)
+	w.registerTruncationSteps(bind)
+}
+
+func (w *world) registerTruncationSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated cursor read with a limit and a page of more items than the limit with no token$`, w.aCursorPageOverTheLimit)
+	bind.Then(`^the result holds the first items of the page$`, w.theFirstItems)
+	bind.Then(`^each item is marked truncated$`, w.eachItemIsTruncated)
+	bind.Given(`^a validated read with a truncated field and a page whose token is set and whose last flag is false$`, w.aPageWithAToken)
+	bind.Then(`^each item of the page is marked truncated$`, w.eachItemIsTruncated)
+	bind.Given(`^a validated read with a truncated field and a page with no token$`, w.aPageWithoutAToken)
+	bind.Then(`^each item of the page is not marked truncated$`, w.noItemIsTruncated)
+	bind.Given(`^a validated read with a truncated field and a page whose token or last flag has the wrong shape$`, w.aTokenOrLastFlagOfTheWrongShape)
+}
+
+func (w *world) anOffsetReadOfThreePages() error {
+	c, err := w.pagedCall(pagingOffsetOp, pagingByOffset, map[string]any{"limit": 2}, rebindReplies(pagingThreePages()...))
+	if err != nil {
+		return err
 	}
-	reqs := rebindTransport.seen()
-	if len(reqs) != 3 {
-		t.Fatalf("%d requests, want 3", len(reqs))
+	c.wantIDs, c.wantSent = pagingDocs(1, 5), pagingOffsets("0", "2", "4")
+	return nil
+}
+
+// listHolds checks the IDs of the items in order, and each request's query keys that the Given expects.
+func listHolds(made *call) error {
+	if len(made.wantIDs) == 0 {
+		return errors.New("the scenario expects no item")
 	}
-	for i, want := range []string{"0", "2", "4"} {
-		if got := reqs[i].url.Query().Get("offset"); got != want {
-			t.Fatalf("request %d offset is %q, want %q", i, got, want)
+	if got := rebindIDs(made.record); !slices.Equal(got, made.wantIDs) {
+		return fmt.Errorf("the items are %v, want %v", got, made.wantIDs)
+	}
+	return queriesHold(made)
+}
+
+// queriesHold checks the count of requests and the query keys of each against what the Given expects.
+func queriesHold(made *call) error {
+	sent := made.requests()
+	if made.wantSent == nil {
+		return nil
+	}
+	if len(sent) != len(made.wantSent) {
+		return fmt.Errorf("the read sent %d requests, want %d", len(sent), len(made.wantSent))
+	}
+	for index, want := range made.wantSent {
+		query, err := url.ParseQuery(sent[index].rawQuery)
+		if err != nil {
+			return err
+		}
+		for key, value := range want {
+			if got := query.Get(key); got != value {
+				return fmt.Errorf("request %d carries %s %q, want %q", index, key, got, value)
+			}
 		}
 	}
+	return nil
 }
 
-// TestPaging_OffsetStopsAtSpecPageCap binds the offset page cap of a spec to the continuation it reports.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: An offset read stops at the page cap of the spec and says that more rows exist
-func TestPaging_OffsetStopsAtSpecPageCap(t *testing.T) {
-	t.Parallel()
+func (w *world) theItemsOfAllThreePages() error {
+	return w.succeeded(listHolds)
+}
 
-	s := rebindSpec(t, pagingVary(t, pagingOffsetOp, "max_pages: 5", "max_pages: 2"))
-	rebindTransport := rebindFunc(func(n int, _ rebindRequest) rebindReply { return pagingFullPage(n) })
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.page", map[string]any{"limit": 2})
+func (w *world) theItemsOfBothPages() error {
+	return w.succeeded(listHolds)
+}
+
+func (w *world) theFirstItems() error {
+	return w.succeeded(listHolds)
+}
+
+// requested checks that the read succeeded and sent the number of requests.
+func requested(c *call, want int) error {
+	if n := len(c.requests()); n != want {
+		return fmt.Errorf("the read sent %d requests, want %d", n, want)
+	}
+	return nil
+}
+
+func (w *world) anOffsetReadWithALowPageCap() error {
+	doc, err := pagingVary(pagingOffsetOp, "max_pages: 5", "max_pages: 2")
 	if err != nil {
-		t.Fatalf("the read fails: %v", err)
+		return err
 	}
-	if n := len(rebindTransport.seen()); n != 2 {
-		t.Fatalf("%d requests, want the 2 pages of the cap", n)
-	}
-	if got := len(rec.Items()); got != 4 {
-		t.Fatalf("%d items, want the 4 items of the 2 pages", got)
-	}
-	page, ok := rec.Page()
-	if !ok || !page.HasMore {
-		t.Fatalf("the result says no more rows exist, want more rows")
-	}
+	_, err = w.pagedCall(doc, pagingByOffset, map[string]any{"limit": 2}, pagingEndless())
+	return err
 }
 
-// TestPaging_CursorFollowsNextCursorUntilNull binds the cursor walk to its null next cursor.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A cursor read follows the next cursor until it is null
-func TestPaging_CursorFollowsNextCursorUntilNull(t *testing.T) {
-	t.Parallel()
+func (w *world) onlyThePagesWithinTheCap() error {
+	return w.succeeded(func(c *call) error {
+		if got := len(c.record.Items()); got != 4 {
+			return fmt.Errorf("%d items, want the 4 items of the 2 pages", got)
+		}
+		return requested(c, 2)
+	})
+}
 
-	s := rebindSpec(t, pagingCursorOp)
-	rebindTransport := rebindReplies(
+func (w *world) moreRowsExist() error {
+	return w.succeeded(func(c *call) error {
+		if page, ok := c.record.Page(); !ok || !page.HasMore {
+			return errors.New("the result claims no further page, want more rows")
+		}
+		return nil
+	})
+}
+
+// noContinuation checks that the result continues nowhere: it reports no page at all, or, for a read with a page-end
+// rule, a page that claims no further one.
+func (w *world) noContinuation() error {
+	return w.succeeded(func(c *call) error {
+		page, reported := c.record.Page()
+		if c.lastPage {
+			if !reported || page.HasMore {
+				return errors.New("the read claims a further page, or reports no page, want a last page")
+			}
+			return nil
+		}
+		if reported {
+			return errors.New("a continuation is reported, want none")
+		}
+		return nil
+	})
+}
+
+// pagedOp returns the operation, its ID, and the arguments of a read by the style.
+func pagedOp(style string) (string, domain.OperationID, map[string]any) {
+	if style == "cursor" {
+		return pagingCursorOp, pagingByCursor, nil
+	}
+	return pagingOffsetOp, pagingByOffset, map[string]any{"limit": 2}
+}
+
+func (w *world) aPagedReadWithAFailingPage(style, page string) error {
+	failAt := map[string]int{"first page": 0, "second page": 1}[page]
+	operations, op, args := pagedOp(style)
+	made, err := w.pagedCall(operations, op, args, rebindFunc(func(count int, _ rebindRequest) rebindReply {
+		if count == failAt {
+			return rebindJSON(http.StatusInternalServerError, "")
+		}
+		if style == "cursor" {
+			return pagingPage(pagingDocs(1, 1), map[string]any{"next_cursor": "c1"})
+		}
+		return pagingFullPage(count)
+	}))
+	if err != nil {
+		return err
+	}
+	made.wantRequests = failAt + 1
+	return nil
+}
+
+func (w *world) theErrorOfTheFailedPage() error {
+	return w.failsWith(domain.ErrUpstreamFailure)
+}
+
+func (w *world) noLaterPageIsRequested() error {
+	return w.each(func(c *call) error { return requested(c, c.wantRequests) })
+}
+
+func (w *world) aPageWithoutAList(style string) error {
+	operations, op, args := pagedOp(style)
+	_, err := w.pagedCall(operations, op, args, rebindReplies(rebindJSON(http.StatusOK, `{"items": "not a list"}`)))
+	return err
+}
+
+func (w *world) anOffsetReadWithoutAPageSize() error {
+	doc, err := pagingVary(pagingOffsetOp, "        default: 2\n      - name: offset", "      - name: offset")
+	if err != nil {
+		return err
+	}
+	c, err := w.pagedCall(doc, pagingByOffset, map[string]any{"offset": 0}, rebindReplies(pagingPage(pagingDocs(1, 2), nil)))
+	if err != nil {
+		return err
+	}
+	c.wantErr = domain.ErrInvalidLimit
+	return nil
+}
+
+// cursorRead keeps a cursor read over the replies.
+func (w *world) cursorRead(replies ...rebindReply) (*call, error) {
+	return w.pagedCall(pagingCursorOp, pagingByCursor, nil, rebindReplies(replies...))
+}
+
+func (w *world) aCursorReadOfTwoPages() error {
+	made, err := w.cursorRead(
 		pagingPage([]string{"doc-1"}, map[string]any{"next_cursor": "c2"}),
 		pagingPage([]string{"doc-2"}, map[string]any{"next_cursor": nil}),
 	)
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.list", nil)
 	if err != nil {
-		t.Fatalf("the read fails: %v", err)
+		return err
 	}
-	if got := strings.Join(rebindIDs(rec), ","); got != "doc-1,doc-2" {
-		t.Fatalf("the items are %s, want the items of both pages", got)
-	}
-	if _, reported := rec.Page(); reported {
-		t.Fatalf("a continuation is reported, want none")
-	}
-	reqs := rebindTransport.seen()
-	if len(reqs) != 2 || reqs[1].url.Query().Get("cursor") != "c2" {
-		t.Fatalf("the second request does not carry the cursor c2: %d requests", len(reqs))
-	}
+	made.wantIDs, made.wantSent = []string{"doc-1", "doc-2"}, []map[string]string{{}, {"cursor": "c2"}}
+	return nil
 }
 
-// TestPaging_CursorNeverEndingStopsAtCap binds a cursor source that never ends to the page cap.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A cursor read whose source never ends stops at the cap without a continuation
-func TestPaging_CursorNeverEndingStopsAtCap(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, pagingCursorOp)
-	rebindTransport := rebindFunc(func(n int, _ rebindRequest) rebindReply {
+func (w *world) anEndlessCursor() error {
+	_, err := w.pagedCall(pagingCursorOp, pagingByCursor, nil, rebindFunc(func(n int, _ rebindRequest) rebindReply {
 		return pagingPage(pagingDocs(n+1, n+1), map[string]any{"next_cursor": fmt.Sprintf("c%d", n+1)})
-	})
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.list", nil)
-	if err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	if n := len(rebindTransport.seen()); n != 5 {
-		t.Fatalf("%d requests, want the cap of five pages", n)
-	}
-	if _, reported := rec.Page(); reported {
-		t.Fatalf("a continuation is reported, want none")
-	}
+	}))
+	return err
 }
 
-// TestPaging_PagedReadFailingPageStopsWithItsError binds each failing page to the error of that page and to no later
-// request.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A paged read whose <page> fails stops with the error of that page
-func TestPaging_PagedReadFailingPageStopsWithItsError(t *testing.T) {
-	t.Parallel()
-
-	rows := []struct {
-		page, style string
-		failAt      int
-	}{
-		{page: "first page", style: "cursor", failAt: 0},
-		{page: "second page", style: "offset", failAt: 1},
-	}
-	for _, row := range rows {
-		t.Run(row.style+" read, "+row.page+" fails", func(t *testing.T) {
-			t.Parallel()
-
-			op, args := pagingOffsetOp, map[string]any{"limit": 2}
-			if row.style == "cursor" {
-				op, args = pagingCursorOp, nil
-			}
-			model := rebindSpec(t, op)
-			rebindTransport := rebindFunc(func(call int, _ rebindRequest) rebindReply {
-				if call == row.failAt {
-					return rebindJSON(http.StatusInternalServerError, "")
-				}
-				if row.style == "cursor" {
-					return pagingPage(pagingDocs(1, 1), map[string]any{"next_cursor": "c1"})
-				}
-				return pagingFullPage(call)
-			})
-			eng := rebindEngine(t, model, rebindTransport, &rebindClock{})
-			opID := "example-wiki.docs.page"
-			if row.style == "cursor" {
-				opID = "example-wiki.docs.list"
-			}
-			_, err := pagingRead(eng, opID, args)
-			if !errors.Is(err, domain.ErrUpstreamFailure) {
-				t.Fatalf("the error is %v, want the error of the failed page", err)
-			}
-			if n := len(rebindTransport.seen()); n != row.failAt+1 {
-				t.Fatalf("%d requests, want %d: no later page is requested", n, row.failAt+1)
-			}
-		})
-	}
+func (w *world) theReadStopsAtThePageCap() error {
+	return w.succeeded(func(c *call) error { return requested(c, 5) })
 }
 
-// TestPaging_NonListPageFailsRead binds a page whose items are not a list to an unexpected response, in both paged styles.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A page whose items are not a list fails the read
-func TestPaging_NonListPageFailsRead(t *testing.T) {
-	t.Parallel()
-
-	rows := []struct {
-		style, op string
-		args      map[string]any
-	}{
-		{style: "offset", op: "example-wiki.docs.page", args: map[string]any{"limit": 2}},
-		{style: "cursor", op: "example-wiki.docs.list"},
-	}
-	for _, row := range rows {
-		t.Run(row.style, func(t *testing.T) {
-			t.Parallel()
-
-			doc := pagingOffsetOp
-			if row.style == "cursor" {
-				doc = pagingCursorOp
-			}
-			s := rebindSpec(t, doc)
-			tr := rebindReplies(rebindJSON(http.StatusOK, `{"items": "not a list"}`))
-			eng := rebindEngine(t, s, tr, &rebindClock{})
-			_, err := pagingRead(eng, row.op, row.args)
-			if !errors.Is(err, domain.ErrUnexpectedResponse) {
-				t.Fatalf("the error is %v, want an unexpected response", err)
-			}
-		})
-	}
-}
-
-// TestPaging_OffsetWithoutPageSizeRefused binds an offset read whose page size has no value to a refusal before any request.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: An offset read with no page size is refused before any request
-func TestPaging_OffsetWithoutPageSizeRefused(t *testing.T) {
-	t.Parallel()
-
-	doc := pagingVary(t, pagingOffsetOp, "        default: 2\n      - name: offset", "      - name: offset")
-	s := rebindSpec(t, doc)
-	rebindTransport := rebindReplies(pagingPage(pagingDocs(1, 2), nil))
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	_, err := pagingRead(eng, "example-wiki.docs.page", map[string]any{"offset": 0})
-	if !errors.Is(err, domain.ErrInvalidLimit) {
-		t.Fatalf("the error is %v, want the refused page size", err)
-	}
-	if n := len(rebindTransport.seen()); n != 0 {
-		t.Fatalf("%d requests were sent, want none", n)
-	}
-}
-
-// TestPaging_CursorWholeNumberIsFollowed binds a next cursor sent as a whole number to the next page.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A cursor that the source sends as a whole number is followed
-func TestPaging_CursorWholeNumberIsFollowed(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, pagingCursorOp)
-	rebindTransport := rebindReplies(
+func (w *world) aCursorThatIsAWholeNumber() error {
+	made, err := w.cursorRead(
 		pagingPage([]string{"doc-1"}, map[string]any{"next_cursor": 42}),
 		pagingPage([]string{"doc-2"}, nil),
 	)
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	if _, err := pagingRead(eng, "example-wiki.docs.list", nil); err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	reqs := rebindTransport.seen()
-	if len(reqs) != 2 || reqs[1].url.Query().Get("cursor") != "42" {
-		t.Fatalf("the read does not follow the cursor 42 to the next page: %d requests", len(reqs))
-	}
-}
-
-// TestPaging_ObjectNextCursorFailsRead binds a next cursor that is an object to an unexpected response.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A next cursor that is an object fails the read
-func TestPaging_ObjectNextCursorFailsRead(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, pagingCursorOp)
-	tr := rebindReplies(pagingPage([]string{"doc-1"}, map[string]any{"next_cursor": map[string]any{"value": "c2"}}))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	if _, err := pagingRead(eng, "example-wiki.docs.list", nil); !errors.Is(err, domain.ErrUnexpectedResponse) {
-		t.Fatalf("the error is %v, want an unexpected response", err)
-	}
-}
-
-// TestPaging_PageAllCollectsEveryPage binds the page-all walk to its short page, with no continuation.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A page-all read collects every page until a short page
-func TestPaging_PageAllCollectsEveryPage(t *testing.T) {
-	t.Parallel()
-
-	model := rebindSpec(t, pagingPageAllOp)
-	tr := rebindReplies(
-		pagingPage(pagingDocs(1, 2), nil),
-		pagingPage(pagingDocs(3, 4), nil),
-		pagingPage(pagingDocs(5, 5), nil),
-	)
-	eng := rebindEngine(t, model, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.all", nil)
 	if err != nil {
-		t.Fatalf("the read fails: %v", err)
+		return err
 	}
-	if got := strings.Join(rebindIDs(rec), ","); got != "doc-1,doc-2,doc-3,doc-4,doc-5" {
-		t.Fatalf("the items are %s, want all three pages", got)
-	}
-	if _, reported := rec.Page(); reported {
-		t.Fatalf("a continuation is reported, want none")
-	}
+	made.wantSent = []map[string]string{{}, {"cursor": "42"}}
+	return nil
 }
 
-// TestPaging_PageAllFailsAtCap binds a page-all read that keeps returning full pages to the page-cap error.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A page-all read fails with the page-cap error after the third page
-func TestPaging_PageAllFailsAtCap(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, pagingVary(t, pagingPageAllOp, "max_pages: 5", "max_pages: 3"))
-	rebindTransport := rebindFunc(func(n int, _ rebindRequest) rebindReply { return pagingFullPage(n) })
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	_, err := pagingRead(eng, "example-wiki.docs.all", nil)
-	if !errors.Is(err, domain.ErrPageCapReached) {
-		t.Fatalf("the error is %v, want the page-cap error", err)
-	}
-	if n := len(rebindTransport.seen()); n != 3 {
-		t.Fatalf("%d requests, want 3 pages before the cap error", n)
-	}
-}
-
-// TestPaging_PageAllNonListPageReturnsNoItems binds a page-all page that is not a list to an unexpected response with no
-// items.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A page-all read whose page is not a list fails the read without mapping part of it
-func TestPaging_PageAllNonListPageReturnsNoItems(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, pagingPageAllOp)
-	tr := rebindReplies(pagingPage(pagingDocs(1, 2), nil), rebindJSON(http.StatusOK, `{"items": 7}`))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.all", nil)
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
-		t.Fatalf("the error is %v, want an unexpected response", err)
-	}
-	if n := len(rec.Items()); n != 0 {
-		t.Fatalf("%d items are returned, want none", n)
-	}
-}
-
-// TestPaging_PageAllWithoutBodySendsPagingKeysInQuery binds the paging keys of a query page-all read to the query.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A page-all read with no body location sends its paging keys in the query
-func TestPaging_PageAllWithoutBodySendsPagingKeysInQuery(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, pagingPageAllOp)
-	rebindTransport := rebindReplies(pagingPage(pagingDocs(1, 2), nil), pagingPage(pagingDocs(3, 3), nil))
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.all", nil)
-	if err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	reqs := rebindTransport.seen()
-	if len(reqs) != 2 {
-		t.Fatalf("%d requests, want 2", len(reqs))
-	}
-	for i, want := range []string{"0", "2"} {
-		q := reqs[i].url.Query()
-		if q.Get("limit") != "2" || q.Get("offset") != want {
-			t.Fatalf("request %d carries limit %q and offset %q, want 2 and %s", i, q.Get("limit"), q.Get("offset"), want)
+func (w *world) theReadFollowsTheCursor() error {
+	return w.succeeded(func(c *call) error {
+		if c.wantSent == nil {
+			return errors.New("the scenario expects no request")
 		}
-	}
-	if got := len(rec.Items()); got != 3 {
-		t.Fatalf("%d items, want the items of both pages", got)
-	}
+		return queriesHold(c)
+	})
 }
 
-// TestPaging_PageAllBodyKeepsDeclaredKeys binds a page-all body to its declared filter, and to the paging keys that replace
-// the declared limit.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A page-all body keeps its declared keys and the paging keys win over a declared limit
-func TestPaging_PageAllBodyKeepsDeclaredKeys(t *testing.T) {
-	t.Parallel()
+func (w *world) aCursorThatIsAnObject() error {
+	_, err := w.cursorRead(pagingPage([]string{"doc-1"}, map[string]any{"next_cursor": map[string]any{"value": "c2"}}))
+	return err
+}
 
-	s := rebindSpec(t, pagingPageAllBodyOp)
-	tr := rebindReplies(pagingPage(pagingDocs(1, 1), nil))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	if _, err := pagingRead(eng, "example-wiki.docs.search", map[string]any{"filter": "active"}); err != nil {
-		t.Fatalf("the read fails: %v", err)
+func (w *world) aPageAllReadOfThreePages() error {
+	c, err := w.pagedCall(pagingPageAllOp, pagingByPage, nil, rebindReplies(pagingThreePages()...))
+	if err != nil {
+		return err
 	}
-	reqs := tr.seen()
-	if len(reqs) != 1 {
-		t.Fatalf("%d requests, want 1", len(reqs))
+	c.wantIDs = pagingDocs(1, 5)
+	return nil
+}
+
+func (w *world) aPageAllReadPastItsCap() error {
+	doc, err := pagingVary(pagingPageAllOp, "max_pages: 5", "max_pages: 3")
+	if err != nil {
+		return err
+	}
+	_, err = w.pagedCall(doc, pagingByPage, nil, pagingEndless())
+	return err
+}
+
+func (w *world) failsAtThePageCap() error {
+	if err := w.failsWith(domain.ErrPageCapReached); err != nil {
+		return err
+	}
+	return w.sends(3)
+}
+
+func (w *world) aPageAllPageWithoutAList() error {
+	_, err := w.pagedCall(pagingPageAllOp, pagingByPage, nil,
+		rebindReplies(pagingPage(pagingDocs(1, 2), nil), rebindJSON(http.StatusOK, `{"items": 7}`)))
+	return err
+}
+
+func (w *world) unexpectedWithoutItems() error {
+	return w.each(func(c *call) error {
+		if n := len(c.record.Items()); n != 0 {
+			return fmt.Errorf("%d items are returned, want none", n)
+		}
+		return failed(c, domain.ErrUnexpectedResponse)
+	})
+}
+
+func (w *world) aPageAllReadInTheQuery() error {
+	made, err := w.pagedCall(pagingPageAllOp, pagingByPage, nil,
+		rebindReplies(pagingPage(pagingDocs(1, 2), nil), pagingPage(pagingDocs(3, 3), nil)))
+	if err != nil {
+		return err
+	}
+	made.wantIDs = pagingDocs(1, 3)
+	made.wantSent = []map[string]string{{"limit": "2", "offset": "0"}, {"limit": "2", "offset": "2"}}
+	return nil
+}
+
+func (w *world) theRequestsCarryThePagingKeys() error {
+	return w.succeeded(func(c *call) error {
+		if len(c.wantSent) == 0 {
+			return errors.New("the scenario expects no request")
+		}
+		return queriesHold(c)
+	})
+}
+
+func (w *world) aPageAllBodyRead() error {
+	_, err := w.pagedCall(pagingPageAllBodyOp, pagingBySearch, map[string]any{"filter": "active"},
+		rebindReplies(pagingPage(pagingDocs(1, 1), nil)))
+	return err
+}
+
+// sentBody returns the JSON body of the request with the given index, out of the number of requests.
+func sentBody(c *call, index, count int) (map[string]any, error) {
+	if err := requested(c, count); err != nil {
+		return nil, err
 	}
 	var body map[string]any
-	if err := json.Unmarshal(reqs[0].body, &body); err != nil {
-		t.Fatalf("the body is not JSON: %v", err)
+	if err := json.Unmarshal(c.requests()[index].body, &body); err != nil {
+		return nil, fmt.Errorf("the body is not JSON: %w", err)
 	}
-	if body["filter"] != "active" {
-		t.Fatalf("the body filter is %v, want the declared filter", body["filter"])
-	}
-	if body["limit"] != float64(2) || body["offset"] != float64(0) {
-		t.Fatalf("the body carries limit %v and offset %v, want the paging keys 2 and 0", body["limit"], body["offset"])
-	}
+	return body, nil
 }
 
-// TestPaging_PageAllPageSizeRefused binds a hand-built page-all model whose page size has no value to a refusal before any
-// request.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A page-all read with a page size out of range is refused before any request
-func TestPaging_PageAllPageSizeRefused(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, pagingPageAllOp)
-	s.Operations[0].Pagination.PageSize = 0
-	tr := rebindReplies(pagingPage(pagingDocs(1, 2), nil))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	if _, err := pagingRead(eng, "example-wiki.docs.all", nil); !errors.Is(err, domain.ErrInvalidLimit) {
-		t.Fatalf("the error is %v, want the refused page size", err)
-	}
-	if n := len(tr.seen()); n != 0 {
-		t.Fatalf("%d requests were sent, want none", n)
-	}
-}
-
-// TestPaging_BodyOffsetStopsAtCapWithContinuation binds a body offset read to its page cap and to the continuation offset.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A body offset read stops at the page cap and reports the continuation offset
-func TestPaging_BodyOffsetStopsAtCapWithContinuation(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, pagingBodyOffsetOp)
-	rebindTransport := rebindFunc(func(n int, _ rebindRequest) rebindReply { return pagingFullPage(n) })
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.search", map[string]any{"limit": 2})
-	if err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	reqs := rebindTransport.seen()
-	if len(reqs) != 20 {
-		t.Fatalf("%d requests, want the cap of 20 pages", len(reqs))
-	}
-	var last map[string]any
-	if err := json.Unmarshal(reqs[len(reqs)-1].body, &last); err != nil {
-		t.Fatalf("the body is not JSON: %v", err)
-	}
-	if last["offset"] != float64(38) {
-		t.Fatalf("the last page asks offset %v, want 38", last["offset"])
-	}
-	if got := len(rec.Items()); got != 40 {
-		t.Fatalf("%d items, want the items of the first 20 pages", got)
-	}
-	page, ok := rec.Page()
-	if !ok || page.NextOffset != 40 {
-		t.Fatalf("the continuation names offset %d, want 40", page.NextOffset)
-	}
-}
-
-// TestPaging_BodyCursorEchoStopsAfterSecondPage binds a body cursor that the source echoes to a stop after the second page.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A body cursor that echoes its own cursor stops after the second page
-func TestPaging_BodyCursorEchoStopsAfterSecondPage(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, pagingBodyCursorOp)
-	rebindTransport := rebindReplies(
-		pagingPage([]string{"doc-1"}, map[string]any{"next_cursor": "c1"}),
-		pagingPage([]string{"doc-2"}, map[string]any{"next_cursor": "c1"}),
-	)
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	if _, err := pagingRead(eng, "example-wiki.docs.search", nil); err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	if n := len(rebindTransport.seen()); n != 2 {
-		t.Fatalf("%d requests, want the read to stop after the second page", n)
-	}
-}
-
-// TestPaging_BodyCursorSendsSecondCursorInBody binds the second request of a body cursor read to the cursor in its body.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A body cursor read collects two pages and sends the second cursor in the body
-func TestPaging_BodyCursorSendsSecondCursorInBody(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, pagingBodyCursorOp)
-	rebindTransport := rebindReplies(
-		pagingPage([]string{"doc-1"}, map[string]any{"next_cursor": "c1"}),
-		pagingPage([]string{"doc-2"}, map[string]any{"next_cursor": nil}),
-	)
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.search", nil)
-	if err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	reqs := rebindTransport.seen()
-	if len(reqs) != 2 {
-		t.Fatalf("%d requests, want 2", len(reqs))
-	}
-	var second map[string]any
-	if err := json.Unmarshal(reqs[1].body, &second); err != nil {
-		t.Fatalf("the body is not JSON: %v", err)
-	}
-	if second["cursor"] != "c1" {
-		t.Fatalf("the second body carries cursor %v, want c1", second["cursor"])
-	}
-	if _, reported := rec.Page(); reported || len(rec.Items()) != 2 {
-		t.Fatalf("the read reports a continuation or holds %d items, want none and 2", len(rec.Items()))
-	}
-}
-
-// TestPaging_BodyOffsetAtIntegerCapRefused binds a body offset at the integer cap to a refusal before any request.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A body offset at or above the integer cap is refused before any request
-func TestPaging_BodyOffsetAtIntegerCapRefused(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, pagingBodyOffsetOp)
-	rebindTransport := rebindReplies(pagingPage(pagingDocs(1, 2), nil))
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	_, err := pagingRead(eng, "example-wiki.docs.search", map[string]any{"limit": 2, "offset": 2147483648})
-	if !errors.Is(err, domain.ErrInvalidOffset) {
-		t.Fatalf("the error is %v, want the refused offset", err)
-	}
-	if n := len(rebindTransport.seen()); n != 0 {
-		t.Fatalf("%d requests were sent, want none", n)
-	}
-}
-
-// TestPaging_FullLastPageClaimsNoMore binds a full page whose last flag is true to a read of one request with no
-// continuation.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A full page with the last flag set claims no further page
-func TestPaging_FullLastPageClaimsNoMore(t *testing.T) {
-	t.Parallel()
-
-	doc := pagingVary(t, pagingOffsetOp, "      offset_param: offset\n", "      offset_param: offset\n      last_pointer: /isLast\n      cut_to_limit: limit\n")
-	s := rebindSpec(t, doc)
-	rebindTransport := rebindReplies(pagingPage(pagingDocs(1, 2), map[string]any{"isLast": true}))
-	eng := rebindEngine(t, s, rebindTransport, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.page", map[string]any{"limit": 2})
-	if err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	if n := len(rebindTransport.seen()); n != 1 {
-		t.Fatalf("%d requests, want one", n)
-	}
-	if page, ok := rec.Page(); !ok || page.HasMore {
-		t.Fatalf("the read claims a further page, want none")
-	}
-}
-
-// TestPaging_NoLastFlagFailsNamingPointer binds a page with no last flag to an unexpected response that names the path.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A page with no last flag fails the read naming the pointer path
-func TestPaging_NoLastFlagFailsNamingPointer(t *testing.T) {
-	t.Parallel()
-
-	doc := pagingVary(t, pagingOffsetOp, "      offset_param: offset\n", "      offset_param: offset\n      last_pointer: /isLast\n      cut_to_limit: limit\n")
-	s := rebindSpec(t, doc)
-	tr := rebindReplies(pagingPage(pagingDocs(1, 2), nil))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	_, err := pagingRead(eng, "example-wiki.docs.page", map[string]any{"limit": 2})
-	if !errors.Is(err, domain.ErrUnexpectedResponse) || !strings.Contains(err.Error(), "/isLast") {
-		t.Fatalf("the error is %v, want an unexpected response naming /isLast", err)
-	}
-}
-
-// TestPaging_NonBoolLastFlagFailsOffsetRead binds a last flag that is not a bool to an unexpected response that names the
-// path.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A last flag that is not a bool fails an offset read naming the pointer path
-func TestPaging_NonBoolLastFlagFailsOffsetRead(t *testing.T) {
-	t.Parallel()
-
-	doc := pagingVary(t, pagingOffsetOp, "      offset_param: offset\n", "      offset_param: offset\n      last_pointer: /isLast\n      cut_to_limit: limit\n")
-	s := rebindSpec(t, doc)
-	tr := rebindReplies(pagingPage(pagingDocs(1, 2), map[string]any{"isLast": "yes"}))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	_, err := pagingRead(eng, "example-wiki.docs.page", map[string]any{"limit": 2})
-	if !errors.Is(err, domain.ErrUnexpectedResponse) || !strings.Contains(err.Error(), "/isLast") {
-		t.Fatalf("the error is %v, want an unexpected response naming /isLast", err)
-	}
-}
-
-// TestPaging_OverLimitPageKeepsFirstItems binds a page of more items than the cut to its first items and to a claim of a
-// further page.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A page holding more items than the limit keeps the first ones and claims more
-func TestPaging_OverLimitPageKeepsFirstItems(t *testing.T) {
-	t.Parallel()
-
-	doc := pagingVary(t, pagingOffsetOp, "      offset_param: offset\n", "      offset_param: offset\n      last_pointer: /isLast\n      cut_to_limit: limit\n")
-	doc = pagingVary(t, doc, "max_pages: 5", "max_pages: 1")
-	s := rebindSpec(t, doc)
-	tr := rebindReplies(pagingPage(pagingDocs(1, 3), map[string]any{"isLast": false}))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.page", map[string]any{"limit": 2})
-	if err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	if got := strings.Join(rebindIDs(rec), ","); got != "doc-1,doc-2" {
-		t.Fatalf("the items are %s, want the first two", got)
-	}
-	if page, ok := rec.Page(); !ok || !page.HasMore {
-		t.Fatalf("the read does not claim a further page")
-	}
-}
-
-// TestPaging_CursorOverLimitPageMarksEachItemTruncated binds a cursor page over the limit to its first items, each marked
-// truncated.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A cursor page over the limit keeps the first items and marks each item truncated
-func TestPaging_CursorOverLimitPageMarksEachItemTruncated(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, pagingTruncatedOp)
-	tr := rebindReplies(pagingPage(pagingDocs(1, 3), map[string]any{"isLast": false}))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.list", map[string]any{"limit": 2})
-	if err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	if got := strings.Join(rebindIDs(rec), ","); got != "doc-1,doc-2" {
-		t.Fatalf("the items are %s, want the first two", got)
-	}
-	for i, item := range rec.Items() {
-		if v, _ := item.Get("truncated"); v != true {
-			t.Fatalf("item %d is not marked truncated: %v", i, v)
+// onlyBody runs check on the body of the only request of each call.
+func (w *world) onlyBody(check func(body map[string]any) error) error {
+	return w.succeeded(func(c *call) error {
+		body, err := sentBody(c, 0, 1)
+		if err != nil {
+			return err
 		}
-	}
+		return check(body)
+	})
 }
 
-// TestPaging_ItemWithTokenAndNoLastIsTruncated binds an item on a page with a next token and no last flag to a truncated
-// item.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: An item on a page with a token and no last flag is marked truncated
-func TestPaging_ItemWithTokenAndNoLastIsTruncated(t *testing.T) {
-	t.Parallel()
+func (w *world) theBodyCarriesTheFilter() error {
+	return w.onlyBody(func(body map[string]any) error {
+		if body["filter"] != "active" {
+			return fmt.Errorf("the body filter is %v, want the declared filter", body["filter"])
+		}
+		return nil
+	})
+}
 
-	s := rebindSpec(t, pagingTruncatedOp)
-	tr := rebindReplies(pagingPage([]string{"doc-1"}, map[string]any{"next_token": "tok-2", "isLast": false}))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.list", nil)
+func (w *world) thePagingKeysReplaceTheLimit() error {
+	return w.onlyBody(func(body map[string]any) error {
+		if body["limit"] != float64(2) || body["offset"] != float64(0) {
+			return fmt.Errorf("the body carries limit %v and offset %v, want the paging keys 2 and 0", body["limit"], body["offset"])
+		}
+		return nil
+	})
+}
+
+func (w *world) aPageAllModelWithoutAPageSize() error {
+	model, err := rebindSpec(pagingPageAllOp)
 	if err != nil {
-		t.Fatalf("the read fails: %v", err)
+		return err
 	}
-	if len(rec.Items()) != 1 {
-		t.Fatalf("%d items, want 1", len(rec.Items()))
-	}
-	if v, _ := rec.Items()[0].Get("truncated"); v != true {
-		t.Fatalf("the item is not marked truncated: %v", v)
-	}
-}
-
-// TestPaging_ItemWithoutTokenIsNotTruncated binds an item on a page with no next token to an item that is not truncated.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: An item on a page with no token is not marked truncated
-func TestPaging_ItemWithoutTokenIsNotTruncated(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, pagingTruncatedOp)
-	tr := rebindReplies(pagingPage([]string{"doc-1"}, map[string]any{"isLast": false}))
-	eng := rebindEngine(t, s, tr, &rebindClock{})
-	rec, err := pagingRead(eng, "example-wiki.docs.list", nil)
+	model.Operations[0].Pagination.PageSize = 0
+	c, err := w.addModel(model, pagingByPage, nil, rebindReplies(pagingPage(pagingDocs(1, 2), nil)))
 	if err != nil {
-		t.Fatalf("the read fails: %v", err)
+		return err
 	}
-	if len(rec.Items()) != 1 {
-		t.Fatalf("%d items, want 1", len(rec.Items()))
-	}
-	if v, _ := rec.Items()[0].Get("truncated"); v != false {
-		t.Fatalf("the item is marked truncated: %v", v)
-	}
+	c.wantErr = domain.ErrInvalidLimit
+	return nil
 }
 
-// TestPaging_WrongShapeTokenOrLastFailsNamingPath binds a token that is not text, and a last flag that is not a bool, to
-// an unexpected response that names the pointer path.
-// @scenario specs/libs/go-retriever-engine/behaviours/paging.feature: A token that is not text or a last flag that is not a bool fails the read naming the pointer path
-func TestPaging_WrongShapeTokenOrLastFailsNamingPath(t *testing.T) {
-	t.Parallel()
+func (w *world) aBodyOffsetReadPastItsCap() error {
+	_, err := w.pagedCall(pagingBodyOffsetOp, pagingBySearch, map[string]any{"limit": 2}, pagingEndless())
+	return err
+}
 
+func (w *world) theFirstTwentyPages() error {
+	return w.succeeded(func(made *call) error {
+		last, err := sentBody(made, 19, 20)
+		if err != nil {
+			return err
+		}
+		if last["offset"] != float64(38) {
+			return fmt.Errorf("the last page asks offset %v, want 38", last["offset"])
+		}
+		if got := len(made.record.Items()); got != 40 {
+			return fmt.Errorf("%d items, want the items of the first 20 pages", got)
+		}
+		return nil
+	})
+}
+
+func (w *world) theContinuationNamesOffset(offset int) error {
+	return w.succeeded(func(c *call) error {
+		if page, ok := c.record.Page(); !ok || page.NextOffset != offset {
+			return fmt.Errorf("the continuation names offset %d, want %d", page.NextOffset, offset)
+		}
+		return nil
+	})
+}
+
+// bodyCursorRead keeps a body cursor read of two pages, whose second page sends the given next cursor.
+func (w *world) bodyCursorRead(next any) error {
+	_, err := w.pagedCall(pagingBodyCursorOp, pagingBySearch, nil, rebindReplies(
+		pagingPage([]string{"doc-1"}, map[string]any{"next_cursor": "c1"}),
+		pagingPage([]string{"doc-2"}, map[string]any{"next_cursor": next}),
+	))
+	return err
+}
+
+func (w *world) aBodyCursorThatEchoes() error {
+	return w.bodyCursorRead("c1")
+}
+
+func (w *world) aBodyCursorReadOfTwoPages() error {
+	return w.bodyCursorRead(nil)
+}
+
+func (w *world) twoRequestsAnswerTheRead() error {
+	return w.succeeded(func(c *call) error { return requested(c, 2) })
+}
+
+func (w *world) theSecondBodyCarriesTheCursor() error {
+	return w.succeeded(func(made *call) error {
+		second, err := sentBody(made, 1, 2)
+		if err != nil {
+			return err
+		}
+		if second["cursor"] != "c1" {
+			return fmt.Errorf("the second body carries cursor %v, want c1", second["cursor"])
+		}
+		if n := len(made.record.Items()); n != 2 {
+			return fmt.Errorf("the read holds %d items, want 2", n)
+		}
+		return nil
+	})
+}
+
+func (w *world) aBodyOffsetAtTheIntegerCap() error {
+	c, err := w.pagedCall(pagingBodyOffsetOp, pagingBySearch, map[string]any{"limit": 2, "offset": 2147483648},
+		rebindReplies(pagingPage(pagingDocs(1, 2), nil)))
+	if err != nil {
+		return err
+	}
+	c.wantErr = domain.ErrInvalidOffset
+	return nil
+}
+
+// pageEndRead keeps an offset read with a page-end rule, over one page of the items with the extra members.
+func (w *world) pageEndRead(ids []string, extra map[string]any, changes ...string) (*call, error) {
+	doc, err := pagingVary(pagingOffsetOp, append([]string{pagingOffsetKey, pagingPageEnd}, changes...)...)
+	if err != nil {
+		return nil, err
+	}
+	return w.pagedCall(doc, pagingByOffset, map[string]any{"limit": 2}, rebindReplies(pagingPage(ids, extra)))
+}
+
+func (w *world) aFullLastPage() error {
+	c, err := w.pageEndRead(pagingDocs(1, 2), map[string]any{"isLast": true})
+	if err != nil {
+		return err
+	}
+	c.lastPage = true
+	return nil
+}
+
+func (w *world) oneRequestAnswersTheRead() error {
+	return w.succeeded(func(c *call) error { return requested(c, 1) })
+}
+
+// badPageEnd keeps a page-end read whose failure must name the pointer of the last flag.
+func (w *world) badPageEnd(extra map[string]any) error {
+	c, err := w.pageEndRead(pagingDocs(1, 2), extra)
+	if err != nil {
+		return err
+	}
+	c.named = "/isLast"
+	return nil
+}
+
+func (w *world) aPageWithoutALastFlag() error {
+	return w.badPageEnd(nil)
+}
+
+func (w *world) aLastFlagThatIsNotABool() error {
+	return w.badPageEnd(map[string]any{"isLast": "yes"})
+}
+
+func (w *world) aPageOverTheLimit() error {
+	c, err := w.pageEndRead(pagingDocs(1, 3), map[string]any{"isLast": false}, "max_pages: 5", "max_pages: 1")
+	if err != nil {
+		return err
+	}
+	c.wantIDs = pagingDocs(1, 2)
+	return nil
+}
+
+// truncatedRead keeps a cursor read with a truncated field, over one page.
+func (w *world) truncatedRead(args map[string]any, ids []string, extra map[string]any) (*call, error) {
+	return w.pagedCall(pagingTruncatedOp, pagingByCursor, args, rebindReplies(pagingPage(ids, extra)))
+}
+
+func (w *world) aCursorPageOverTheLimit() error {
+	c, err := w.truncatedRead(map[string]any{"limit": 2}, pagingDocs(1, 3), map[string]any{"isLast": false})
+	if err != nil {
+		return err
+	}
+	c.wantIDs = pagingDocs(1, 2)
+	return nil
+}
+
+// onePageOfOneItem keeps a truncated read of one item, which the Then expects back.
+func (w *world) onePageOfOneItem(extra map[string]any) error {
+	c, err := w.truncatedRead(nil, []string{"doc-1"}, extra)
+	if err != nil {
+		return err
+	}
+	c.wantIDs = []string{"doc-1"}
+	return nil
+}
+
+func (w *world) aPageWithAToken() error {
+	return w.onePageOfOneItem(map[string]any{"next_token": "tok-2", "isLast": false})
+}
+
+func (w *world) aPageWithoutAToken() error {
+	return w.onePageOfOneItem(map[string]any{"isLast": false})
+}
+
+// truncatedIs checks the truncated flag of every item that the Given expects.
+func (w *world) truncatedIs(want bool) error {
+	return w.succeeded(func(c *call) error {
+		items := c.record.Items()
+		if len(items) == 0 || len(items) != len(c.wantIDs) {
+			return fmt.Errorf("%d items, want %d", len(items), len(c.wantIDs))
+		}
+		for i, item := range items {
+			if v, _ := item.Get("truncated"); v != want {
+				return fmt.Errorf("item %d holds truncated %v, want %v", i, v, want)
+			}
+		}
+		return nil
+	})
+}
+
+func (w *world) eachItemIsTruncated() error {
+	return w.truncatedIs(true)
+}
+
+func (w *world) noItemIsTruncated() error {
+	return w.truncatedIs(false)
+}
+
+// The step names two shapes, so the Given keeps a call for each.
+func (w *world) aTokenOrLastFlagOfTheWrongShape() error {
 	rows := []struct {
-		name, path string
-		extra      map[string]any
+		path  string
+		extra map[string]any
 	}{
-		{name: "token is a number", path: "/next_token", extra: map[string]any{"next_token": 5, "isLast": false}},
-		{name: "last flag is text", path: "/isLast", extra: map[string]any{"next_token": "tok-2", "isLast": "no"}},
+		{path: "/next_token", extra: map[string]any{"next_token": 5, "isLast": false}},
+		{path: "/isLast", extra: map[string]any{"next_token": "tok-2", "isLast": "no"}},
 	}
 	for _, row := range rows {
-		t.Run(row.name, func(t *testing.T) {
-			t.Parallel()
-
-			s := rebindSpec(t, pagingTruncatedOp)
-			tr := rebindReplies(pagingPage([]string{"doc-1"}, row.extra))
-			eng := rebindEngine(t, s, tr, &rebindClock{})
-			_, err := pagingRead(eng, "example-wiki.docs.list", nil)
-			if !errors.Is(err, domain.ErrUnexpectedResponse) || !strings.Contains(err.Error(), row.path) {
-				t.Fatalf("the error is %v, want an unexpected response naming %s", err, row.path)
-			}
-		})
+		c, err := w.truncatedRead(nil, []string{"doc-1"}, row.extra)
+		if err != nil {
+			return err
+		}
+		c.named = row.path
 	}
+	return nil
 }

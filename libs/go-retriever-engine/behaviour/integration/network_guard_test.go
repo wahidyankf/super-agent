@@ -5,29 +5,30 @@ package integration_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
-	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 )
 
-// loopCountingNetwork wraps the network of a server and records each resolver call and each dial, so a binding can see
-// that a refused connection never reached the resolver or the dialer.
-type loopCountingNetwork struct {
+// countingNetwork counts the lookups and records the dials of a network.
+type countingNetwork struct {
 	mu      sync.Mutex
 	lookups int
 	dials   []string
 	base    engine.Network
 }
 
-// network returns the counting port, which forwards to the base port.
-func (c *loopCountingNetwork) network() engine.Network {
+// network returns the counting view of the base network.
+func (c *countingNetwork) network() engine.Network {
 	return engine.Network{
 		Lookup: func(ctx context.Context, host string) ([]netip.Addr, error) {
 			c.mu.Lock()
@@ -44,217 +45,282 @@ func (c *loopCountingNetwork) network() engine.Network {
 	}
 }
 
-// counts returns the number of resolver calls and the dialed addresses.
-func (c *loopCountingNetwork) counts() (int, []string) {
+// counts returns the lookups and the dialed addresses.
+func (c *countingNetwork) counts() (int, []string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.lookups, append([]string(nil), c.dials...)
+	return c.lookups, slices.Clone(c.dials)
 }
 
-// loopGet sends a GET request for the URL through the client, closes the body of any reply, and returns the error of
-// the request. It fails the test when the body cannot be closed.
-func loopGet(t *testing.T, client *http.Client, url string) error {
-	t.Helper()
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+// dialAttempt is the outcome of one request or dial through the guarded transport.
+type dialAttempt struct {
+	name    string
+	err     error
+	lookups int
+	dials   []string
+	// served is how many requests the server had received when the attempt ended.
+	served int
+}
+
+// registerNetworkGuardSteps binds the steps of network-guard.feature.
+func (w *world) registerNetworkGuardSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated read whose host is an IP address$`, w.aHostThatIsAnAddress)
+	bind.Given(`^a validated read whose host is localhost or a subdomain of localhost$`, w.aHostThatIsLocal)
+	bind.When(`^the caller runs the read with the catalog setting off and then on$`, w.runsWithTheSettingOffAndOn)
+	bind.Then(`^both runs are refused before any lookup and before any dial$`, w.refusedBeforeLookupAndDial)
+	bind.Then(`^both runs are refused and no connection is made$`, w.refusedWithoutAConnection)
+	bind.Given(`^a validated read with the catalog setting allowing private networks$`, w.anAllowedReadOfALocalServer)
+	bind.When(`^the caller runs the read against a loopback address, then an unspecified address, then a multicast address$`, w.runsAgainstThreeAddresses)
+	bind.Then(`^the loopback address is dialed$`, w.theLoopbackAddressIsDialed)
+	bind.Then(`^the unspecified and multicast addresses are refused$`, w.theOtherAddressesAreRefused)
+	bind.Given(`^a dial target that holds an address without a port$`, w.aTargetWithoutAPort)
+	bind.When(`^the caller dials it$`, w.dialsTheTarget)
+	bind.Then(`^the dial is refused and the resolver is not asked$`, w.theDialIsRefusedBeforeTheResolver)
+	bind.Given(`^a validated read whose connection drops while the reply body is read$`, w.aReadWhoseConnectionDrops)
+	bind.Then(`^the read fails as unreachable$`, w.theReadIsUnreachable)
+	bind.Then(`^the error text holds no key$`, w.theErrorHoldsNoKey)
+	bind.Given(`^a dial to a checked loopback address$`, w.aCheckedLoopbackAddress)
+	bind.When(`^the caller dials without the catalog setting and then with it$`, w.dialsWithoutAndWithTheSetting)
+	bind.Then(`^the first dial is refused and never made$`, w.theFirstDialIsNeverMade)
+	bind.Then(`^the second dial is made to the checked address$`, w.theSecondDialReachesTheAddress)
+}
+
+// get sends one GET through a guarded transport over the loopback network, and returns what the attempt did.
+func (w *world) get(ctx context.Context, name, url string, allow bool) (dialAttempt, error) {
+	counter := &countingNetwork{base: w.server.network("127.0.0.1")}
+	client := &http.Client{Transport: engine.GuardedTransport(counter.network(), allow, w.server.roots)}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		t.Fatalf("build the request: %v", err)
+		return dialAttempt{}, fmt.Errorf("build the request: %w", err)
 	}
-	resp, err := client.Do(req)
+	resp, getErr := client.Do(req)
+	if getErr == nil {
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			return dialAttempt{}, fmt.Errorf("close the reply body: %w", closeErr)
+		}
+	}
+	lookups, dials := counter.counts()
+	return dialAttempt{name: name, err: getErr, lookups: lookups, dials: dials, served: w.server.count()}, nil
+}
+
+func (w *world) aHostThatIsAnAddress() error {
+	if err := w.serve(replying(http.StatusOK, docReply)); err != nil {
+		return err
+	}
+	w.targets = []string{w.server.port}
+	return nil
+}
+
+func (w *world) aHostThatIsLocal() error {
+	if err := w.serve(replying(http.StatusOK, docReply)); err != nil {
+		return err
+	}
+	_, port, err := net.SplitHostPort(w.server.port)
 	if err != nil {
 		return err
 	}
-	if err := resp.Body.Close(); err != nil {
-		t.Fatalf("close the reply body: %v", err)
+	w.targets = []string{net.JoinHostPort("localhost", port), net.JoinHostPort("api.localhost", port)}
+	return nil
+}
+
+func (w *world) runsWithTheSettingOffAndOn(ctx context.Context) error {
+	for _, allow := range []bool{false, true} {
+		for _, target := range w.targets {
+			name := fmt.Sprintf("%s allow=%v", target, allow)
+			attempt, err := w.get(ctx, name, "https://"+target+"/v1/docs/doc-1", allow)
+			if err != nil {
+				return err
+			}
+			w.dials = append(w.dials, attempt)
+		}
 	}
 	return nil
 }
 
-// TestIPLiteralHostIsRefusedBeforeAnyLookupOrDial sends a request to the loopback server by its IP address, with the
-// catalog setting off and on.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/network-guard.feature: A host that is an IP address is refused before any lookup or dial, with or without the catalog setting
-func TestIPLiteralHostIsRefusedBeforeAnyLookupOrDial(t *testing.T) {
-	t.Parallel()
-
-	loopback := startLoopServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"title":"First document"}`)) //nolint:errcheck // the client sees a failed write as its own error
-	})
-	for _, allow := range []bool{false, true} {
-		counter := &loopCountingNetwork{base: loopback.network("127.0.0.1")}
-		client := &http.Client{Transport: engine.GuardedTransport(counter.network(), allow, loopback.roots)}
-		err := loopGet(t, client, "https://"+loopback.port+"/v1/docs/doc-1")
-		if !errors.Is(err, engine.ErrNetworkRefused) {
-			t.Fatalf("allow=%v: err = %v, want the network refusal", allow, err)
+// eachRefused checks that every prepared target was refused with the setting off and on, made no dial, and reached no
+// server.
+func (w *world) eachRefused() error {
+	if len(w.targets) == 0 || len(w.dials) != 2*len(w.targets) {
+		return fmt.Errorf("%d attempts over %d targets, want both runs of each", len(w.dials), len(w.targets))
+	}
+	for _, attempt := range w.dials {
+		if !errors.Is(attempt.err, engine.ErrNetworkRefused) {
+			return fmt.Errorf("%s: err = %w, want the network refusal", attempt.name, attempt.err)
 		}
-		lookups, dials := counter.counts()
-		if lookups != 0 || len(dials) != 0 {
-			t.Fatalf("allow=%v: the IP host reached the resolver (%d) or the dialer (%v)", allow, lookups, dials)
-		}
-		if n := loopback.count(); n != 0 {
-			t.Fatalf("allow=%v: the server received %d requests, want none", allow, n)
+		if len(attempt.dials) != 0 || attempt.served != 0 {
+			return fmt.Errorf("%s: dialed %v and the server received %d requests, want none", attempt.name, attempt.dials, attempt.served)
 		}
 	}
+	return nil
 }
 
-// TestLocalNameIsNeverConnectedTo sends requests to localhost and to a subdomain of it, with the catalog setting off and on.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/network-guard.feature: A local name is never connected to, with or without the catalog setting
-func TestLocalNameIsNeverConnectedTo(t *testing.T) {
-	t.Parallel()
-
-	loopback := startLoopServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"title":"First document"}`)) //nolint:errcheck // the client sees a failed write as its own error
-	})
-	port := loopback.port[strings.LastIndex(loopback.port, ":")+1:]
-	for _, allow := range []bool{false, true} {
-		for _, host := range []string{"localhost", "api.localhost"} {
-			counter := &loopCountingNetwork{base: loopback.network("127.0.0.1")}
-			client := &http.Client{Transport: engine.GuardedTransport(counter.network(), allow, loopback.roots)}
-			err := loopGet(t, client, "https://"+host+":"+port+"/v1/docs/doc-1")
-			if !errors.Is(err, engine.ErrNetworkRefused) {
-				t.Fatalf("%s allow=%v: err = %v, want the network refusal", host, allow, err)
-			}
-			if _, dials := counter.counts(); len(dials) != 0 {
-				t.Fatalf("%s allow=%v: a connection was made to %v", host, allow, dials)
-			}
-			if n := loopback.count(); n != 0 {
-				t.Fatalf("%s allow=%v: the server received %d requests, want none", host, allow, n)
-			}
+func (w *world) refusedBeforeLookupAndDial() error {
+	if err := w.eachRefused(); err != nil {
+		return err
+	}
+	for _, attempt := range w.dials {
+		if attempt.lookups != 0 {
+			return fmt.Errorf("%s: the IP host reached the resolver %d times", attempt.name, attempt.lookups)
 		}
 	}
+	return nil
 }
 
-// TestCatalogSettingDialsLoopbackAndRefusesTheOthers reads a host that resolves to loopback, unspecified, and multicast
-// addresses, with the catalog setting allowing private networks.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/network-guard.feature: The catalog setting allows a loopback address and still refuses an unspecified or a multicast address
-func TestCatalogSettingDialsLoopbackAndRefusesTheOthers(t *testing.T) {
-	t.Parallel()
+func (w *world) refusedWithoutAConnection() error {
+	return w.eachRefused()
+}
 
-	loopback := startLoopServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"title":"First document"}`)) //nolint:errcheck // the client sees a failed write as its own error
-	})
-	model := loopSpec(t, "20")
-
-	eng, err := engine.New(model, reintgSource(t), engine.Ports{
-		Credentials: loopCredentials{},
-		Clock:       loopClock{},
-		Network:     loopback.network("127.0.0.1"),
-		Roots:       loopback.roots,
-	}, engine.AllowPrivateNetwork())
+// runsAgainstThreeAddresses reads through the loopback engine of the Given, and then through one engine for each address
+// that the resolver answers with.
+func (w *world) runsAgainstThreeAddresses(ctx context.Context) error {
+	if err := w.runsTheRead(ctx); err != nil {
+		return err
+	}
+	model, err := loopSpec("20")
 	if err != nil {
-		t.Fatalf("build the engine: %v", err)
+		return err
 	}
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.get", loopDocArgs()); err != nil {
-		t.Fatalf("the loopback read fails: %v", err)
-	}
-	if n := loopback.count(); n != 1 {
-		t.Fatalf("the loopback server received %d requests, want one", n)
-	}
-
 	for _, answer := range []string{"0.0.0.0", "224.0.0.1"} {
-		eng, err := engine.New(model, reintgSource(t), engine.Ports{
-			Credentials: loopCredentials{},
-			Clock:       loopClock{},
-			Network:     loopback.network(answer),
-			Roots:       loopback.roots,
-		}, engine.AllowPrivateNetwork())
+		eng, err := loopEngine(model, w.server.network(answer), w.server.roots, engine.AllowPrivateNetwork())
 		if err != nil {
-			t.Fatalf("build the engine for %s: %v", answer, err)
+			return fmt.Errorf("%s: %w", answer, err)
 		}
-		_, err = eng.Read(context.Background(), "example-wiki.docs.get", loopDocArgs())
-		if !errors.Is(err, engine.ErrNetworkRefused) {
-			t.Fatalf("%s: err = %v, want the network refusal even with the setting", answer, err)
-		}
+		_, readErr := eng.Read(ctx, loopRead, loopDocArgs())
+		w.dials = append(w.dials, dialAttempt{name: answer, err: readErr, lookups: 0, dials: nil, served: w.server.count()})
 	}
-	if n := loopback.count(); n != 1 {
-		t.Fatalf("the server received %d requests after the refused addresses, want still one", n)
-	}
+	return nil
 }
 
-// TestDialOfAnAddressWithoutAPortIsRefusedBeforeTheResolver dials a target that holds a host name and no port, against a
-// running server.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/network-guard.feature: An address without a port is refused before the resolver is asked
-func TestDialOfAnAddressWithoutAPortIsRefusedBeforeTheResolver(t *testing.T) {
-	t.Parallel()
-
-	lb := startLoopServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"title":"First document"}`)) //nolint:errcheck // the client sees a failed write as its own error
-	})
-	counter := &loopCountingNetwork{base: lb.network("127.0.0.1")}
-	tr := engine.GuardedTransport(counter.network(), false, lb.roots)
-	_, err := tr.DialContext(context.Background(), "tcp", loopHost)
-	if !errors.Is(err, engine.ErrNetworkRefused) {
-		t.Fatalf("err = %v, want the network refusal", err)
+func (w *world) theLoopbackAddressIsDialed() error {
+	if w.err != nil {
+		return fmt.Errorf("the loopback read fails: %w", w.err)
 	}
-	if lookups, _ := counter.counts(); lookups != 0 {
-		t.Fatalf("the resolver was asked %d times for an address without a port", lookups)
-	}
+	return w.received(1)
 }
 
-// TestDroppedConnectionDuringTheBodyHoldsNoKey answers with a body that is cut short by the server closing the connection.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/network-guard.feature: A connection that drops while the reply body is read is reported as unreachable with no key in the text
-func TestDroppedConnectionDuringTheBodyHoldsNoKey(t *testing.T) {
-	t.Parallel()
-
-	loopback := startLoopServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		hj, ok := w.(http.Hijacker)
-		if !ok {
-			t.Error("the response cannot be hijacked")
-			return
+func (w *world) theOtherAddressesAreRefused() error {
+	if len(w.dials) != 2 {
+		return fmt.Errorf("%d refused addresses were tried, want 2", len(w.dials))
+	}
+	for _, attempt := range w.dials {
+		if !errors.Is(attempt.err, engine.ErrNetworkRefused) {
+			return fmt.Errorf("%s: err = %w, want the network refusal even with the setting", attempt.name, attempt.err)
 		}
-		conn, buf, err := hj.Hijack()
+	}
+	return w.received(1)
+}
+
+func (w *world) aTargetWithoutAPort() error {
+	w.address = loopHost
+	return w.serve(replying(http.StatusOK, docReply))
+}
+
+func (w *world) dialsTheTarget(ctx context.Context) error {
+	counter := &countingNetwork{base: w.server.network("127.0.0.1")}
+	transport := engine.GuardedTransport(counter.network(), false, w.server.roots)
+	conn, err := transport.DialContext(ctx, "tcp", w.address)
+	if err == nil {
+		if closeErr := conn.Close(); closeErr != nil {
+			return closeErr
+		}
+	}
+	lookups, dials := counter.counts()
+	w.dials = append(w.dials, dialAttempt{name: w.address, err: err, lookups: lookups, dials: dials, served: w.server.count()})
+	return nil
+}
+
+func (w *world) theDialIsRefusedBeforeTheResolver() error {
+	if len(w.dials) != 1 {
+		return fmt.Errorf("%d dials were tried, want 1", len(w.dials))
+	}
+	if got := w.dials[0]; !errors.Is(got.err, engine.ErrNetworkRefused) {
+		return fmt.Errorf("err = %w, want the network refusal", got.err)
+	}
+	if got := w.dials[0].lookups; got != 0 {
+		return fmt.Errorf("the resolver was asked %d times for an address without a port", got)
+	}
+	return nil
+}
+
+// dropBody answers with a reply that is cut short, and closes the connection.
+func dropBody(writer http.ResponseWriter, _ *http.Request) {
+	hj, ok := writer.(http.Hijacker)
+	if !ok {
+		http.Error(writer, "the response cannot be hijacked", http.StatusInternalServerError)
+		return
+	}
+	conn, buf, err := hj.Hijack()
+	if err != nil {
+		http.Error(writer, "the response cannot be hijacked", http.StatusInternalServerError)
+		return
+	}
+	defer conn.Close()                                                                                                            //nolint:errcheck // the connection is dropped on purpose
+	_, _ = buf.WriteString("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n" + `{"title":"Fir`) //nolint:errcheck // the reply is cut short on purpose
+	_ = buf.Flush()                                                                                                               //nolint:errcheck // the reply is cut short on purpose
+}
+
+func (w *world) aReadWhoseConnectionDrops() error {
+	return w.serveAllowed("20", dropBody)
+}
+
+func (w *world) theReadIsUnreachable() error {
+	return w.failedWith(domain.ErrUnreachable)
+}
+
+func (w *world) theErrorHoldsNoKey() error {
+	if w.err == nil {
+		return errors.New("the read returned no error text to check")
+	}
+	if strings.Contains(w.err.Error(), loopKey) {
+		return fmt.Errorf("the error text holds the key: %q", w.err.Error())
+	}
+	return nil
+}
+
+func (w *world) aCheckedLoopbackAddress() error {
+	w.address = "127.0.0.1:443"
+	return w.serve(replying(http.StatusOK, docReply))
+}
+
+func (w *world) dialsWithoutAndWithTheSetting(ctx context.Context) error {
+	for _, allow := range []bool{false, true} {
+		name := fmt.Sprintf("allow=%v", allow)
+		attempt, err := w.get(ctx, name, "https://"+loopHost+"/v1/docs/doc-1", allow)
 		if err != nil {
-			t.Error(err)
-			return
+			return err
 		}
-		defer conn.Close()                                                                                                            //nolint:errcheck // the connection is dropped on purpose
-		_, _ = buf.WriteString("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n" + `{"title":"Fir`) //nolint:errcheck // the reply is cut short on purpose
-		_ = buf.Flush()                                                                                                               //nolint:errcheck // the reply is cut short on purpose
-	})
-	s := loopSpec(t, "20")
-	_, err := loopEngine(t, s, loopback, true, engine.AllowPrivateNetwork()).Read(context.Background(), "example-wiki.docs.get", loopDocArgs())
-	if !errors.Is(err, domain.ErrUnreachable) {
-		t.Fatalf("err = %v, want ErrUnreachable", err)
+		w.dials = append(w.dials, attempt)
 	}
-	if strings.Contains(err.Error(), loopKey) {
-		t.Fatalf("the error text holds the key: %q", err.Error())
-	}
+	return nil
 }
 
-// TestLoopbackIsDialedOnlyWithTheCatalogSetting checks the same host through the guard with the setting off and then on.
-//
-// @scenario specs/libs/go-retriever-engine/behaviours/network-guard.feature: A loopback address is never dialed without the catalog setting and is dialed with it
-func TestLoopbackIsDialedOnlyWithTheCatalogSetting(t *testing.T) {
-	t.Parallel()
+func (w *world) theFirstDialIsNeverMade() error {
+	if len(w.dials) != 2 {
+		return fmt.Errorf("%d dials were tried, want 2", len(w.dials))
+	}
+	first := w.dials[0]
+	if !errors.Is(first.err, engine.ErrNetworkRefused) {
+		return fmt.Errorf("without the setting: err = %w, want the network refusal", first.err)
+	}
+	if len(first.dials) != 0 {
+		return fmt.Errorf("a loopback address was dialed without the setting: %v", first.dials)
+	}
+	if first.served != 0 {
+		return fmt.Errorf("the server received %d requests without the setting, want none", first.served)
+	}
+	return nil
+}
 
-	loopback := startLoopServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"title":"First document"}`)) //nolint:errcheck // the client sees a failed write as its own error
-	})
-
-	off := &loopCountingNetwork{base: loopback.network("127.0.0.1")}
-	client := &http.Client{Transport: engine.GuardedTransport(off.network(), false, loopback.roots)}
-	if err := loopGet(t, client, "https://"+loopHost+"/v1/docs/doc-1"); !errors.Is(err, engine.ErrNetworkRefused) {
-		t.Fatalf("without the setting: err = %v, want the network refusal", err)
+func (w *world) theSecondDialReachesTheAddress() error {
+	if len(w.dials) != 2 {
+		return fmt.Errorf("%d dials were tried, want 2", len(w.dials))
 	}
-	if _, dials := off.counts(); len(dials) != 0 {
-		t.Fatalf("a loopback address was dialed without the setting: %v", dials)
+	second := w.dials[1]
+	if second.err != nil {
+		return fmt.Errorf("with the setting: %w", second.err)
 	}
-	if n := loopback.count(); n != 0 {
-		t.Fatalf("the server received %d requests without the setting, want none", n)
+	if !slices.Equal(second.dials, []string{w.address}) {
+		return fmt.Errorf("with the setting dialed %v, want the checked address %s", second.dials, w.address)
 	}
-
-	netPort := &loopCountingNetwork{base: loopback.network("127.0.0.1")}
-	client = &http.Client{Transport: engine.GuardedTransport(netPort.network(), true, loopback.roots)}
-	if err := loopGet(t, client, "https://"+loopHost+"/v1/docs/doc-1"); err != nil {
-		t.Fatalf("with the setting: %v", err)
-	}
-	if _, dials := netPort.counts(); len(dials) != 1 || dials[0] != "127.0.0.1:443" {
-		t.Fatalf("with the setting dialed %v, want the checked address 127.0.0.1:443", dials)
-	}
-	if n := loopback.count(); n != 1 {
-		t.Fatalf("the server received %d requests with the setting, want one", n)
-	}
+	return w.received(1)
 }

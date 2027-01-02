@@ -72,8 +72,8 @@ Feature: Network guard
 
     Examples:
       | class                          |
-      | private range 10.0.0.0/8       |
-      | private range 192.168.0.0/16   |
+      | RFC 1918 24-bit block          |
+      | RFC 1918 16-bit block          |
       | loopback                       |
       | link-local                     |
       | shared address space           |

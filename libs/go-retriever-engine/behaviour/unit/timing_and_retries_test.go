@@ -4,22 +4,21 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
-	"testing"
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 )
 
-// The timing of these bindings uses the injected clock and sleeper only. Every wait is recorded and returns at once, and no
-// test reads the real clock, starts a timer, or sleeps.
-
-// errTimingWait is the error that a cancelled wait returns.
+// errTimingWait is the error of a wait that a scenario cancels.
 var errTimingWait = errors.New("the wait was cancelled")
 
-// timingRetryAfter returns a 429 reply with the given Retry-After value; an empty value sends no Retry-After header.
+// timingMinimumDelay is the least time the engine waits before a page after the first, and before a retry.
+const timingMinimumDelay = 100 * time.Millisecond
+
+// timingRetryAfter is a 429 reply with the Retry-After value, or with none when the value is empty.
 func timingRetryAfter(value string) rebindReply {
 	rep := rebindReply{status: http.StatusTooManyRequests}
 	if value != "" {
@@ -28,261 +27,254 @@ func timingRetryAfter(value string) rebindReply {
 	return rep
 }
 
-// timingTitleOK is the success reply of the single-document read.
+// timingTitleOK is the reply that succeeds a read of one document.
 func timingTitleOK() rebindReply {
 	return rebindJSON(http.StatusOK, `{"title":"First document"}`)
 }
 
-// TestTiming_RateLimitedReadWaitsRetryAfterThenSucceeds binds a 429 with a Retry-After of one second, followed by a success,
-// to one wait of that second before the second request and the mapped result.
-// @scenario specs/libs/go-retriever-engine/behaviours/timing-and-retries.feature: A rate-limited read waits the Retry-After time and then succeeds
-func TestTiming_RateLimitedReadWaitsRetryAfterThenSucceeds(t *testing.T) {
-	t.Parallel()
+// registerTimingSteps binds the steps of timing-and-retries.feature.
+func (w *world) registerTimingSteps(bind *bddsuite.Binder) {
+	w.registerRetrySteps(bind)
+	w.registerRateLimitSteps(bind)
+	w.registerSpacingSteps(bind)
+}
 
-	s := rebindSpec(t, readsObjectDoc(""))
-	rebindTransport := rebindReplies(timingRetryAfter("1"), timingTitleOK())
-	clock := &rebindClock{}
-	eng := rebindEngine(t, s, rebindTransport, clock)
-	rec, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
+func (w *world) registerRetrySteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated read and a replay that answers 429 with a Retry-After wait and then a success$`, w.aRetryThenSuccess)
+	bind.Then(`^the read waits the Retry-After time before the second request$`, w.waitedBeforeTheSecondRequest)
+	bind.Then(`^the result is mapped from the success$`, w.theResultIsTheSuccess)
+	bind.Given(`^a validated read and a replay that answers 429 with a Retry-After wait of more than 60 seconds$`, w.aWaitOverSixtySeconds)
+	bind.Then(`^the read fails with the retry-after-too-long error, which exits with status (\d+)$`, w.failsAsTooLongAWait)
+	bind.Given(`^a validated read and a replay that answers 429 with no usable wait value$`, w.aRateLimitWithoutAWait)
+	bind.Then(`^the read fails at once with the rate-limit error$`, w.failsAtOnceAsRateLimited)
+}
+
+func (w *world) registerRateLimitSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated read and a source that keeps answering 429 with a usable wait$`, w.aSourceThatKeepsRateLimiting)
+	bind.Then(`^the read stops after three waits$`, w.stoppedAfterThreeWaits)
+	bind.Then(`^the read fails with the rate-limit error and exit status (\d+)$`, w.failsAsRateLimitedWithStatus)
+	bind.Given(`^a validated read whose retry wait is cancelled$`, w.aCancelledWait)
+	bind.Then(`^the read ends with the error of the cancelled wait$`, w.endsWithTheWaitError)
+	bind.Given(`^a validated read whose spec lowers the time limit and a request that stalls$`, w.aStalledRead)
+	bind.Then(`^the read fails as timed out with exit status (\d+)$`, w.failsAsTimedOutUnderTheLimit)
+}
+
+func (w *world) registerSpacingSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a validated single read and a replay that answers 429 with a short wait twice and then a success$`, w.twoShortWaits)
+	bind.Then(`^the two waits are 100 ms each$`, w.theWaitsAreAsExpected)
+	bind.Given(`^a validated single read and a replay that answers 429 with a wait longer than 100 ms$`, w.aLongWait)
+	bind.Then(`^the retry waits the Retry-After time and nothing is added$`, w.theWaitsAreAsExpected)
+	bind.Given(`^a validated (offset|cursor|page-all) read and a replay of several pages$`, w.aReadOfSeveralPages)
+	bind.Then(`^the engine waits 100 ms before each page after the first$`, w.aWaitBeforeEachLaterPage)
+	bind.Given(`^a validated page-all read and a replay that answers a page with a short 429 wait$`, w.aPageAllShortWait)
+	bind.Then(`^the retried request waits the minimum delay of 100 ms$`, w.theWaitsAreAsExpected)
+	bind.Given(`^a validated page-all read and a replay that answers a page with a 429 wait longer than 100 ms$`, w.aPageAllLongWait)
+	bind.Then(`^the retried request waits the Retry-After time and nothing is added$`, w.theWaitsAreAsExpected)
+}
+
+// singleRead keeps a read of one document over the replies.
+func (w *world) singleRead(replies ...rebindReply) (*call, error) {
+	return w.prepare(readsObjectDoc(""), requestsOne, map[string]any{"id": "doc-1"}, replies...)
+}
+
+// waitingRead keeps a read of one document that must succeed with the waits.
+func (w *world) waitingRead(waits string, replies ...rebindReply) error {
+	c, err := w.singleRead(replies...)
 	if err != nil {
-		t.Fatalf("the read fails: %v", err)
+		return err
 	}
-	if got := fmt.Sprint(clock.recordedWaits()); got != "[1s]" {
-		t.Fatalf("the waits are %s, want one wait of the Retry-After time", got)
-	}
-	if len(rebindTransport.seen()) != 2 || rec.Str("title") != "First document" {
-		t.Fatalf("%d requests and title %q, want two requests and the mapped success", len(rebindTransport.seen()), rec.Str("title"))
-	}
+	c.succeeds, c.wantWaits = true, waits
+	return nil
 }
 
-// TestTiming_RetryAfterOverSixtySecondsNotWaited binds a Retry-After of more than 60 seconds to the retry-after-too-long
-// failure, with exit status 2, no wait, and no second request.
-// @scenario specs/libs/go-retriever-engine/behaviours/timing-and-retries.feature: A Retry-After wait over 60 seconds is not waited out and no second request is sent
-func TestTiming_RetryAfterOverSixtySecondsNotWaited(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc(""))
-	rebindTransport := rebindReplies(timingRetryAfter("61"), timingTitleOK())
-	clock := &rebindClock{}
-	eng := rebindEngine(t, s, rebindTransport, clock)
-	_, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-	if !errors.Is(err, domain.ErrRetryAfterTooLong) || engine.ExitStatus(err) != 2 {
-		t.Fatalf("the error is %v with exit status %d, want the retry-after-too-long error and exit status 2", err, engine.ExitStatus(err))
+// waitsAre checks the waits that the engine asked its clock for.
+func waitsAre(c *call, want string) error {
+	if got := fmt.Sprint(c.clock.recordedWaits()); want == "" || got != want {
+		return fmt.Errorf("the waits are %s, want %s", got, want)
 	}
-	if n := len(rebindTransport.seen()); n != 1 || fmt.Sprint(clock.recordedWaits()) != "[]" {
-		t.Fatalf("%d requests and waits %v, want one request and no wait", n, clock.recordedWaits())
-	}
+	return nil
 }
 
-// TestTiming_RateLimitWithoutUsableWaitNotRetried binds a 429 with no usable Retry-After to a rate-limit failure at once,
-// with exactly one request.
-// @scenario specs/libs/go-retriever-engine/behaviours/timing-and-retries.feature: A 429 reply with no usable Retry-After is not retried
-func TestTiming_RateLimitWithoutUsableWaitNotRetried(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc(""))
-	rebindTransport := rebindReplies(timingRetryAfter(""), timingTitleOK())
-	clock := &rebindClock{}
-	eng := rebindEngine(t, s, rebindTransport, clock)
-	_, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-	if !errors.Is(err, domain.ErrSourceRateLimited) {
-		t.Fatalf("the error is %v, want the source rate-limit error", err)
-	}
-	if n := len(rebindTransport.seen()); n != 1 || fmt.Sprint(clock.recordedWaits()) != "[]" {
-		t.Fatalf("%d requests and waits %v, want one request and no wait", n, clock.recordedWaits())
-	}
+func (w *world) theWaitsAreAsExpected() error {
+	return w.succeeded(func(c *call) error { return waitsAre(c, c.wantWaits) })
 }
 
-// TestTiming_RateLimitKeptAfterThreeWaits binds a source that keeps answering 429 with a usable wait to a failure after three
-// waits, with exit status 124.
-// @scenario specs/libs/go-retriever-engine/behaviours/timing-and-retries.feature: A source that keeps rate-limiting stops the read after three waits
-func TestTiming_RateLimitKeptAfterThreeWaits(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc(""))
-	rebindTransport := rebindReplies(timingRetryAfter("1"))
-	clock := &rebindClock{}
-	eng := rebindEngine(t, s, rebindTransport, clock)
-	_, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-	if !errors.Is(err, domain.ErrSourceRateLimited) || engine.ExitStatus(err) != engine.ExitTimedOut {
-		t.Fatalf("the error is %v with exit status %d, want the rate-limit error and exit status 124", err, engine.ExitStatus(err))
-	}
-	if got := fmt.Sprint(clock.recordedWaits()); got != "[1s 1s 1s]" || len(rebindTransport.seen()) != 4 {
-		t.Fatalf("the waits are %s with %d requests, want three waits and four requests", got, len(rebindTransport.seen()))
-	}
+func (w *world) aRetryThenSuccess() error {
+	return w.waitingRead("[1s]", timingRetryAfter("1"), timingTitleOK())
 }
 
-// TestTiming_CancelledWaitEndsReadWithItsError binds a retry wait that is cancelled to the error of that wait.
-// @scenario specs/libs/go-retriever-engine/behaviours/timing-and-retries.feature: A wait that is cancelled ends the read with the wait's own error
-func TestTiming_CancelledWaitEndsReadWithItsError(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc(""))
-	tr := rebindReplies(timingRetryAfter("1"), timingTitleOK())
-	clock := &rebindClock{sleepErr: errTimingWait}
-	eng := rebindEngine(t, s, tr, clock)
-	_, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-	if !errors.Is(err, errTimingWait) {
-		t.Fatalf("the error is %v, want the error of the cancelled wait", err)
-	}
+func (w *world) waitedBeforeTheSecondRequest() error {
+	return w.succeeded(func(c *call) error {
+		if err := requested(c, 2); err != nil {
+			return err
+		}
+		return waitsAre(c, c.wantWaits)
+	})
 }
 
-// TestTiming_StalledReadTimesOutWithoutSecondRequest binds a stalled read under a lowered time limit to a timeout with exit
-// status 124 and exactly one request.
-// @scenario specs/libs/go-retriever-engine/behaviours/timing-and-retries.feature: A stalled read stops at its time limit with the timeout exit status and sends no second request
-func TestTiming_StalledReadTimesOutWithoutSecondRequest(t *testing.T) {
-	t.Parallel()
-
-	s := rebindDoc(t, strings.Replace(rebindHeader, "timeout_seconds: 20", "timeout_seconds: 1", 1)+readsObjectDoc(""))
-	rebindTransport := rebindReplies(rebindReply{stall: true})
-	clock := &rebindClock{expired: true}
-	eng := rebindEngine(t, s, rebindTransport, clock)
-	_, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"})
-	if engine.ExitStatus(err) != engine.ExitTimedOut {
-		t.Fatalf("the error is %v with exit status %d, want the timeout exit status 124", err, engine.ExitStatus(err))
-	}
-	if n := len(rebindTransport.seen()); n != 1 {
-		t.Fatalf("%d requests, want exactly one", n)
-	}
-	if got := fmt.Sprint(clock.recordedLimits()); got != "[1s]" {
-		t.Fatalf("the time limits are %s, want the lowered limit of one second", got)
-	}
+func (w *world) theResultIsTheSuccess() error {
+	return w.succeeded(func(c *call) error {
+		if got := c.record.Str("title"); got != "First document" {
+			return fmt.Errorf("the title is %q, want the mapped success", got)
+		}
+		return nil
+	})
 }
 
-// TestTiming_ShortRetryAfterWaitsMinimumDelay binds two short Retry-After waits to the 100 ms minimum before each retry.
-// @scenario specs/libs/go-retriever-engine/behaviours/timing-and-retries.feature: A retried single read waits the 100 ms minimum delay after a short Retry-After and keeps the spacing
-func TestTiming_ShortRetryAfterWaitsMinimumDelay(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc(""))
-	tr := rebindReplies(timingRetryAfter("0"), timingRetryAfter("0"), timingTitleOK())
-	clock := &rebindClock{}
-	eng := rebindEngine(t, s, tr, clock)
-	if _, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"}); err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	if got := fmt.Sprint(clock.recordedWaits()); got != "[100ms 100ms]" {
-		t.Fatalf("the waits are %s, want two waits of 100 ms", got)
-	}
+func (w *world) aWaitOverSixtySeconds() error {
+	_, err := w.singleRead(timingRetryAfter("61"), timingTitleOK())
+	return err
 }
 
-// TestTiming_LongRetryAfterWaitKeptAsAsked binds a retry wait longer than the minimum delay to the Retry-After time, with
-// nothing added.
-// @scenario specs/libs/go-retriever-engine/behaviours/timing-and-retries.feature: A retry wait longer than the minimum delay is kept as the reply asks
-func TestTiming_LongRetryAfterWaitKeptAsAsked(t *testing.T) {
-	t.Parallel()
-
-	s := rebindSpec(t, readsObjectDoc(""))
-	tr := rebindReplies(timingRetryAfter("2"), timingTitleOK())
-	clock := &rebindClock{}
-	eng := rebindEngine(t, s, tr, clock)
-	if _, err := pagingRead(eng, "example-wiki.docs.one", map[string]any{"id": "doc-1"}); err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	if got := fmt.Sprint(clock.recordedWaits()); got != "[2s]" {
-		t.Fatalf("the waits are %s, want the Retry-After time alone", got)
-	}
+// failsWithoutWaiting checks the error of every call, and that the engine asked for no wait.
+func (w *world) failsWithoutWaiting(target error) error {
+	return w.each(func(c *call) error {
+		if err := failed(c, target); err != nil {
+			return err
+		}
+		return waitsAre(c, "[]")
+	})
 }
 
-// TestTiming_PagesWaitMinimumDelayBeforeEachPageAfterFirst binds each paging style to one 100 ms wait before every page after
-// the first, and no other wait.
-// @scenario specs/libs/go-retriever-engine/behaviours/timing-and-retries.feature: The engine waits the 100 ms minimum delay before every <paging> page after the first
-func TestTiming_PagesWaitMinimumDelayBeforeEachPageAfterFirst(t *testing.T) {
-	t.Parallel()
+// exitsWith checks the exit status of the error of every call.
+func (w *world) exitsWith(status int) error {
+	return w.each(func(c *call) error {
+		if got := engine.ExitStatus(c.err); got != status {
+			return fmt.Errorf("exit status = %d (err %w), want %d", got, c.err, status)
+		}
+		return nil
+	})
+}
 
-	rows := []struct {
-		paging, doc, op string
-		args            map[string]any
-		replies         []rebindReply
-	}{
-		{
-			paging: "offset", doc: pagingOffsetOp, op: "example-wiki.docs.page", args: map[string]any{"limit": 2},
-			replies: []rebindReply{
-				pagingPage(pagingDocs(1, 2), nil),
-				pagingPage(pagingDocs(3, 4), nil),
-				pagingPage(pagingDocs(5, 5), nil),
-			},
-		},
-		{
-			paging: "cursor", doc: pagingCursorOp, op: "example-wiki.docs.list",
-			replies: []rebindReply{
-				pagingPage([]string{"doc-1"}, map[string]any{"next_cursor": "c2"}),
-				pagingPage([]string{"doc-2"}, map[string]any{"next_cursor": "c3"}),
-				pagingPage([]string{"doc-3"}, map[string]any{"next_cursor": nil}),
-			},
-		},
-		{
-			paging: "page-all", doc: pagingPageAllOp, op: "example-wiki.docs.all",
-			replies: []rebindReply{
-				pagingPage(pagingDocs(1, 2), nil),
-				pagingPage(pagingDocs(3, 4), nil),
-				pagingPage(pagingDocs(5, 5), nil),
-			},
-		},
+func (w *world) failsAsTooLongAWait(status int) error {
+	if err := w.failsWithoutWaiting(domain.ErrRetryAfterTooLong); err != nil {
+		return err
 	}
-	for _, row := range rows {
-		t.Run(row.paging, func(t *testing.T) {
-			t.Parallel()
+	return w.exitsWith(status)
+}
 
-			s := rebindSpec(t, row.doc)
-			rebindTransport := rebindReplies(row.replies...)
-			clock := &rebindClock{}
-			eng := rebindEngine(t, s, rebindTransport, clock)
-			if _, err := pagingRead(eng, row.op, row.args); err != nil {
-				t.Fatalf("the read fails: %v", err)
+func (w *world) aRateLimitWithoutAWait() error {
+	_, err := w.singleRead(timingRetryAfter(""), timingTitleOK())
+	return err
+}
+
+func (w *world) failsAtOnceAsRateLimited() error {
+	return w.failsWithoutWaiting(domain.ErrSourceRateLimited)
+}
+
+func (w *world) aSourceThatKeepsRateLimiting() error {
+	_, err := w.singleRead(timingRetryAfter("1"))
+	return err
+}
+
+func (w *world) stoppedAfterThreeWaits() error {
+	return w.each(func(c *call) error {
+		if err := requested(c, 4); err != nil {
+			return err
+		}
+		return waitsAre(c, "[1s 1s 1s]")
+	})
+}
+
+func (w *world) failsAsRateLimitedWithStatus(status int) error {
+	if err := w.failsWith(domain.ErrSourceRateLimited); err != nil {
+		return err
+	}
+	return w.exitsWith(status)
+}
+
+func (w *world) aCancelledWait() error {
+	c, err := w.singleRead(timingRetryAfter("1"), timingTitleOK())
+	if err != nil {
+		return err
+	}
+	c.clock.sleepErr = errTimingWait
+	return nil
+}
+
+func (w *world) endsWithTheWaitError() error {
+	return w.failsWith(errTimingWait)
+}
+
+func (w *world) aStalledRead() error {
+	doc, err := wireReplace(rebindHeader+readsObjectDoc(""), "timeout_seconds: 20", "timeout_seconds: 1")
+	if err != nil {
+		return err
+	}
+	c, err := w.add(doc, requestsOne, map[string]any{"id": "doc-1"}, rebindReply{stall: true})
+	if err != nil {
+		return err
+	}
+	c.clock.expired = true
+	return nil
+}
+
+func (w *world) failsAsTimedOutUnderTheLimit(status int) error {
+	if err := w.exitsWith(status); err != nil {
+		return err
+	}
+	return w.each(func(c *call) error {
+		if got := fmt.Sprint(c.clock.recordedLimits()); got != "[1s]" {
+			return fmt.Errorf("the time limits are %s, want the lowered limit of one second", got)
+		}
+		return nil
+	})
+}
+
+func (w *world) twoShortWaits() error {
+	return w.waitingRead("[100ms 100ms]", timingRetryAfter("0"), timingRetryAfter("0"), timingTitleOK())
+}
+
+func (w *world) aLongWait() error {
+	return w.waitingRead("[2s]", timingRetryAfter("2"), timingTitleOK())
+}
+
+func (w *world) aReadOfSeveralPages(paging string) error {
+	var err error
+	switch paging {
+	case "offset":
+		_, err = w.prepare(pagingOffsetOp, pagingByOffset, map[string]any{"limit": 2}, pagingThreePages()...)
+	case "cursor":
+		_, err = w.prepare(pagingCursorOp, pagingByCursor, nil,
+			pagingPage([]string{"doc-1"}, map[string]any{"next_cursor": "c2"}),
+			pagingPage([]string{"doc-2"}, map[string]any{"next_cursor": "c3"}),
+			pagingPage([]string{"doc-3"}, map[string]any{"next_cursor": nil}))
+	case "page-all":
+		_, err = w.prepare(pagingPageAllOp, pagingByPage, nil, pagingThreePages()...)
+	}
+	return err
+}
+
+func (w *world) aWaitBeforeEachLaterPage() error {
+	return w.succeeded(func(c *call) error {
+		waits, sent := c.clock.recordedWaits(), len(c.requests())
+		if sent < 2 || len(waits) != sent-1 {
+			return fmt.Errorf("%d waits for %d pages, want one wait before each page after the first", len(waits), sent)
+		}
+		for i, wait := range waits {
+			if wait != timingMinimumDelay {
+				return fmt.Errorf("wait %d is %v, want 100ms", i, wait)
 			}
-			waits := clock.recordedWaits()
-			if len(waits) != len(rebindTransport.seen())-1 {
-				t.Fatalf("%d waits for %d pages, want one wait before each page after the first", len(waits), len(rebindTransport.seen()))
-			}
-			for i, w := range waits {
-				if w != 100*time.Millisecond {
-					t.Fatalf("wait %d is %v, want 100ms", i, w)
-				}
-			}
-		})
-	}
+		}
+		return nil
+	})
 }
 
-// TestTiming_PageAllShortRetryTopsUpToMinimum binds a short 429 wait on a page-all page to the 100 ms minimum.
-// @scenario specs/libs/go-retriever-engine/behaviours/timing-and-retries.feature: A page-all read tops a short retry wait up to the minimum delay
-func TestTiming_PageAllShortRetryTopsUpToMinimum(t *testing.T) {
-	t.Parallel()
-
-	model := rebindSpec(t, pagingPageAllOp)
-	rebindTransport := rebindReplies(
-		pagingPage(pagingDocs(1, 2), nil),
-		timingRetryAfter("0"),
-		pagingPage(pagingDocs(3, 3), nil),
-	)
-	clock := &rebindClock{}
-	eng := rebindEngine(t, model, rebindTransport, clock)
-	if _, err := pagingRead(eng, "example-wiki.docs.all", nil); err != nil {
-		t.Fatalf("the read fails: %v", err)
+// pageAllRetry keeps a page-all read whose second page is first refused with the Retry-After value.
+func (w *world) pageAllRetry(after, waits string) error {
+	c, err := w.prepare(pagingPageAllOp, pagingByPage, nil,
+		pagingPage(pagingDocs(1, 2), nil), timingRetryAfter(after), pagingPage(pagingDocs(3, 3), nil))
+	if err != nil {
+		return err
 	}
-	if got := fmt.Sprint(clock.recordedWaits()); got != "[100ms 100ms]" {
-		t.Fatalf("the waits are %s, want the page pacing and the retry, both 100 ms", got)
-	}
+	c.wantWaits = waits
+	return nil
 }
 
-// TestTiming_PageAllLongRetryKeptAsAsked binds a 429 wait longer than the minimum on a page-all page to the Retry-After
-// time, with nothing added.
-// @scenario specs/libs/go-retriever-engine/behaviours/timing-and-retries.feature: A page-all read keeps a retry wait longer than the minimum delay
-func TestTiming_PageAllLongRetryKeptAsAsked(t *testing.T) {
-	t.Parallel()
+func (w *world) aPageAllShortWait() error {
+	return w.pageAllRetry("0", "[100ms 100ms]")
+}
 
-	model := rebindSpec(t, pagingPageAllOp)
-	rebindTransport := rebindReplies(
-		pagingPage(pagingDocs(1, 2), nil),
-		timingRetryAfter("2"),
-		pagingPage(pagingDocs(3, 3), nil),
-	)
-	clock := &rebindClock{}
-	eng := rebindEngine(t, model, rebindTransport, clock)
-	if _, err := pagingRead(eng, "example-wiki.docs.all", nil); err != nil {
-		t.Fatalf("the read fails: %v", err)
-	}
-	if got := fmt.Sprint(clock.recordedWaits()); got != "[100ms 2s]" {
-		t.Fatalf("the waits are %s, want the page pacing and the Retry-After time alone", got)
-	}
+func (w *world) aPageAllLongWait() error {
+	return w.pageAllRetry("2", "[100ms 2s]")
 }
