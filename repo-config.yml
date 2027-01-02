@@ -450,9 +450,19 @@ gates:
         pull-request: { reason: "Check the declared JavaScript toolchain." }
     - id: js-toolchain-tests
       type: check
-      command: { executable: node, args: [{ literal: --test }, { literal: scripts/check-js-toolchain.test.mjs }] }
+      command:
+        executable: node
+        args:
+          - literal: --test
+          - literal: --experimental-test-coverage
+          - literal: --test-coverage-include=scripts/check-js-toolchain.mjs
+          - literal: --test-coverage-include=scripts/lib/js-toolchain.mjs
+          - literal: --test-coverage-lines=99
+          - literal: --test-coverage-branches=99
+          - literal: scripts/check-js-toolchain.test.mjs
       run-on:
-        pull-request: { reason: "Verify the toolchain checker rejects unsupported exceptions." }
+        pull-request:
+          reason: "Verify the toolchain checker refuses each broken rule; unit tests alone cover 99 percent of it."
     - id: format-staged-tests
       type: check
       command:
@@ -573,10 +583,15 @@ gates:
         executable: node
         args:
           - literal: --test
+          - literal: --experimental-test-coverage
+          - literal: --test-coverage-include=scripts/check-env-template.mjs
+          - literal: --test-coverage-include=scripts/lib/env-template.mjs
+          - literal: --test-coverage-lines=99
+          - literal: --test-coverage-branches=99
           - literal: scripts/check-env-template.test.mjs
       run-on:
         pull-request:
-          reason: "Verify the template check refuses a missing, valued, or undeclared name."
+          reason: "Verify the template check refuses each defect; unit tests alone cover 99 percent of it."
     # Every exemption comment under specs/ names tests that exist and bind the scenario. It reads the whole tree and has no
     # input, so it runs on every pull request whatever projects the change affects.
     - id: alternative-proofs
@@ -602,7 +617,7 @@ gates:
           - literal: scripts/check-alternative-proofs.test.mjs
       run-on:
         pull-request:
-          reason: "Verify the proof check refuses each kind of false proof, with its own coverage at least 99 percent."
+          reason: "Verify the proof check refuses each kind of false proof; unit tests alone cover 99 percent of it."
     - id: markdownlint
       type: check
       command:
@@ -735,10 +750,15 @@ gates:
         executable: node
         args:
           - literal: --test
+          - literal: --experimental-test-coverage
+          - literal: --test-coverage-include=scripts/check-tool-versions.mjs
+          - literal: --test-coverage-include=scripts/lib/tool-versions.mjs
+          - literal: --test-coverage-lines=99
+          - literal: --test-coverage-branches=99
           - literal: scripts/check-tool-versions.test.mjs
       run-on:
         pull-request:
-          reason: "Verify the tool-version check refuses a wrong version, a missing tool, a missing pin, and an unknown name."
+          reason: "Verify the tool-version check refuses each bad version or pin; unit tests alone cover 99 percent of it."
     # The markdown gate for Mermaid diagrams: every block is validated under the rendered rule.
     - id: md-mermaid
       type: check
@@ -809,10 +829,68 @@ gates:
           - literal: python
           - literal: -I
           - literal: -B
-          - literal: scripts/test_ci_node_npm.py
+          - literal: -m
+          - literal: pytest
+          - literal: --cov
+          - literal: --ignore-glob=*_integration.py
       run-on:
         pull-request:
-          reason: "Each test of the npm retirement helper passes against isolated fixture installations."
+          reason: "Each Python unit test passes, and unit tests alone cover 99 percent of the Python scripts."
+    # The layers of the script tests. Coverage counts unit tests only, which use no file, process, or network. The tests
+    # that do run here, with no line target.
+    - id: python-integration-tests
+      type: check
+      command:
+        executable: uv
+        args:
+          - literal: run
+          - literal: --locked
+          - literal: python
+          - literal: -I
+          - literal: -B
+          - literal: -m
+          - literal: pytest
+          - literal: -o
+          - literal: python_files=test_*_integration.py
+      run-on:
+        pull-request:
+          reason: "Each Python integration test of the repository scripts passes."
+    - id: script-integration-tests
+      type: check
+      command:
+        executable: node
+        args:
+          - literal: --test
+          - literal: scripts/*.integration.test.mjs
+      run-on:
+        pull-request:
+          reason: "Each JavaScript integration test of the repository scripts passes."
+    - id: script-test-layers
+      type: check
+      command:
+        executable: node
+        args:
+          - literal: scripts/check-script-tests.mjs
+      run-on:
+        pull-request:
+          reason: "Unit tests of the scripts reach no file, process, or network, and each script has a coverage gate."
+    - id: script-test-layers-tests
+      type: check
+      command:
+        executable: node
+        args:
+          - literal: --test
+          - literal: --experimental-test-coverage
+          - literal: --test-coverage-include=scripts/check-script-tests.mjs
+          - literal: --test-coverage-include=scripts/lib/script-tests.mjs
+          - literal: --test-coverage-include=scripts/lib/entry.mjs
+          - literal: --test-coverage-lines=99
+          - literal: --test-coverage-branches=99
+          - literal: scripts/check-script-tests.test.mjs
+          - literal: scripts/entry.test.mjs
+      run-on:
+        pull-request:
+          reason: "Verify the layer check refuses each defect; unit tests alone cover 99 percent of it."
     - id: semgrep
       type: check
       command:

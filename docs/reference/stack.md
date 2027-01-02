@@ -29,6 +29,9 @@ and `pip-audit`.
 | pyright       | 1.1.414    | 2026-09-09 | passed                   | `pyproject.toml`                             |
 | pip-audit     | 2.10.1     | 2026-06-10 | passed                   | `pyproject.toml`                             |
 | Semgrep       | 1.182.0    | 2026-10-20 | passed                   | `pyproject.toml`                             |
+| pytest        | 9.2.0      | 2026-10-27 | passed                   | `pyproject.toml`                             |
+| pytest-cov    | 7.1.0      | 2026-03-21 | passed                   | `pyproject.toml`                             |
+| coverage.py   | 7.17.0     | 2026-10-22 | passed                   | `pyproject.toml`                             |
 | jq            | 1.8.2      | 2026-06-20 | passed                   | `.mise.toml`                                 |
 | ripgrep       | 15.2.0     | 2026-07-15 | passed                   | `.mise.toml`, `setup-lint-tools`             |
 | shellcheck    | 0.11.0     | 2025-08-04 | passed                   | `.mise.toml`, `setup-lint-tools`, `Brewfile` |
@@ -73,10 +76,13 @@ are transitive, and each names the first release that fixes the advisories that 
 - **mise 2026.12.17, not 2026.12.6.** The plan named 2026.12.6. GitHub advisories GHSA-88vw-p7pp-r9v8 (high) and
   GHSA-6mpx-394w-6p3x (medium), both published 2026-12-24, affect mise up to and including 2026.12.16. 2026.12.17 is
   the first release past them, so it is the newest clean version. It is a Path C row.
-- **Python is tooling only.** Python runs two scripts, the pip-audit wrapper, and the four Python tools. The CI
-  action runs the npm retirement script with the system `python3` of the hosted image, so the scripts must run on
-  Python 3.12, and pyright and ruff target 3.12. The locked tools run on the pinned interpreter: `pyproject.toml` sets
+- **Python is tooling only.** Python runs two scripts, the npm retirement helper and the pip-audit wrapper, their
+  tests, and the locked Python tools. pytest is the test runner, with coverage.py through pytest-cov. The CI action runs
+  the npm retirement script with the system `python3` of the hosted image, so the scripts must run on Python 3.12, and
+  pyright and ruff target 3.12. The locked tools run on the pinned interpreter: `pyproject.toml` sets
   `requires-python = "==3.14.11"`.
+- **Older `unittest` tests.** `scripts/test_ci_node_npm_integration.py` is a `unittest` module, which pytest runs. New
+  tests are pytest functions. `script-integration-tests` also runs that module with the system `python3`.
 - **Python lint.** Ruff runs with `select = ["ALL"]`. Three rules stay off, each in `pyproject.toml`: `COM812`
   (the formatter owns trailing commas), `D203` (contradicts `D211`), and `D213` (contradicts `D212`).
   No per-file ignore hides a finding.

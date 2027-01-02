@@ -72,10 +72,12 @@ tmp/
 local-tmp/*
 !local-tmp/.gitkeep
 
-# Python tooling: the uv environment and the tool caches of the Python gates.
+# Python tooling: the uv environment, the tool caches of the Python gates, and the coverage data of python-tests.
 .venv/
 __pycache__/
 .ruff_cache/
+.coverage
+.coverage.*
 
 # Git worktrees: only worktrees/<task> is used
 /worktrees/*

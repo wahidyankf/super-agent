@@ -131,3 +131,34 @@ configuration with its reason beside it. An exemption for a specific boundary fi
 named code is wholly a boundary with no decision in it, and a named integration or end-to-end target exercises it.
 Code that mixes a boundary with a decision is split, so the decision stays under the floor. Difficulty, schedule, and
 unfinished work are never reasons.
+
+## Repository script coverage
+
+The production scripts under `scripts/` belong to no Nx project. Each is held to the
+[coverage floor](../../AGENTS.md) by a pull-request gate that fails below 99 percent, and **the figure counts unit tests
+only**. A unit test reaches no file, process, or network: it hands the script its effects as fakes held in memory.
+
+| Gate                       | Measures                                  | Floor                          |
+| -------------------------- | ----------------------------------------- | ------------------------------ |
+| `js-toolchain-tests`       | the JavaScript toolchain check            | 99 percent lines, 99 branches  |
+| `env-template-tests`       | the environment template check            | 99 percent lines, 99 branches  |
+| `tool-versions-tests`      | the tool-version check                    | 99 percent lines, 99 branches  |
+| `alternative-proofs-tests` | the alternative-proof check               | 99 percent lines, 99 branches  |
+| `script-test-layers-tests` | the layer check and the entry runner      | 99 percent lines, 99 branches  |
+| `python-tests`             | every Python file that is not a test file | 99 percent, lines and branches |
+
+Each JavaScript script is a thin entry in `scripts/` and its logic in `scripts/lib/`, and a gate measures both.
+
+The tests that use temporary trees and child processes are integration tests. They run on the pull-request surface with
+no line target: `script-integration-tests` runs `scripts/*.integration.test.mjs`, and `python-integration-tests` runs
+`scripts/test_*_integration.py`. Where one set of cases proves both layers, it sits in `scripts/test-support/`.
+
+The `script-test-layers` gate keeps the split true. It fails when a JavaScript unit test or a module in `scripts/lib/`
+reaches a file, process, or network module, and when a production script is outside every coverage gate.
+[`scripts/conftest.py`](../../scripts/conftest.py) fails a Python unit test that reaches one while it runs.
+
+- **JavaScript.** `node --test` measures only the files a test run loads. Each unit test therefore imports the entry
+  script it measures, which runs nothing on import. A new script needs its own include lines and floor.
+- **Python.** `python-tests` runs pytest with coverage.py branch coverage and leaves the integration tests out.
+  coverage.py holds one total of lines and branches. It measures every Python file under `scripts/`, imported or not, so
+  a script with no test counts against that total. It omits only test files and test support.

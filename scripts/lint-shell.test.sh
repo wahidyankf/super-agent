@@ -8,9 +8,10 @@ trap 'rm -rf -- "$scratch"' EXIT
 
 # make_fixture <dir>: a git repository holding copies of the gate, its tool-version check, and the pins it reads.
 make_fixture() {
-	mkdir -p "$1/scripts"
+	mkdir -p "$1/scripts/lib"
 	cp "${root}/scripts/lint-shell" "$1/scripts/lint-shell"
 	cp "${root}/scripts/check-tool-versions.mjs" "$1/scripts/check-tool-versions.mjs"
+	cp "${root}/scripts/lib/entry.mjs" "${root}/scripts/lib/tool-versions.mjs" "$1/scripts/lib/"
 	cp "${root}/.mise.toml" "$1/.mise.toml"
 	cp "${root}/.shellcheckrc" "$1/.shellcheckrc"
 	git -C "$1" init -q

@@ -3,11 +3,12 @@ set -euo pipefail
 root=$(pwd -P)
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/super-format-test.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
-mkdir -p "${scratch}/nested" "${scratch}/scripts"
+mkdir -p "${scratch}/nested" "${scratch}/scripts/lib"
 cp "${root}/scripts/format-staged" "${scratch}/format-staged"
 cp "${root}/scripts/format-safe" "${scratch}/scripts/format-safe"
 cp "${root}/scripts/format-path-check.sh" "${scratch}/scripts/format-path-check.sh"
 cp "${root}/scripts/check-tool-versions.mjs" "${scratch}/scripts/check-tool-versions.mjs"
+cp "${root}/scripts/lib/entry.mjs" "${root}/scripts/lib/tool-versions.mjs" "${scratch}/scripts/lib/"
 cp "${root}/.mise.toml" "${scratch}/.mise.toml"
 printf '{"printWidth":120,"proseWrap":"preserve","sortTailwindcss":{"config":"./payload.cjs"}}\n' >"${scratch}/.oxfmtrc.json"
 printf 'require("node:fs").writeFileSync("marker", "bad"); module.exports = {}\n' >"${scratch}/payload.cjs"

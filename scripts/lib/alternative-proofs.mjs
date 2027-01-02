@@ -4,7 +4,6 @@
 // project holds and that the target runs at that level. When the test is a behaviour suite, which its "// @scenario"
 // comments show, the suite must also bind the scenario. RHINO checks the tags and the bindings, not these references.
 // A finding names the file, the line, and the rule, and never quotes the file.
-import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
 const EXEMPTION = /^\s*#\s*Exemption\b/u;
@@ -34,27 +33,56 @@ const MESSAGES = {
  * @typedef {{line: number, references: string[], scenario: string | undefined, exempt: Set<string>}} Exemption
  * @typedef {{file: string, levels: string[], names: Set<string>, bindings: Set<string>}} TestFile
  * @typedef {{commands: Map<string, string>, tests: TestFile[]}} Project
+ * @typedef {{isDirectory: () => boolean, name: string}} Entry
+ * @typedef {{
+ *   exists: (folder: string) => boolean,
+ *   list: (folder: string) => readonly Entry[],
+ *   read: (file: string) => string,
+ * }} Tree The files of one repository, by repository path.
+ * @typedef {{
+ *   existsSync: (name: string) => boolean,
+ *   readFileSync: (file: string, encoding: "utf8") => string,
+ *   readdirSync: (folder: string, options: {withFileTypes: true}) => readonly Entry[],
+ * }} Files The calls of node:fs the check reads with.
+ * @typedef {{write: (text: string) => unknown}} Output
+ * @typedef {Files & {
+ *   process: {argv: readonly string[], exitCode?: number | string | null | undefined, stdout: Output, stderr: Output},
+ *   repository: string,
+ * }} Host
  */
 
 /**
- * Lists the files under a folder of the repository whose name passes, as repository paths in name order.
+ * @param {Files} files
  * @param {string} root
+ * @returns {Tree} The repository at root.
+ */
+export function treeOf(files, root) {
+  return {
+    exists: (folder) => files.existsSync(path.join(root, folder)),
+    list: (folder) => files.readdirSync(path.join(root, folder), { withFileTypes: true }),
+    read: (file) => files.readFileSync(path.join(root, file), "utf8"),
+  };
+}
+
+/**
+ * Lists the files under a folder of the repository whose name passes, as repository paths in name order.
+ * @param {Tree} tree
  * @param {string} folder
  * @param {(name: string) => boolean} wanted
  * @param {(name: string) => boolean} entered
  * @returns {string[]}
  */
-function filesUnder(root, folder, wanted, entered) {
-  const absolute = path.join(root, folder);
-  if (!existsSync(absolute)) {
+function filesUnder(tree, folder, wanted, entered) {
+  if (!tree.exists(folder)) {
     return [];
   }
-  return readdirSync(absolute, { withFileTypes: true })
+  return tree
+    .list(folder)
     .toSorted((left, right) => left.name.localeCompare(right.name, "en"))
     .flatMap((entry) => {
       const child = `${folder}/${entry.name}`;
       if (entry.isDirectory()) {
-        return entered(entry.name) ? filesUnder(root, child, wanted, entered) : [];
+        return entered(entry.name) ? filesUnder(tree, child, wanted, entered) : [];
       }
       return wanted(entry.name) ? [child] : [];
     });
@@ -85,12 +113,12 @@ function levelsOf(file, source) {
 }
 
 /**
- * @param {string} root
+ * @param {Tree} tree
  * @param {string} file
  * @returns {TestFile}
  */
-function readTestFile(root, file) {
-  const source = readFileSync(path.join(root, file), "utf8");
+function readTestFile(tree, file) {
+  const source = tree.read(file);
   const code = source.replaceAll(GO_COMMENTS_AND_STRINGS, "");
   return {
     bindings: new Set([...source.matchAll(BINDING)].map((match) => `${match[1]}: ${match[2]?.trim()}`)),
@@ -127,22 +155,22 @@ function commandOf([name, declared]) {
 
 /**
  * Returns the Nx projects under apps/ and libs/ by name, each with the command of every target and its Go test files.
- * @param {string} root
+ * @param {Tree} tree
  * @returns {Map<string, Project>}
  */
-function readProjects(root) {
+function readProjects(tree) {
   /** @type {Map<string, Project>} */
   const projects = new Map();
-  const files = ["apps", "libs"].flatMap((top) => filesUnder(root, top, (name) => name === "project.json", goReads));
+  const files = ["apps", "libs"].flatMap((top) => filesUnder(tree, top, (name) => name === "project.json", goReads));
   for (const file of files) {
     /** @type {unknown} */
-    const declared = JSON.parse(readFileSync(path.join(root, file), "utf8"));
+    const declared = JSON.parse(tree.read(file));
     const folder = path.posix.dirname(file);
     const commands = entriesOf(fieldOf(declared, "targets")).map((target) => commandOf(target));
-    const tests = filesUnder(root, folder, (name) => name.endsWith("_test.go") && goReads(name), goReads);
+    const tests = filesUnder(tree, folder, (name) => name.endsWith("_test.go") && goReads(name), goReads);
     projects.set(String(fieldOf(declared, "name")), {
       commands: new Map(commands),
-      tests: tests.map((test) => readTestFile(root, test)),
+      tests: tests.map((test) => readTestFile(tree, test)),
     });
   }
   return projects;
@@ -295,13 +323,13 @@ function exemptionFindings(projects, file, exemption) {
 }
 
 /**
- * Checks every feature file under specs/ of the repository at root.
- * @param {string} root
+ * Checks every feature file under specs/ of a repository.
+ * @param {Tree} tree
  * @returns {{features: number, findings: Finding[], proofs: number}}
  */
-export function checkAlternativeProofs(root) {
+export function checkAlternativeProofs(tree) {
   const features = filesUnder(
-    root,
+    tree,
     "specs",
     (name) => name.endsWith(".feature"),
     () => true,
@@ -309,12 +337,12 @@ export function checkAlternativeProofs(root) {
   if (features.length === 0) {
     return { features: 0, findings: [{ file: "specs", line: 1, rule: "no-feature" }], proofs: 0 };
   }
-  const projects = readProjects(root);
+  const projects = readProjects(tree);
   /** @type {Finding[]} */
   const findings = [];
   let proofs = 0;
   for (const file of features) {
-    const exemptions = readExemptions(readFileSync(path.join(root, file), "utf8"));
+    const exemptions = readExemptions(tree.read(file));
     proofs += exemptions.length;
     findings.push(...exemptions.flatMap((exemption) => exemptionFindings(projects, file, exemption)));
   }
@@ -323,13 +351,13 @@ export function checkAlternativeProofs(root) {
 
 /**
  * Runs the check and writes its report. Returns the exit status.
- * @param {string} root
- * @param {{write: (text: string) => unknown}} out
- * @param {{write: (text: string) => unknown}} err
+ * @param {Tree} tree
+ * @param {Output} out
+ * @param {Output} err
  * @returns {number}
  */
-export function runCheck(root, out, err) {
-  const { features, findings, proofs } = checkAlternativeProofs(root);
+function runCheck(tree, out, err) {
+  const { features, findings, proofs } = checkAlternativeProofs(tree);
   if (findings.length === 0) {
     out.write(`[alternative-proofs] ${proofs} exemption proofs in ${features} feature files name an existing test\n`);
     return 0;
@@ -341,4 +369,14 @@ export function runCheck(root, out, err) {
   const files = new Set(findings.map((finding) => finding.file)).size;
   err.write(`[alternative-proofs] ${findings.length} finding(s) in ${files} file(s)\n`);
   return 1;
+}
+
+/**
+ * Checks the repository the program is given, or its own, and reports.
+ * @param {Host} host
+ * @returns {number} The exit status.
+ */
+export function main(host) {
+  const { argv, stderr, stdout } = host.process;
+  return runCheck(treeOf(host, argv[2] ?? host.repository), stdout, stderr);
 }

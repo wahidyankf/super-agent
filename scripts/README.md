@@ -6,6 +6,9 @@ when_to_use: Read this before you add a script here, or when you trace which gat
 
 # Repository scripts
 
+Each `check-*` test gate and `python-tests` fails below 99 percent coverage of the scripts it measures, counting unit
+tests only.
+
 Every script in this folder is a command that a gate in [`repo-config.yml`](../repo-config.yml) or an Nx target invokes,
 or a part of such a command. The exception is the hook health check, which a contributor runs at bootstrap. Each script
 exists because its tool cannot take the file list that a gate passes, or because the check has its own logic. A script
@@ -39,25 +42,29 @@ that only renames a working command does not belong here.
 - [`format-path-check.sh`](./format-path-check.sh) validates selected formatter paths within the checkout.
 - [`format-staged.test.sh`](./format-staged.test.sh) exercises formatter configuration, path and ignore-file safety.
   The `format-staged-tests` gate runs it at pull-request.
-- [`check-js-toolchain.mjs`](./check-js-toolchain.mjs) validates the declared JavaScript toolchain and lint rules.
-- [`check-js-toolchain.test.mjs`](./check-js-toolchain.test.mjs) exercises the checker's regression cases.
-  The `js-toolchain-tests` gate runs it at pull-request.
+- [`check-js-toolchain.mjs`](./check-js-toolchain.mjs) runs the `js-toolchain` gate over the declared JavaScript
+  toolchain and lint rules. Tests: [unit](./check-js-toolchain.test.mjs),
+  [integration](./check-js-toolchain.integration.test.mjs), and
+  [per rule](./check-js-toolchain.rules.integration.test.mjs).
 - [`check-env-template.mjs`](./check-env-template.mjs) runs the `env-template` gate. It checks that `.env.example`
-  declares exactly the names of the environment contract in `repo-config.yml`, each with an empty value.
-- [`check-env-template.test.mjs`](./check-env-template.test.mjs) exercises that check on fixtures: a missing, valued,
-  or undeclared name must fail. The `env-template-tests` gate runs it at pull-request.
+  declares exactly the names of the environment contract, each with an empty value. Tests:
+  [unit](./check-env-template.test.mjs) and [integration](./check-env-template.integration.test.mjs).
 - [`check-alternative-proofs.mjs`](./check-alternative-proofs.mjs) runs the `alternative-proofs` gate over every
-  exemption under `specs/`.
-- [`check-alternative-proofs.test.mjs`](./check-alternative-proofs.test.mjs) runs in `alternative-proofs-tests`.
-- [`lib/`](./lib/) holds the logic of the script checks.
+  exemption under `specs/`. Tests: [unit](./check-alternative-proofs.test.mjs) and
+  [integration](./check-alternative-proofs.integration.test.mjs).
 - [`check-tool-versions.mjs`](./check-tool-versions.mjs) checks that each lint tool on `PATH` reports the version that
-  `.mise.toml` pins. A gate names the tools it calls and runs the check first, so a wrong binary fails before the lint.
-- [`check-tool-versions.test.mjs`](./check-tool-versions.test.mjs) exercises that check with fake commands: a wrong
-  version, a missing tool, a missing pin, and an unknown name.
+  `.mise.toml` pins. A gate runs it before the tools it calls. Tests: [unit](./check-tool-versions.test.mjs) and
+  [integration](./check-tool-versions.integration.test.mjs).
+- [`check-script-tests.mjs`](./check-script-tests.mjs) runs the `script-test-layers` gate: unit tests reach no file,
+  process, or network, and each production script has a coverage floor. Tests:
+  [guard](./check-script-tests.test.mjs) and [entry runner](./entry.test.mjs).
+- [`lib/`](./lib/) holds the logic of the script checks.
 - [`retire_ci_node_npm.py`](./retire_ci_node_npm.py) removes bundled npm and npx from the selected mise-managed CI Node
-  installation. The setup-node action runs it.
-- [`test_ci_node_npm.py`](./test_ci_node_npm.py) tests npm retirement using isolated fixture installations. The
-  `python-tests` gate runs it at pull-request, through the locked uv environment.
+  installation. The setup-node action runs it. Tests: [unit](./test_retire_ci_node_npm.py),
+  [integration](./test_ci_node_npm_integration.py), and [refusals](./test_ci_node_npm_refusals_integration.py).
+- [`conftest.py`](./conftest.py) fails a Python unit test that reaches a file, process, or network, as
+  [its test](./test_hermetic_guard.py) proves.
+- [`test-support/`](./test-support/) holds the cases and fakes that the unit and integration tests share.
 - [`go-coverage-gate.sh`](./go-coverage-gate.sh) is the coverage gate of one Go module. The `test:unit`
   targets of the app and of each library run it from their own module root. It measures the untagged
   tests of that module against a 99 percent floor, and it reads that module's `scripts/coverage-exclusions.tsv`. Its
@@ -78,7 +85,8 @@ that only renames a working command does not belong here.
   screens, the shape set they read, and the tests that prove them. Its own README explains each file.
 
 - [`pip_audit.py`](./pip_audit.py) runs the `pip-audit` gate. It exports the locked Python tools with their hashes from
-  `uv.lock`, then audits that export, so the audit sees exactly the versions that uv installs.
+  `uv.lock`, then audits that export, so the audit sees exactly the versions that uv installs. Tests:
+  [unit](./test_pip_audit.py) and [integration](./test_pip_audit_integration.py).
 - [`security-scanners/`](./security-scanners/) holds the local Semgrep rules, their rule tests, and the scan's ignore
   list. The `semgrep` and `semgrep-rule-tests` gates read it.
 - [`lint-shell.test.sh`](./lint-shell.test.sh) is the self-test of [`lint-shell`](./lint-shell): a clean tree passes,
