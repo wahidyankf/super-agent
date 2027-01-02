@@ -134,7 +134,10 @@ context:
 policies:
   markdown:
     frontmatter:
-      surfaces: []
+      surfaces:
+        - glob: "**/*.md"
+          require: []
+          forbid: [updated, created]
     heading-hierarchy:
       surfaces:
         - glob: "docs/**"
