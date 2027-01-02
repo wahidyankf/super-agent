@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // specDigest is the SHA-256 of the loaded spec file of the example kind, in lower-case hex. The loader compares text, so
@@ -17,13 +17,13 @@ const specDigest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 const otherDigest = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
 // specKinds returns the built-in kinds plus one spec kind, example-wiki, which a loaded spec registers.
-func specKinds(t *testing.T) domain.KindSet {
+func specKinds(t *testing.T) contract.KindSet {
 	t.Helper()
-	kinds, err := domain.NewKindSet(
-		domain.KindDefinition{Name: "outline", Display: "Outline", UsesIdentity: false},
-		domain.KindDefinition{Name: "kiwi", Display: "Kiwi", UsesIdentity: false},
-		domain.KindDefinition{Name: "jira", Display: "Jira", UsesIdentity: true},
-		domain.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false},
+	kinds, err := contract.NewKindSet(
+		contract.KindDefinition{Name: "outline", Display: "Outline", UsesIdentity: false},
+		contract.KindDefinition{Name: "kiwi", Display: "Kiwi", UsesIdentity: false},
+		contract.KindDefinition{Name: "jira", Display: "Jira", UsesIdentity: true},
+		contract.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false},
 	)
 	if err != nil {
 		t.Fatalf("NewKindSet() error = %v", err)
@@ -44,7 +44,7 @@ sources:
 }
 
 // loadPinned loads the catalog content with the given loaded-spec digests, through fake file calls.
-func loadPinned(t *testing.T, content string, digests map[string]string) (domain.Catalog, error) {
+func loadPinned(t *testing.T, content string, digests map[string]string) (contract.Catalog, error) {
 	t.Helper()
 	l := &Loader{path: "/work/project/sources.yml", files: contentFiles(content), kinds: specKinds(t), digests: nil, pinned: nil, profile: ""}
 	return l.WithSpecDigests(digests).Load()

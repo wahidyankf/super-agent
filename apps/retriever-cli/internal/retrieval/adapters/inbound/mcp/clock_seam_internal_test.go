@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestAToolCallTimesItsCallOnTheInjectedClock checks the clock seam: each tool call reads the clock in Options, and its log
@@ -21,7 +21,7 @@ func TestAToolCallTimesItsCallOnTheInjectedClock(t *testing.T) {
 		reads++
 		return time.Unix(int64(reads), 0)
 	}
-	gw := &fakeGateway{doc: domain.SourceDocument{ID: "doc-clock-1", Title: "Clock", URL: "/doc/clock", Markdown: "Body", CollectionID: ""}}
+	gw := &fakeGateway{doc: contract.SourceDocument{ID: "doc-clock-1", Title: "Clock", URL: "/doc/clock", Markdown: "Body", CollectionID: ""}}
 	server, err := NewServer(serviceWith(t, gw, mustSource(t, "outline")), Options{
 		Version: "test",
 		Logger:  slog.New(slog.NewTextHandler(&logs, nil)),

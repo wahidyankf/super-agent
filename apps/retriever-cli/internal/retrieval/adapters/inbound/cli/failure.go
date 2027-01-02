@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 )
 
@@ -47,11 +47,11 @@ func (e usageError) Error() string { return e.msg }
 
 // formatFor returns the output format a --output value names. Run refuses any value other than text or json before a
 // command runs, so an empty value reads as text.
-func formatFor(name string) domain.OutputFormat {
+func formatFor(name string) contract.OutputFormat {
 	if name == "json" {
-		return domain.FormatJSON
+		return contract.FormatJSON
 	}
-	return domain.FormatText
+	return contract.FormatText
 }
 
 // writeJSON writes one JSON document, followed by a newline, to w.
@@ -81,23 +81,23 @@ func messageRules() []messageRule {
 	return []messageRule{
 		textOf(func(e usageError) string { return e.msg }),
 		ownText[refusedError](),
-		ownText[domain.CatalogError](),
+		ownText[contract.CatalogError](),
 		ownText[setupError](),
 		textOf(func(e *connectorError) string { return e.msg }),
 		ownText[specFileError](),
-		ownText[domain.MissingKeyError](),
-		ownText[domain.InvalidIdentityError](),
-		textOf(func(e domain.UnknownSourceError) string {
+		ownText[contract.MissingKeyError](),
+		ownText[contract.InvalidIdentityError](),
+		textOf(func(e contract.UnknownSourceError) string {
 			return fmt.Sprintf("unknown source %q; run retriever sources list", e.ID)
 		}),
-		textOf(func(e domain.AmbiguousSourceError) string {
+		textOf(func(e contract.AmbiguousSourceError) string {
 			return fmt.Sprintf("more than one %s source exists (%s); pass --source <id>", e.Kind, strings.Join(e.IDs, ", "))
 		}),
-		ownText[domain.OperationUnavailableError](),
+		ownText[contract.OperationUnavailableError](),
 		ownText[plugin.PinMismatchError](),
 		ownText[plugin.ProtocolError](),
 		ownText[plugin.StartError](),
-		ownText[domain.NoSourceOfKindError](),
+		ownText[contract.NoSourceOfKindError](),
 		confirmText,
 		rawNoSourceText,
 		notConfiguredText,
@@ -124,7 +124,7 @@ func ownText[E error]() messageRule {
 
 // rawNoSourceText gives the default kind's text to the raw no-source sentinel, which names no kind.
 func rawNoSourceText(err error) (string, bool) {
-	if errors.Is(err, domain.ErrNoSourceOfKind) {
+	if errors.Is(err, contract.ErrNoSourceOfKind) {
 		return "no outline source is configured", true
 	}
 	return "", false
@@ -140,7 +140,7 @@ func notConfiguredText(err error) (string, bool) {
 
 // kindPublicText gives the public text of a kind-named error, when its kind has one.
 func kindPublicText(err error) (string, bool) {
-	kindErr, ok := errors.AsType[domain.KindError](err)
+	kindErr, ok := errors.AsType[contract.KindError](err)
 	if !ok {
 		return "", false
 	}
@@ -149,7 +149,7 @@ func kindPublicText(err error) (string, bool) {
 
 // sentinelText gives the fixed text of a public sentinel of the domain.
 func sentinelText(err error) (string, bool) {
-	for _, typed := range domain.PublicErrors() {
+	for _, typed := range contract.PublicErrors() {
 		if errors.Is(err, typed) {
 			return typed.Error(), true
 		}
@@ -165,79 +165,79 @@ var errorReasons = []struct {
 	err    error
 	reason string
 }{
-	{domain.ErrInvalidCollectionID, "invalid_collection_id"},
-	{domain.ErrInvalidDocumentID, "invalid_document_id"},
-	{domain.ErrExportWriteFailed, "export_write_failed"},
-	{domain.ErrInvalidAttachmentID, "invalid_attachment_id"},
-	{domain.ErrInvalidContentType, "invalid_content_type"},
-	{domain.ErrAttachmentTooLarge, "attachment_too_large"},
-	{domain.ErrAttachmentURLRefused, "attachment_url_refused"},
-	{domain.ErrAttachmentRedirectRefused, "attachment_redirect_refused"},
-	{domain.ErrAttachmentRedirectFailed, "attachment_redirect_failed"},
-	{domain.ErrLocalPathRefused, "local_path_refused"},
-	{domain.ErrLocalFileUnavailable, "local_file_unavailable"},
-	{domain.ErrAttachmentWriteFailed, "attachment_write_failed"},
-	{domain.ErrAttachmentUploadFailed, "attachment_upload_failed"},
-	{domain.ErrUnsupportedSource, "unsupported_source"},
-	{domain.ErrCollectionNotFound, "collection_not_found"},
-	{domain.ErrDocumentNotFound, "document_not_found"},
-	{domain.ErrUnresolvedName, "unresolved_name"},
-	{domain.ErrNotFound, "not_found"},
-	{domain.ErrInvalidShareID, "invalid_share_id"},
-	{domain.ErrExactlyOneArgument, "exactly_one_argument"},
-	{domain.ErrKeyRejected, "key_rejected"},
-	{domain.ErrAccessDenied, "access_denied"},
-	{domain.ErrSourceRateLimited, "rate_limited"},
-	{domain.ErrRetryAfterTooLong, "retry_after_too_long"},
-	{domain.ErrRedirected, "redirected"},
-	{domain.ErrTimedOut, "timed_out"},
-	{domain.ErrHTTPSRequired, "https_required"},
-	{domain.ErrUnreachable, "unreachable"},
-	{domain.ErrUpstreamFailure, "upstream_failure"},
-	{domain.ErrUnexpectedResponse, "unexpected_response"},
-	{domain.ErrPageCapReached, "page_cap_reached"},
-	{domain.ErrReplyTooLarge, "reply_too_large"},
-	{domain.ErrInvalidSourceID, "invalid_source_id"},
-	{domain.ErrWrongSourceKind, "wrong_source_kind"},
-	{domain.ErrUnknownSourceKind, "unknown_source_kind"},
-	{domain.ErrInvalidTag, "invalid_tag"},
-	{domain.ErrTooManyTags, "too_many_tags"},
-	{domain.ErrInvalidLimit, "invalid_limit"},
-	{domain.ErrInvalidOffset, "invalid_offset"},
-	{domain.ErrInvalidQuery, "invalid_query"},
-	{domain.ErrInvalidOutputFormat, "invalid_output_format"},
-	{domain.ErrOperationUnavailable, "operation_unavailable"},
-	{domain.ErrUnsupportedOperation, "unsupported_operation"},
-	{domain.ErrBadRequest, "bad_request"},
-	{domain.ErrInvalidID, "invalid_id"},
-	{domain.ErrInvalidUUID, "invalid_uuid"},
-	{domain.ErrInvalidName, "invalid_name"},
-	{domain.ErrInvalidText, "invalid_text"},
-	{domain.ErrStandardInputUnsupported, "standard_input_unsupported"},
-	{domain.ErrInvalidInt, "invalid_number"},
-	{domain.ErrInvalidBool, "invalid_bool"},
-	{domain.ErrInvalidEnum, "invalid_enum"},
-	{domain.ErrSameDocument, "same_document"},
-	{domain.ErrInvalidIDList, "invalid_id_list"},
-	{domain.ErrInvalidTime, "invalid_time"},
-	{domain.ErrInvalidURL, "invalid_url"},
-	{domain.ErrInvalidIndex, "invalid_index"},
-	{domain.ErrInvalidColor, "invalid_color"},
-	{domain.ErrInvalidIcon, "invalid_icon"},
-	{domain.ErrInvalidScore, "invalid_score"},
-	{domain.ErrMissingArgument, "missing_argument"},
-	{domain.ErrUnknownArgument, "unknown_argument"},
-	{domain.ErrSourceRequired, "source_required"},
-	{domain.ErrWrongOperationClass, "wrong_operation_class"},
-	{domain.ErrWriteOutcomeUnknown, "write_outcome_unknown"},
-	{domain.ErrReadOnly, "read_only"},
+	{contract.ErrInvalidCollectionID, "invalid_collection_id"},
+	{contract.ErrInvalidDocumentID, "invalid_document_id"},
+	{contract.ErrExportWriteFailed, "export_write_failed"},
+	{contract.ErrInvalidAttachmentID, "invalid_attachment_id"},
+	{contract.ErrInvalidContentType, "invalid_content_type"},
+	{contract.ErrAttachmentTooLarge, "attachment_too_large"},
+	{contract.ErrAttachmentURLRefused, "attachment_url_refused"},
+	{contract.ErrAttachmentRedirectRefused, "attachment_redirect_refused"},
+	{contract.ErrAttachmentRedirectFailed, "attachment_redirect_failed"},
+	{contract.ErrLocalPathRefused, "local_path_refused"},
+	{contract.ErrLocalFileUnavailable, "local_file_unavailable"},
+	{contract.ErrAttachmentWriteFailed, "attachment_write_failed"},
+	{contract.ErrAttachmentUploadFailed, "attachment_upload_failed"},
+	{contract.ErrUnsupportedSource, "unsupported_source"},
+	{contract.ErrCollectionNotFound, "collection_not_found"},
+	{contract.ErrDocumentNotFound, "document_not_found"},
+	{contract.ErrUnresolvedName, "unresolved_name"},
+	{contract.ErrNotFound, "not_found"},
+	{contract.ErrInvalidShareID, "invalid_share_id"},
+	{contract.ErrExactlyOneArgument, "exactly_one_argument"},
+	{contract.ErrKeyRejected, "key_rejected"},
+	{contract.ErrAccessDenied, "access_denied"},
+	{contract.ErrSourceRateLimited, "rate_limited"},
+	{contract.ErrRetryAfterTooLong, "retry_after_too_long"},
+	{contract.ErrRedirected, "redirected"},
+	{contract.ErrTimedOut, "timed_out"},
+	{contract.ErrHTTPSRequired, "https_required"},
+	{contract.ErrUnreachable, "unreachable"},
+	{contract.ErrUpstreamFailure, "upstream_failure"},
+	{contract.ErrUnexpectedResponse, "unexpected_response"},
+	{contract.ErrPageCapReached, "page_cap_reached"},
+	{contract.ErrReplyTooLarge, "reply_too_large"},
+	{contract.ErrInvalidSourceID, "invalid_source_id"},
+	{contract.ErrWrongSourceKind, "wrong_source_kind"},
+	{contract.ErrUnknownSourceKind, "unknown_source_kind"},
+	{contract.ErrInvalidTag, "invalid_tag"},
+	{contract.ErrTooManyTags, "too_many_tags"},
+	{contract.ErrInvalidLimit, "invalid_limit"},
+	{contract.ErrInvalidOffset, "invalid_offset"},
+	{contract.ErrInvalidQuery, "invalid_query"},
+	{contract.ErrInvalidOutputFormat, "invalid_output_format"},
+	{contract.ErrOperationUnavailable, "operation_unavailable"},
+	{contract.ErrUnsupportedOperation, "unsupported_operation"},
+	{contract.ErrBadRequest, "bad_request"},
+	{contract.ErrInvalidID, "invalid_id"},
+	{contract.ErrInvalidUUID, "invalid_uuid"},
+	{contract.ErrInvalidName, "invalid_name"},
+	{contract.ErrInvalidText, "invalid_text"},
+	{contract.ErrStandardInputUnsupported, "standard_input_unsupported"},
+	{contract.ErrInvalidInt, "invalid_number"},
+	{contract.ErrInvalidBool, "invalid_bool"},
+	{contract.ErrInvalidEnum, "invalid_enum"},
+	{contract.ErrSameDocument, "same_document"},
+	{contract.ErrInvalidIDList, "invalid_id_list"},
+	{contract.ErrInvalidTime, "invalid_time"},
+	{contract.ErrInvalidURL, "invalid_url"},
+	{contract.ErrInvalidIndex, "invalid_index"},
+	{contract.ErrInvalidColor, "invalid_color"},
+	{contract.ErrInvalidIcon, "invalid_icon"},
+	{contract.ErrInvalidScore, "invalid_score"},
+	{contract.ErrMissingArgument, "missing_argument"},
+	{contract.ErrUnknownArgument, "unknown_argument"},
+	{contract.ErrSourceRequired, "source_required"},
+	{contract.ErrWrongOperationClass, "wrong_operation_class"},
+	{contract.ErrWriteOutcomeUnknown, "write_outcome_unknown"},
+	{contract.ErrReadOnly, "read_only"},
 	{errConfirmRequired, "confirm_required"},
 	{errConfirmMismatch, "confirm_mismatch"},
-	{domain.ErrInvalidEmail, "invalid_email"},
-	{domain.ErrInvalidReason, "invalid_reason"},
-	{domain.ErrDocumentConflict, "document_conflict"},
+	{contract.ErrInvalidEmail, "invalid_email"},
+	{contract.ErrInvalidReason, "invalid_reason"},
+	{contract.ErrDocumentConflict, "document_conflict"},
 	{errNotConfigured, "not_configured"},
-	{domain.ErrCatalogMissing, "catalog_missing"},
+	{contract.ErrCatalogMissing, "catalog_missing"},
 }
 
 // errorCode returns the code of a failed command: retriever.<area>.<reason>. The area is the source kind of a kind-named
@@ -261,11 +261,11 @@ func reasonOf(err error) string {
 	}{
 		{isA[usageError], "usage_invalid_argument"},
 		{isA[refusedError], "refused"},
-		{isA[domain.MissingKeyError], "key_missing"},
-		{isA[domain.InvalidIdentityError], "identity_invalid"},
-		{isA[domain.UnknownSourceError], "unknown_source"},
-		{isA[domain.AmbiguousSourceError], "ambiguous_source"},
-		{isA[domain.OperationUnavailableError], "operation_unavailable"},
+		{isA[contract.MissingKeyError], "key_missing"},
+		{isA[contract.InvalidIdentityError], "identity_invalid"},
+		{isA[contract.UnknownSourceError], "unknown_source"},
+		{isA[contract.AmbiguousSourceError], "ambiguous_source"},
+		{isA[contract.OperationUnavailableError], "operation_unavailable"},
 	}
 	for _, rule := range typed {
 		if rule.is(err) {
@@ -277,7 +277,7 @@ func reasonOf(err error) string {
 			return e.reason
 		}
 	}
-	if isA[domain.CatalogError](err) {
+	if isA[contract.CatalogError](err) {
 		return "catalog_invalid"
 	}
 	return "failed"
@@ -291,7 +291,7 @@ func isA[E error](err error) bool {
 
 // areaFor returns the namespace of an error's code: the kind of a kind-named error, or the command's area.
 func areaFor(err error, area string) string {
-	if named, ok := errors.AsType[domain.KindError](err); ok {
+	if named, ok := errors.AsType[contract.KindError](err); ok {
 		return named.Kind.String()
 	}
 	return area
@@ -300,18 +300,18 @@ func areaFor(err error, area string) string {
 // retryable reports whether a failure may succeed when it is tried again later: a rate limit, a timeout, or a network
 // failure before any reply. The JSON error body carries the flag, so a script can wait and retry.
 func retryable(err error) bool {
-	return errors.Is(err, domain.ErrSourceRateLimited) || errors.Is(err, domain.ErrTimedOut) ||
-		errors.Is(err, domain.ErrUnreachable)
+	return errors.Is(err, contract.ErrSourceRateLimited) || errors.Is(err, contract.ErrTimedOut) ||
+		errors.Is(err, contract.ErrUnreachable)
 }
 
 // withKind names the source kind of an error from one command, so its text and its JSON code carry that kind. An Outline error is returned as it is, so every Outline text and code stays the same. An
 // error that already names a kind keeps it.
-func withKind(kind domain.SourceKind, err error) error {
-	if err == nil || kind == domain.KindOutline {
+func withKind(kind contract.SourceKind, err error) error {
+	if err == nil || kind == contract.KindOutline {
 		return err
 	}
-	if _, ok := errors.AsType[domain.KindError](err); ok {
+	if _, ok := errors.AsType[contract.KindError](err); ok {
 		return err
 	}
-	return domain.KindError{Kind: kind, Err: err}
+	return contract.KindError{Kind: kind, Err: err}
 }

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // firstDoc is a shares read that maps the first item of the list at /data. Pointers of fields read relative to the
@@ -49,7 +49,7 @@ func TestFirstTakesIndexZeroOnly(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, firstDoc))
 	stub.Script("GET", "/v1/shares", page(`{"data":[{"id":"share-1"},{"id":"share-2"}]}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.shares.get", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.shares.get", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("a reply with two items was refused: %v", err)
 	}
@@ -65,8 +65,8 @@ func TestFirstOfEmptyListIsNotFound(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, firstDoc))
 	stub.Script("GET", "/v1/shares", page(`{"data":[]}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.shares.get", domain.NewArgs(nil))
-	if !errors.Is(err, domain.ErrNotFound) {
+	rec, err := eng.Read(context.Background(), "example-wiki.shares.get", contract.NewArgs(nil))
+	if !errors.Is(err, contract.ErrNotFound) {
 		t.Fatalf("an empty list = %v, want ErrNotFound", err)
 	}
 	if len(rec.Fields()) != 0 || rec.IsList() {
@@ -82,7 +82,7 @@ func TestFirstOfNonListIsUnexpected(t *testing.T) {
 	for _, body := range []string{`{"data":{"id":"share-1"}}`, `{"data":"share-1"}`} {
 		eng, stub, _ := newStubEngine(t, loadSpecFrom(t, firstDoc))
 		stub.Script("GET", "/v1/shares", page(body))
-		if _, err := eng.Read(context.Background(), "example-wiki.shares.get", domain.NewArgs(nil)); !errors.Is(err, domain.ErrUnexpectedResponse) {
+		if _, err := eng.Read(context.Background(), "example-wiki.shares.get", contract.NewArgs(nil)); !errors.Is(err, contract.ErrUnexpectedResponse) {
 			t.Fatalf("first of %s = %v, want ErrUnexpectedResponse", body, err)
 		}
 	}

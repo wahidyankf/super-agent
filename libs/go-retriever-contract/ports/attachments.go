@@ -4,7 +4,7 @@ import (
 	"context"
 	"io"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // AttachmentRequest is what an upload asks the wiki for: the document the attachment belongs to, its name, its content
@@ -38,13 +38,13 @@ type AttachmentFile struct {
 type AttachmentStore interface {
 	CreateAttachment(ctx context.Context, req AttachmentRequest) (AttachmentTicket, error)
 	UploadAttachment(ctx context.Context, ticket AttachmentTicket, file AttachmentFile) error
-	DownloadAttachment(ctx context.Context, id domain.AttachmentID) ([]byte, error)
+	DownloadAttachment(ctx context.Context, id contract.AttachmentID) ([]byte, error)
 }
 
 // AttachmentResolver returns the attachment store of one source. A source with no store returns
-// domain.ErrUnsupportedSource.
+// contract.ErrUnsupportedSource.
 type AttachmentResolver interface {
-	Store(source domain.Source) (AttachmentStore, error)
+	Store(source contract.Source) (AttachmentStore, error)
 }
 
 // AttachmentFiles is the local disk of the attachment commands. CheckTarget changes nothing. WriteTarget replaces a

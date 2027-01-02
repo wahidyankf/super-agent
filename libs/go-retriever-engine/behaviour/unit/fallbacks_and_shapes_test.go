@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
@@ -301,7 +301,7 @@ func (w *world) aFallbackThatIsNotFound() error {
 }
 
 func (w *world) failsAsNotFound() error {
-	return w.failsWith(domain.ErrNotFound)
+	return w.failsWith(contract.ErrNotFound)
 }
 
 func (w *world) aFallbackOverAMissingRequiredField() error {
@@ -321,7 +321,7 @@ func (w *world) aFallbackWhoseFirstRequestFails() error {
 }
 
 func (w *world) failsAsUnreachable() error {
-	return w.failsWith(domain.ErrUnreachable)
+	return w.failsWith(contract.ErrUnreachable)
 }
 
 func (w *world) aFallbackOverAnUnmappableReply() error {
@@ -347,7 +347,7 @@ func (w *world) unsupportedWithoutRawMarkup() error {
 		if c.record.Str("markdown") != "" {
 			return errors.New("raw markup passed as Markdown")
 		}
-		return failed(c, domain.ErrUnsupportedOperation)
+		return failed(c, contract.ErrUnsupportedOperation)
 	})
 }
 
@@ -372,7 +372,7 @@ func (w *world) aFallbackNeedingARevision() error {
 }
 
 func (w *world) failsAsMissingArgument() error {
-	return w.failsWith(domain.ErrMissingArgument)
+	return w.failsWith(contract.ErrMissingArgument)
 }
 
 // dualRead keeps a read of the dual-shape document that gets the reply.
@@ -426,7 +426,7 @@ func (w *world) a404WithTheMessage() error {
 
 func (w *world) failsAsOperationUnavailable() error {
 	return w.each(func(c *call) error {
-		if _, ok := errors.AsType[domain.OperationUnavailableError](c.err); !ok {
+		if _, ok := errors.AsType[contract.OperationUnavailableError](c.err); !ok {
 			return fmt.Errorf("err = %w, want OperationUnavailableError", c.err)
 		}
 		return nil
@@ -443,9 +443,9 @@ func (w *world) a401WithTheMessage() error {
 
 func (w *world) failsAsKeyRejected() error {
 	return w.each(func(c *call) error {
-		if _, ok := errors.AsType[domain.OperationUnavailableError](c.err); ok {
+		if _, ok := errors.AsType[contract.OperationUnavailableError](c.err); ok {
 			return errors.New("a 401 was reported as operation unavailable")
 		}
-		return failed(c, domain.ErrKeyRejected)
+		return failed(c, contract.ErrKeyRejected)
 	})
 }

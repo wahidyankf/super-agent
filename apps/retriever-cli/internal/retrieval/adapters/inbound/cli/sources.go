@@ -4,7 +4,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
@@ -22,7 +22,7 @@ func sourcesList(inv *invocation) error {
 		return err
 	}
 	rows := sources.ListSources(rtm.service.Catalog, filter)
-	if rtm.format == domain.FormatJSON {
+	if rtm.format == contract.FormatJSON {
 		return writeJSON(rtm.out, sourcesJSON{SchemaVersion: sourcesSchemaVersion, Profile: rtm.service.Profile, Sources: sourceRowsJSON(rows)})
 	}
 	writeSourceRows(rtm.out, rows, rtm.service.Profile)
@@ -49,7 +49,7 @@ type sourceRowJSON struct {
 }
 
 // sourceRowsJSON returns the JSON rows of the sources, in the order the catalog lists them.
-func sourceRowsJSON(rows []domain.SourceSummary) []sourceRowJSON {
+func sourceRowsJSON(rows []contract.SourceSummary) []sourceRowJSON {
 	out := make([]sourceRowJSON, 0, len(rows))
 	for _, r := range rows {
 		tags := r.Tags
@@ -63,7 +63,7 @@ func sourceRowsJSON(rows []domain.SourceSummary) []sourceRowJSON {
 
 // sourceFilter reads --kind and --tag into a domain filter. The tag flag is one comma-separated value. A bad kind or
 // tag is returned as it is, and the reporter maps it to its user text and its code.
-func sourceFilter(inv *invocation) (domain.SourceFilter, error) {
+func sourceFilter(inv *invocation) (contract.SourceFilter, error) {
 	var kind *string
 	if raw, ok := inv.values["--kind"]; ok {
 		kind = &raw
@@ -72,13 +72,13 @@ func sourceFilter(inv *invocation) (domain.SourceFilter, error) {
 	if text, ok := inv.values["--tag"]; ok {
 		tags = strings.Split(text, ",")
 	}
-	return domain.NewSourceFilter(kind, tags...)
+	return contract.NewSourceFilter(kind, tags...)
 }
 
 // writeSourceRows prints the count line, then one row per source. The first three columns are padded to their
 // widest value and separated by two spaces. Tags come last, comma-joined, or "-" when there are none. A non-empty
 // profile is named in the count line, so the text names the profile that answered.
-func writeSourceRows(out io.Writer, rows []domain.SourceSummary, profile string) {
+func writeSourceRows(out io.Writer, rows []contract.SourceSummary, profile string) {
 	suffix := ""
 	if profile != "" {
 		suffix = " (profile: " + profile + ")"

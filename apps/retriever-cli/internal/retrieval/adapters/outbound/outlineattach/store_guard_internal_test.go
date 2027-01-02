@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // nat64Of returns the NAT64 address that carries the IPv4 address v.
@@ -48,7 +48,7 @@ func TestGuardedDialRefusesAMixedAnswerWithoutADial(t *testing.T) {
 			lookup := &fakeLookup{addrs: addrs}
 			dial := &fakeDial{}
 			_, err := guardedStore(t, lookup, dial).guardedDial(context.Background(), "tcp", "uploads.example.test:443")
-			if !errors.Is(err, domain.ErrAttachmentURLRefused) || dial.addr != "" {
+			if !errors.Is(err, contract.ErrAttachmentURLRefused) || dial.addr != "" {
 				t.Fatalf("error = %v, dialled = %q; want a refusal and no dial", err, dial.addr)
 			}
 		})
@@ -63,7 +63,7 @@ func TestGuardedDialChecksTheSourceHostOnAnotherPort(t *testing.T) {
 	lookup := &fakeLookup{addrs: []netip.Addr{v4(10, 0, 0, 7)}}
 	dial := &fakeDial{}
 	_, err := guardedStore(t, lookup, dial).guardedDial(context.Background(), "tcp", testHost+":8443")
-	if !errors.Is(err, domain.ErrAttachmentURLRefused) || lookup.calls != 1 || dial.addr != "" {
+	if !errors.Is(err, contract.ErrAttachmentURLRefused) || lookup.calls != 1 || dial.addr != "" {
 		t.Fatalf("error = %v, lookups = %d, dialled = %q; want a refusal, one lookup, and no dial", err, lookup.calls, dial.addr)
 	}
 }
@@ -137,7 +137,7 @@ func TestDownloadRefusesEveryOtherRedirectStatusToAnotherHost(t *testing.T) {
 			api := &fakeTransport{handle: redirectOnce(status, signedURL("https", storageHost))} //nolint:bodyclose // the store closes the reply it is given
 			storage := &fakeTransport{handle: storageBytes}
 			_, err := newSeamStore(t, api, &RedirectSeam{Transport: storage}).DownloadAttachment(context.Background(), mustAttachmentID(t))
-			if !errors.Is(err, domain.ErrAttachmentRedirectRefused) || len(storage.seen) != 0 {
+			if !errors.Is(err, contract.ErrAttachmentRedirectRefused) || len(storage.seen) != 0 {
 				t.Fatalf("error = %v, storage = %d; want ErrAttachmentRedirectRefused and no storage request", err, len(storage.seen))
 			}
 		})
@@ -160,7 +160,7 @@ func TestDownloadChecksTheURLRuleBeforeTheStatus(t *testing.T) {
 			api := &fakeTransport{handle: redirectOnce(http.StatusMovedPermanently, location)} //nolint:bodyclose // the store closes the reply it is given
 			storage := &fakeTransport{handle: storageBytes}
 			_, err := newSeamStore(t, api, &RedirectSeam{Transport: storage}).DownloadAttachment(context.Background(), mustAttachmentID(t))
-			if !errors.Is(err, domain.ErrAttachmentURLRefused) || len(storage.seen) != 0 {
+			if !errors.Is(err, contract.ErrAttachmentURLRefused) || len(storage.seen) != 0 {
 				t.Fatalf("error = %v, storage = %d; want ErrAttachmentURLRefused and no storage request", err, len(storage.seen))
 			}
 		})

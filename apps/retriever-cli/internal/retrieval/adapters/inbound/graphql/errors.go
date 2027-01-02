@@ -12,7 +12,7 @@ import (
 
 	gql "github.com/99designs/gqlgen/graphql"
 	"github.com/vektah/gqlparser/v2/gqlerror"
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // internalMessage is the only text returned for an error outside the typed set. The raw text of such an
@@ -25,19 +25,19 @@ var errResolverPanicked = errors.New("resolver panicked")
 // publicMessage returns the fixed text of a typed error. ok is false for any other error, which then
 // gets internalMessage. A missing key names the variable and never a value.
 func publicMessage(err error) (string, bool) {
-	if missing, ok := errors.AsType[domain.MissingKeyError](err); ok {
+	if missing, ok := errors.AsType[contract.MissingKeyError](err); ok {
 		return missing.Error(), true
 	}
-	if invalidIdentity, ok := errors.AsType[domain.InvalidIdentityError](err); ok {
+	if invalidIdentity, ok := errors.AsType[contract.InvalidIdentityError](err); ok {
 		return invalidIdentity.Error(), true
 	}
-	if unknown, ok := errors.AsType[domain.UnknownSourceError](err); ok {
+	if unknown, ok := errors.AsType[contract.UnknownSourceError](err); ok {
 		return fmt.Sprintf("unknown source %q", unknown.ID), true
 	}
-	if ambiguous, ok := errors.AsType[domain.AmbiguousSourceError](err); ok {
+	if ambiguous, ok := errors.AsType[contract.AmbiguousSourceError](err); ok {
 		return fmt.Sprintf("more than one %s source exists (%s); pass the source argument", ambiguous.Kind, strings.Join(ambiguous.IDs, ", ")), true
 	}
-	if noSource, ok := errors.AsType[domain.NoSourceOfKindError](err); ok {
+	if noSource, ok := errors.AsType[contract.NoSourceOfKindError](err); ok {
 		return noSource.Error(), true
 	}
 	return fixedText(err)
@@ -46,16 +46,16 @@ func publicMessage(err error) (string, bool) {
 // fixedText returns the fixed text of a raw no-source sentinel, of a kind-named error whose kind has a public text, or of
 // a public sentinel of the domain. ok is false for any other error, which then gets internalMessage.
 func fixedText(err error) (string, bool) {
-	if errors.Is(err, domain.ErrNoSourceOfKind) {
+	if errors.Is(err, contract.ErrNoSourceOfKind) {
 		// A raw sentinel names no kind, so it gets the default kind's text.
 		return "no outline source is configured", true
 	}
-	if kindErr, ok := errors.AsType[domain.KindError](err); ok {
+	if kindErr, ok := errors.AsType[contract.KindError](err); ok {
 		if text, ok := kindErr.PublicText(); ok {
 			return text, true
 		}
 	}
-	for _, typed := range domain.PublicErrors() {
+	for _, typed := range contract.PublicErrors() {
 		if errors.Is(err, typed) {
 			return typed.Error(), true
 		}

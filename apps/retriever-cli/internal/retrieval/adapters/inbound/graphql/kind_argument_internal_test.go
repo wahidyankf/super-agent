@@ -3,7 +3,7 @@ package graphql
 import (
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	usecases "github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
@@ -11,84 +11,84 @@ import (
 // byKindResolver serves one gateway per kind, so a test shows which kind a query reached. A kind with no gateway is
 // ErrUnsupportedSource, as the registry answers for a kind it has no builder for.
 type byKindResolver struct {
-	gws map[domain.SourceKind]ports.SourceGateway
+	gws map[contract.SourceKind]ports.SourceGateway
 }
 
-func (r byKindResolver) For(src domain.Source) (ports.SourceGateway, error) {
+func (r byKindResolver) For(src contract.Source) (ports.SourceGateway, error) {
 	gw, ok := r.gws[src.Kind()]
 	if !ok {
-		return nil, domain.ErrUnsupportedSource
+		return nil, contract.ErrUnsupportedSource
 	}
 	return gw, nil
 }
 
-func (r byKindResolver) Reader(src domain.Source) (ports.SourceReader, error) {
+func (r byKindResolver) Reader(src contract.Source) (ports.SourceReader, error) {
 	gw, err := r.For(src)
 	if err != nil {
 		return nil, err
 	}
 	reader, ok := gw.(ports.SourceReader)
 	if !ok {
-		return nil, domain.ErrUnsupportedSource
+		return nil, contract.ErrUnsupportedSource
 	}
 	return reader, nil
 }
 
-func (r byKindResolver) Writer(src domain.Source) (ports.SourceWriter, error) {
+func (r byKindResolver) Writer(src contract.Source) (ports.SourceWriter, error) {
 	gw, err := r.For(src)
 	if err != nil {
 		return nil, err
 	}
 	writer, ok := gw.(ports.SourceWriter)
 	if !ok {
-		return nil, domain.ErrUnsupportedSource
+		return nil, contract.ErrUnsupportedSource
 	}
 	return writer, nil
 }
 
 // mustKindSource builds one source of the given kind. The constant inputs are valid, so a constructor failure panics.
-func mustKindSource(kind domain.SourceKind, id, host, credential string, tags []string) domain.Source {
-	sid, err := domain.NewSourceID(id)
+func mustKindSource(kind contract.SourceKind, id, host, credential string, tags []string) contract.Source {
+	sid, err := contract.NewSourceID(id)
 	if err != nil {
 		panic(err)
 	}
-	endpoint, err := domain.NewEndpoint("https://" + host)
+	endpoint, err := contract.NewEndpoint("https://" + host)
 	if err != nil {
 		panic(err)
 	}
-	ref, err := domain.NewCredentialRef(credential)
+	ref, err := contract.NewCredentialRef(credential)
 	if err != nil {
 		panic(err)
 	}
-	set, err := domain.NewTagSet(tags...)
+	set, err := contract.NewTagSet(tags...)
 	if err != nil {
 		panic(err)
 	}
-	return domain.NewSource(sid, kind, set, endpoint, ref)
+	return contract.NewSource(sid, kind, set, endpoint, ref)
 }
 
 // outlineAndKiwiServices returns a catalog with one Outline source and one Kiwi source, each served by its own gateway.
 func outlineAndKiwiServices(outlineGW, kiwiGW ports.SourceGateway) usecases.Service {
-	cat, err := domain.NewCatalog([]domain.Source{
+	cat, err := contract.NewCatalog([]contract.Source{
 		mustSource("outline", "docs.example.test", "EXAMPLE_OUTLINE_API_KEY", []string{"company"}),
-		mustKindSource(domain.KindKiwi, "kiwi", "kiwi.example.test", "EXAMPLE_KIWI_API_KEY",
+		mustKindSource(contract.KindKiwi, "kiwi", "kiwi.example.test", "EXAMPLE_KIWI_API_KEY",
 			[]string{"testing"}),
 	})
 	if err != nil {
 		panic(err)
 	}
-	return usecases.Service{Catalog: cat, Gateways: byKindResolver{gws: map[domain.SourceKind]ports.SourceGateway{
-		domain.KindOutline: outlineGW,
-		domain.KindKiwi:    kiwiGW,
+	return usecases.Service{Catalog: cat, Gateways: byKindResolver{gws: map[contract.SourceKind]ports.SourceGateway{
+		contract.KindOutline: outlineGW,
+		contract.KindKiwi:    kiwiGW,
 	}}}
 }
 
 // kiwiCases returns a Kiwi gateway with one collection, one tree node, and one document.
 func kiwiCases() *countingGateway {
 	return &countingGateway{
-		collections: []domain.Collection{{ID: "product-3", Name: "Web"}},
-		tree:        []domain.TreeNode{{ID: "plan-12", Title: "Smoke", URL: "https://kiwi.example.test/plan/12/", ParentID: nil, Depth: 0}},
-		doc: domain.SourceDocument{
+		collections: []contract.Collection{{ID: "product-3", Name: "Web"}},
+		tree:        []contract.TreeNode{{ID: "plan-12", Title: "Smoke", URL: "https://kiwi.example.test/plan/12/", ParentID: nil, Depth: 0}},
+		doc: contract.SourceDocument{
 			ID:           "case-40",
 			Title:        "Login works",
 			URL:          "https://kiwi.example.test/case/40/",
@@ -102,7 +102,7 @@ func kiwiCases() *countingGateway {
 // the Outline gateway is never called for it.
 func TestCollectionsWithKindKiwiReadsOnlyTheKiwiSource(t *testing.T) {
 	t.Parallel()
-	outlineGW := &countingGateway{collections: []domain.Collection{{ID: "col-1", Name: "Engineering"}}}
+	outlineGW := &countingGateway{collections: []contract.Collection{{ID: "col-1", Name: "Engineering"}}}
 	kiwiGW := kiwiCases()
 	r := sendServed(t, outlineAndKiwiServices(outlineGW, kiwiGW), `{ collections(kind: "kiwi") { id name } }`)
 	rows := listRows(t, r, "collections")
@@ -118,7 +118,7 @@ func TestCollectionsWithKindKiwiReadsOnlyTheKiwiSource(t *testing.T) {
 // argument existed.
 func TestCollectionsWithoutKindStaysOnOutline(t *testing.T) {
 	t.Parallel()
-	outlineGW := &countingGateway{collections: []domain.Collection{{ID: "col-1", Name: "Engineering"}}}
+	outlineGW := &countingGateway{collections: []contract.Collection{{ID: "col-1", Name: "Engineering"}}}
 	kiwiGW := kiwiCases()
 	r := sendServed(t, outlineAndKiwiServices(outlineGW, kiwiGW), `{ collections { id } }`)
 	rows := listRows(t, r, "collections")

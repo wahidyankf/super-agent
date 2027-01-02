@@ -4,7 +4,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/catalog"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/configpaths"
 
@@ -33,7 +33,7 @@ sources:
 func memoryHost() host {
 	files := fstest.MapFS{"sources.yml": &fstest.MapFile{Data: []byte(exampleCatalogYAML)}}
 	h := testHost()
-	h.openCatalog = func(path string, kinds domain.KindSet) (*catalog.Loader, error) {
+	h.openCatalog = func(path string, kinds contract.KindSet) (*catalog.Loader, error) {
 		return catalog.NewWithFiles(path, catalog.Files{FS: files, SameFile: sameName}, kinds)
 	}
 	return h

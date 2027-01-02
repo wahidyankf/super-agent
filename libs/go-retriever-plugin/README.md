@@ -26,7 +26,7 @@ The module is laid out as ports and adapters; see [architecture](./architecture.
   `SourceWriter`, so the runtime sees one shape for engine and plugin kinds.
 - `PinMismatchError` (`retriever.connector.plugin_pin_mismatch`), `ProtocolError`
   (`retriever.connector.plugin_protocol`), `StartError` (`retriever.connector.plugin_start_failed`), and
-  `TimeoutError` (which unwraps to `domain.ErrTimedOut`, so the CLI exits `124`).
+  `TimeoutError` (which unwraps to `contract.ErrTimedOut`, so the CLI exits `124`).
 
 ## Tests
 

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -147,7 +147,7 @@ func TestPostReadSendsItsDeclaredSlotAsJSON(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, postWiki()))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.find", domain.NewArgs(map[string]any{"collection_id": "col-1"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.find", contract.NewArgs(map[string]any{"collection_id": "col-1"}))
 	if err != nil {
 		t.Fatalf("the POST read failed: %v", err)
 	}
@@ -173,7 +173,7 @@ func TestPostReadSendsFixedJSONContentType(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, postWiki()))
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.find", domain.NewArgs(map[string]any{"collection_id": "col-1"})); err != nil {
+	if _, err := eng.Read(context.Background(), "example-wiki.docs.find", contract.NewArgs(map[string]any{"collection_id": "col-1"})); err != nil {
 		t.Fatalf("the POST read failed: %v", err)
 	}
 	if got := stub.Requests()[0].Header.Get("Content-Type"); got != "application/json" {
@@ -200,7 +200,7 @@ func TestPostReadBodyOnlyFromDeclaredSlots(t *testing.T) {
 			t.Parallel()
 
 			eng, stub, _ := newStubEngine(t, loadSpecFrom(t, postWiki()))
-			args := domain.NewArgs(map[string]any{"text": testCase.value})
+			args := contract.NewArgs(map[string]any{"text": testCase.value})
 			if _, err := eng.Read(context.Background(), "example-wiki.docs.note", args); err != nil {
 				t.Fatalf("the POST read failed: %v", err)
 			}
@@ -212,8 +212,8 @@ func TestPostReadBodyOnlyFromDeclaredSlots(t *testing.T) {
 	}
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, postWiki()))
 	_, err := eng.Read(context.Background(), "example-wiki.docs.find",
-		domain.NewArgs(map[string]any{"collection_id": "col-1", "other": "x"}))
-	if !errors.Is(err, domain.ErrUnknownArgument) {
+		contract.NewArgs(map[string]any{"collection_id": "col-1", "other": "x"}))
+	if !errors.Is(err, contract.ErrUnknownArgument) {
 		t.Fatalf("err = %v; want ErrUnknownArgument for an undeclared argument", err)
 	}
 	if n := len(stub.Requests()); n != 0 {
@@ -229,7 +229,7 @@ func TestPostReadBodyIsCappedAtSixtyFourKiB(t *testing.T) {
 	const overhead = len(`{"text":""}`)
 	atLimit := strings.Repeat("a", spec.MaxPostBodyBytes-overhead)
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, postWiki()))
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.note", domain.NewArgs(map[string]any{"text": atLimit})); err != nil {
+	if _, err := eng.Read(context.Background(), "example-wiki.docs.note", contract.NewArgs(map[string]any{"text": atLimit})); err != nil {
 		t.Fatalf("a body of exactly 64 KiB was refused: %v", err)
 	}
 	if n := len(stub.Requests()); n != 1 {
@@ -237,7 +237,7 @@ func TestPostReadBodyIsCappedAtSixtyFourKiB(t *testing.T) {
 	}
 	over := strings.Repeat("a", spec.MaxPostBodyBytes-overhead+1)
 	eng, stub, _ = newStubEngine(t, loadSpecFrom(t, postWiki()))
-	_, err := eng.Read(context.Background(), "example-wiki.docs.note", domain.NewArgs(map[string]any{"text": over}))
+	_, err := eng.Read(context.Background(), "example-wiki.docs.note", contract.NewArgs(map[string]any{"text": over}))
 	if !errors.Is(err, engine.ErrBodyLimit) {
 		t.Fatalf("err = %v; want ErrBodyLimit for one byte over 64 KiB", err)
 	}
@@ -252,7 +252,7 @@ func TestPostReadBodyIsCappedAtEightLevels(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, postWiki()))
-	_, err := eng.Read(context.Background(), "example-wiki.docs.nest", domain.NewArgs(map[string]any{"ids": []string{"col-1"}}))
+	_, err := eng.Read(context.Background(), "example-wiki.docs.nest", contract.NewArgs(map[string]any{"ids": []string{"col-1"}}))
 	if !errors.Is(err, engine.ErrBodyLimit) {
 		t.Fatalf("err = %v; want ErrBodyLimit for a ninth level", err)
 	}

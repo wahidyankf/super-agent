@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -12,7 +12,7 @@ import (
 // notice, and not the next-page hint.
 func TestANoticeRowPrintsItsNoticeInPlaceOfTheOffset(t *testing.T) {
 	t.Parallel()
-	row, paged := pagedDocuments(t, domain.NewPage(0, 1, 1))
+	row, paged := pagedDocuments(t, contract.NewPage(0, 1, 1))
 	row.Notice = "The list is truncated; narrow the query."
 	var b bytes.Buffer
 	writeContinuation(&b, row, paged)
@@ -35,7 +35,7 @@ func TestAQuietEmptyListPrintsNothing(t *testing.T) {
 func TestAnEmptyDetailFieldPrintsNothing(t *testing.T) {
 	t.Parallel()
 	var b bytes.Buffer
-	writeDetail(&b, domain.NewRecord(domain.Field{Name: "body", Value: ""}), "body")
+	writeDetail(&b, contract.NewRecord(contract.Field{Name: "body", Value: ""}), "body")
 	if b.Len() != 0 {
 		t.Fatalf("an empty detail must print nothing, got %q", b.String())
 	}
@@ -45,7 +45,7 @@ func TestAnEmptyDetailFieldPrintsNothing(t *testing.T) {
 // has_more, because the notice stands in for the next offset.
 func TestAJSONTruncatedFlagFollowsTheNotice(t *testing.T) {
 	t.Parallel()
-	row, paged := pagedDocuments(t, domain.NewPage(0, 1, 1))
+	row, paged := pagedDocuments(t, contract.NewPage(0, 1, 1))
 	row.Notice = "The list is truncated; narrow the query."
 	doc := jsonDocument(row, paged)
 	if doc["truncated"] != true {
@@ -60,8 +60,8 @@ func TestAJSONTruncatedFlagFollowsTheNotice(t *testing.T) {
 // keeps the structure that the text form flattens.
 func TestANestedRecordPrintsAsANestedJSONObject(t *testing.T) {
 	t.Parallel()
-	user := domain.NewRecord(domain.Field{Name: "name", Value: "Ada"})
-	out := recordMap(domain.NewRecord(domain.Field{Name: "user", Value: user}))
+	user := contract.NewRecord(contract.Field{Name: "name", Value: "Ada"})
+	out := recordMap(contract.NewRecord(contract.Field{Name: "user", Value: user}))
 	nested, ok := out["user"].(map[string]any)
 	if !ok || nested["name"] != "Ada" {
 		t.Fatalf("a nested record must be a nested object, got %#v", out)
@@ -72,7 +72,7 @@ func TestANestedRecordPrintsAsANestedJSONObject(t *testing.T) {
 func TestABodyWithoutALineFeedEndsWithOne(t *testing.T) {
 	t.Parallel()
 	var b bytes.Buffer
-	writeText(&b, operations.Row{Body: "text"}, domain.NewRecord(domain.Field{Name: "text", Value: "# Plan"}))
+	writeText(&b, operations.Row{Body: "text"}, contract.NewRecord(contract.Field{Name: "text", Value: "# Plan"}))
 	if b.String() != "# Plan\n" {
 		t.Fatalf("a body must end with a line feed, got %q", b.String())
 	}
@@ -82,10 +82,10 @@ func TestABodyWithoutALineFeedEndsWithOne(t *testing.T) {
 func TestARowDetailPrintsIndentedUnderItsLine(t *testing.T) {
 	t.Parallel()
 	row := operations.Row{Noun: "comments", Columns: []string{"id", "name"}, Detail: "body"}
-	items := []domain.Record{domain.NewRecord(
-		domain.Field{Name: "id", Value: "c1"},
-		domain.Field{Name: "name", Value: "Ada"},
-		domain.Field{Name: "body", Value: "first\nsecond\n"},
+	items := []contract.Record{contract.NewRecord(
+		contract.Field{Name: "id", Value: "c1"},
+		contract.Field{Name: "name", Value: "Ada"},
+		contract.Field{Name: "body", Value: "first\nsecond\n"},
 	)}
 	var b bytes.Buffer
 	writeRows(&b, row, items)

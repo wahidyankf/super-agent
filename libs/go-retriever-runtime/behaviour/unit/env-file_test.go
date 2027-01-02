@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing/fstest"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
@@ -40,8 +40,8 @@ type envCase struct {
 	variable, value, line string
 
 	opened, reads []string
-	key           domain.ApiKey
-	identity      domain.Identity
+	key           contract.ApiKey
+	identity      contract.Identity
 	texts         []string
 }
 
@@ -113,7 +113,7 @@ func (w *world) registerEnvWhens(bind *bddsuite.Binder) {
 		if err != nil {
 			return fmt.Errorf("make the reader: %w", err)
 		}
-		var zero domain.CredentialRef
+		var zero contract.CredentialRef
 		w.env.key, w.err = reader.APIKey(zero)
 		return nil
 	})
@@ -211,7 +211,7 @@ func (w *world) readFromTheEnvironment(key, address string) error {
 }
 
 func (w *world) readKeyOf(variable string) error {
-	ref, err := domain.NewCredentialRef(variable)
+	ref, err := contract.NewCredentialRef(variable)
 	if err != nil {
 		return fmt.Errorf("make the credential reference: %w", err)
 	}
@@ -224,7 +224,7 @@ func (w *world) readKeyOf(variable string) error {
 }
 
 func (w *world) readIdentity() error {
-	ref, err := domain.NewIdentityRef(w.env.variable)
+	ref, err := contract.NewIdentityRef(w.env.variable)
 	if err != nil {
 		return fmt.Errorf("make the identity reference: %w", err)
 	}

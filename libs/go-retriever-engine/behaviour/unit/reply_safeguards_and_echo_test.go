@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
@@ -139,8 +139,8 @@ func (w *world) aLoweredReplyCap() error {
 // readsTwice runs each call twice on its one engine, and keeps the error of the second run apart.
 func (w *world) readsTwice(ctx context.Context) error {
 	return w.run(func(c *call) {
-		c.record, c.err = c.eng.Read(ctx, c.op, domain.NewArgs(c.args))
-		_, c.again = c.eng.Read(ctx, c.op, domain.NewArgs(c.args))
+		c.record, c.err = c.eng.Read(ctx, c.op, contract.NewArgs(c.args))
+		_, c.again = c.eng.Read(ctx, c.op, contract.NewArgs(c.args))
 	})
 }
 
@@ -150,7 +150,7 @@ func (w *world) theFirstReplyIsRead() error {
 
 func (w *world) theSecondReplyIsTooLarge() error {
 	return w.each(func(c *call) error {
-		if !errors.Is(c.again, domain.ErrReplyTooLarge) {
+		if !errors.Is(c.again, contract.ErrReplyTooLarge) {
 			return fmt.Errorf("the reply one byte over the cap gives %w, want the reply-size error", c.again)
 		}
 		return nil

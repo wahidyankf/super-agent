@@ -5,7 +5,7 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -24,8 +24,8 @@ func confirmInvocation(positional []string, values map[string]string, source *st
 func TestCheckConfirmRefusesAMissingOrWrongValue(t *testing.T) {
 	t.Parallel()
 
-	deleteRow, _ := operations.Lookup(domain.OpDocumentsDelete)
-	emptyRow, _ := operations.Lookup(domain.OpDocumentsEmptyTrash)
+	deleteRow, _ := operations.Lookup(contract.OpDocumentsDelete)
+	emptyRow, _ := operations.Lookup(contract.OpDocumentsEmptyTrash)
 	src := "example-outline"
 	cases := []struct {
 		name string
@@ -80,11 +80,11 @@ func TestConfirmErrorsNameNoValueAndHaveTheirCodes(t *testing.T) {
 func TestOnlyDestructiveRowsTakeConfirm(t *testing.T) {
 	t.Parallel()
 
-	destructive := readLeaf(domain.KindOutline, mustRow(t, domain.OpDocumentsDelete), "outline documents delete")
+	destructive := readLeaf(contract.KindOutline, mustRow(t, contract.OpDocumentsDelete), "outline documents delete")
 	if destructive.flagNamed(confirmName) == nil {
 		t.Fatal("documents delete has no --confirm option")
 	}
-	update := readLeaf(domain.KindOutline, mustRow(t, domain.OpDocumentsUpdate), "outline documents update")
+	update := readLeaf(contract.KindOutline, mustRow(t, contract.OpDocumentsUpdate), "outline documents update")
 	if update.flagNamed(confirmName) != nil {
 		t.Fatal("documents update has a --confirm option, want none: it is not destructive")
 	}
@@ -94,16 +94,16 @@ func TestOnlyDestructiveRowsTakeConfirm(t *testing.T) {
 func TestConfirmTargetNamesTheTargetAndNeverItsValue(t *testing.T) {
 	t.Parallel()
 
-	if got := confirmTargetName(mustRow(t, domain.OpTeamsDelete)); got != "code" {
+	if got := confirmTargetName(mustRow(t, contract.OpTeamsDelete)); got != "code" {
 		t.Fatalf("teams delete target = %q, want code", got)
 	}
-	if got := confirmTargetName(mustRow(t, domain.OpDocumentsEmptyTrash)); got != sourceName {
+	if got := confirmTargetName(mustRow(t, contract.OpDocumentsEmptyTrash)); got != sourceName {
 		t.Fatalf("empty-trash target = %q, want --source", got)
 	}
 }
 
 // mustRow returns the catalog row of id, failing the test when the catalog has none.
-func mustRow(t *testing.T, id domain.OperationID) operations.Row {
+func mustRow(t *testing.T, id contract.OperationID) operations.Row {
 	t.Helper()
 	row, ok := operations.Lookup(id)
 	if !ok {

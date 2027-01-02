@@ -5,7 +5,7 @@ package integration_test
 import (
 	"net/http"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
@@ -28,5 +28,5 @@ func (w *world) aReadRedirectedToAnotherHost() error {
 }
 
 func (w *world) theReadFailsRedirected() error {
-	return w.failedWith(domain.ErrRedirected)
+	return w.failedWith(contract.ErrRedirected)
 }

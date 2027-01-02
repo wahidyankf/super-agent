@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // Prefixes of the collection and document IDs that Retriever forms for Jira.
@@ -25,18 +25,18 @@ var issueKeyPattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,19}-[1-9][0-9]{0,8}$
 
 // ProjectCollectionID returns the collection ID of a project key, which is project-<KEY>. A key that is not upper case or
 // does not match the pattern is refused, not corrected.
-func ProjectCollectionID(key string) (domain.CollectionID, error) {
+func ProjectCollectionID(key string) (contract.CollectionID, error) {
 	if !projectKeyPattern.MatchString(key) {
-		return domain.CollectionID{}, domain.ErrInvalidCollectionID
+		return contract.CollectionID{}, contract.ErrInvalidCollectionID
 	}
-	return domain.NewCollectionID(projectPrefix + key)
+	return contract.NewCollectionID(projectPrefix + key)
 }
 
 // ProjectKey returns the project key of a collection ID. Only the form project-<KEY> is accepted.
-func ProjectKey(id domain.CollectionID) (string, error) {
+func ProjectKey(id contract.CollectionID) (string, error) {
 	key, ok := strings.CutPrefix(id.String(), projectPrefix)
 	if !ok || !projectKeyPattern.MatchString(key) {
-		return "", domain.ErrInvalidCollectionID
+		return "", contract.ErrInvalidCollectionID
 	}
 	return key, nil
 }
@@ -45,26 +45,26 @@ func ProjectKey(id domain.CollectionID) (string, error) {
 // upper case or does not match the pattern.
 func ParseIssueKey(raw string) (string, error) {
 	if !issueKeyPattern.MatchString(raw) {
-		return "", domain.ErrInvalidDocumentID
+		return "", contract.ErrInvalidDocumentID
 	}
 	return raw, nil
 }
 
 // IssueDocumentID returns the document ID of a bare issue key, which is issue-<KEY-123>.
-func IssueDocumentID(key string) (domain.DocumentID, error) {
+func IssueDocumentID(key string) (contract.DocumentID, error) {
 	checked, err := ParseIssueKey(key)
 	if err != nil {
-		return domain.DocumentID{}, err
+		return contract.DocumentID{}, err
 	}
-	return domain.NewDocumentID(issuePrefix + checked)
+	return contract.NewDocumentID(issuePrefix + checked)
 }
 
 // IssueKey returns the issue key of a document ID. Only the form issue-<KEY-123> is accepted; a project ID in a document
 // position is refused.
-func IssueKey(id domain.DocumentID) (string, error) {
+func IssueKey(id contract.DocumentID) (string, error) {
 	key, ok := strings.CutPrefix(id.String(), issuePrefix)
 	if !ok {
-		return "", domain.ErrInvalidDocumentID
+		return "", contract.ErrInvalidDocumentID
 	}
 	return ParseIssueKey(key)
 }

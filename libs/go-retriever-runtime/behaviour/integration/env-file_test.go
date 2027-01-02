@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
@@ -23,8 +23,8 @@ type envCase struct {
 	// The variable that the Given names, the value that it gave it, and the line that it made wrong.
 	variable, value, line string
 
-	key      domain.ApiKey
-	identity domain.Identity
+	key      contract.ApiKey
+	identity contract.Identity
 }
 
 // envFolder returns the folder of the env file, made when first asked for.
@@ -81,7 +81,7 @@ func (w *world) registerEnvWhens(bind *bddsuite.Binder) {
 	bind.When(`^the caller reads the key of the variable$`, func() error { return w.readKeyOf(w.env.variable) })
 	bind.When(`^the caller reads the key of the variable "([^"]*)"$`, w.readKeyOf)
 	bind.When(`^the caller reads the identity of the variable$`, func() error {
-		ref, err := domain.NewIdentityRef(w.env.variable)
+		ref, err := contract.NewIdentityRef(w.env.variable)
 		if err != nil {
 			return fmt.Errorf("make the identity reference: %w", err)
 		}
@@ -168,7 +168,7 @@ func (w *world) secondLineThat(problem string) error {
 }
 
 func (w *world) readKeyOf(variable string) error {
-	ref, err := domain.NewCredentialRef(variable)
+	ref, err := contract.NewCredentialRef(variable)
 	if err != nil {
 		return fmt.Errorf("make the credential reference: %w", err)
 	}

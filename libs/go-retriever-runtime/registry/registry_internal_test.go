@@ -5,45 +5,45 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
 // stubGateway is a gateway with no behaviour. Each build makes a new one, so identity shows whether the cache worked.
 type stubGateway struct{ ports.SourceGateway }
 
-func source(t *testing.T, id, host, cred string) domain.Source {
+func source(t *testing.T, id, host, cred string) contract.Source {
 	t.Helper()
 	return sourceAt(t, id, host, cred)
 }
 
-func sourceAt(t *testing.T, id, host, cred string) domain.Source {
+func sourceAt(t *testing.T, id, host, cred string) contract.Source {
 	t.Helper()
-	sid, err := domain.NewSourceID(id)
+	sid, err := contract.NewSourceID(id)
 	if err != nil {
 		t.Fatalf("NewSourceID: %v", err)
 	}
-	endpoint, err := domain.NewEndpoint("https://" + host)
+	endpoint, err := contract.NewEndpoint("https://" + host)
 	if err != nil {
 		t.Fatalf("NewEndpoint: %v", err)
 	}
-	ref, err := domain.NewCredentialRef(cred)
+	ref, err := contract.NewCredentialRef(cred)
 	if err != nil {
 		t.Fatalf("NewCredentialRef: %v", err)
 	}
-	tags, err := domain.NewTagSet()
+	tags, err := contract.NewTagSet()
 	if err != nil {
 		t.Fatalf("NewTagSet: %v", err)
 	}
-	return domain.NewSource(sid, domain.KindOutline, tags, endpoint, ref)
+	return contract.NewSource(sid, contract.KindOutline, tags, endpoint, ref)
 }
 
 func TestTheSameSourceGetsTheSameGateway(t *testing.T) {
 	t.Parallel()
 
 	built := 0
-	resolver := New(map[domain.SourceKind]Builder{
-		domain.KindOutline: func(domain.Source) (ports.SourceGateway, error) {
+	resolver := New(map[contract.SourceKind]Builder{
+		contract.KindOutline: func(contract.Source) (ports.SourceGateway, error) {
 			built++
 			return &stubGateway{}, nil
 		},
@@ -65,8 +65,8 @@ func TestTheSameSourceGetsTheSameGateway(t *testing.T) {
 func TestTwoSourcesGetTwoGateways(t *testing.T) {
 	t.Parallel()
 
-	r := New(map[domain.SourceKind]Builder{
-		domain.KindOutline: func(domain.Source) (ports.SourceGateway, error) { return &stubGateway{}, nil },
+	r := New(map[contract.SourceKind]Builder{
+		contract.KindOutline: func(contract.Source) (ports.SourceGateway, error) { return &stubGateway{}, nil },
 	})
 	a, errA := r.For(source(t, "outline", "docs.example.com", "A_API_KEY"))
 	b, errB := r.For(source(t, "outline-engineering", "wiki.example.com", "B_API_KEY"))
@@ -82,7 +82,7 @@ func TestAnUnknownKindIsUnsupported(t *testing.T) {
 	t.Parallel()
 
 	r := New(nil)
-	if _, err := r.For(source(t, "outline", "docs.example.com", "A_API_KEY")); !errors.Is(err, domain.ErrUnsupportedSource) {
+	if _, err := r.For(source(t, "outline", "docs.example.com", "A_API_KEY")); !errors.Is(err, contract.ErrUnsupportedSource) {
 		t.Fatalf("error = %v, want ErrUnsupportedSource", err)
 	}
 }
@@ -91,8 +91,8 @@ func TestAFailedBuildIsNotCachedAndDoesNotStopOthers(t *testing.T) {
 	t.Parallel()
 
 	calls := 0
-	resolver := New(map[domain.SourceKind]Builder{
-		domain.KindOutline: func(src domain.Source) (ports.SourceGateway, error) {
+	resolver := New(map[contract.SourceKind]Builder{
+		contract.KindOutline: func(src contract.Source) (ports.SourceGateway, error) {
 			calls++
 			if src.ID().String() == "outline" && calls == 1 {
 				return nil, errors.New("missing key")
@@ -114,8 +114,8 @@ func TestAFailedBuildIsNotCachedAndDoesNotStopOthers(t *testing.T) {
 // readingGateway is a gateway that also reads catalog operations, so Reader must return it.
 type readingGateway struct{ stubGateway }
 
-func (readingGateway) Read(context.Context, domain.OperationID, domain.Args) (domain.Record, error) {
-	return domain.Record{}, nil
+func (readingGateway) Read(context.Context, contract.OperationID, contract.Args) (contract.Record, error) {
+	return contract.Record{}, nil
 }
 
 // TestAGatewayThatCannotReadIsUnsupportedForReads checks that Reader refuses a gateway without the catalog reads, and
@@ -123,16 +123,16 @@ func (readingGateway) Read(context.Context, domain.OperationID, domain.Args) (do
 func TestAGatewayThatCannotReadIsUnsupportedForReads(t *testing.T) {
 	t.Parallel()
 
-	plain := New(map[domain.SourceKind]Builder{
-		domain.KindOutline: func(domain.Source) (ports.SourceGateway, error) { return &stubGateway{}, nil },
+	plain := New(map[contract.SourceKind]Builder{
+		contract.KindOutline: func(contract.Source) (ports.SourceGateway, error) { return &stubGateway{}, nil },
 	})
-	if _, err := plain.Reader(source(t, "outline", "docs.example.com", "A_API_KEY")); !errors.Is(err, domain.ErrUnsupportedSource) {
+	if _, err := plain.Reader(source(t, "outline", "docs.example.com", "A_API_KEY")); !errors.Is(err, contract.ErrUnsupportedSource) {
 		t.Fatalf("Reader error = %v, want ErrUnsupportedSource", err)
 	}
 
 	reading := &readingGateway{}
-	r := New(map[domain.SourceKind]Builder{
-		domain.KindOutline: func(domain.Source) (ports.SourceGateway, error) { return reading, nil },
+	r := New(map[contract.SourceKind]Builder{
+		contract.KindOutline: func(contract.Source) (ports.SourceGateway, error) { return reading, nil },
 	})
 	src := source(t, "outline", "docs.example.com", "A_API_KEY")
 	reader, err := r.Reader(src)

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -264,7 +264,7 @@ func (w *world) aReadWhoseConnectionDrops() error {
 }
 
 func (w *world) theReadIsUnreachable() error {
-	return w.failedWith(domain.ErrUnreachable)
+	return w.failedWith(contract.ErrUnreachable)
 }
 
 func (w *world) theErrorHoldsNoKey() error {

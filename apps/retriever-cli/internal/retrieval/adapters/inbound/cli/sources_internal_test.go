@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
@@ -12,26 +12,26 @@ import (
 // outline-engineering, write, engineering and wiki tags. Its gateways are never reached by these tests.
 func twoSourceService(t *testing.T) sources.Service {
 	t.Helper()
-	mkSource := func(id, host, key string, tags ...string) domain.Source {
-		sid, err := domain.NewSourceID(id)
+	mkSource := func(id, host, key string, tags ...string) contract.Source {
+		sid, err := contract.NewSourceID(id)
 		if err != nil {
 			t.Fatalf("NewSourceID(%q): %v", id, err)
 		}
-		endpoint, err := domain.NewEndpoint("https://" + host)
+		endpoint, err := contract.NewEndpoint("https://" + host)
 		if err != nil {
 			t.Fatalf("NewEndpoint(%q): %v", host, err)
 		}
-		ref, err := domain.NewCredentialRef(key)
+		ref, err := contract.NewCredentialRef(key)
 		if err != nil {
 			t.Fatalf("NewCredentialRef(%q): %v", key, err)
 		}
-		set, err := domain.NewTagSet(tags...)
+		set, err := contract.NewTagSet(tags...)
 		if err != nil {
 			t.Fatalf("NewTagSet(%v): %v", tags, err)
 		}
-		return domain.NewSource(sid, domain.KindOutline, set, endpoint, ref)
+		return contract.NewSource(sid, contract.KindOutline, set, endpoint, ref)
 	}
-	cat, err := domain.NewCatalog([]domain.Source{
+	cat, err := contract.NewCatalog([]contract.Source{
 		mkSource("outline", "docs.example.test", "EXAMPLE_OUTLINE_API_KEY", "company", "wiki"),
 		mkSource("outline-engineering", "wiki.engineering.example.com", "ENGINEERING_OUTLINE_API_KEY", "engineering", "wiki"),
 	})
@@ -151,7 +151,7 @@ func TestSourceFilterReturnsTheUserTextForABadFlag(t *testing.T) {
 func TestWriteSourceRowsPadsColumnsAndShowsADashForNoTags(t *testing.T) {
 	t.Parallel()
 	var builder strings.Builder
-	writeSourceRows(&builder, []domain.SourceSummary{
+	writeSourceRows(&builder, []contract.SourceSummary{
 		{ID: "outline", Kind: "outline", Tags: nil},
 		{ID: "outline-engineering", Kind: "outline", Tags: []string{"engineering", "wiki"}},
 	}, "")
@@ -167,7 +167,7 @@ func TestWriteSourceRowsPadsColumnsAndShowsADashForNoTags(t *testing.T) {
 func TestWriteSourceRowsUsesTheSingularForOneSource(t *testing.T) {
 	t.Parallel()
 	var b strings.Builder
-	writeSourceRows(&b, []domain.SourceSummary{{ID: "outline", Kind: "outline", Tags: nil}}, "")
+	writeSourceRows(&b, []contract.SourceSummary{{ID: "outline", Kind: "outline", Tags: nil}}, "")
 
 	if !strings.HasPrefix(b.String(), "1 source\n") {
 		t.Fatalf("rows = %q, want the singular count", b.String())

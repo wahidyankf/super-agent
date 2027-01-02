@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
@@ -24,7 +24,7 @@ type sourcesCase struct {
 	asked []string
 
 	// The call as prepared.
-	operation domain.OperationID
+	operation contract.OperationID
 	source    *string
 	arguments map[string]any
 
@@ -33,22 +33,22 @@ type sourcesCase struct {
 	fetches int
 
 	// What the When got back.
-	reply    domain.Record
+	reply    contract.Record
 	location string
-	listed   []domain.SourceSummary
+	listed   []contract.SourceSummary
 }
 
 // outlineService makes the service over the catalog of the sources given, whose outline gateway is gateway for every
 // source.
-func (w *world) outlineService(gateway ports.SourceGateway, list ...domain.Source) error {
-	catalog, err := domain.NewCatalog(list)
+func (w *world) outlineService(gateway ports.SourceGateway, list ...contract.Source) error {
+	catalog, err := contract.NewCatalog(list)
 	if err != nil {
 		return fmt.Errorf("NewCatalog: %w", err)
 	}
 	w.sources.service = sources.Service{
 		Catalog: catalog,
-		Gateways: registry.New(map[domain.SourceKind]registry.Builder{
-			domain.KindOutline: builderFor(gateway),
+		Gateways: registry.New(map[contract.SourceKind]registry.Builder{
+			contract.KindOutline: builderFor(gateway),
 		}),
 	}
 	return nil
@@ -67,8 +67,8 @@ func (w *world) serveOne(id string, gateway ports.SourceGateway) error {
 }
 
 // outlineSources returns one outline source for each ID.
-func outlineSources(ids ...string) ([]domain.Source, error) {
-	list := make([]domain.Source, 0, len(ids))
+func outlineSources(ids ...string) ([]contract.Source, error) {
+	list := make([]contract.Source, 0, len(ids))
 	for _, id := range ids {
 		source, err := outlineSource(id)
 		if err != nil {
@@ -90,7 +90,7 @@ func createArgs() map[string]any {
 
 // prepareRead keeps the arguments of a read of the document.
 func (w *world) prepareRead(document string) {
-	w.sources.operation = domain.OpDocumentsGet
+	w.sources.operation = contract.OpDocumentsGet
 	w.sources.arguments = map[string]any{"documentId": document}
 }
 
@@ -124,14 +124,14 @@ func (w *world) registerReadGivens(bind *bddsuite.Binder) {
 		func(sourceID string) error {
 			w.prepareRead("doc-1")
 			gateway := w.counting(sourceID)
-			gateway.read = func(domain.OperationID, domain.Args) (domain.Record, error) {
-				return domain.NewRecord(domain.Field{Name: "unrelated", Value: "x"}), nil
+			gateway.read = func(contract.OperationID, contract.Args) (contract.Record, error) {
+				return contract.NewRecord(contract.Field{Name: "unrelated", Value: "x"}), nil
 			}
 			return w.serveOne(sourceID, gateway)
 		})
 	bind.Given(`^a composed catalog with one row for the kind kiwi and the source "([^"]*)"$`, w.composedCatalog)
 	bind.Given(`^the operation "([^"]*)" and the source "([^"]*)"$`, func(operation, id string) error {
-		w.sources.operation = domain.OperationID(operation)
+		w.sources.operation = contract.OperationID(operation)
 		w.sources.source = new(id)
 		return w.serveOne(id, w.counting(id))
 	})
@@ -166,19 +166,19 @@ func (w *world) registerWriteGivens(bind *bddsuite.Binder) {
 	})
 	bind.Given(`^the write of "outline documents create" with the title "([^"]*)", the collection "([^"]*)", `+
 		`and the text "([^"]*)" and no source$`, func(title, collection, text string) error {
-		w.sources.operation = domain.OpDocumentsCreate
+		w.sources.operation = contract.OpDocumentsCreate
 		w.sources.arguments = map[string]any{"title": title, "collectionId": collection, "text": text}
 		return w.serveOne("docs", w.counting("docs"))
 	})
 	bind.Given(`^the outline source "([^"]*)" whose reply to the write does not have the shape of its operation$`,
 		func(id string) error {
-			return w.writerAnswers(id, func(domain.OperationID, domain.Args) (domain.Record, error) {
-				return domain.NewRecord(domain.Field{Name: "unrelated", Value: "x"}), nil
+			return w.writerAnswers(id, func(contract.OperationID, contract.Args) (contract.Record, error) {
+				return contract.NewRecord(contract.Field{Name: "unrelated", Value: "x"}), nil
 			})
 		})
 	bind.Given(`^the outline source "([^"]*)" whose writer answers the write with the document "([^"]*)"$`,
 		func(id, document string) error {
-			return w.writerAnswers(id, func(op domain.OperationID, _ domain.Args) (domain.Record, error) {
+			return w.writerAnswers(id, func(op contract.OperationID, _ contract.Args) (contract.Record, error) {
 				return objectReply(op, document)
 			})
 		})
@@ -187,27 +187,27 @@ func (w *world) registerWriteGivens(bind *bddsuite.Binder) {
 func (w *world) registerExportGivens(bind *bddsuite.Binder) {
 	bind.Given(`^the outline source "([^"]*)" with the document "([^"]*)" titled "([^"]*)" and the body "([^"]*)"$`,
 		func(id, document, title, body string) error {
-			return w.exports(id, func(asked domain.DocumentID) (domain.SourceDocument, error) {
+			return w.exports(id, func(asked contract.DocumentID) (contract.SourceDocument, error) {
 				if asked.String() != document {
-					return domain.SourceDocument{}, domain.ErrNotFound
+					return contract.SourceDocument{}, contract.ErrNotFound
 				}
-				return domain.SourceDocument{ID: document, Title: title, Markdown: body, URL: "", CollectionID: ""}, nil
+				return contract.SourceDocument{ID: document, Title: title, Markdown: body, URL: "", CollectionID: ""}, nil
 			})
 		})
 	bind.Given(`^the outline source "([^"]*)"$`, func(id string) error {
 		// The export of this source is refused before any fetch, so the fetch function answers nothing useful.
-		return w.exports(id, func(asked domain.DocumentID) (domain.SourceDocument, error) {
-			return domain.SourceDocument{ID: asked.String(), Title: "", Markdown: "", URL: "", CollectionID: ""}, nil
+		return w.exports(id, func(asked contract.DocumentID) (contract.SourceDocument, error) {
+			return contract.SourceDocument{ID: asked.String(), Title: "", Markdown: "", URL: "", CollectionID: ""}, nil
 		})
 	})
 	bind.Given(`^the outline source "([^"]*)" whose fetch of the document "([^"]*)" fails with "not found"$`,
 		func(id, document string) error {
 			w.sources.fetches = 1
-			return w.exports(id, func(asked domain.DocumentID) (domain.SourceDocument, error) {
+			return w.exports(id, func(asked contract.DocumentID) (contract.SourceDocument, error) {
 				if asked.String() != document {
-					return domain.SourceDocument{}, fmt.Errorf("the fetch asked for %s, want %s", asked, document)
+					return contract.SourceDocument{}, fmt.Errorf("the fetch asked for %s, want %s", asked, document)
 				}
-				return domain.SourceDocument{}, domain.ErrNotFound
+				return contract.SourceDocument{}, contract.ErrNotFound
 			})
 		})
 	bind.Given(`^the outline source "([^"]*)" with the document "([^"]*)" and a sink that cannot write$`, w.cannotWrite)
@@ -243,11 +243,11 @@ func (w *world) registerSourceWhens(bind *bddsuite.Binder) {
 		w.write(ctx)
 	})
 	bind.When(`^the caller exports the document "([^"]*)"$`, func(ctx context.Context, document string) {
-		w.sources.location, w.err = sources.ExportDocument(ctx, w.sources.service, w.sources.sink, domain.KindOutline,
+		w.sources.location, w.err = sources.ExportDocument(ctx, w.sources.service, w.sources.sink, contract.KindOutline,
 			nil, document)
 	})
 	bind.When(`^the caller lists the sources with no filter$`, func() {
-		w.sources.listed = sources.ListSources(w.sources.service.Catalog, domain.SourceFilter{})
+		w.sources.listed = sources.ListSources(w.sources.service.Catalog, contract.SourceFilter{})
 	})
 	bind.When(`^the caller lists the sources with the kind "([^"]*)" and the tags "([^"]*)"$`, w.listFiltered)
 }
@@ -307,7 +307,7 @@ func (w *world) registerListThens(bind *bddsuite.Binder) {
 	bind.Then(`^the list holds "([^"]*)" with the kind "([^"]*)" and the tag "([^"]*)", and "([^"]*)" with the `+
 		`kind "([^"]*)" and the tag "([^"]*)", and no endpoint or credential name$`,
 		func(first, firstKind, firstTag, second, secondKind, secondTag string) error {
-			want := []domain.SourceSummary{
+			want := []contract.SourceSummary{
 				{ID: first, Kind: firstKind, Tags: []string{firstTag}},
 				{ID: second, Kind: secondKind, Tags: []string{secondTag}},
 			}
@@ -326,7 +326,7 @@ func (w *world) registerListThens(bind *bddsuite.Binder) {
 }
 
 func (w *world) readWith(arguments map[string]any) error {
-	w.sources.operation = domain.OpDocumentsGet
+	w.sources.operation = contract.OpDocumentsGet
 	w.sources.arguments = arguments
 	return w.serveOne("docs", w.counting("docs"))
 }
@@ -338,17 +338,17 @@ func (w *world) twoSourcesOneNamed(first, second, document, named string) error 
 	if err != nil {
 		return err
 	}
-	catalog, err := domain.NewCatalog(list)
+	catalog, err := contract.NewCatalog(list)
 	if err != nil {
 		return fmt.Errorf("NewCatalog: %w", err)
 	}
 	w.sources.service = sources.Service{
 		Catalog: catalog,
-		Gateways: registry.New(map[domain.SourceKind]registry.Builder{
-			domain.KindOutline: func(source domain.Source) (ports.SourceGateway, error) {
+		Gateways: registry.New(map[contract.SourceKind]registry.Builder{
+			contract.KindOutline: func(source contract.Source) (ports.SourceGateway, error) {
 				gateway := w.counting(source.ID().String())
 				if gateway.id == named {
-					gateway.read = func(op domain.OperationID, _ domain.Args) (domain.Record, error) {
+					gateway.read = func(op contract.OperationID, _ contract.Args) (contract.Record, error) {
 						return objectReply(op, document)
 					}
 				}
@@ -362,9 +362,9 @@ func (w *world) twoSourcesOneNamed(first, second, document, named string) error 
 // listCollectionsOver prepares the read of the collection list over the outline sources that ids names, which commas
 // separate. The word none leaves a catalog with no outline source.
 func (w *world) listCollectionsOver(ids string) error {
-	w.sources.operation = domain.OpCollectionsList
+	w.sources.operation = contract.OpCollectionsList
 	gateway := w.counting("docs")
-	gateway.read = func(op domain.OperationID, _ domain.Args) (domain.Record, error) { return listReply(op, 1) }
+	gateway.read = func(op contract.OperationID, _ contract.Args) (contract.Record, error) { return listReply(op, 1) }
 	if ids == "none" {
 		other, err := kiwiSource("tests")
 		if err != nil {
@@ -380,10 +380,10 @@ func (w *world) listCollectionsOver(ids string) error {
 }
 
 func (w *world) composedCatalog(sourceID string) error {
-	composed, err := operations.NewCatalog(domain.BuiltinKinds(), []operations.Row{{
-		ID:     domain.OpKiwiProductsList,
+	composed, err := operations.NewCatalog(contract.BuiltinKinds(), []operations.Row{{
+		ID:     contract.OpKiwiProductsList,
 		CLI:    "kiwi products list",
-		Effect: domain.EffectRead,
+		Effect: contract.EffectRead,
 		Fields: []string{"id"},
 	}})
 	if err != nil {
@@ -393,27 +393,27 @@ func (w *world) composedCatalog(sourceID string) error {
 	if err != nil {
 		return err
 	}
-	catalog, err := domain.NewCatalog([]domain.Source{source})
+	catalog, err := contract.NewCatalog([]contract.Source{source})
 	if err != nil {
 		return fmt.Errorf("NewCatalog: %w", err)
 	}
 	reader := w.counting(sourceID)
-	reader.read = func(domain.OperationID, domain.Args) (domain.Record, error) {
-		return domain.NewRecord(domain.Field{Name: "id", Value: "1"}), nil
+	reader.read = func(contract.OperationID, contract.Args) (contract.Record, error) {
+		return contract.NewRecord(contract.Field{Name: "id", Value: "1"}), nil
 	}
-	w.sources.operation = domain.OpKiwiProductsList
+	w.sources.operation = contract.OpKiwiProductsList
 	w.sources.service = sources.Service{
 		Catalog: catalog,
-		Gateways: registry.New(map[domain.SourceKind]registry.Builder{
-			domain.KindKiwi: builderFor(reader),
+		Gateways: registry.New(map[contract.SourceKind]registry.Builder{
+			contract.KindKiwi: builderFor(reader),
 		}),
 		Operations: &composed,
 	}
 	return nil
 }
 
-func (w *world) writerAnswers(id string, write func(domain.OperationID, domain.Args) (domain.Record, error)) error {
-	w.sources.operation = domain.OpDocumentsCreate
+func (w *world) writerAnswers(id string, write func(contract.OperationID, contract.Args) (contract.Record, error)) error {
+	w.sources.operation = contract.OpDocumentsCreate
 	w.sources.arguments = createArgs()
 	gateway := w.counting(id)
 	gateway.write = write
@@ -421,7 +421,7 @@ func (w *world) writerAnswers(id string, write func(domain.OperationID, domain.A
 }
 
 // exports prepares the export of a document of the source, into a sink that keeps what it is given.
-func (w *world) exports(id string, fetch func(domain.DocumentID) (domain.SourceDocument, error)) error {
+func (w *world) exports(id string, fetch func(contract.DocumentID) (contract.SourceDocument, error)) error {
 	w.sources.sink = &sinkRecorder{}
 	gateway := w.counting(id)
 	gateway.fetch = fetch
@@ -429,11 +429,11 @@ func (w *world) exports(id string, fetch func(domain.DocumentID) (domain.SourceD
 }
 
 func (w *world) cannotWrite(id, document string) error {
-	if err := w.exports(id, func(asked domain.DocumentID) (domain.SourceDocument, error) {
+	if err := w.exports(id, func(asked contract.DocumentID) (contract.SourceDocument, error) {
 		if asked.String() != document {
-			return domain.SourceDocument{}, domain.ErrNotFound
+			return contract.SourceDocument{}, contract.ErrNotFound
 		}
-		return domain.SourceDocument{ID: document, Title: "", Markdown: "# Notes", URL: "", CollectionID: ""}, nil
+		return contract.SourceDocument{ID: document, Title: "", Markdown: "# Notes", URL: "", CollectionID: ""}, nil
 	}); err != nil {
 		return err
 	}
@@ -444,7 +444,7 @@ func (w *world) cannotWrite(id, document string) error {
 
 // exportWriteFailure reports whether err is the export write error, whose text starts with message.
 func exportWriteFailure(err error, message string) error {
-	if !errors.Is(err, domain.ErrExportWriteFailed) {
+	if !errors.Is(err, contract.ErrExportWriteFailed) {
 		return fmt.Errorf("error = %w, want the export write error", err)
 	}
 	if !strings.HasPrefix(err.Error(), message) {
@@ -480,7 +480,7 @@ func (w *world) write(ctx context.Context) {
 }
 
 func (w *world) listFiltered(kind, tags string) error {
-	filter, err := domain.NewSourceFilter(new(kind), strings.Split(tags, ", ")...)
+	filter, err := contract.NewSourceFilter(new(kind), strings.Split(tags, ", ")...)
 	if err != nil {
 		return fmt.Errorf("NewSourceFilter: %w", err)
 	}
@@ -517,8 +517,8 @@ func (w *world) replyIs(id string) error {
 }
 
 // listHolds reports whether the list holds exactly the summaries of want, and no address or credential variable.
-func (w *world) listHolds(want []domain.SourceSummary) error {
-	same := func(a, b domain.SourceSummary) bool {
+func (w *world) listHolds(want []contract.SourceSummary) error {
+	same := func(a, b contract.SourceSummary) bool {
 		return a.ID == b.ID && a.Kind == b.Kind && slices.Equal(a.Tags, b.Tags)
 	}
 	if !slices.EqualFunc(w.sources.listed, want, same) {

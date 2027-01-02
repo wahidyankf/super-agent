@@ -3,7 +3,7 @@ package sources
 import (
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -13,16 +13,16 @@ import (
 func TestWithPageNamesTheNextPageOfAPagedListOnly(t *testing.T) {
 	t.Parallel()
 
-	documents, found := operations.Lookup(domain.OpDocumentsList)
+	documents, found := operations.Lookup(contract.OpDocumentsList)
 	if !found {
 		t.Fatal("no documents.list row")
 	}
-	collections, found := operations.Lookup(domain.OpCollectionsList)
+	collections, found := operations.Lookup(contract.OpCollectionsList)
 	if !found {
 		t.Fatal("no collections.list row")
 	}
-	page := domain.NewList([]domain.Record{domain.NewRecord(domain.Field{Name: "id", Value: "a"})})
-	args := domain.NewArgs(map[string]any{"offset": 20, "limit": 1})
+	page := contract.NewList([]contract.Record{contract.NewRecord(contract.Field{Name: "id", Value: "a"})})
+	args := contract.NewArgs(map[string]any{"offset": 20, "limit": 1})
 
 	got := withPage(documents, args, page)
 	p, found := got.Page()
@@ -33,7 +33,7 @@ func TestWithPageNamesTheNextPageOfAPagedListOnly(t *testing.T) {
 	if _, ok := withPage(collections, args, page).Page(); ok {
 		t.Fatal("a list with no offset and limit parameter got a page")
 	}
-	object := domain.NewRecord(domain.Field{Name: "id", Value: "a"})
+	object := contract.NewRecord(contract.Field{Name: "id", Value: "a"})
 	if _, ok := withPage(documents, args, object).Page(); ok {
 		t.Fatal("a reply that is not a list got a page")
 	}

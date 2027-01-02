@@ -7,30 +7,30 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // countingGateway is an in-memory ports.SourceGateway that counts every upstream call.
 // The counter is atomic, so it stays correct when a served request runs on another goroutine.
 type countingGateway struct {
-	collections []domain.Collection
-	tree        []domain.TreeNode
-	doc         domain.SourceDocument
+	collections []contract.Collection
+	tree        []contract.TreeNode
+	doc         contract.SourceDocument
 	err         error
 	calls       atomic.Int32
 }
 
-func (g *countingGateway) ListCollections(context.Context) ([]domain.Collection, error) {
+func (g *countingGateway) ListCollections(context.Context) ([]contract.Collection, error) {
 	g.calls.Add(1)
 	return g.collections, g.err
 }
 
-func (g *countingGateway) CollectionTree(context.Context, domain.CollectionID) ([]domain.TreeNode, error) {
+func (g *countingGateway) CollectionTree(context.Context, contract.CollectionID) ([]contract.TreeNode, error) {
 	g.calls.Add(1)
 	return g.tree, g.err
 }
 
-func (g *countingGateway) Document(context.Context, domain.DocumentID) (domain.SourceDocument, error) {
+func (g *countingGateway) Document(context.Context, contract.DocumentID) (contract.SourceDocument, error) {
 	g.calls.Add(1)
 	return g.doc, g.err
 }

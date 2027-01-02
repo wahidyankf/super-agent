@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/sourcecontract"
@@ -41,22 +41,22 @@ type countingGateway struct {
 	calls int
 }
 
-func (g *countingGateway) ListCollections(ctx context.Context) ([]domain.Collection, error) {
+func (g *countingGateway) ListCollections(ctx context.Context) ([]contract.Collection, error) {
 	g.calls++
 	return g.inner.ListCollections(ctx)
 }
 
-func (g *countingGateway) CollectionTree(ctx context.Context, id domain.CollectionID) ([]domain.TreeNode, error) {
+func (g *countingGateway) CollectionTree(ctx context.Context, id contract.CollectionID) ([]contract.TreeNode, error) {
 	g.calls++
 	return g.inner.CollectionTree(ctx, id)
 }
 
-func (g *countingGateway) Document(ctx context.Context, id domain.DocumentID) (domain.SourceDocument, error) {
+func (g *countingGateway) Document(ctx context.Context, id contract.DocumentID) (contract.SourceDocument, error) {
 	g.calls++
 	return g.inner.Document(ctx, id)
 }
 
-func (g *countingGateway) Read(ctx context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
+func (g *countingGateway) Read(ctx context.Context, op contract.OperationID, args contract.Args) (contract.Record, error) {
 	g.calls++
 	return g.inner.Read(ctx, op, args)
 }
@@ -66,20 +66,20 @@ type failingGateway struct {
 	err error
 }
 
-func (g failingGateway) ListCollections(context.Context) ([]domain.Collection, error) {
+func (g failingGateway) ListCollections(context.Context) ([]contract.Collection, error) {
 	return nil, g.err
 }
 
-func (g failingGateway) CollectionTree(context.Context, domain.CollectionID) ([]domain.TreeNode, error) {
+func (g failingGateway) CollectionTree(context.Context, contract.CollectionID) ([]contract.TreeNode, error) {
 	return nil, g.err
 }
 
-func (g failingGateway) Document(context.Context, domain.DocumentID) (domain.SourceDocument, error) {
-	return domain.SourceDocument{}, g.err
+func (g failingGateway) Document(context.Context, contract.DocumentID) (contract.SourceDocument, error) {
+	return contract.SourceDocument{}, g.err
 }
 
-func (g failingGateway) Read(context.Context, domain.OperationID, domain.Args) (domain.Record, error) {
-	return domain.Record{}, g.err
+func (g failingGateway) Read(context.Context, contract.OperationID, contract.Args) (contract.Record, error) {
+	return contract.Record{}, g.err
 }
 
 // outlineSetup is the wiring a test gives the CLI in place of the composition root's.

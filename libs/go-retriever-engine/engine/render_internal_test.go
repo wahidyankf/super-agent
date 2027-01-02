@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
@@ -21,11 +21,11 @@ func TestS7_APathSlotFillsOneWholeSegment(t *testing.T) {
 	if _, err := renderPath("/docs/x{id}", map[string]any{"id": "doc-1"}); err == nil {
 		t.Fatal("a slot that is part of a segment was rendered")
 	}
-	if _, err := renderPath("/docs/{id}", map[string]any{}); !errors.Is(err, domain.ErrMissingArgument) {
+	if _, err := renderPath("/docs/{id}", map[string]any{}); !errors.Is(err, contract.ErrMissingArgument) {
 		t.Fatalf("a missing slot value = %v, want ErrMissingArgument", err)
 	}
 	for _, bad := range []string{"", ".", "..", "a/b", "a\\b", "a%2Fb", "a%", "doc\n1", "doc\x00"} {
-		if _, err := renderPath("/docs/{id}", map[string]any{"id": bad}); !errors.Is(err, domain.ErrInvalidID) {
+		if _, err := renderPath("/docs/{id}", map[string]any{"id": bad}); !errors.Is(err, contract.ErrInvalidID) {
 			t.Fatalf("renderPath with %q = %v, want ErrInvalidID", bad, err)
 		}
 	}
@@ -95,7 +95,7 @@ func TestRenderRequestPutsQueryValuesInTheQueryAndPagingOverrides(t *testing.T) 
 		Path:   "/docs",
 		Params: []spec.Param{{Name: "limit", Type: "Limit", In: "query"}, {Name: "q", Type: "Text", In: "query"}},
 	}
-	args := domain.NewArgs(map[string]any{"limit": 20, "q": "a&b"})
+	args := contract.NewArgs(map[string]any{"limit": 20, "q": "a&b"})
 	req, err := renderRequest("/v1", operation, args, url.Values{"cursor": {"c2"}, "limit": {"5"}})
 	if err != nil {
 		t.Fatalf("renderRequest: %v", err)

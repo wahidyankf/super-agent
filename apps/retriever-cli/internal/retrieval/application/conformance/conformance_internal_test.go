@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
@@ -663,7 +663,7 @@ func TestEqualValueRefusesValuesThatDoNotEncode(t *testing.T) {
 // without the field produces nothing.
 func TestLookupRecordReportsAMissingField(t *testing.T) {
 	t.Parallel()
-	if _, ok := lookupRecord(domain.NewRecord(), "id"); ok {
+	if _, ok := lookupRecord(contract.NewRecord(), "id"); ok {
 		t.Fatal("lookupRecord() of a missing field reports a value")
 	}
 }
@@ -755,7 +755,7 @@ func TestTestEngineRefusesABadCredential(t *testing.T) {
 // the set never registered panics instead of building half a source.
 func TestMustKindPanicsOnAnUnregisteredKind(t *testing.T) {
 	t.Parallel()
-	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false})
+	kinds, err := contract.NewKindSet(contract.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -779,8 +779,8 @@ func mustStub(t *testing.T, model *spec.Spec) *replay.Stub {
 // nested record maps by content at any depth.
 func TestRecordMapDescendsIntoNestedRecords(t *testing.T) {
 	t.Parallel()
-	inner := domain.NewRecord(domain.Field{Name: "id", Value: "u1"})
-	rec := domain.NewRecord(domain.Field{Name: "user", Value: inner})
+	inner := contract.NewRecord(contract.Field{Name: "id", Value: "u1"})
+	rec := contract.NewRecord(contract.Field{Name: "user", Value: inner})
 	got := recordMap(rec)
 	user, ok := got["user"].(map[string]any)
 	if !ok || user["id"] != "u1" {

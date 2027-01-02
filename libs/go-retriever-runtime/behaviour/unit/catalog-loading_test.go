@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing/fstest"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/catalog"
@@ -32,7 +32,7 @@ type catalogCase struct {
 	// The loader as prepared. Without a file in folder, the catalog file is absent.
 	path    string
 	folder  fstest.MapFS
-	kinds   domain.KindSet
+	kinds   contract.KindSet
 	digests map[string]string
 
 	// What the Given put in the file: a value that no error may hold, and the plugin path of a source.
@@ -41,13 +41,13 @@ type catalogCase struct {
 
 	// What the When got back.
 	loader *catalog.Loader
-	loaded domain.Catalog
+	loaded contract.Catalog
 	pinned map[string]bool
 }
 
 // newCatalogCase returns the absent catalog file /work/sources.yml with the built-in kinds.
 func newCatalogCase() catalogCase {
-	return catalogCase{path: "/work/sources.yml", folder: fstest.MapFS{}, kinds: domain.BuiltinKinds()}
+	return catalogCase{path: "/work/sources.yml", folder: fstest.MapFS{}, kinds: contract.BuiltinKinds()}
 }
 
 // write puts content in the catalog file.
@@ -68,12 +68,12 @@ func padToSize(yaml string, size int) string {
 }
 
 // specKind returns the built-in kinds plus one spec kind, which a loaded spec file registers.
-func specKind(name string) (domain.KindSet, error) {
-	return domain.NewKindSet(
-		domain.KindDefinition{Name: "outline", Display: "Outline", UsesIdentity: false},
-		domain.KindDefinition{Name: "kiwi", Display: "Kiwi", UsesIdentity: false},
-		domain.KindDefinition{Name: "jira", Display: "Jira", UsesIdentity: true},
-		domain.KindDefinition{Name: name, Display: "", UsesIdentity: false},
+func specKind(name string) (contract.KindSet, error) {
+	return contract.NewKindSet(
+		contract.KindDefinition{Name: "outline", Display: "Outline", UsesIdentity: false},
+		contract.KindDefinition{Name: "kiwi", Display: "Kiwi", UsesIdentity: false},
+		contract.KindDefinition{Name: "jira", Display: "Jira", UsesIdentity: true},
+		contract.KindDefinition{Name: name, Display: "", UsesIdentity: false},
 	)
 }
 
@@ -330,9 +330,9 @@ sources:
 }
 
 func (w *world) sourceOfAnUnregisteredKind(kind string) error {
-	kinds, err := domain.NewKindSet(
-		domain.KindDefinition{Name: "outline", Display: "Outline", UsesIdentity: false},
-		domain.KindDefinition{Name: "kiwi", Display: "Kiwi", UsesIdentity: false},
+	kinds, err := contract.NewKindSet(
+		contract.KindDefinition{Name: "outline", Display: "Outline", UsesIdentity: false},
+		contract.KindDefinition{Name: "kiwi", Display: "Kiwi", UsesIdentity: false},
 	)
 	if err != nil {
 		return fmt.Errorf("make the kind set: %w", err)
@@ -389,7 +389,7 @@ func (w *world) refusesTheLoader(message string) error {
 }
 
 func (w *world) refusesTheUnknownKind() error {
-	if _, ok := errors.AsType[domain.UnknownKindError](w.err); !ok {
+	if _, ok := errors.AsType[contract.UnknownKindError](w.err); !ok {
 		return fmt.Errorf("error = %w, want the unknown source kind error", w.err)
 	}
 	return w.noCatalog()

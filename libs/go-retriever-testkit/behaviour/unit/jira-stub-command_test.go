@@ -14,8 +14,8 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
+	jiracmd "github.com/wahidyankf/super-agent/libs/go-retriever-testkit/internal/stubcmd/jira"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/jirastub"
-	jiracmd "github.com/wahidyankf/super-agent/libs/go-retriever-testkit/stubcmd/jira"
 )
 
 // jcmdRecord is an in-memory record file. Its Close is recorded, so a test sees that the run closed it.

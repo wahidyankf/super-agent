@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // The hosts, the credential names, and the plugin pin that the scenarios use.
@@ -20,7 +20,7 @@ const (
 
 // sourceSpec is the text that one valid source of a scenario is built from.
 type sourceSpec struct {
-	kind       domain.SourceKind
+	kind       contract.SourceKind
 	id         string
 	host       string
 	credential string
@@ -29,39 +29,39 @@ type sourceSpec struct {
 
 // outlineSpec returns the text of an outline source with the given ID, on the Outline host with its credential name.
 func outlineSpec(id string, tags ...string) sourceSpec {
-	return sourceSpec{kind: domain.KindOutline, id: id, host: outlineHost, credential: outlineKey, tags: tags}
+	return sourceSpec{kind: contract.KindOutline, id: id, host: outlineHost, credential: outlineKey, tags: tags}
 }
 
 // kiwiSpec returns the text of a Kiwi source with the given ID, on the Kiwi host with its credential name.
 func kiwiSpec(id string, tags ...string) sourceSpec {
-	return sourceSpec{kind: domain.KindKiwi, id: id, host: kiwiHost, credential: kiwiKey, tags: tags}
+	return sourceSpec{kind: contract.KindKiwi, id: id, host: kiwiHost, credential: kiwiKey, tags: tags}
 }
 
 // source returns the source of the text, and fails when a value of it is refused.
-func (s sourceSpec) source() (domain.Source, error) {
-	var none domain.Source
-	sourceID, err := domain.NewSourceID(s.id)
+func (s sourceSpec) source() (contract.Source, error) {
+	var none contract.Source
+	sourceID, err := contract.NewSourceID(s.id)
 	if err != nil {
 		return none, fmt.Errorf("source ID %q: %w", s.id, err)
 	}
-	tags, err := domain.NewTagSet(s.tags...)
+	tags, err := contract.NewTagSet(s.tags...)
 	if err != nil {
 		return none, fmt.Errorf("tags %v: %w", s.tags, err)
 	}
-	endpoint, err := domain.NewEndpoint("https://" + s.host)
+	endpoint, err := contract.NewEndpoint("https://" + s.host)
 	if err != nil {
 		return none, fmt.Errorf("endpoint %q: %w", s.host, err)
 	}
-	credential, err := domain.NewCredentialRef(s.credential)
+	credential, err := contract.NewCredentialRef(s.credential)
 	if err != nil {
 		return none, fmt.Errorf("credential %q: %w", s.credential, err)
 	}
-	return domain.NewSource(sourceID, s.kind, tags, endpoint, credential), nil
+	return contract.NewSource(sourceID, s.kind, tags, endpoint, credential), nil
 }
 
 // sourcesOf returns the sources of the texts, in the order given.
-func sourcesOf(specs ...sourceSpec) ([]domain.Source, error) {
-	sources := make([]domain.Source, 0, len(specs))
+func sourcesOf(specs ...sourceSpec) ([]contract.Source, error) {
+	sources := make([]contract.Source, 0, len(specs))
 	for _, spec := range specs {
 		source, err := spec.source()
 		if err != nil {
@@ -73,8 +73,8 @@ func sourcesOf(specs ...sourceSpec) ([]domain.Source, error) {
 }
 
 // withIdentity returns source with the identity variable name raw.
-func withIdentity(source domain.Source, raw string) (domain.Source, error) {
-	identity, err := domain.NewIdentityRef(raw)
+func withIdentity(source contract.Source, raw string) (contract.Source, error) {
+	identity, err := contract.NewIdentityRef(raw)
 	if err != nil {
 		return source, fmt.Errorf("identity %q: %w", raw, err)
 	}
@@ -82,7 +82,7 @@ func withIdentity(source domain.Source, raw string) (domain.Source, error) {
 }
 
 // idsOf returns the source IDs of the sources, in the order given.
-func idsOf(sources []domain.Source) []string {
+func idsOf(sources []contract.Source) []string {
 	ids := make([]string, 0, len(sources))
 	for _, src := range sources {
 		ids = append(ids, src.ID().String())

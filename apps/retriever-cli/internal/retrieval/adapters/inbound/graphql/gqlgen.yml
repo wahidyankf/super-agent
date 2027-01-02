@@ -18,15 +18,15 @@ resolver:
   package: graphql
   filename_template: "{name}.resolvers.go"
 
-# Bind the object types to the core domain types so the resolvers return them without copying.
-# ExportResult is generated, because it has no core type. Source binds to the summary, which has
+# Bind the object types to the contract library's types so the resolvers return them without copying.
+# ExportResult is generated, because it has no contract type. Source binds to the summary, which has
 # no endpoint and no credential name, so the schema cannot expose either.
 models:
   Source:
-    model: github.com/wahidyankf/super-agent/apps/retriever-cli/internal/core/domain.SourceSummary
+    model: github.com/wahidyankf/super-agent/libs/go-retriever-contract.SourceSummary
   Collection:
-    model: github.com/wahidyankf/super-agent/apps/retriever-cli/internal/core/domain.Collection
+    model: github.com/wahidyankf/super-agent/libs/go-retriever-contract.Collection
   TreeNode:
-    model: github.com/wahidyankf/super-agent/apps/retriever-cli/internal/core/domain.TreeNode
+    model: github.com/wahidyankf/super-agent/libs/go-retriever-contract.TreeNode
   Document:
-    model: github.com/wahidyankf/super-agent/apps/retriever-cli/internal/core/domain.SourceDocument
+    model: github.com/wahidyankf/super-agent/libs/go-retriever-contract.SourceDocument

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -108,7 +108,7 @@ func (w *world) theKeyArrivesOverTLS() error {
 }
 
 func (w *world) aReadThatIsRedirected() error {
-	w.wantErr = domain.ErrRedirected
+	w.wantErr = contract.ErrRedirected
 	return w.serveAllowed("20", func(rw http.ResponseWriter, r *http.Request) {
 		http.Redirect(rw, r, "https://"+loopHost+"/v1/elsewhere", http.StatusFound)
 	})
@@ -149,7 +149,7 @@ func (w *world) runsTheWriteWithALoweredLimit(ctx context.Context) error {
 }
 
 func (w *world) theWriteOutcomeIsUnknown() error {
-	return w.failedWith(domain.ErrWriteOutcomeUnknown)
+	return w.failedWith(contract.ErrWriteOutcomeUnknown)
 }
 
 func (w *world) anAcceptedWrite() error {
@@ -180,5 +180,5 @@ func (w *world) anUntrustedWrite() error {
 }
 
 func (w *world) theWriteIsUnreachable() error {
-	return w.failedWith(domain.ErrUnreachable)
+	return w.failedWith(contract.ErrUnreachable)
 }

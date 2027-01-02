@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -13,7 +13,7 @@ import (
 // without, so the line shows it bare. An optional flag stays in [brackets].
 func TestUsageShowsRequiredFlagsWithoutBrackets(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []domain.SourceKind{domain.KindOutline, domain.KindKiwi, domain.KindJira} {
+	for _, kind := range []contract.SourceKind{contract.KindOutline, contract.KindKiwi, contract.KindJira} {
 		for _, row := range operations.RowsOf(kind) {
 			usage := readLeaf(kind, row, row.CLI).usage
 			positional := row.Positional()

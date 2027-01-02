@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // publicText is what a presenter got when it asked for the public text of an error.
@@ -16,14 +16,14 @@ type publicText struct {
 // sentinelOfText returns the library sentinel whose fixed text is text, for the texts the scenarios name.
 func sentinelOfText(text string) (error, error) {
 	sentinels := map[string]error{
-		"not found":   domain.ErrNotFound,
-		"invalid tag": domain.ErrInvalidTag,
-		"the change may or may not have happened; check before you retry":  domain.ErrWriteOutcomeUnknown,
-		"the catalog needs at least one source":                            domain.ErrEmptyCatalog,
-		"invalid credential name":                                          domain.ErrInvalidCredentialRef,
-		"invalid kind name: use a lowercase slug of at most 32 characters": domain.ErrInvalidKindName,
-		"invalid plugin path: use an absolute path":                        domain.ErrInvalidPluginPath,
-		"Outline rejected the API key":                                     domain.ErrKeyRejected,
+		"not found":   contract.ErrNotFound,
+		"invalid tag": contract.ErrInvalidTag,
+		"the change may or may not have happened; check before you retry":  contract.ErrWriteOutcomeUnknown,
+		"the catalog needs at least one source":                            contract.ErrEmptyCatalog,
+		"invalid credential name":                                          contract.ErrInvalidCredentialRef,
+		"invalid kind name: use a lowercase slug of at most 32 characters": contract.ErrInvalidKindName,
+		"invalid plugin path: use an absolute path":                        contract.ErrInvalidPluginPath,
+		"Outline rejected the API key":                                     contract.ErrKeyRejected,
 	}
 	sentinel, ok := sentinels[text]
 	if !ok {
@@ -34,7 +34,7 @@ func sentinelOfText(text string) (error, error) {
 
 // giveFailure keeps a failure of the kind that wraps the library error of the text.
 func (w *world) giveFailure(name, text string) error {
-	kind, err := domain.BuiltinKinds().Kind(name)
+	kind, err := contract.BuiltinKinds().Kind(name)
 	if err != nil {
 		return fmt.Errorf("kind %q: %w", name, err)
 	}
@@ -42,13 +42,13 @@ func (w *world) giveFailure(name, text string) error {
 	if err != nil {
 		return err
 	}
-	w.give("failure", domain.KindError{Kind: kind, Err: sentinel})
+	w.give("failure", contract.KindError{Kind: kind, Err: sentinel})
 	return nil
 }
 
 // askPublicText asks a failure for its public text, as a presenter does.
 func (w *world) askPublicText() error {
-	failure, err := given[domain.KindError](w, "failure")
+	failure, err := given[contract.KindError](w, "failure")
 	if err != nil {
 		return err
 	}
@@ -61,7 +61,7 @@ func (w *world) askPublicText() error {
 func (w *world) registerPublicErrorSteps(steps *binder) {
 	// The presenter shows a public error through a kind error, and the Outline kind shows the text unchanged.
 	steps.Given(`^the error with the text "([^"]*)"$`,
-		func(text string) error { return w.giveFailure(domain.KindOutline.String(), text) })
+		func(text string) error { return w.giveFailure(contract.KindOutline.String(), text) })
 	steps.Given(`^a failure of the kind "([^"]*)" wrapping the public error "([^"]*)"$`, w.giveFailure)
 	steps.Given(`^a failure of the kind "([^"]*)" wrapping the error "([^"]*)"$`, w.giveFailure)
 	steps.When(`^the presenter asks for the public text of the error$`, w.askPublicText)
@@ -92,7 +92,7 @@ func (w *world) registerPublicErrorSteps(steps *binder) {
 // registerUnavailableSteps binds the sentences of a missing Outline operation.
 func (w *world) registerUnavailableSteps(steps *binder) {
 	steps.Given(`^the Outline server does not offer the method "([^"]*)"$`, func(method string) {
-		w.give("error", error(domain.OperationUnavailableError{Method: method}))
+		w.give("error", error(contract.OperationUnavailableError{Method: method}))
 	})
 	steps.When(`^the caller reads the error text$`, func() error {
 		failure, err := given[error](w, "error")
@@ -107,7 +107,7 @@ func (w *world) registerUnavailableSteps(steps *binder) {
 		if err != nil {
 			return err
 		}
-		if !errors.Is(failure, domain.ErrOperationUnavailable) {
+		if !errors.Is(failure, contract.ErrOperationUnavailable) {
 			return fmt.Errorf("error %w does not match the operation unavailable error", failure)
 		}
 		return nil

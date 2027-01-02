@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // storageHost is the host that a test download redirects to. It is a name, so the rule that refuses an IP literal does not
@@ -76,7 +76,7 @@ func TestDownloadRefusesAnotherHostOverPlainHTTPUnlessTheSeamAllowsIt(t *testing
 		storage := &fakeTransport{handle: storageBytes}
 		store := newSeamStore(t, api, &RedirectSeam{Transport: storage})
 		_, err := store.DownloadAttachment(context.Background(), mustAttachmentID(t))
-		if !errors.Is(err, domain.ErrAttachmentURLRefused) || len(storage.seen) != 0 || len(api.seen) != 1 {
+		if !errors.Is(err, contract.ErrAttachmentURLRefused) || len(storage.seen) != 0 || len(api.seen) != 1 {
 			t.Fatalf("error = %v, storage = %d, api = %d; want ErrAttachmentURLRefused and no storage request", err, len(storage.seen), len(api.seen))
 		}
 	})
@@ -124,7 +124,7 @@ func TestDownloadRefusesAnotherHostAddressThatBreaksTheRules(t *testing.T) {
 				}
 				api := &fakeTransport{handle: downloadHandler(location, nil)} //nolint:bodyclose // the store closes the reply it is given
 				_, err := newSeamStore(t, api, seam).DownloadAttachment(context.Background(), mustAttachmentID(t))
-				if !errors.Is(err, domain.ErrAttachmentURLRefused) || len(storage.seen) != 0 || len(api.seen) != 1 {
+				if !errors.Is(err, contract.ErrAttachmentURLRefused) || len(storage.seen) != 0 || len(api.seen) != 1 {
 					t.Fatalf("relaxed %v: error = %v, storage = %d, api = %d; want ErrAttachmentURLRefused and no storage request",
 						relaxed, err, len(storage.seen), len(api.seen))
 				}
@@ -156,7 +156,7 @@ func TestDownloadRefusesAnotherHostThatResolvesToANonPublicAddress(t *testing.T)
 				t.Fatalf("New: %v", err)
 			}
 			_, err = store.DownloadAttachment(context.Background(), mustAttachmentID(t))
-			if !errors.Is(err, domain.ErrAttachmentURLRefused) || dial.addr != "" {
+			if !errors.Is(err, contract.ErrAttachmentURLRefused) || dial.addr != "" {
 				t.Fatalf("error = %v, dialled %q; want ErrAttachmentURLRefused and no dial", err, dial.addr)
 			}
 		})
@@ -176,7 +176,7 @@ func TestDownloadDialsTheCheckedAddressOfAnotherHost(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 	_, err = store.DownloadAttachment(context.Background(), mustAttachmentID(t))
-	if !errors.Is(err, domain.ErrUnreachable) || dial.addr != v4(203, 0, 113, 7).String()+":443" {
+	if !errors.Is(err, contract.ErrUnreachable) || dial.addr != v4(203, 0, 113, 7).String()+":443" {
 		t.Fatalf("error = %v, dialled %q; want ErrUnreachable after one dial to the checked address", err, dial.addr)
 	}
 }
@@ -188,7 +188,7 @@ func TestDownloadRefusesAnotherHostWhenNoNetworkIsConfigured(t *testing.T) {
 
 	api := &fakeTransport{handle: downloadHandler(signedURL("https", storageHost), nil)} //nolint:bodyclose // the store closes the reply it is given
 	_, err := newSeamStore(t, api, nil).DownloadAttachment(context.Background(), mustAttachmentID(t))
-	if !errors.Is(err, domain.ErrUnreachable) || len(api.seen) != 1 {
+	if !errors.Is(err, contract.ErrUnreachable) || len(api.seen) != 1 {
 		t.Fatalf("error = %v, api = %d; want ErrUnreachable after the redirect request", err, len(api.seen))
 	}
 }
@@ -210,12 +210,12 @@ func TestDownloadMapsAFailedStorageReplyToItsOwnCode(t *testing.T) {
 		},
 		"declared over the limit": func(int, *http.Request) (*http.Response, error) {
 			resp := reply(http.StatusOK, nil, "")
-			resp.ContentLength = domain.MaxAttachmentBytes + 1
+			resp.ContentLength = contract.MaxAttachmentBytes + 1
 			return resp, nil
 		},
 		"body over the limit": func(int, *http.Request) (*http.Response, error) {
 			resp := reply(http.StatusOK, nil, "")
-			resp.Body = io.NopCloser(io.LimitReader(zeroReader{}, domain.MaxAttachmentBytes+1))
+			resp.Body = io.NopCloser(io.LimitReader(zeroReader{}, contract.MaxAttachmentBytes+1))
 			return resp, nil
 		},
 	}
@@ -225,7 +225,7 @@ func TestDownloadMapsAFailedStorageReplyToItsOwnCode(t *testing.T) {
 			api := &fakeTransport{handle: downloadHandler(signedURL("https", storageHost), nil)} //nolint:bodyclose // the store closes the reply it is given
 			storage := &fakeTransport{handle: answer}
 			_, err := newSeamStore(t, api, &RedirectSeam{Transport: storage}).DownloadAttachment(context.Background(), mustAttachmentID(t))
-			if !errors.Is(err, domain.ErrAttachmentRedirectFailed) || len(storage.seen) != 1 {
+			if !errors.Is(err, contract.ErrAttachmentRedirectFailed) || len(storage.seen) != 1 {
 				t.Fatalf("error = %v, storage = %d; want ErrAttachmentRedirectFailed after one storage request", err, len(storage.seen))
 			}
 			if strings.Contains(err.Error(), storageSignature) || strings.Contains(err.Error(), storageHost) {
@@ -244,8 +244,8 @@ func TestDownloadMapsAFailedStorageTransportToTheExistingCodes(t *testing.T) {
 		fail error
 		want error
 	}{
-		"timeout":     {fail: context.DeadlineExceeded, want: domain.ErrTimedOut},
-		"unreachable": {fail: errors.New("connection reset"), want: domain.ErrUnreachable},
+		"timeout":     {fail: context.DeadlineExceeded, want: contract.ErrTimedOut},
+		"unreachable": {fail: errors.New("connection reset"), want: contract.ErrUnreachable},
 	}
 	for name, tcase := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -270,7 +270,7 @@ func TestDownloadRefusesAPermanentRedirectToAnotherHost(t *testing.T) {
 	}}
 	storage := &fakeTransport{handle: storageBytes}
 	_, err := newSeamStore(t, api, &RedirectSeam{Transport: storage}).DownloadAttachment(context.Background(), mustAttachmentID(t))
-	if !errors.Is(err, domain.ErrAttachmentRedirectRefused) || len(storage.seen) != 0 {
+	if !errors.Is(err, contract.ErrAttachmentRedirectRefused) || len(storage.seen) != 0 {
 		t.Fatalf("error = %v, storage = %d; want ErrAttachmentRedirectRefused and no storage request", err, len(storage.seen))
 	}
 }
@@ -329,7 +329,7 @@ func TestCheckedDialUsesTheSeamAddressCheck(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 	dial.addr = ""
-	if _, err := plain.checkedDial(context.Background(), "tcp", storageHost+":8443"); !errors.Is(err, domain.ErrAttachmentURLRefused) || dial.addr != "" {
+	if _, err := plain.checkedDial(context.Background(), "tcp", storageHost+":8443"); !errors.Is(err, contract.ErrAttachmentURLRefused) || dial.addr != "" {
 		t.Fatalf("dialled %q with error %v; want ErrAttachmentURLRefused and no dial", dial.addr, err)
 	}
 }

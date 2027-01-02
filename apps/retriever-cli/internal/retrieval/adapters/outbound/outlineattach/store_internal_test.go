@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -98,33 +98,33 @@ type fakeCreds struct {
 	err error
 }
 
-func (c fakeCreds) APIKey(ref domain.CredentialRef) (domain.ApiKey, error) {
+func (c fakeCreds) APIKey(ref contract.CredentialRef) (contract.ApiKey, error) {
 	if c.err != nil {
-		return domain.ApiKey{}, c.err
+		return contract.ApiKey{}, c.err
 	}
-	return domain.NewApiKey(ref.Name(), testKey)
+	return contract.NewApiKey(ref.Name(), testKey)
 }
 
 // testSource returns the outline source of the tests: its endpoint is the test host, and its key is named by a variable.
-func testSource(t *testing.T) domain.Source {
+func testSource(t *testing.T) contract.Source {
 	t.Helper()
-	sourceID, err := domain.NewSourceID("example-outline")
+	sourceID, err := contract.NewSourceID("example-outline")
 	if err != nil {
 		t.Fatalf("NewSourceID: %v", err)
 	}
-	endpoint, err := domain.NewEndpoint("https://" + testHost)
+	endpoint, err := contract.NewEndpoint("https://" + testHost)
 	if err != nil {
 		t.Fatalf("NewEndpoint: %v", err)
 	}
-	ref, err := domain.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
+	ref, err := contract.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
 	if err != nil {
 		t.Fatalf("NewCredentialRef: %v", err)
 	}
-	tags, err := domain.NewTagSet("wiki")
+	tags, err := contract.NewTagSet("wiki")
 	if err != nil {
 		t.Fatalf("NewTagSet: %v", err)
 	}
-	return domain.NewSource(sourceID, domain.KindOutline, tags, endpoint, ref)
+	return contract.NewSource(sourceID, contract.KindOutline, tags, endpoint, ref)
 }
 
 // newStore returns a store of the test source that sends through the fake transport, with no seam.
@@ -191,7 +191,7 @@ func TestDownloadRefusesABadRedirectAddress(t *testing.T) {
 			store := newStore(t, transport, fakeCreds{})
 
 			_, err := store.DownloadAttachment(context.Background(), mustAttachmentID(t))
-			if !errors.Is(err, domain.ErrAttachmentURLRefused) {
+			if !errors.Is(err, contract.ErrAttachmentURLRefused) {
 				t.Fatalf("error = %v; want ErrAttachmentURLRefused", err)
 			}
 			if len(transport.seen) != 1 {
@@ -211,8 +211,8 @@ func TestDownloadRefusesAReplyThatIsNotARedirect(t *testing.T) {
 		first *http.Response
 		want  error
 	}{
-		{"success without redirect", reply(http.StatusOK, nil, "bytes"), domain.ErrUnexpectedResponse}, //nolint:bodyclose // the store closes the reply it is given
-		{"redirect without address", reply(http.StatusFound, nil, ""), domain.ErrUnexpectedResponse},   //nolint:bodyclose // the store closes the reply it is given
+		{"success without redirect", reply(http.StatusOK, nil, "bytes"), contract.ErrUnexpectedResponse}, //nolint:bodyclose // the store closes the reply it is given
+		{"redirect without address", reply(http.StatusFound, nil, ""), contract.ErrUnexpectedResponse},   //nolint:bodyclose // the store closes the reply it is given
 	}
 	for _, tcase := range cases {
 		t.Run(tcase.name, func(t *testing.T) {
@@ -234,7 +234,7 @@ func TestDownloadRefusesARedirectOnTheSecondHop(t *testing.T) {
 
 	rt := &fakeTransport{handle: downloadHandler("https://"+testHost+"/files/x", reply(http.StatusFound, map[string]string{"Location": "https://" + testHost + "/y"}, ""))} //nolint:bodyclose // the store closes the reply it is given
 	_, err := newStore(t, rt, fakeCreds{}).DownloadAttachment(context.Background(), mustAttachmentID(t))
-	if !errors.Is(err, domain.ErrAttachmentRedirectRefused) {
+	if !errors.Is(err, contract.ErrAttachmentRedirectRefused) {
 		t.Fatalf("error = %v; want ErrAttachmentRedirectRefused", err)
 	}
 }
@@ -244,12 +244,12 @@ func TestDownloadMapsTheStatusesOfTheRedirectRequest(t *testing.T) {
 	t.Parallel()
 
 	cases := map[int]error{
-		http.StatusBadRequest:          domain.ErrBadRequest,
-		http.StatusUnauthorized:        domain.ErrKeyRejected,
-		http.StatusForbidden:           domain.ErrAccessDenied,
-		http.StatusNotFound:            domain.ErrNotFound,
-		http.StatusTooManyRequests:     domain.ErrSourceRateLimited,
-		http.StatusInternalServerError: domain.ErrUpstreamFailure,
+		http.StatusBadRequest:          contract.ErrBadRequest,
+		http.StatusUnauthorized:        contract.ErrKeyRejected,
+		http.StatusForbidden:           contract.ErrAccessDenied,
+		http.StatusNotFound:            contract.ErrNotFound,
+		http.StatusTooManyRequests:     contract.ErrSourceRateLimited,
+		http.StatusInternalServerError: contract.ErrUpstreamFailure,
 	}
 	for status, want := range cases {
 		rt := &fakeTransport{handle: func(int, *http.Request) (*http.Response, error) {
@@ -268,15 +268,15 @@ func TestDownloadRefusesAFileOverTheLimit(t *testing.T) {
 	t.Parallel()
 
 	declared := reply(http.StatusOK, nil, "") //nolint:bodyclose // the store closes the reply it is given
-	declared.ContentLength = domain.MaxAttachmentBytes + 1
+	declared.ContentLength = contract.MaxAttachmentBytes + 1
 	transport := &fakeTransport{handle: downloadHandler("https://"+testHost+"/files/x", declared)} //nolint:bodyclose // the store closes the reply it is given
-	if _, err := newStore(t, transport, fakeCreds{}).DownloadAttachment(context.Background(), mustAttachmentID(t)); !errors.Is(err, domain.ErrAttachmentTooLarge) {
+	if _, err := newStore(t, transport, fakeCreds{}).DownloadAttachment(context.Background(), mustAttachmentID(t)); !errors.Is(err, contract.ErrAttachmentTooLarge) {
 		t.Fatalf("declared length: error = %v; want ErrAttachmentTooLarge", err)
 	}
 
-	undeclared := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(io.LimitReader(zeroReader{}, domain.MaxAttachmentBytes+1))}
+	undeclared := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(io.LimitReader(zeroReader{}, contract.MaxAttachmentBytes+1))}
 	transport = &fakeTransport{handle: downloadHandler("https://"+testHost+"/files/x", undeclared)} //nolint:bodyclose // the store closes the reply it is given
-	if _, err := newStore(t, transport, fakeCreds{}).DownloadAttachment(context.Background(), mustAttachmentID(t)); !errors.Is(err, domain.ErrAttachmentTooLarge) {
+	if _, err := newStore(t, transport, fakeCreds{}).DownloadAttachment(context.Background(), mustAttachmentID(t)); !errors.Is(err, contract.ErrAttachmentTooLarge) {
 		t.Fatalf("undeclared length: error = %v; want ErrAttachmentTooLarge", err)
 	}
 }
@@ -288,7 +288,7 @@ func TestDownloadReportsAFailedBodyRead(t *testing.T) {
 
 	broken := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(failingReader{})}
 	rt := &fakeTransport{handle: downloadHandler("https://"+testHost+"/files/x", broken)} //nolint:bodyclose // the store closes the reply it is given
-	if _, err := newStore(t, rt, fakeCreds{}).DownloadAttachment(context.Background(), mustAttachmentID(t)); !errors.Is(err, domain.ErrUnreachable) {
+	if _, err := newStore(t, rt, fakeCreds{}).DownloadAttachment(context.Background(), mustAttachmentID(t)); !errors.Is(err, contract.ErrUnreachable) {
 		t.Fatalf("error = %v; want ErrUnreachable", err)
 	}
 }
@@ -308,8 +308,8 @@ func TestTransportFailuresAreClassified(t *testing.T) {
 		err  error
 		want error
 	}{
-		{"deadline", context.DeadlineExceeded, domain.ErrTimedOut},
-		{"other", errors.New("connection refused by https://" + testHost + "/?key=" + testKey), domain.ErrUnreachable},
+		{"deadline", context.DeadlineExceeded, contract.ErrTimedOut},
+		{"other", errors.New("connection refused by https://" + testHost + "/?key=" + testKey), contract.ErrUnreachable},
 	}
 	for _, tcase := range cases {
 		t.Run(tcase.name, func(t *testing.T) {
@@ -329,7 +329,7 @@ func TestMissingKeyStopsTheRequest(t *testing.T) {
 	t.Parallel()
 
 	rt := &fakeTransport{handle: func(int, *http.Request) (*http.Response, error) { return reply(200, nil, ""), nil }}
-	store := newStore(t, rt, fakeCreds{err: domain.MissingKeyError{Variable: "EXAMPLE_OUTLINE_API_KEY"}})
+	store := newStore(t, rt, fakeCreds{err: contract.MissingKeyError{Variable: "EXAMPLE_OUTLINE_API_KEY"}})
 
 	if _, err := store.DownloadAttachment(context.Background(), mustAttachmentID(t)); err == nil || len(rt.seen) != 0 {
 		t.Fatalf("error = %v, requests = %d; want the key error and no request", err, len(rt.seen))
@@ -387,7 +387,7 @@ func TestCreateRefusesAReplyThatIsNotATicket(t *testing.T) {
 
 			rt := &fakeTransport{handle: createHandler(http.StatusOK, body)} //nolint:bodyclose // the store closes the reply it is given
 			_, err := newStore(t, rt, fakeCreds{}).CreateAttachment(context.Background(), createRequest())
-			if !errors.Is(err, domain.ErrUnexpectedResponse) {
+			if !errors.Is(err, contract.ErrUnexpectedResponse) {
 				t.Fatalf("error = %v; want ErrUnexpectedResponse", err)
 			}
 		})
@@ -401,7 +401,7 @@ func TestCreateRefusesAReplyOverTheCap(t *testing.T) {
 	big := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(io.LimitReader(zeroReader{}, maxReplyBytes+1))}
 	rt := &fakeTransport{handle: func(int, *http.Request) (*http.Response, error) { return big, nil }}
 	_, err := newStore(t, rt, fakeCreds{}).CreateAttachment(context.Background(), createRequest())
-	if !errors.Is(err, domain.ErrReplyTooLarge) {
+	if !errors.Is(err, contract.ErrReplyTooLarge) {
 		t.Fatalf("error = %v; want ErrReplyTooLarge", err)
 	}
 }
@@ -412,9 +412,9 @@ func TestCreateMapsItsFailures(t *testing.T) {
 	t.Parallel()
 
 	statuses := map[int]error{
-		http.StatusUnauthorized: domain.ErrKeyRejected,
-		http.StatusFound:        domain.ErrRedirected,
-		http.StatusBadRequest:   domain.ErrBadRequest,
+		http.StatusUnauthorized: contract.ErrKeyRejected,
+		http.StatusFound:        contract.ErrRedirected,
+		http.StatusBadRequest:   contract.ErrBadRequest,
 	}
 	for status, want := range statuses {
 		rt := &fakeTransport{handle: createHandler(status, "")} //nolint:bodyclose // the store closes the reply it is given
@@ -425,7 +425,7 @@ func TestCreateMapsItsFailures(t *testing.T) {
 	}
 
 	lost := &fakeTransport{handle: func(int, *http.Request) (*http.Response, error) { return nil, errors.New("reset") }}
-	if _, err := newStore(t, lost, fakeCreds{}).CreateAttachment(context.Background(), createRequest()); !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	if _, err := newStore(t, lost, fakeCreds{}).CreateAttachment(context.Background(), createRequest()); !errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatalf("lost reply: error = %v; want ErrWriteOutcomeUnknown", err)
 	}
 }
@@ -532,7 +532,7 @@ func TestUploadRefusesABadAddressBeforeAnyRequest(t *testing.T) {
 
 			rt := &fakeTransport{handle: func(int, *http.Request) (*http.Response, error) { return reply(200, nil, ""), nil }}
 			err := newStore(t, rt, fakeCreds{}).UploadAttachment(context.Background(), uploadTicket(address), uploadFile("x"))
-			if !errors.Is(err, domain.ErrAttachmentURLRefused) || len(rt.seen) != 0 {
+			if !errors.Is(err, contract.ErrAttachmentURLRefused) || len(rt.seen) != 0 {
 				t.Fatalf("error = %v, requests = %d; want ErrAttachmentURLRefused and no request", err, len(rt.seen))
 			}
 		})
@@ -556,7 +556,7 @@ func TestUploadReportsAFailedSend(t *testing.T) {
 
 			rt := &fakeTransport{handle: handle}
 			err := newStore(t, rt, fakeCreds{}).UploadAttachment(context.Background(), uploadTicket("https://uploads.example.test/b"), uploadFile("x"))
-			if !errors.Is(err, domain.ErrAttachmentUploadFailed) || len(rt.seen) != 1 {
+			if !errors.Is(err, contract.ErrAttachmentUploadFailed) || len(rt.seen) != 1 {
 				t.Fatalf("error = %v, requests = %d; want ErrAttachmentUploadFailed after one send", err, len(rt.seen))
 			}
 		})
@@ -572,7 +572,7 @@ func TestUploadRefusesAFileThatChangedSize(t *testing.T) {
 	file.Size = 9
 
 	err := newStore(t, transport, fakeCreds{}).UploadAttachment(context.Background(), uploadTicket("https://uploads.example.test/b"), file)
-	if !errors.Is(err, domain.ErrAttachmentUploadFailed) || len(transport.seen) != 0 {
+	if !errors.Is(err, contract.ErrAttachmentUploadFailed) || len(transport.seen) != 0 {
 		t.Fatalf("error = %v, requests = %d; want ErrAttachmentUploadFailed and no send", err, len(transport.seen))
 	}
 }
@@ -585,7 +585,7 @@ func TestUploadReportsAFileThatCannotBeRead(t *testing.T) {
 	file := ports.AttachmentFile{Name: "x.txt", ContentType: "text/plain", Size: 4, Body: failingReader{}}
 
 	err := newStore(t, rt, fakeCreds{}).UploadAttachment(context.Background(), uploadTicket("https://uploads.example.test/b"), file)
-	if !errors.Is(err, domain.ErrAttachmentUploadFailed) || len(rt.seen) != 0 {
+	if !errors.Is(err, contract.ErrAttachmentUploadFailed) || len(rt.seen) != 0 {
 		t.Fatalf("error = %v, requests = %d; want ErrAttachmentUploadFailed and no send", err, len(rt.seen))
 	}
 }
@@ -595,7 +595,7 @@ func TestUploadReportsAFileThatCannotBeRead(t *testing.T) {
 func TestNewRefusesABaseThatIsNotHTTPS(t *testing.T) {
 	t.Parallel()
 
-	if _, err := New(testSource(t), fakeCreds{}, Options{Base: "http://" + v4(127, 0, 0, 1).String() + ":9"}); !errors.Is(err, domain.ErrHTTPSRequired) {
+	if _, err := New(testSource(t), fakeCreds{}, Options{Base: "http://" + v4(127, 0, 0, 1).String() + ":9"}); !errors.Is(err, contract.ErrHTTPSRequired) {
 		t.Fatalf("error = %v; want ErrHTTPSRequired", err)
 	}
 	if _, err := New(testSource(t), fakeCreds{}, Options{Base: "https://[" + netip.IPv6Loopback().String()}); err == nil {
@@ -670,7 +670,7 @@ func TestGuardedDialRefusesAPrivateResolvedAddress(t *testing.T) {
 	lookup := &fakeLookup{addrs: []netip.Addr{v4(10, 0, 0, 7)}}
 	dial := &fakeDial{}
 	_, err := guardedStore(t, lookup, dial).guardedDial(context.Background(), "tcp", "uploads.example.test:443")
-	if !errors.Is(err, domain.ErrAttachmentURLRefused) || dial.addr != "" {
+	if !errors.Is(err, contract.ErrAttachmentURLRefused) || dial.addr != "" {
 		t.Fatalf("error = %v, dialled = %q; want a refusal and no dial", err, dial.addr)
 	}
 }
@@ -710,9 +710,9 @@ func TestGuardedDialReportsBadAddressesAndFailedLookups(t *testing.T) {
 		lookup  *fakeLookup
 		want    error
 	}{
-		"no port":        {"uploads.example.test", &fakeLookup{}, domain.ErrUnreachable},
-		"lookup failure": {"uploads.example.test:443", &fakeLookup{err: errors.New("no such host")}, domain.ErrUnreachable},
-		"no address":     {"uploads.example.test:443", &fakeLookup{}, domain.ErrAttachmentURLRefused},
+		"no port":        {"uploads.example.test", &fakeLookup{}, contract.ErrUnreachable},
+		"lookup failure": {"uploads.example.test:443", &fakeLookup{err: errors.New("no such host")}, contract.ErrUnreachable},
+		"no address":     {"uploads.example.test:443", &fakeLookup{}, contract.ErrAttachmentURLRefused},
 	}
 	for name, tcase := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -756,9 +756,9 @@ func TestAllowedAddressRefusesEveryNonPublicRange(t *testing.T) {
 }
 
 // mustAttachmentID returns the test attachment ID.
-func mustAttachmentID(t *testing.T) domain.AttachmentID {
+func mustAttachmentID(t *testing.T) contract.AttachmentID {
 	t.Helper()
-	id, err := domain.NewAttachmentID(testAttachmentID)
+	id, err := contract.NewAttachmentID(testAttachmentID)
 	if err != nil {
 		t.Fatalf("NewAttachmentID: %v", err)
 	}
@@ -782,7 +782,7 @@ func TestSendRefusesAMethodThatDoesNotParse(t *testing.T) {
 	store := newStore(t, rt, fakeCreds{})
 	target := store.apiURL("attachments.create", nil)
 
-	if _, err := store.send(context.Background(), "BAD METHOD", target, nil, ""); !errors.Is(err, domain.ErrAttachmentURLRefused) || len(rt.seen) != 0 { //nolint:bodyclose // the store closes the reply it is given
+	if _, err := store.send(context.Background(), "BAD METHOD", target, nil, ""); !errors.Is(err, contract.ErrAttachmentURLRefused) || len(rt.seen) != 0 { //nolint:bodyclose // the store closes the reply it is given
 		t.Fatalf("error = %v, requests = %d; want a refusal and no request", err, len(rt.seen))
 	}
 }
@@ -795,7 +795,7 @@ func TestRedirectTargetRefusesAnAddressThatDoesNotParse(t *testing.T) {
 	store := newStore(t, &fakeTransport{handle: func(int, *http.Request) (*http.Response, error) { return nil, errors.New("no request is expected") }}, fakeCreds{})
 	from := store.apiURL("attachments.redirect", nil)
 
-	if _, err := store.redirectTarget(from, "https://["+netip.IPv6Loopback().String()+"/files/x"); !errors.Is(err, domain.ErrAttachmentURLRefused) {
+	if _, err := store.redirectTarget(from, "https://["+netip.IPv6Loopback().String()+"/files/x"); !errors.Is(err, contract.ErrAttachmentURLRefused) {
 		t.Fatalf("error = %v; want ErrAttachmentURLRefused", err)
 	}
 }

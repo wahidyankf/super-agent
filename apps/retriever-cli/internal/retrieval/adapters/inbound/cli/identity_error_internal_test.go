@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestInvalidIdentityIsShownWithItsVariableNameOnly checks the terminal text of a malformed e-mail variable: the variable name, and never the value, directly or wrapped.
 func TestInvalidIdentityIsShownWithItsVariableNameOnly(t *testing.T) {
 	t.Parallel()
 	const want = "EXAMPLE_JIRA_EMAIL is not a valid e-mail address"
-	err := domain.InvalidIdentityError{Variable: "EXAMPLE_JIRA_EMAIL"}
+	err := contract.InvalidIdentityError{Variable: "EXAMPLE_JIRA_EMAIL"}
 	if got := publicMessage(err); got != want {
 		t.Fatalf("publicMessage = %q, want %q", got, want)
 	}
@@ -24,7 +24,7 @@ func TestInvalidIdentityIsShownWithItsVariableNameOnly(t *testing.T) {
 // from the missing-key code.
 func TestInvalidIdentityHasItsOwnErrorCode(t *testing.T) {
 	t.Parallel()
-	if got := errorCode(domain.InvalidIdentityError{Variable: "EXAMPLE_JIRA_EMAIL"}, "outline"); got != "retriever.outline.identity_invalid" {
+	if got := errorCode(contract.InvalidIdentityError{Variable: "EXAMPLE_JIRA_EMAIL"}, "outline"); got != "retriever.outline.identity_invalid" {
 		t.Fatalf("errorCode = %q, want retriever.outline.identity_invalid", got)
 	}
 }

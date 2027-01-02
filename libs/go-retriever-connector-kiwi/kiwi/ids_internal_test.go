@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestParseProductIDAcceptsOnlyCanonicalNumbers checks the collection ID form: product-<n>, n positive, at most nine
@@ -23,7 +23,7 @@ func TestParseProductIDAcceptsOnlyCanonicalNumbers(t *testing.T) {
 		"product-0", "product-01", "product-1234567890", "case-1", "product.1",
 		"product-", "PRODUCT-1", "product--1", "product-1 ", "product-+1", "",
 	} {
-		if _, err := parseProductID(raw); !errors.Is(err, domain.ErrInvalidCollectionID) {
+		if _, err := parseProductID(raw); !errors.Is(err, contract.ErrInvalidCollectionID) {
 			t.Errorf("parseProductID(%q) error = %v, want ErrInvalidCollectionID", raw, err)
 		}
 	}
@@ -40,7 +40,7 @@ func TestParseDocumentIDNamesThePlanOrTheCase(t *testing.T) {
 		t.Fatalf("parseDocumentID(case-40) = (%v, %d, %v), want (case, 40, nil)", kind, n, err)
 	}
 	for _, raw := range []string{"product-1", "plan-0", "case-12x", "plan-", "doc-1", "Plan-1", "case-1234567890"} {
-		if _, _, err := parseDocumentID(raw); !errors.Is(err, domain.ErrInvalidDocumentID) {
+		if _, _, err := parseDocumentID(raw); !errors.Is(err, contract.ErrInvalidDocumentID) {
 			t.Errorf("parseDocumentID(%q) error = %v, want ErrInvalidDocumentID", raw, err)
 		}
 	}
@@ -51,10 +51,10 @@ func TestParseDocumentIDNamesThePlanOrTheCase(t *testing.T) {
 func TestParsePlanAndCaseRefuseTheWrongPrefix(t *testing.T) {
 	t.Parallel()
 
-	if _, err := parsePlanID("case-1"); !errors.Is(err, domain.ErrInvalidDocumentID) {
+	if _, err := parsePlanID("case-1"); !errors.Is(err, contract.ErrInvalidDocumentID) {
 		t.Fatalf("parsePlanID(case-1) error = %v, want ErrInvalidDocumentID", err)
 	}
-	if _, err := parseCaseID("plan-1"); !errors.Is(err, domain.ErrInvalidDocumentID) {
+	if _, err := parseCaseID("plan-1"); !errors.Is(err, contract.ErrInvalidDocumentID) {
 		t.Fatalf("parseCaseID(plan-1) error = %v, want ErrInvalidDocumentID", err)
 	}
 }

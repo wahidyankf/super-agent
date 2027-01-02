@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -244,7 +244,7 @@ func TestUsageMessagesNameNoValue(t *testing.T) {
 	t.Parallel()
 
 	for _, err := range []error{errValuesReserved, errValuesConflict, errValuesUnknownKey, errValuesValue, errValuesNotObject, errValuesTooLarge} {
-		if strings.Contains(err.Error(), "Plan") || errors.Is(err, domain.ErrInvalidText) {
+		if strings.Contains(err.Error(), "Plan") || errors.Is(err, contract.ErrInvalidText) {
 			t.Fatalf("usage message %q names a value", err)
 		}
 	}
@@ -354,7 +354,7 @@ func emptyInvocation() *invocation {
 func webhookLeaf(t *testing.T) *leaf {
 	t.Helper()
 	var row operations.Row
-	for _, candidate := range operations.RowsOf(domain.KindOutline) {
+	for _, candidate := range operations.RowsOf(contract.KindOutline) {
 		if candidate.CLI == "outline webhook-subscriptions create" {
 			row = candidate
 		}
@@ -362,7 +362,7 @@ func webhookLeaf(t *testing.T) *leaf {
 	if row.CLI == "" {
 		t.Fatal("no webhook subscription row")
 	}
-	return readLeaf(domain.KindOutline, row, row.CLI)
+	return readLeaf(contract.KindOutline, row, row.CLI)
 }
 
 // TestValuesListFlagsTakeAnArrayForEveryListKind checks a webhook subscription's events, a list kind whose placeholder has

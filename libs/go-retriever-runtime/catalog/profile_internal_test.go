@@ -4,13 +4,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // profileLoader returns a loader for the catalog text for the profile name.
 func profileLoader(t *testing.T, text, profile string) *Loader {
 	t.Helper()
-	loader, err := NewWithFiles("/cfg/retriever/profiles/"+profile+"/sources.yml", contentFiles(text), domain.BuiltinKinds())
+	loader, err := NewWithFiles("/cfg/retriever/profiles/"+profile+"/sources.yml", contentFiles(text), contract.BuiltinKinds())
 	if err != nil {
 		t.Fatalf("NewWithFiles: %v", err)
 	}
@@ -109,7 +109,7 @@ sources:
 func TestCatalogWithoutAProfileKeepsTheOldNames(t *testing.T) {
 	t.Parallel()
 
-	loader, err := NewWithFiles("/work/sources.yml", contentFiles(oneSource), domain.BuiltinKinds())
+	loader, err := NewWithFiles("/work/sources.yml", contentFiles(oneSource), contract.BuiltinKinds())
 	if err != nil {
 		t.Fatalf("NewWithFiles: %v", err)
 	}

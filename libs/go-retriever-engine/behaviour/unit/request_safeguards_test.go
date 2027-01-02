@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
@@ -238,7 +238,7 @@ func (w *world) registerBodyAndKeySteps(bind *bddsuite.Binder) {
 }
 
 // succeedingRead keeps a read that must succeed.
-func (w *world) succeedingRead(operations string, op domain.OperationID, args map[string]any, reply rebindReply) (*call, error) {
+func (w *world) succeedingRead(operations string, op contract.OperationID, args map[string]any, reply rebindReply) (*call, error) {
 	c, err := w.prepare(operations, op, args, reply)
 	if err != nil {
 		return nil, err
@@ -316,7 +316,7 @@ func (w *world) aPathValueThatLeavesItsSegment(value string) error {
 	if err != nil {
 		return err
 	}
-	c.wantErr = domain.ErrInvalidID
+	c.wantErr = contract.ErrInvalidID
 	return nil
 }
 

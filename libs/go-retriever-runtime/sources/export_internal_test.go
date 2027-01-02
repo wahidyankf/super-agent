@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestExportDocumentWritesTheMarkdownUnderTheDocumentID checks that an Outline document goes to the sink as its Markdown
@@ -13,12 +13,12 @@ import (
 func TestExportDocumentWritesTheMarkdownUnderTheDocumentID(t *testing.T) {
 	t.Parallel()
 
-	cat := kindedCatalog(t, kindedSource{"outline", domain.KindOutline})
-	gw := &fakeGateway{doc: domain.SourceDocument{ID: "doc-1", Title: "Getting Started", Markdown: "# Hi\n", URL: "", CollectionID: ""}}
+	cat := kindedCatalog(t, kindedSource{"outline", contract.KindOutline})
+	gw := &fakeGateway{doc: contract.SourceDocument{ID: "doc-1", Title: "Getting Started", Markdown: "# Hi\n", URL: "", CollectionID: ""}}
 	svc, _ := kindedService(t, cat, gw, nil)
 	sink := newFakeSink()
 
-	got, err := ExportDocument(context.Background(), svc, sink, domain.KindOutline, nil, "doc-1")
+	got, err := ExportDocument(context.Background(), svc, sink, contract.KindOutline, nil, "doc-1")
 	if err != nil || got != "doc-1.md" {
 		t.Fatalf("ExportDocument = %q, %v; want doc-1.md", got, err)
 	}
@@ -32,12 +32,12 @@ func TestExportDocumentWritesTheMarkdownUnderTheDocumentID(t *testing.T) {
 func TestExportDocumentNamesAnUntitledOutlineDocumentByID(t *testing.T) {
 	t.Parallel()
 
-	cat := kindedCatalog(t, kindedSource{"outline", domain.KindOutline})
-	gw := &fakeGateway{doc: domain.SourceDocument{ID: "doc-1", Title: "!!!", Markdown: "Body.\n", URL: "", CollectionID: ""}}
+	cat := kindedCatalog(t, kindedSource{"outline", contract.KindOutline})
+	gw := &fakeGateway{doc: contract.SourceDocument{ID: "doc-1", Title: "!!!", Markdown: "Body.\n", URL: "", CollectionID: ""}}
 	svc, _ := kindedService(t, cat, gw, nil)
 	sink := newFakeSink()
 
-	got, err := ExportDocument(context.Background(), svc, sink, domain.KindOutline, nil, "doc-1")
+	got, err := ExportDocument(context.Background(), svc, sink, contract.KindOutline, nil, "doc-1")
 	if err != nil || got != "doc-1.md" {
 		t.Fatalf("ExportDocument = %q, %v; want doc-1.md", got, err)
 	}
@@ -48,13 +48,13 @@ func TestExportDocumentNamesAnUntitledOutlineDocumentByID(t *testing.T) {
 func TestExportDocumentRefusesAnInvalidIDBeforeAnyFetch(t *testing.T) {
 	t.Parallel()
 
-	cat := kindedCatalog(t, kindedSource{"outline", domain.KindOutline})
+	cat := kindedCatalog(t, kindedSource{"outline", contract.KindOutline})
 	gateway := &fakeGateway{}
 	svc, _ := kindedService(t, cat, gateway, nil)
 	sink := newFakeSink()
 
-	_, err := ExportDocument(context.Background(), svc, sink, domain.KindOutline, nil, "bad/id")
-	if !errors.Is(err, domain.ErrInvalidDocumentID) {
+	_, err := ExportDocument(context.Background(), svc, sink, contract.KindOutline, nil, "bad/id")
+	if !errors.Is(err, contract.ErrInvalidDocumentID) {
 		t.Fatalf("error = %v; want ErrInvalidDocumentID", err)
 	}
 	if len(gateway.calls) != 0 || len(sink.names) != 0 {
@@ -66,13 +66,13 @@ func TestExportDocumentRefusesAnInvalidIDBeforeAnyFetch(t *testing.T) {
 func TestExportDocumentStopsWhenTheFetchFails(t *testing.T) {
 	t.Parallel()
 
-	cat := kindedCatalog(t, kindedSource{"outline", domain.KindOutline})
-	gw := &fakeGateway{err: domain.ErrDocumentNotFound}
+	cat := kindedCatalog(t, kindedSource{"outline", contract.KindOutline})
+	gw := &fakeGateway{err: contract.ErrDocumentNotFound}
 	svc, _ := kindedService(t, cat, gw, nil)
 	sink := newFakeSink()
 
-	_, err := ExportDocument(context.Background(), svc, sink, domain.KindOutline, nil, "doc-1")
-	if !errors.Is(err, domain.ErrDocumentNotFound) {
+	_, err := ExportDocument(context.Background(), svc, sink, contract.KindOutline, nil, "doc-1")
+	if !errors.Is(err, contract.ErrDocumentNotFound) {
 		t.Fatalf("error = %v; want ErrDocumentNotFound", err)
 	}
 	if len(sink.names) != 0 {
@@ -84,14 +84,14 @@ func TestExportDocumentStopsWhenTheFetchFails(t *testing.T) {
 func TestExportDocumentReturnsTheSinkError(t *testing.T) {
 	t.Parallel()
 
-	cat := kindedCatalog(t, kindedSource{"outline", domain.KindOutline})
-	gw := &fakeGateway{doc: domain.SourceDocument{ID: "doc-1", Title: "Doc", Markdown: "Body.\n", URL: "", CollectionID: ""}}
+	cat := kindedCatalog(t, kindedSource{"outline", contract.KindOutline})
+	gw := &fakeGateway{doc: contract.SourceDocument{ID: "doc-1", Title: "Doc", Markdown: "Body.\n", URL: "", CollectionID: ""}}
 	svc, _ := kindedService(t, cat, gw, nil)
 	sink := newFakeSink()
-	sink.writeErr = domain.ErrExportWriteFailed
+	sink.writeErr = contract.ErrExportWriteFailed
 
-	_, err := ExportDocument(context.Background(), svc, sink, domain.KindOutline, nil, "doc-1")
-	if !errors.Is(err, domain.ErrExportWriteFailed) {
+	_, err := ExportDocument(context.Background(), svc, sink, contract.KindOutline, nil, "doc-1")
+	if !errors.Is(err, contract.ErrExportWriteFailed) {
 		t.Fatalf("error = %v; want ErrExportWriteFailed", err)
 	}
 }

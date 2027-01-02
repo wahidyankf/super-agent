@@ -8,19 +8,19 @@ package graphql
 import (
 	"context"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	usecases "github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
 // Sources is the resolver for the sources field. It lists the configured sources that match the kind and every given
 // tag. It makes no upstream call.
-func (r *queryResolver) Sources(_ context.Context, kind *string, tags []string) ([]*domain.SourceSummary, error) {
-	filter, err := domain.NewSourceFilter(kind, tags...)
+func (r *queryResolver) Sources(_ context.Context, kind *string, tags []string) ([]*contract.SourceSummary, error) {
+	filter, err := contract.NewSourceFilter(kind, tags...)
 	if err != nil {
 		return nil, err
 	}
 	summaries := usecases.ListSources(r.Service.Catalog, filter)
-	out := make([]*domain.SourceSummary, 0, len(summaries))
+	out := make([]*contract.SourceSummary, 0, len(summaries))
 	for i := range summaries {
 		out = append(out, &summaries[i])
 	}
@@ -28,7 +28,7 @@ func (r *queryResolver) Sources(_ context.Context, kind *string, tags []string) 
 }
 
 // Collections is the resolver for the collections field.
-func (r *queryResolver) Collections(ctx context.Context, source, kind *string) ([]*domain.Collection, error) {
+func (r *queryResolver) Collections(ctx context.Context, source, kind *string) ([]*contract.Collection, error) {
 	sourceKind, err := kindArg(kind)
 	if err != nil {
 		return nil, err
@@ -37,7 +37,7 @@ func (r *queryResolver) Collections(ctx context.Context, source, kind *string) (
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*domain.Collection, 0, len(collections))
+	out := make([]*contract.Collection, 0, len(collections))
 	for i := range collections {
 		out = append(out, &collections[i])
 	}
@@ -45,7 +45,7 @@ func (r *queryResolver) Collections(ctx context.Context, source, kind *string) (
 }
 
 // CollectionTree is the resolver for the collectionTree field.
-func (r *queryResolver) CollectionTree(ctx context.Context, id string, source, kind *string) ([]*domain.TreeNode, error) {
+func (r *queryResolver) CollectionTree(ctx context.Context, id string, source, kind *string) ([]*contract.TreeNode, error) {
 	sourceKind, err := kindArg(kind)
 	if err != nil {
 		return nil, err
@@ -54,7 +54,7 @@ func (r *queryResolver) CollectionTree(ctx context.Context, id string, source, k
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*domain.TreeNode, 0, len(nodes))
+	out := make([]*contract.TreeNode, 0, len(nodes))
 	for i := range nodes {
 		out = append(out, &nodes[i])
 	}
@@ -62,7 +62,7 @@ func (r *queryResolver) CollectionTree(ctx context.Context, id string, source, k
 }
 
 // Document is the resolver for the document field.
-func (r *queryResolver) Document(ctx context.Context, id string, source, kind *string) (*domain.SourceDocument, error) {
+func (r *queryResolver) Document(ctx context.Context, id string, source, kind *string) (*contract.SourceDocument, error) {
 	sourceKind, err := kindArg(kind)
 	if err != nil {
 		return nil, err

@@ -11,6 +11,18 @@ upgrade.
 
 ### Breaking
 
+- **Breaking**: the contract library's types move from the `domain` package to the module root. Old form: import
+  `github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain` and write `domain.<Name>`. New form: import
+  `github.com/wahidyankf/super-agent/libs/go-retriever-contract`, whose package name is `contract`, and write
+  `contract.<Name>`. Every exported name keeps its spelling, `operations` and `ports` stay, and no behaviour, command,
+  or output changes. Migration: drop `/domain` from the import path and change each `domain.` qualifier to
+  `contract.`. A file that already imports the root keeps one import of it.
+
+- **Breaking**: the testkit's stub command packages are internal. Old import paths, under
+  `github.com/wahidyankf/super-agent/libs/go-retriever-testkit`: `stubcmd/jira`, `stubcmd/kiwi`, `stubcmd/outline`,
+  `jirastubcmd`, `kiwistubcmd`, and `outlinestubcmd`. New paths: the same names under `internal/`, which other modules
+  cannot import. Migration: serve a stub in your own test through `jirastub`, `kiwistub`, or `outlinestub`.
+
 - **Breaking**: the seven libraries get a `go-` prefix. Old module paths:
   `github.com/wahidyankf/super-agent/libs/retriever-<name>`. New module paths:
   `github.com/wahidyankf/super-agent/libs/go-retriever-<name>`. Old Nx project names: `retriever-<name>`. New Nx project

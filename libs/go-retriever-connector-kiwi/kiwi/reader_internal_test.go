@@ -8,14 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
 )
 
 // mustDocumentID parses a plan or case ID for a test.
-func mustDocumentID(t *testing.T, raw string) domain.DocumentID {
+func mustDocumentID(t *testing.T, raw string) contract.DocumentID {
 	t.Helper()
-	id, err := domain.NewDocumentID(raw)
+	id, err := contract.NewDocumentID(raw)
 	if err != nil {
 		t.Fatalf("NewDocumentID(%q): %v", raw, err)
 	}
@@ -23,9 +23,9 @@ func mustDocumentID(t *testing.T, raw string) domain.DocumentID {
 }
 
 // mustCollectionID parses a product ID for a test.
-func mustCollectionID(t *testing.T, raw string) domain.CollectionID {
+func mustCollectionID(t *testing.T, raw string) contract.CollectionID {
 	t.Helper()
-	id, err := domain.NewCollectionID(raw)
+	id, err := contract.NewCollectionID(raw)
 	if err != nil {
 		t.Fatalf("NewCollectionID(%q): %v", raw, err)
 	}
@@ -33,7 +33,7 @@ func mustCollectionID(t *testing.T, raw string) domain.CollectionID {
 }
 
 // describeTree renders each node as "id depth=N parent=P", for an exact comparison of the flat tree.
-func describeTree(nodes []domain.TreeNode) []string {
+func describeTree(nodes []contract.TreeNode) []string {
 	out := make([]string, 0, len(nodes))
 	for _, n := range nodes {
 		parent := "-"
@@ -54,7 +54,7 @@ func TestListCollectionsReturnsEveryProductInOneRequest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListCollections: %v", err)
 	}
-	want := []domain.Collection{{ID: "product-1", Name: "Example Portal"}, {ID: "product-2", Name: "Empty"}}
+	want := []contract.Collection{{ID: "product-1", Name: "Example Portal"}, {ID: "product-2", Name: "Empty"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("collections = %+v, want %+v", got, want)
 	}
@@ -106,7 +106,7 @@ func TestCollectionTreeOfAnUnknownProductIsNotFound(t *testing.T) {
 
 	r := newRig(t, sampleDataset())
 	_, err := r.gw.CollectionTree(context.Background(), mustCollectionID(t, "product-999"))
-	if !errors.Is(err, domain.ErrCollectionNotFound) {
+	if !errors.Is(err, contract.ErrCollectionNotFound) {
 		t.Fatalf("error = %v, want ErrCollectionNotFound", err)
 	}
 }
@@ -122,7 +122,7 @@ func TestCollectionTreeStopsBeforeAnyCaseWhenTooManyPlans(t *testing.T) {
 	}
 	r := newRig(t, d)
 	_, err := r.gw.CollectionTree(context.Background(), mustCollectionID(t, "product-1"))
-	if !errors.Is(err, domain.ErrPageCapReached) {
+	if !errors.Is(err, contract.ErrPageCapReached) {
 		t.Fatalf("error = %v, want ErrPageCapReached", err)
 	}
 	if r.stub.Calls(methodTestCaseFilter) != 0 {
@@ -197,7 +197,7 @@ func TestUnknownDocumentsAreNotFound(t *testing.T) {
 	r := newRig(t, sampleDataset())
 	for _, raw := range []string{"plan-999", "case-999"} {
 		_, err := r.gw.Document(context.Background(), mustDocumentID(t, raw))
-		if !errors.Is(err, domain.ErrDocumentNotFound) {
+		if !errors.Is(err, contract.ErrDocumentNotFound) {
 			t.Fatalf("Document(%s) error = %v, want ErrDocumentNotFound", raw, err)
 		}
 	}
@@ -225,7 +225,7 @@ func TestReadProductsListRecord(t *testing.T) {
 	t.Parallel()
 
 	r := newRig(t, sampleDataset())
-	rec, err := r.gw.Read(context.Background(), domain.OpKiwiProductsList, domain.NewArgs(map[string]any{}))
+	rec, err := r.gw.Read(context.Background(), contract.OpKiwiProductsList, contract.NewArgs(map[string]any{}))
 	if err != nil {
 		t.Fatalf("Read products list: %v", err)
 	}
@@ -240,7 +240,7 @@ func TestReadProductsTreeRecord(t *testing.T) {
 	t.Parallel()
 
 	r := newRig(t, sampleDataset())
-	rec, err := r.gw.Read(context.Background(), domain.OpKiwiProductsTree, domain.NewArgs(map[string]any{"collectionId": "product-1"}))
+	rec, err := r.gw.Read(context.Background(), contract.OpKiwiProductsTree, contract.NewArgs(map[string]any{"collectionId": "product-1"}))
 	if err != nil {
 		t.Fatalf("Read products tree: %v", err)
 	}
@@ -258,7 +258,7 @@ func TestReadDocumentsGetRecord(t *testing.T) {
 	t.Parallel()
 
 	r := newRig(t, sampleDataset())
-	rec, err := r.gw.Read(context.Background(), domain.OpKiwiDocumentsGet, domain.NewArgs(map[string]any{"documentId": "case-12"}))
+	rec, err := r.gw.Read(context.Background(), contract.OpKiwiDocumentsGet, contract.NewArgs(map[string]any{"documentId": "case-12"}))
 	if err != nil {
 		t.Fatalf("Read documents get: %v", err)
 	}
@@ -272,8 +272,8 @@ func TestReadRefusesAWriteOperation(t *testing.T) {
 	t.Parallel()
 
 	r := newRig(t, sampleDataset())
-	_, err := r.gw.Read(context.Background(), domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{"planId": "plan-2", "caseId": "case-13"}))
-	if !errors.Is(err, domain.ErrWrongOperationClass) {
+	_, err := r.gw.Read(context.Background(), contract.OpKiwiPlansAddCase, contract.NewArgs(map[string]any{"planId": "plan-2", "caseId": "case-13"}))
+	if !errors.Is(err, contract.ErrWrongOperationClass) {
 		t.Fatalf("error = %v, want ErrWrongOperationClass", err)
 	}
 	if len(r.stub.Requests()) != 0 {
@@ -295,12 +295,12 @@ func TestRepliesWithAnIDOutsideTheIDRangeAreRefused(t *testing.T) {
 		for name, d := range map[string]kiwistub.Dataset{"plan": planBad, "case": caseBad} {
 			r := newRig(t, d)
 			_, err := r.gw.CollectionTree(context.Background(), mustCollectionID(t, "product-1"))
-			if !errors.Is(err, domain.ErrUnexpectedResponse) {
+			if !errors.Is(err, contract.ErrUnexpectedResponse) {
 				t.Fatalf("tree with a %s ID %d: error = %v, want ErrUnexpectedResponse", name, bad, err)
 			}
 		}
 		r := newRig(t, caseBad)
-		if _, err := r.gw.Document(context.Background(), mustDocumentID(t, "plan-2")); !errors.Is(err, domain.ErrUnexpectedResponse) {
+		if _, err := r.gw.Document(context.Background(), mustDocumentID(t, "plan-2")); !errors.Is(err, contract.ErrUnexpectedResponse) {
 			t.Fatalf("plan document with a case ID %d: error = %v, want ErrUnexpectedResponse", bad, err)
 		}
 	}

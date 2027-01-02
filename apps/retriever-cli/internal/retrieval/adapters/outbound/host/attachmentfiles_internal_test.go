@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/markdownfiles"
 )
 
@@ -130,7 +130,7 @@ func TestCheckTargetRefusesAFolderAndALink(t *testing.T) {
 		d := newAttachDisk()
 		d.lstatInfo = attachInfo{mode: mode}
 		d.lstatErr = nil
-		if err := d.files().CheckTarget("out/x.bin"); !errors.Is(err, domain.ErrLocalPathRefused) {
+		if err := d.files().CheckTarget("out/x.bin"); !errors.Is(err, contract.ErrLocalPathRefused) {
 			t.Fatalf("%s: error = %v; want ErrLocalPathRefused", name, err)
 		}
 	}
@@ -142,7 +142,7 @@ func TestCheckTargetRefusesAPathItCannotLookAt(t *testing.T) {
 
 	d := newAttachDisk()
 	d.lstatErr = errors.New("permission denied")
-	if err := d.files().CheckTarget("out/x.bin"); !errors.Is(err, domain.ErrLocalPathRefused) {
+	if err := d.files().CheckTarget("out/x.bin"); !errors.Is(err, contract.ErrLocalPathRefused) {
 		t.Fatalf("error = %v; want ErrLocalPathRefused", err)
 	}
 }
@@ -169,7 +169,7 @@ func TestCheckTargetRefusesBadNames(t *testing.T) {
 
 	for _, path := range []string{"", "out/", ".", "..", "out/.."} {
 		d := newAttachDisk()
-		if err := d.files().CheckTarget(path); !errors.Is(err, domain.ErrLocalPathRefused) || len(d.calls) != 0 {
+		if err := d.files().CheckTarget(path); !errors.Is(err, contract.ErrLocalPathRefused) || len(d.calls) != 0 {
 			t.Fatalf("path %q: error = %v, calls = %v; want a refusal and no look", path, err, d.calls)
 		}
 	}
@@ -211,7 +211,7 @@ func TestWriteTargetRemovesTheTemporaryFileWhenAStepFails(t *testing.T) {
 			disk := newAttachDisk()
 			fail(disk)
 			_, err := disk.files().WriteTarget(context.Background(), "out/x.bin", []byte("bytes"))
-			if !errors.Is(err, domain.ErrAttachmentWriteFailed) {
+			if !errors.Is(err, contract.ErrAttachmentWriteFailed) {
 				t.Fatalf("error = %v; want ErrAttachmentWriteFailed", err)
 			}
 			if disk.removed != "out/.attachment-1.tmp" {
@@ -228,13 +228,13 @@ func TestWriteTargetFailsBeforeAnyTemporaryFile(t *testing.T) {
 
 	disk := newAttachDisk()
 	disk.mkdirErr = errors.New("not a folder")
-	if _, err := disk.files().WriteTarget(context.Background(), "out/x.bin", nil); !errors.Is(err, domain.ErrAttachmentWriteFailed) || len(disk.calls) != 0 {
+	if _, err := disk.files().WriteTarget(context.Background(), "out/x.bin", nil); !errors.Is(err, contract.ErrAttachmentWriteFailed) || len(disk.calls) != 0 {
 		t.Fatalf("folder error = %v, calls = %v; want a write failure before any temporary file", err, disk.calls)
 	}
 
 	disk = newAttachDisk()
 	disk.tempErr = errors.New("no space")
-	if _, err := disk.files().WriteTarget(context.Background(), "out/x.bin", nil); !errors.Is(err, domain.ErrAttachmentWriteFailed) || disk.renamed != "" {
+	if _, err := disk.files().WriteTarget(context.Background(), "out/x.bin", nil); !errors.Is(err, contract.ErrAttachmentWriteFailed) || disk.renamed != "" {
 		t.Fatalf("temp error = %v, renamed = %q; want a write failure and no rename", err, disk.renamed)
 	}
 }
@@ -254,13 +254,13 @@ func TestSizeReadsARegularFileOnly(t *testing.T) {
 	disk = newAttachDisk()
 	disk.statInfo = attachInfo{mode: fs.ModeDir | 0o755}
 	disk.statErr = nil
-	if _, err := disk.files().Size("in"); !errors.Is(err, domain.ErrLocalFileUnavailable) {
+	if _, err := disk.files().Size("in"); !errors.Is(err, contract.ErrLocalFileUnavailable) {
 		t.Fatalf("folder: error = %v; want ErrLocalFileUnavailable", err)
 	}
 
 	disk = newAttachDisk()
 	disk.statErr = fs.ErrNotExist
-	if _, err := disk.files().Size("in/missing.txt"); !errors.Is(err, domain.ErrLocalFileUnavailable) {
+	if _, err := disk.files().Size("in/missing.txt"); !errors.Is(err, contract.ErrLocalFileUnavailable) {
 		t.Fatalf("missing: error = %v; want ErrLocalFileUnavailable", err)
 	}
 }
@@ -278,7 +278,7 @@ func TestOpenReturnsTheFileOrItsUnavailableError(t *testing.T) {
 
 	d := newAttachDisk()
 	d.openErr = os.ErrPermission
-	if _, err := d.files().Open("in/x.txt"); !errors.Is(err, domain.ErrLocalFileUnavailable) {
+	if _, err := d.files().Open("in/x.txt"); !errors.Is(err, contract.ErrLocalFileUnavailable) {
 		t.Fatalf("error = %v; want ErrLocalFileUnavailable", err)
 	}
 }

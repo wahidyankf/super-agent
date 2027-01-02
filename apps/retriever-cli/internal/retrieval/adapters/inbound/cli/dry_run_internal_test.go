@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
@@ -63,9 +63,9 @@ func TestPlanArgsShowsOnlyValuesThatAreNotSensitive(t *testing.T) {
 	t.Parallel()
 
 	row := operations.Row{
-		ID:     domain.OpIntegrationsCreate,
+		ID:     contract.OpIntegrationsCreate,
 		CLI:    "outline integrations create",
-		Effect: domain.EffectAdditive,
+		Effect: contract.EffectAdditive,
 		Params: []operations.Param{
 			{Name: "url", Kind: operations.KindURL, Required: true},
 			{Name: "code", Kind: operations.KindText, Required: true},
@@ -74,7 +74,7 @@ func TestPlanArgsShowsOnlyValuesThatAreNotSensitive(t *testing.T) {
 			{Name: "documentId", Kind: operations.KindDocumentID},
 		},
 	}
-	args := domain.NewArgs(map[string]any{
+	args := contract.NewArgs(map[string]any{
 		"url":       "https://hooks.example.test/synthetic/path",
 		"code":      "synthetic-code",
 		"permanent": true,
@@ -99,23 +99,23 @@ func TestPlanDocumentIsVersionedAndMarksADryRun(t *testing.T) {
 	t.Parallel()
 
 	row := operations.Row{
-		ID:     domain.OpDocumentsDelete,
+		ID:     contract.OpDocumentsDelete,
 		CLI:    "outline documents delete",
-		Effect: domain.EffectDestructive,
+		Effect: contract.EffectDestructive,
 		Params: []operations.Param{{Name: "documentId", Kind: operations.KindDocumentID, Required: true}},
 	}
 	plan := sources.WritePlan{
-		Operation: domain.OpDocumentsDelete,
-		Effect:    domain.EffectDestructive,
+		Operation: contract.OpDocumentsDelete,
+		Effect:    contract.EffectDestructive,
 		Source:    "example-outline",
-		Args:      domain.NewArgs(map[string]any{"documentId": "d0c1d0c1-0000-4000-8000-000000000001"}),
+		Args:      contract.NewArgs(map[string]any{"documentId": "d0c1d0c1-0000-4000-8000-000000000001"}),
 	}
 
 	doc := planDocument(row, plan)
 	if doc.SchemaVersion != schemaVersion || !doc.DryRun {
 		t.Fatalf("planDocument = %+v, want the schema version and dry_run true", doc)
 	}
-	if doc.Operation != string(domain.OpDocumentsDelete) || doc.Command != "outline documents delete" {
+	if doc.Operation != string(contract.OpDocumentsDelete) || doc.Command != "outline documents delete" {
 		t.Fatalf("operation and command = %q and %q", doc.Operation, doc.Command)
 	}
 	if doc.Effect != "destructive" || doc.Source != "example-outline" {

@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
@@ -21,9 +21,9 @@ import (
 // through. The search read keeps its own page-cap refusal, which is never a not found.
 //
 //nolint:gochecknoglobals // a read-only lookup table; nothing assigns it after package load.
-var jiraDocumentNotFoundReads = map[domain.OperationID]bool{
-	domain.OpJiraIssuesGet:    true,
-	domain.OpJiraCommentsList: true,
+var jiraDocumentNotFoundReads = map[contract.OperationID]bool{
+	contract.OpJiraIssuesGet:    true,
+	contract.OpJiraCommentsList: true,
 }
 
 // jiraSpecOperations maps each catalog operation of the Jira kind to the operation of the bundled jira.yml that
@@ -31,12 +31,12 @@ var jiraDocumentNotFoundReads = map[domain.OperationID]bool{
 // so an identical name would collide with the built-in row it claims.
 //
 //nolint:gochecknoglobals // a read-only lookup table; nothing assigns it after package load.
-var jiraSpecOperations = map[domain.OperationID]domain.OperationID{
-	domain.OpJiraWhoami:       "jira.auth.whoami",
-	domain.OpJiraProjectsList: "jira.projects.page",
-	domain.OpJiraIssuesSearch: "jira.issues.query",
-	domain.OpJiraIssuesGet:    "jira.issues.read",
-	domain.OpJiraCommentsList: "jira.comments.page",
+var jiraSpecOperations = map[contract.OperationID]contract.OperationID{
+	contract.OpJiraWhoami:       "jira.auth.whoami",
+	contract.OpJiraProjectsList: "jira.projects.page",
+	contract.OpJiraIssuesSearch: "jira.issues.query",
+	contract.OpJiraIssuesGet:    "jira.issues.read",
+	contract.OpJiraCommentsList: "jira.comments.page",
 }
 
 // jiraTreeOperation is the bundled operation of the tree walk: one cursor read of the search endpoint with the
@@ -44,8 +44,8 @@ var jiraSpecOperations = map[domain.OperationID]domain.OperationID{
 // jiraProjectsWalk is the bundled operation of the collection walk: one offset read of the project search with the
 // page-end rule, walking at most twenty pages of 50 projects.
 const (
-	jiraTreeOperation = domain.OperationID("jira.issues.tree")
-	jiraProjectsWalk  = domain.OperationID("jira.projects.all")
+	jiraTreeOperation = contract.OperationID("jira.issues.tree")
+	jiraProjectsWalk  = contract.OperationID("jira.projects.all")
 )
 
 // jiraGateway is the Jira gateway: the engine of the bundled jira.yml, with the document-not-found translation the
@@ -63,7 +63,7 @@ var (
 
 // buildJiraGateway returns the gateway of one Jira source: the engine of the bundled jira.yml. A source whose
 // engine cannot be built stops the source.
-func buildJiraGateway(model *spec.Spec, src domain.Source, creds *envfile.Credentials, seam seamConfig,
+func buildJiraGateway(model *spec.Spec, src contract.Source, creds *envfile.Credentials, seam seamConfig,
 	eseam engineSeam,
 ) (ports.SourceGateway, error) {
 	eng, err := buildJiraEngine(model, src, creds, seam, eseam)
@@ -77,7 +77,7 @@ func buildJiraGateway(model *spec.Spec, src domain.Source, creds *envfile.Creden
 // only the connection base: the transport rewrites each request to the seam base and round-trips with the seam
 // client, so the engine reaches the stub. The seam's timeout bounds one engine request, so a run that gets no reply
 // stops at the bound. Without a seam the engine is built as any other spec source is.
-func buildJiraEngine(model *spec.Spec, src domain.Source, creds *envfile.Credentials, seam seamConfig,
+func buildJiraEngine(model *spec.Spec, src contract.Source, creds *envfile.Credentials, seam seamConfig,
 	eseam engineSeam,
 ) (*engine.Engine, error) {
 	if !seam.on || seam.client == nil {
@@ -124,25 +124,25 @@ func hardenSeamTransport(rt http.RoundTripper, host string) http.RoundTripper {
 // restoreJiraError restores the bare sentinel of an unreachable source, as the retired Go gateway mapped it: the engine
 // carries the dial text, which may name the loopback address, and the presenter must never show it. Every other
 // error keeps the document translation of the operation.
-func restoreJiraError(op domain.OperationID, err error) error {
-	if errors.Is(err, domain.ErrUnreachable) {
-		return domain.ErrUnreachable
+func restoreJiraError(op contract.OperationID, err error) error {
+	if errors.Is(err, contract.ErrUnreachable) {
+		return contract.ErrUnreachable
 	}
 	return translateJiraNotFound(op, err)
 }
 
 // Read runs one catalog operation of the Jira source against the stub on the engine, restoring the document
 // sentinel the retired Go gateway maps and setting the search page the engine leaves to the caller.
-func (g *jiraGateway) Read(ctx context.Context, opID domain.OperationID, args domain.Args) (domain.Record, error) {
+func (g *jiraGateway) Read(ctx context.Context, opID contract.OperationID, args contract.Args) (contract.Record, error) {
 	specOp, ok := jiraSpecOperations[opID]
 	if !ok {
-		return domain.Record{}, domain.ErrUnsupportedOperation
+		return contract.Record{}, contract.ErrUnsupportedOperation
 	}
 	rec, err := g.engine.Read(ctx, specOp, args)
 	if err != nil {
-		return domain.Record{}, restoreJiraError(opID, err)
+		return contract.Record{}, restoreJiraError(opID, err)
 	}
-	if opID == domain.OpJiraIssuesSearch {
+	if opID == contract.OpJiraIssuesSearch {
 		rec = withSearchPage(rec)
 	}
 	return rec, nil
@@ -150,7 +150,7 @@ func (g *jiraGateway) Read(ctx context.Context, opID domain.OperationID, args do
 
 // translateJiraNotFound restores the document-not-found sentinel of an engine-served read, which the engine reports
 // as a plain not found. Any other outcome passes through, so an unavailable method keeps its own failure.
-func translateJiraNotFound(opID domain.OperationID, err error) error {
+func translateJiraNotFound(opID contract.OperationID, err error) error {
 	if err == nil {
 		return nil
 	}
@@ -158,7 +158,7 @@ func translateJiraNotFound(opID domain.OperationID, err error) error {
 		return err
 	}
 	if jiraDocumentNotFoundReads[opID] {
-		return domain.ErrDocumentNotFound
+		return contract.ErrDocumentNotFound
 	}
 	return err
 }
@@ -166,7 +166,7 @@ func translateJiraNotFound(opID domain.OperationID, err error) error {
 // withSearchPage sets the page of an issue search from the truncated flag of its items, as the retired Go gateway
 // mapped it: the flag is on exactly when more issues match than the page holds, and the next offset is the number
 // of issues shown. The engine marks each item but sets no page, so the gateway restores it here.
-func withSearchPage(rec domain.Record) domain.Record {
+func withSearchPage(rec contract.Record) contract.Record {
 	items := rec.Items()
 	more := false
 	if len(items) > 0 {
@@ -176,24 +176,24 @@ func withSearchPage(rec domain.Record) domain.Record {
 			}
 		}
 	}
-	return rec.WithPage(domain.Page{Paged: true, HasMore: more, NextOffset: len(items), Offset: 0})
+	return rec.WithPage(contract.Page{Paged: true, HasMore: more, NextOffset: len(items), Offset: 0})
 }
 
 // ListCollections returns the projects of the site as collections, read from the bundled-spec engine, which walks
 // every page of the page-end rule. The spec maps the raw project key, so the gateway prefixes it, as the retired Go
 // gateway did: a key outside the project shape stops the listing instead of naming a bad collection.
-func (g *jiraGateway) ListCollections(ctx context.Context) ([]domain.Collection, error) {
-	rec, err := g.engine.Read(ctx, jiraProjectsWalk, domain.NewArgs(nil))
+func (g *jiraGateway) ListCollections(ctx context.Context) ([]contract.Collection, error) {
+	rec, err := g.engine.Read(ctx, jiraProjectsWalk, contract.NewArgs(nil))
 	if err != nil {
-		return nil, restoreJiraError(domain.OpJiraProjectsList, err)
+		return nil, restoreJiraError(contract.OpJiraProjectsList, err)
 	}
-	out := make([]domain.Collection, 0, len(rec.Items()))
+	out := make([]contract.Collection, 0, len(rec.Items()))
 	for _, item := range rec.Items() {
 		id, err := jiraseam.ProjectCollectionID(item.Str("id"))
 		if err != nil {
-			return nil, domain.ErrUnexpectedResponse
+			return nil, contract.ErrUnexpectedResponse
 		}
-		out = append(out, domain.Collection{ID: id.String(), Name: item.Str("name")})
+		out = append(out, contract.Collection{ID: id.String(), Name: item.Str("name")})
 	}
 	return out, nil
 }
@@ -201,25 +201,25 @@ func (g *jiraGateway) ListCollections(ctx context.Context) ([]domain.Collection,
 // CollectionTree returns the issues of one project as a flat list, read from the engine's cursor walk of the
 // bundled spec: the JQL of the project key in key order, walked at most five pages. A project the server refuses
 // keeps the collection-not-found sentinel of the tree walk.
-func (g *jiraGateway) CollectionTree(ctx context.Context, id domain.CollectionID) ([]domain.TreeNode, error) {
+func (g *jiraGateway) CollectionTree(ctx context.Context, id contract.CollectionID) ([]contract.TreeNode, error) {
 	key, err := jiraseam.ProjectKey(id)
 	if err != nil {
 		return nil, err
 	}
 	rec, err := g.engine.Read(ctx, jiraTreeOperation,
-		domain.NewArgs(map[string]any{"jql": `project = "` + key + `" ORDER BY key ASC`}))
+		contract.NewArgs(map[string]any{"jql": `project = "` + key + `" ORDER BY key ASC`}))
 	if err != nil {
-		if errors.Is(err, domain.ErrBadRequest) {
-			return nil, domain.ErrCollectionNotFound
+		if errors.Is(err, contract.ErrBadRequest) {
+			return nil, contract.ErrCollectionNotFound
 		}
-		return nil, restoreJiraError(domain.OpJiraIssuesSearch, err)
+		return nil, restoreJiraError(contract.OpJiraIssuesSearch, err)
 	}
 	return jiraTreeNodes(rec)
 }
 
 // jiraParentIndex returns the index in the list of an issue's parent and the parent's key. ok is false when the issue
 // names no parent, names one with a malformed key, or names one outside the list.
-func jiraParentIndex(item domain.Record, index map[string]int) (int, string, bool) {
+func jiraParentIndex(item contract.Record, index map[string]int) (int, string, bool) {
 	parent, ok := item.Get("parent")
 	if !ok {
 		return 0, "", false
@@ -238,7 +238,7 @@ func jiraParentIndex(item domain.Record, index map[string]int) (int, string, boo
 // jiraTreeNodes maps the issues of the tree walk to flat nodes. A parent ID is set only when the parent is in the
 // list. The depth is the length of the parent chain inside the list, and a chain that does not end is an unexpected
 // reply, as the retired Go gateway maps it.
-func jiraTreeNodes(rec domain.Record) ([]domain.TreeNode, error) {
+func jiraTreeNodes(rec contract.Record) ([]contract.TreeNode, error) {
 	items := rec.Items()
 	index := make(map[string]int, len(items))
 	keys := make([]string, len(items))
@@ -247,9 +247,9 @@ func jiraTreeNodes(rec domain.Record) ([]domain.TreeNode, error) {
 		index[keys[i]] = i
 	}
 	parentOf := make([]int, len(items))
-	nodes := make([]domain.TreeNode, len(items))
+	nodes := make([]contract.TreeNode, len(items))
 	for idx, item := range items {
-		node := domain.TreeNode{
+		node := contract.TreeNode{
 			ID:       "issue-" + keys[idx],
 			Title:    item.Str("title"),
 			URL:      item.Str("url"),
@@ -269,7 +269,7 @@ func jiraTreeNodes(rec domain.Record) ([]domain.TreeNode, error) {
 		for j := parentOf[idx]; j >= 0; j = parentOf[j] {
 			depth++
 			if depth > len(nodes) {
-				return nil, domain.ErrUnexpectedResponse
+				return nil, contract.ErrUnexpectedResponse
 			}
 		}
 		nodes[idx].Depth = depth
@@ -280,17 +280,17 @@ func jiraTreeNodes(rec domain.Record) ([]domain.TreeNode, error) {
 // Document returns one issue as a document from the engine's get read of the bundled spec, with its Markdown body:
 // the id, title, URL, Markdown, and collection ID the spec maps. The ID must be issue-<KEY-123>. A missing issue
 // keeps the document-not-found sentinel of the get read.
-func (g *jiraGateway) Document(ctx context.Context, id domain.DocumentID) (domain.SourceDocument, error) {
+func (g *jiraGateway) Document(ctx context.Context, id contract.DocumentID) (contract.SourceDocument, error) {
 	key, err := jiraseam.IssueKey(id)
 	if err != nil {
-		return domain.SourceDocument{}, err
+		return contract.SourceDocument{}, err
 	}
-	rec, err := g.engine.Read(ctx, jiraSpecOperations[domain.OpJiraIssuesGet],
-		domain.NewArgs(map[string]any{"issueKey": key}))
+	rec, err := g.engine.Read(ctx, jiraSpecOperations[contract.OpJiraIssuesGet],
+		contract.NewArgs(map[string]any{"issueKey": key}))
 	if err != nil {
-		return domain.SourceDocument{}, restoreJiraError(domain.OpJiraIssuesGet, err)
+		return contract.SourceDocument{}, restoreJiraError(contract.OpJiraIssuesGet, err)
 	}
-	return domain.SourceDocument{
+	return contract.SourceDocument{
 		ID:           rec.Str("id"),
 		Title:        rec.Str("title"),
 		URL:          rec.Str("url"),

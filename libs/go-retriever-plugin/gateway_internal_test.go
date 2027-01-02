@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -23,53 +23,53 @@ type fakeCredentials struct {
 	idents      int
 }
 
-func (f *fakeCredentials) APIKey(ref domain.CredentialRef) (domain.ApiKey, error) {
+func (f *fakeCredentials) APIKey(ref contract.CredentialRef) (contract.ApiKey, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.keys++
 	if f.keyErr != nil {
-		return domain.ApiKey{}, f.keyErr
+		return contract.ApiKey{}, f.keyErr
 	}
-	return domain.NewApiKey(ref.Name(), f.key)
+	return contract.NewApiKey(ref.Name(), f.key)
 }
 
-func (f *fakeCredentials) Identity(ref domain.IdentityRef) (domain.Identity, error) {
+func (f *fakeCredentials) Identity(ref contract.IdentityRef) (contract.Identity, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.idents++
 	if f.identityErr != nil {
-		return domain.Identity{}, f.identityErr
+		return contract.Identity{}, f.identityErr
 	}
-	return domain.NewIdentity(ref.Name(), f.identity)
+	return contract.NewIdentity(ref.Name(), f.identity)
 }
 
 // mustPluginSource returns the outline source of the gateway fixtures: it carries a plugin whose pin matches
 // pluginBytesV1(), failing the test on any error.
-func mustPluginSource(t *testing.T) domain.Source {
+func mustPluginSource(t *testing.T) contract.Source {
 	t.Helper()
-	ident, err := domain.NewSourceID("docs")
+	ident, err := contract.NewSourceID("docs")
 	if err != nil {
 		t.Fatalf("NewSourceID: %v", err)
 	}
-	endpoint, err := domain.NewEndpoint("https://docs.example.test")
+	endpoint, err := contract.NewEndpoint("https://docs.example.test")
 	if err != nil {
 		t.Fatalf("NewEndpoint: %v", err)
 	}
-	credential, err := domain.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
+	credential, err := contract.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
 	if err != nil {
 		t.Fatalf("NewCredentialRef: %v", err)
 	}
-	ref, err := domain.NewPluginRef("/opt/plugins/wiki", pinOf(pluginBytesV1()))
+	ref, err := contract.NewPluginRef("/opt/plugins/wiki", pinOf(pluginBytesV1()))
 	if err != nil {
 		t.Fatalf("NewPluginRef: %v", err)
 	}
-	return domain.NewSource(ident, domain.KindOutline, mustTagSet(t), endpoint, credential).WithPlugin(ref)
+	return contract.NewSource(ident, contract.KindOutline, mustTagSet(t), endpoint, credential).WithPlugin(ref)
 }
 
 // mustTagSet returns the empty tag set, failing the test on any error.
-func mustTagSet(t *testing.T) domain.TagSet {
+func mustTagSet(t *testing.T) contract.TagSet {
 	t.Helper()
-	set, err := domain.NewTagSet()
+	set, err := contract.NewTagSet()
 	if err != nil {
 		t.Fatalf("NewTagSet: %v", err)
 	}
@@ -78,7 +78,7 @@ func mustTagSet(t *testing.T) domain.TagSet {
 
 // gatewaySeams returns a gateway over the source that answers reply, with the credentials holding the key. The
 // fake files serve the source's plugin path, so the pin check hashes the copy of that path.
-func gatewaySeams(t *testing.T, source domain.Source, reply string, creds *fakeCredentials) (*Gateway, *fakeStarter, *fakeProc) {
+func gatewaySeams(t *testing.T, source contract.Source, reply string, creds *fakeCredentials) (*Gateway, *fakeStarter, *fakeProc) {
 	t.Helper()
 	files := &fakeFiles{files: map[string][]byte{source.Plugin().Path(): append([]byte(nil), pluginBytesV1()...)}, dir: "/private/1"}
 	starter := &fakeStarter{}
@@ -123,19 +123,19 @@ func TestGatewayResolvesSecretsPerCall(t *testing.T) {
 func TestGatewayRefusesAPluginlessSource(t *testing.T) {
 	t.Parallel()
 
-	ident, err := domain.NewSourceID("docs")
+	ident, err := contract.NewSourceID("docs")
 	if err != nil {
-		t.Fatalf("domain.NewSourceID: %v", err)
+		t.Fatalf("contract.NewSourceID: %v", err)
 	}
-	endpoint, err := domain.NewEndpoint("https://docs.example.test")
+	endpoint, err := contract.NewEndpoint("https://docs.example.test")
 	if err != nil {
-		t.Fatalf("domain.NewEndpoint: %v", err)
+		t.Fatalf("contract.NewEndpoint: %v", err)
 	}
-	credential, err := domain.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
+	credential, err := contract.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
 	if err != nil {
-		t.Fatalf("domain.NewCredentialRef: %v", err)
+		t.Fatalf("contract.NewCredentialRef: %v", err)
 	}
-	plain := domain.NewSource(ident, domain.KindOutline, mustTagSet(t), endpoint, credential)
+	plain := contract.NewSource(ident, contract.KindOutline, mustTagSet(t), endpoint, credential)
 	creds := &fakeCredentials{key: "credential-sentinel-9f2a"}
 	gw, _, _ := gatewaySeams(t, plain, goodReply, creds)
 	if _, err := gw.ListCollections(context.Background()); err == nil {
@@ -162,7 +162,7 @@ func TestGatewayPropagatesSecretFailures(t *testing.T) {
 	withIdentity := mustIdentityPluginSource(t)
 	creds = &fakeCredentials{key: "k", identityErr: boom}
 	gateway, _, _ = gatewaySeams(t, withIdentity, goodReply, creds)
-	id, err := domain.NewCollectionID("c")
+	id, err := contract.NewCollectionID("c")
 	if err != nil {
 		t.Fatalf("NewCollectionID: %v", err)
 	}
@@ -172,29 +172,29 @@ func TestGatewayPropagatesSecretFailures(t *testing.T) {
 }
 
 // mustIdentityPluginSource returns the source of the identity fixtures: a plugin source with an identity name.
-func mustIdentityPluginSource(t *testing.T) domain.Source {
+func mustIdentityPluginSource(t *testing.T) contract.Source {
 	t.Helper()
-	ident, err := domain.NewSourceID("tracker")
+	ident, err := contract.NewSourceID("tracker")
 	if err != nil {
 		t.Fatalf("NewSourceID: %v", err)
 	}
-	endpoint, err := domain.NewEndpoint("https://tracker.example.test")
+	endpoint, err := contract.NewEndpoint("https://tracker.example.test")
 	if err != nil {
 		t.Fatalf("NewEndpoint: %v", err)
 	}
-	credential, err := domain.NewCredentialRef("EXAMPLE_JIRA_API_TOKEN")
+	credential, err := contract.NewCredentialRef("EXAMPLE_JIRA_API_TOKEN")
 	if err != nil {
 		t.Fatalf("NewCredentialRef: %v", err)
 	}
-	identity, err := domain.NewIdentityRef("EXAMPLE_JIRA_EMAIL")
+	identity, err := contract.NewIdentityRef("EXAMPLE_JIRA_EMAIL")
 	if err != nil {
 		t.Fatalf("NewIdentityRef: %v", err)
 	}
-	ref, err := domain.NewPluginRef("/opt/plugins/tracker", pinOf(pluginBytesV1()))
+	ref, err := contract.NewPluginRef("/opt/plugins/tracker", pinOf(pluginBytesV1()))
 	if err != nil {
 		t.Fatalf("NewPluginRef: %v", err)
 	}
-	return domain.NewSource(ident, domain.KindOutline, mustTagSet(t), endpoint, credential).WithIdentity(identity).WithPlugin(ref)
+	return contract.NewSource(ident, contract.KindOutline, mustTagSet(t), endpoint, credential).WithIdentity(identity).WithPlugin(ref)
 }
 
 // TestGatewayListsCollections checks the list_collections mapping: collections map onto domain values in order.
@@ -251,7 +251,7 @@ func TestGatewayReadsTheCollectionTree(t *testing.T) {
 	gateway, _, proc := pluginGateway(t, `{"jsonrpc":"2.0","id":1,"result":{"nodes":[
 		{"id":"d1","title":"Root","url":"https://docs.example.test/d1","parent_id":null,"depth":0},
 		{"id":"d2","title":"Leaf","url":"https://docs.example.test/d2","parent_id":"d1","depth":1}]}}`)
-	id, err := domain.NewCollectionID("c1")
+	id, err := contract.NewCollectionID("c1")
 	if err != nil {
 		t.Fatalf("NewCollectionID: %v", err)
 	}
@@ -293,7 +293,7 @@ func TestGatewayRefusesBadNodes(t *testing.T) {
 			t.Parallel()
 
 			gw, _, _ := pluginGateway(t, `{"jsonrpc":"2.0","id":1,"result":`+item.nodes+`}`)
-			id, err := domain.NewCollectionID("c1")
+			id, err := contract.NewCollectionID("c1")
 			if err != nil {
 				t.Fatalf("NewCollectionID: %v", err)
 			}
@@ -312,7 +312,7 @@ func TestGatewayReadsADocument(t *testing.T) {
 
 	gateway, _, proc := pluginGateway(t, `{"jsonrpc":"2.0","id":1,"result":{
 		"id":"d1","title":"T","url":"https://docs.example.test/d1","markdown":"# T","collection_id":"c1"}}`)
-	id, err := domain.NewDocumentID("d1")
+	id, err := contract.NewDocumentID("d1")
 	if err != nil {
 		t.Fatalf("NewDocumentID: %v", err)
 	}
@@ -334,7 +334,7 @@ func TestGatewayRefusesABadDocument(t *testing.T) {
 
 	for _, result := range []string{`{"id":"d1","title":"T"}`, `null`, `5`} {
 		gw, _, _ := pluginGateway(t, `{"jsonrpc":"2.0","id":1,"result":`+result+`}`)
-		id, err := domain.NewDocumentID("d1")
+		id, err := contract.NewDocumentID("d1")
 		if err != nil {
 			t.Fatalf("NewDocumentID: %v", err)
 		}
@@ -352,7 +352,7 @@ func TestGatewayReadsAndWritesOperations(t *testing.T) {
 	t.Parallel()
 
 	gateway, _, proc := pluginGateway(t, `{"jsonrpc":"2.0","id":1,"result":{"fields":{"b":"two","a":"one"}}}`)
-	rec, err := gateway.Read(context.Background(), domain.OpDocumentsGet, domain.NewArgs(map[string]any{"documentId": "d1"}))
+	rec, err := gateway.Read(context.Background(), contract.OpDocumentsGet, contract.NewArgs(map[string]any{"documentId": "d1"}))
 	if err != nil {
 		t.Fatalf("Read error = %v, want nil", err)
 	}
@@ -370,7 +370,7 @@ func TestGatewayWritesOperations(t *testing.T) {
 	t.Parallel()
 
 	gateway, _, proc := pluginGateway(t, `{"jsonrpc":"2.0","id":1,"result":{"fields":{"ok":true}}}`)
-	rec, err := gateway.Write(context.Background(), domain.OpDocumentsArchived, domain.NewArgs(map[string]any{}))
+	rec, err := gateway.Write(context.Background(), contract.OpDocumentsArchived, contract.NewArgs(map[string]any{}))
 	if err != nil {
 		t.Fatalf("Write error = %v, want nil", err)
 	}
@@ -387,7 +387,7 @@ func TestGatewayReadsLists(t *testing.T) {
 	t.Parallel()
 
 	gw, _, _ := pluginGateway(t, `{"jsonrpc":"2.0","id":1,"result":{"items":[{"b":"two","a":"one"},{"a":"three"}]}}`)
-	rec, err := gw.Read(context.Background(), domain.OpDocumentsList, domain.NewArgs(map[string]any{}))
+	rec, err := gw.Read(context.Background(), contract.OpDocumentsList, contract.NewArgs(map[string]any{}))
 	if err != nil {
 		t.Fatalf("Read error = %v, want nil", err)
 	}
@@ -416,9 +416,9 @@ func TestGatewayRefusesBadFieldShapes(t *testing.T) {
 			gw, _, _ := pluginGateway(t, reply)
 			var err error
 			if method == "read" {
-				_, err = gw.Read(context.Background(), domain.OpDocumentsGet, domain.NewArgs(map[string]any{}))
+				_, err = gw.Read(context.Background(), contract.OpDocumentsGet, contract.NewArgs(map[string]any{}))
 			} else {
-				_, err = gw.Write(context.Background(), domain.OpDocumentsGet, domain.NewArgs(map[string]any{}))
+				_, err = gw.Write(context.Background(), contract.OpDocumentsGet, contract.NewArgs(map[string]any{}))
 			}
 			if err == nil {
 				t.Fatalf("%s accepted %s", method, reply)
@@ -434,23 +434,23 @@ func TestGatewayRefusesBadFieldShapes(t *testing.T) {
 func TestGatewayPropagatesTheCallFailure(t *testing.T) {
 	t.Parallel()
 
-	ref, err := domain.NewPluginRef("/opt/plugins/wiki", pinOf(pluginBytesV2()))
+	ref, err := contract.NewPluginRef("/opt/plugins/wiki", pinOf(pluginBytesV2()))
 	if err != nil {
 		t.Fatalf("NewPluginRef: %v", err)
 	}
-	ident, err := domain.NewSourceID("docs")
+	ident, err := contract.NewSourceID("docs")
 	if err != nil {
-		t.Fatalf("domain.NewSourceID: %v", err)
+		t.Fatalf("contract.NewSourceID: %v", err)
 	}
-	endpoint, err := domain.NewEndpoint("https://docs.example.test")
+	endpoint, err := contract.NewEndpoint("https://docs.example.test")
 	if err != nil {
-		t.Fatalf("domain.NewEndpoint: %v", err)
+		t.Fatalf("contract.NewEndpoint: %v", err)
 	}
-	credential, err := domain.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
+	credential, err := contract.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
 	if err != nil {
-		t.Fatalf("domain.NewCredentialRef: %v", err)
+		t.Fatalf("contract.NewCredentialRef: %v", err)
 	}
-	mismatched := domain.NewSource(ident, domain.KindOutline, mustTagSet(t), endpoint, credential).WithPlugin(ref)
+	mismatched := contract.NewSource(ident, contract.KindOutline, mustTagSet(t), endpoint, credential).WithPlugin(ref)
 	creds := &fakeCredentials{key: "credential-sentinel-9f2a"}
 	gateway, _, _ := gatewaySeams(t, mismatched, goodReply, creds)
 	if _, err := gateway.ListCollections(context.Background()); err == nil {
@@ -471,34 +471,34 @@ func TestGatewayPropagatesTheCallFailure(t *testing.T) {
 func TestGatewaySurfacesCallFailuresFromEveryMethod(t *testing.T) {
 	t.Parallel()
 
-	ref, err := domain.NewPluginRef("/opt/plugins/wiki", pinOf(pluginBytesV2()))
+	ref, err := contract.NewPluginRef("/opt/plugins/wiki", pinOf(pluginBytesV2()))
 	if err != nil {
 		t.Fatalf("NewPluginRef: %v", err)
 	}
-	ident, err := domain.NewSourceID("docs")
+	ident, err := contract.NewSourceID("docs")
 	if err != nil {
-		t.Fatalf("domain.NewSourceID: %v", err)
+		t.Fatalf("contract.NewSourceID: %v", err)
 	}
-	endpoint, err := domain.NewEndpoint("https://docs.example.test")
+	endpoint, err := contract.NewEndpoint("https://docs.example.test")
 	if err != nil {
-		t.Fatalf("domain.NewEndpoint: %v", err)
+		t.Fatalf("contract.NewEndpoint: %v", err)
 	}
-	credential, err := domain.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
+	credential, err := contract.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
 	if err != nil {
-		t.Fatalf("domain.NewCredentialRef: %v", err)
+		t.Fatalf("contract.NewCredentialRef: %v", err)
 	}
-	mismatched := domain.NewSource(ident, domain.KindOutline, mustTagSet(t), endpoint, credential).WithPlugin(ref)
+	mismatched := contract.NewSource(ident, contract.KindOutline, mustTagSet(t), endpoint, credential).WithPlugin(ref)
 	creds := &fakeCredentials{key: "credential-sentinel-9f2a"}
 	gateway, _, _ := gatewaySeams(t, mismatched, goodReply, creds)
-	collection, err := domain.NewCollectionID("c1")
+	collection, err := contract.NewCollectionID("c1")
 	if err != nil {
-		t.Fatalf("domain.NewCollectionID: %v", err)
+		t.Fatalf("contract.NewCollectionID: %v", err)
 	}
-	document, err := domain.NewDocumentID("d1")
+	document, err := contract.NewDocumentID("d1")
 	if err != nil {
-		t.Fatalf("domain.NewDocumentID: %v", err)
+		t.Fatalf("contract.NewDocumentID: %v", err)
 	}
-	args := domain.NewArgs(map[string]any{})
+	args := contract.NewArgs(map[string]any{})
 	calls := []struct {
 		name string
 		run  func() error
@@ -506,8 +506,11 @@ func TestGatewaySurfacesCallFailuresFromEveryMethod(t *testing.T) {
 		{"collections", func() error { _, err := gateway.ListCollections(context.Background()); return err }},
 		{"tree", func() error { _, err := gateway.CollectionTree(context.Background(), collection); return err }},
 		{"document", func() error { _, err := gateway.Document(context.Background(), document); return err }},
-		{"read", func() error { _, err := gateway.Read(context.Background(), domain.OpDocumentsGet, args); return err }},
-		{"write", func() error { _, err := gateway.Write(context.Background(), domain.OpDocumentsList, args); return err }},
+		{"read", func() error { _, err := gateway.Read(context.Background(), contract.OpDocumentsGet, args); return err }},
+		{"write", func() error {
+			_, err := gateway.Write(context.Background(), contract.OpDocumentsList, args)
+			return err
+		}},
 	}
 	for _, item := range calls {
 		t.Run(item.name, func(t *testing.T) {

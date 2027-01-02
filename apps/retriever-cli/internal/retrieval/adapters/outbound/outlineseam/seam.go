@@ -11,7 +11,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // BaseURLEnv names the environment variable that overrides the Outline base URL for tests.
@@ -52,7 +52,7 @@ func CheckBaseURL(baseURL string) error {
 	case err != nil:
 		return errInvalidBaseURL
 	case link.Scheme != "https":
-		return domain.ErrHTTPSRequired
+		return contract.ErrHTTPSRequired
 	case link.Host == "" || link.User != nil:
 		return errInvalidBaseURL
 	}

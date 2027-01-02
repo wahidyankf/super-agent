@@ -18,7 +18,6 @@ but the contract. Read
 - [synthetic/](synthetic/README.md): the embedded synthetic Outline replies that the behaviour harness serves.
 - [sourcecontract/](sourcecontract/README.md): one behaviour suite that every source gateway must pass.
 - [bddsuite/](bddsuite/README.md): the strict godog run of one level of a library's feature corpus.
-- [stubcmd/](stubcmd/README.md): the importable logic of the test-only stub commands, with injected seams.
-- [outlinestubcmd/](outlinestubcmd/README.md), [kiwistubcmd/](kiwistubcmd/README.md),
-  [jirastubcmd/](jirastubcmd/README.md): the `main` packages that serve one stub as a process.
+- [internal/](internal/README.md): the test-only stub commands, both their importable logic and their `main`
+  packages. Only the testkit uses them.
 - [scripts/](scripts/README.md) holds the coverage exclusions that this module's gate reads.

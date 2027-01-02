@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -59,10 +59,10 @@ const nestedObjectModel = `{"version":1,"kind":"example-wiki","summary":"Reads t
 
 // plainRecord returns the fields of a record as plain values, with nested records as maps, so a test can marshal the
 // whole result and prove that a planted value reaches none of it.
-func plainRecord(rec domain.Record) map[string]any {
+func plainRecord(rec contract.Record) map[string]any {
 	out := map[string]any{}
 	for _, f := range rec.Fields() {
-		if nested, ok := f.Value.(domain.Record); ok {
+		if nested, ok := f.Value.(contract.Record); ok {
 			out[f.Name] = plainRecord(nested)
 			continue
 		}
@@ -81,7 +81,7 @@ func TestNestedRecordWithholdsUndeclaredFields(t *testing.T) {
 	const planted = "withheld-person@example.test"
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, nestedRecordDoc))
 	stub.Script("GET", "/v1/whoami", page(`{"data":{"user":{"id":"u-1","name":"Ada","email":"`+planted+`"}}}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.whoami.get", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.whoami.get", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("a reply with an undeclared field was refused: %v", err)
 	}
@@ -137,8 +137,8 @@ func TestObjectPointerToWholeObjectIsRefused(t *testing.T) {
 			doc := replaceIn(t, nestedRecordDoc, "pointer: /data/user/id", "pointer: "+item.pointer)
 			eng, stub, _ := newStubEngine(t, loadSpecFrom(t, doc))
 			stub.Script("GET", "/v1/whoami", page(item.body))
-			_, err := eng.Read(context.Background(), "example-wiki.whoami.get", domain.NewArgs(nil))
-			if !errors.Is(err, domain.ErrUnexpectedResponse) {
+			_, err := eng.Read(context.Background(), "example-wiki.whoami.get", contract.NewArgs(nil))
+			if !errors.Is(err, contract.ErrUnexpectedResponse) {
 				t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 			}
 			if !strings.Contains(err.Error(), item.path) {
@@ -175,8 +175,8 @@ func TestNestedSubFieldRulesFollowTheScalarRules(t *testing.T) {
 
 			eng, stub, _ := newStubEngine(t, loadSpecFrom(t, doc))
 			stub.Script("GET", "/v1/whoami", page(item.body))
-			rec, err := eng.Read(context.Background(), "example-wiki.whoami.get", domain.NewArgs(nil))
-			if !errors.Is(err, domain.ErrUnexpectedResponse) {
+			rec, err := eng.Read(context.Background(), "example-wiki.whoami.get", contract.NewArgs(nil))
+			if !errors.Is(err, contract.ErrUnexpectedResponse) {
 				t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 			}
 			if len(rec.Fields()) != 0 {
@@ -193,7 +193,7 @@ func TestNestedSubFieldRulesFollowTheScalarRules(t *testing.T) {
 	t.Run("a sub-field of the right shape", func(t *testing.T) {
 		eng, stub, _ := newStubEngine(t, loadSpecFrom(t, doc))
 		stub.Script("GET", "/v1/whoami", page(`{"data":{"user":{"id":"u-1","name":"Ada"}}}`))
-		rec, err := eng.Read(context.Background(), "example-wiki.whoami.get", domain.NewArgs(nil))
+		rec, err := eng.Read(context.Background(), "example-wiki.whoami.get", contract.NewArgs(nil))
 		if err != nil {
 			t.Fatalf("a sound nested reply was refused: %v", err)
 		}

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
 
@@ -31,10 +31,10 @@ type trial struct {
 
 	// What the When got back. readErr is set only by the step that runs a read and then a write.
 	err, readErr error
-	record       domain.Record
-	collections  []domain.Collection
-	nodes        []domain.TreeNode
-	document     domain.SourceDocument
+	record       contract.Record
+	collections  []contract.Collection
+	nodes        []contract.TreeNode
+	document     contract.SourceDocument
 }
 
 // sent returns how many requests reached the server.
@@ -238,7 +238,7 @@ func (w *world) holdsNoDocument(ctx context.Context, kind string) error {
 	if err != nil {
 		return err
 	}
-	subject.want = domain.ErrDocumentNotFound
+	subject.want = contract.ErrDocumentNotFound
 	return nil
 }
 
@@ -276,6 +276,6 @@ func (w *world) failsAsTheGivenSays() error {
 	})
 }
 
-func (w *world) failsAsUnreachable() error { return w.fails(domain.ErrUnreachable) }
+func (w *world) failsAsUnreachable() error { return w.fails(contract.ErrUnreachable) }
 
-func (w *world) reportsAnUnknownOutcome() error { return w.fails(domain.ErrWriteOutcomeUnknown) }
+func (w *world) reportsAnUnknownOutcome() error { return w.fails(contract.ErrWriteOutcomeUnknown) }

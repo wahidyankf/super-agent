@@ -8,7 +8,7 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // privateV4 returns an address of the 10.0.0.0/8 range. It is built from octets, so no fixture holds a private literal.
@@ -227,7 +227,7 @@ func TestS5_ALookupFailureOrEmptyAnswerIsUnreachable(t *testing.T) {
 		t.Fatalf("a lookup failure = %v, want its own error", err)
 	}
 	rec = &recordingNetwork{}
-	if _, err := guardDial(context.Background(), "tcp", "docs.example.test:443", rec.network(), false); !errors.Is(err, domain.ErrUnreachable) {
+	if _, err := guardDial(context.Background(), "tcp", "docs.example.test:443", rec.network(), false); !errors.Is(err, contract.ErrUnreachable) {
 		t.Fatalf("an empty answer = %v, want ErrUnreachable", err)
 	}
 }

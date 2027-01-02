@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/configpaths"
 )
 
@@ -111,7 +111,7 @@ func TestPanicIsReportedAsAnInternalFailureWithoutItsText(t *testing.T) {
 func TestTimedOutRequestExitsOneTwentyFourAndIsRetryable(t *testing.T) {
 	t.Parallel()
 	setup, _ := wikiWith(treeDataset)
-	setup.service = oneOutlineService(failingGateway{err: domain.ErrTimedOut})
+	setup.service = oneOutlineService(failingGateway{err: contract.ErrTimedOut})
 	code, out, errOut := runRetriever(t, []string{"outline", "collections", "--output", "json"}, setup)
 	if code != 124 || out != "" || !strings.Contains(errOut, `"retryable":true`) {
 		t.Fatalf("want exit 124 and a retryable body, got %q (exit %d, stdout %q)", errOut, code, out)

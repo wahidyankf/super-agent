@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/catalog"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
 
@@ -56,7 +56,7 @@ func recordingProfileHost(home string, opened *[]string) host {
 	hostDeps.stdout = &bytes.Buffer{}
 	hostDeps.stderr = &bytes.Buffer{}
 	hostDeps.getwd = func() (string, error) { return home, nil }
-	hostDeps.openCatalog = func(path string, kinds domain.KindSet) (*catalog.Loader, error) {
+	hostDeps.openCatalog = func(path string, kinds contract.KindSet) (*catalog.Loader, error) {
 		record("catalog", path)
 		return oshost.OpenCatalog(path, kinds)
 	}

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
@@ -282,12 +282,12 @@ func (w *world) registerWireKeySteps(bind *bddsuite.Binder) {
 }
 
 // postRead keeps a read of the operation, which answers with the one page of the first document.
-func (w *world) postRead(operations string, op domain.OperationID, args map[string]any) (*call, error) {
+func (w *world) postRead(operations string, op contract.OperationID, args map[string]any) (*call, error) {
 	return w.prepare(operations, op, args, pagingPage(pagingDocs(1, 1), nil))
 }
 
 // refusedPost keeps a POST read that the Then expects to be refused with the error.
-func (w *world) refusedPost(operations string, op domain.OperationID, args map[string]any, wantErr error) error {
+func (w *world) refusedPost(operations string, op contract.OperationID, args map[string]any, wantErr error) error {
 	c, err := w.postRead(operations, op, args)
 	if err != nil {
 		return err
@@ -334,7 +334,7 @@ func (w *world) theContentTypeIsJSON() error {
 }
 
 func (w *world) aPostReadWithAnUndeclaredArgument() error {
-	return w.refusedPost(postQueryOp, postQuery, map[string]any{"query": "first", "extra": "x"}, domain.ErrUnknownArgument)
+	return w.refusedPost(postQueryOp, postQuery, map[string]any{"query": "first", "extra": "x"}, contract.ErrUnknownArgument)
 }
 
 func (w *world) aPostReadBodyOverTheLimit() error {
@@ -397,7 +397,7 @@ func (w *world) theMappedRecordIsUnchanged() error {
 }
 
 // twoPages keeps a read of the operation over two full then short pages.
-func (w *world) twoPages(operations string, op domain.OperationID, args map[string]any, sent ...map[string]string) error {
+func (w *world) twoPages(operations string, op contract.OperationID, args map[string]any, sent ...map[string]string) error {
 	c, err := w.prepare(operations, op, args, pagingPage(pagingDocs(1, 2), nil), pagingPage(pagingDocs(3, 3), nil))
 	if err != nil {
 		return err

@@ -6,7 +6,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -79,8 +79,8 @@ func TestStageBWriteToolsCarryTheHintsOfTheirCatalogRows(t *testing.T) {
 	}
 
 	writeTools := map[string]bool{}
-	for _, row := range operations.RowsOf(domain.KindOutline) {
-		if row.Effect != domain.EffectRead {
+	for _, row := range operations.RowsOf(contract.KindOutline) {
+		if row.Effect != contract.EffectRead {
 			writeTools[row.Tool] = true
 		}
 	}

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/specfolder"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
@@ -82,7 +82,7 @@ func connectorValidate(inv *invocation) error {
 		return failedValidation(base, issues)
 	}
 	report := conformance.AssembleValidation(base, model, nil, spec.Review(model), connectorSecrets(rtm, model))
-	if rtm.format == domain.FormatJSON {
+	if rtm.format == contract.FormatJSON {
 		return writeJSON(rtm.stdout, connectorJSONDocument(base, model, "pass", report))
 	}
 	return writef(rtm.stdout, "%v", report)
@@ -111,7 +111,7 @@ func connectorTest(inv *invocation) error {
 		return derr
 	}
 	report := conformance.Assemble(base, model, nil, nil, values, derived, connectorSecrets(rtm, model))
-	if rtm.format == domain.FormatJSON {
+	if rtm.format == contract.FormatJSON {
 		return writeJSON(rtm.stdout, connectorJSONDocument(base, model, "pass", report))
 	}
 	return writef(rtm.stdout, "%v", report)

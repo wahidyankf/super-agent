@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // command is one node of the retriever command tree. A node either groups other commands (children) or is a leaf that
@@ -217,7 +217,7 @@ type globals struct {
 }
 
 // format returns the output format the --output flag selects. Text is the default, and json is the machine-readable mode.
-func (g *globals) format() domain.OutputFormat {
+func (g *globals) format() contract.OutputFormat {
 	return formatFor(g.output)
 }
 

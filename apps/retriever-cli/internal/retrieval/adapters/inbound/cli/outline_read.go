@@ -11,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
@@ -34,14 +34,14 @@ func commandTreeWith(cat operations.Catalog, specRows []operations.Row) *command
 	tree.children = append(tree.children, describeNode())
 	// baseCommandTree always holds the three built-in groups; the checks keep a missing one from being written through.
 	if outline := tree.child("outline"); outline != nil {
-		attachOperations(outline, domain.KindOutline, operations.RowsOf(domain.KindOutline))
+		attachOperations(outline, contract.KindOutline, operations.RowsOf(contract.KindOutline))
 		outline.children = append(outline.children, treeAlias())
 	}
 	if kiwi := tree.child("kiwi"); kiwi != nil {
-		attachOperations(kiwi, domain.KindKiwi, operations.RowsOf(domain.KindKiwi))
+		attachOperations(kiwi, contract.KindKiwi, operations.RowsOf(contract.KindKiwi))
 	}
 	if jira := tree.child("jira"); jira != nil {
-		attachOperations(jira, domain.KindJira, operations.RowsOf(domain.KindJira))
+		attachOperations(jira, contract.KindJira, operations.RowsOf(contract.KindJira))
 	}
 	attachSpecKinds(tree, cat, specRows)
 	return tree
@@ -50,7 +50,7 @@ func commandTreeWith(cat operations.Catalog, specRows []operations.Row) *command
 // attachSpecKinds adds one group for each spec kind that has a CLI row, in the order the rows name them. A row whose kind
 // the catalog does not know is left out.
 func attachSpecKinds(tree *command, cat operations.Catalog, specRows []operations.Row) {
-	var kinds []domain.SourceKind
+	var kinds []contract.SourceKind
 	for _, row := range specRows {
 		if kind, ok := cat.KindOf(row); ok && !slices.Contains(kinds, kind) {
 			kinds = append(kinds, kind)
@@ -72,8 +72,8 @@ func attachSpecKinds(tree *command, cat operations.Catalog, specRows []operation
 // treeAlias is "outline tree", the name a collection's document tree had before the catalog. It runs the
 // collections.documents row, so its answer and its errors are the same.
 func treeAlias() *command {
-	row, _ := operations.Lookup(domain.OpCollectionsDocuments)
-	return &command{name: "tree", summary: "show the document tree of one Outline collection", leaf: readLeaf(domain.KindOutline, row, "outline tree")}
+	row, _ := operations.Lookup(contract.OpCollectionsDocuments)
+	return &command{name: "tree", summary: "show the document tree of one Outline collection", leaf: readLeaf(contract.KindOutline, row, "outline tree")}
 }
 
 // legacyRunnableGroup is the one group that is also a command: "outline collections" runs its list row, as it did before
@@ -83,7 +83,7 @@ const legacyRunnableGroup = "collections"
 // attachOperations adds one command for every catalog row of the kind under its group, the command whose first word is the
 // kind's name. A path word that no row has yet is a group, so "outline documents" and "kiwi test-cases" appear with their
 // subcommands. The rows of one kind never join another kind's group. rows are the CLI rows of the kind, in order.
-func attachOperations(group *command, kind domain.SourceKind, rows []operations.Row) {
+func attachOperations(group *command, kind contract.SourceKind, rows []operations.Row) {
 	for _, row := range rows {
 		words := row.Path()[1:]
 		node := group
@@ -110,7 +110,7 @@ func attachOperations(group *command, kind domain.SourceKind, rows []operations.
 // readLeaf returns the leaf that runs one catalog row. The usage line names path, which is the row's own path except for
 // an alias such as "outline tree". A row of a non-read effect is a write: its leaf names its source as required, and
 // runs through the write use case.
-func readLeaf(kind domain.SourceKind, row operations.Row, path string) *leaf {
+func readLeaf(kind contract.SourceKind, row operations.Row, path string) *leaf {
 	positional := row.Positional()
 	var names, required []string
 	var textFlags, listFlags []string
@@ -126,7 +126,7 @@ func readLeaf(kind domain.SourceKind, row operations.Row, path string) *leaf {
 			continue
 		}
 		flg := flag{name: "--" + kebab(param.Name), meta: metaOf(param), help: param.Help}
-		if param.Kind == operations.KindText && row.Effect != domain.EffectRead {
+		if param.Kind == operations.KindText && row.Effect != contract.EffectRead {
 			flg.help += stdinHelp
 			textFlags = append(textFlags, flg.name)
 		}
@@ -145,18 +145,18 @@ func readLeaf(kind domain.SourceKind, row operations.Row, path string) *leaf {
 	}
 	source := sourceFlagFor(kind)
 	run := func(inv *invocation) error { return runRead(inv, row, kind) }
-	if row.Effect != domain.EffectRead {
+	if row.Effect != contract.EffectRead {
 		source = writeSourceFlag()
 		run = func(inv *invocation) error { return runWrite(inv, row, kind) }
 	}
-	if row.Effect == domain.EffectDestructive {
+	if row.Effect == contract.EffectDestructive {
 		flags = append(flags, confirmFlag(row))
 		usage.WriteString(" " + confirmName + " <value>")
 	}
 	flags = append(flags, source)
 	usage.WriteString(" [--source <id>]")
 	return &leaf{
-		write:      row.Effect != domain.EffectRead,
+		write:      row.Effect != contract.EffectRead,
 		effect:     string(row.Effect),
 		textFlags:  textFlags,
 		listFlags:  listFlags,
@@ -231,7 +231,7 @@ func rawArgs(inv *invocation, row operations.Row) map[string]any {
 
 // runRead runs one catalog row against the selected source and prints its Record in the requested format. A search
 // that matches nothing exits 1, after it has printed the empty result (CLI contract 001).
-func runRead(inv *invocation, row operations.Row, kind domain.SourceKind) error {
+func runRead(inv *invocation, row operations.Row, kind contract.SourceKind) error {
 	rtm := inv.rt
 	service, err := rtm.outlineWiring()
 	if err != nil {
@@ -241,7 +241,7 @@ func runRead(inv *invocation, row operations.Row, kind domain.SourceKind) error 
 	if err != nil {
 		return withKind(kind, err)
 	}
-	if rtm.format == domain.FormatJSON {
+	if rtm.format == contract.FormatJSON {
 		if err := writeJSON(rtm.stdout, jsonDocument(row, rec)); err != nil {
 			return err
 		}
@@ -256,7 +256,7 @@ func runRead(inv *invocation, row operations.Row, kind domain.SourceKind) error 
 
 // jsonDocument returns the JSON document of a Record: the schema version, then either the object's fields or, for a
 // list, the count and the list under the row's key.
-func jsonDocument(row operations.Row, rec domain.Record) map[string]any {
+func jsonDocument(row operations.Row, rec contract.Record) map[string]any {
 	doc := map[string]any{"schemaVersion": schemaVersion}
 	if !rec.IsList() {
 		maps.Copy(doc, recordMap(rec))
@@ -283,7 +283,7 @@ func jsonDocument(row operations.Row, rec domain.Record) map[string]any {
 
 // writeContinuation names the offset of the next page of a paged list that may hold more rows. A short page names none. A
 // row with a notice prints the notice instead, because its list has no offset to go on to.
-func writeContinuation(out io.Writer, row operations.Row, rec domain.Record) {
+func writeContinuation(out io.Writer, row operations.Row, rec contract.Record) {
 	page, ok := rec.Page()
 	if !ok || !page.HasMore {
 		return
@@ -296,10 +296,10 @@ func writeContinuation(out io.Writer, row operations.Row, rec domain.Record) {
 }
 
 // recordMap returns the fields of a Record as a map, with nested records as maps too.
-func recordMap(rec domain.Record) map[string]any {
+func recordMap(rec contract.Record) map[string]any {
 	out := map[string]any{}
 	for _, f := range rec.Fields() {
-		if nested, ok := f.Value.(domain.Record); ok {
+		if nested, ok := f.Value.(contract.Record); ok {
 			out[f.Name] = recordMap(nested)
 			continue
 		}
@@ -311,7 +311,7 @@ func recordMap(rec domain.Record) map[string]any {
 // writeText prints a Record as text. A row with a body prints only that field, so a document is its Markdown. A list
 // prints its count line and one row per item, or, for a tree, one indented line per item. An object prints one
 // "name: value" line per field, with nested fields named by their path, such as user.name.
-func writeText(out io.Writer, row operations.Row, rec domain.Record) {
+func writeText(out io.Writer, row operations.Row, rec contract.Record) {
 	switch {
 	case row.Body != "":
 		text, _ := rec.Get(row.Body)
@@ -335,7 +335,7 @@ func writeText(out io.Writer, row operations.Row, rec domain.Record) {
 const maxIndentDepth = 16
 
 // writeTree prints a tree as one line per item, indented by its depth. An empty tree says so.
-func writeTree(out io.Writer, row operations.Row, items []domain.Record) {
+func writeTree(out io.Writer, row operations.Row, items []contract.Record) {
 	if len(items) == 0 {
 		printf(out, "No %s\n", row.Noun)
 		return
@@ -353,7 +353,7 @@ func writeTree(out io.Writer, row operations.Row, items []domain.Record) {
 // writeRows prints the count line of a list, then one row per item. The first column is padded to the widest value,
 // so the other columns line up. A quiet row prints nothing for an empty list, and a row with a detail field prints that
 // field's text under its line.
-func writeRows(out io.Writer, row operations.Row, items []domain.Record) {
+func writeRows(out io.Writer, row operations.Row, items []contract.Record) {
 	if row.Quiet && len(items) == 0 {
 		return
 	}
@@ -373,7 +373,7 @@ func writeRows(out io.Writer, row operations.Row, items []domain.Record) {
 
 // writeDetail prints the text of one field under a row, each line indented by four spaces, so a comment's Markdown follows
 // the line that names it. A field with no text prints nothing.
-func writeDetail(out io.Writer, item domain.Record, field string) {
+func writeDetail(out io.Writer, item contract.Record, field string) {
 	value, _ := item.Get(field)
 	text := strings.TrimRight(scalarText(value), "\n")
 	if text == "" {
@@ -393,7 +393,7 @@ func countLine(noun string, n int) string {
 }
 
 // joinColumns returns the values of the named columns of one item, joined by sep.
-func joinColumns(item domain.Record, columns []string, sep string) string {
+func joinColumns(item contract.Record, columns []string, sep string) string {
 	parts := make([]string, 0, len(columns))
 	for _, c := range columns {
 		parts = append(parts, columnValue(item, c))
@@ -402,7 +402,7 @@ func joinColumns(item domain.Record, columns []string, sep string) string {
 }
 
 // columnValue returns one field of an item as text. A missing or null field is empty.
-func columnValue(item domain.Record, name string) string {
+func columnValue(item contract.Record, name string) string {
 	v, _ := item.Get(name)
 	return scalarText(v)
 }
@@ -410,10 +410,10 @@ func columnValue(item domain.Record, name string) string {
 // writeFields prints the fields of an object, one "name: value" line each. A nested object is printed with its own
 // field names after a dot. A field name is sanitized as a value is: some names are the server's own, such as the event
 // types of a user's notification settings (finding M2). JSON output keeps the names as they are.
-func writeFields(out io.Writer, prefix string, rec domain.Record) {
+func writeFields(out io.Writer, prefix string, rec contract.Record) {
 	for _, field := range rec.Fields() {
 		name := sanitizeTerminal(field.Name)
-		if nested, ok := field.Value.(domain.Record); ok {
+		if nested, ok := field.Value.(contract.Record); ok {
 			writeFields(out, prefix+name+".", nested)
 			continue
 		}

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
@@ -23,7 +23,7 @@ type registryCase struct {
 	asked []string
 
 	// The sources that the Given names, by ID.
-	declared map[string]domain.Source
+	declared map[string]contract.Source
 	// The gateway that the Given asked the registry to keep.
 	kept ports.SourceGateway
 
@@ -38,7 +38,7 @@ type registryCase struct {
 // newRegistryCase returns a case with no registry and no answer.
 func newRegistryCase() registryCase {
 	return registryCase{
-		declared: map[string]domain.Source{},
+		declared: map[string]contract.Source{},
 		gateways: map[string]ports.SourceGateway{},
 		failures: map[string]error{},
 	}
@@ -46,8 +46,8 @@ func newRegistryCase() registryCase {
 
 // outlineRegistry makes the registry with one builder, for the kind outline, that counts each build.
 func (w *world) outlineRegistry(build registry.Builder) {
-	w.registry.resolver = registry.New(map[domain.SourceKind]registry.Builder{
-		domain.KindOutline: func(source domain.Source) (ports.SourceGateway, error) {
+	w.registry.resolver = registry.New(map[contract.SourceKind]registry.Builder{
+		contract.KindOutline: func(source contract.Source) (ports.SourceGateway, error) {
 			w.registry.builds++
 			return build(source)
 		},
@@ -55,12 +55,12 @@ func (w *world) outlineRegistry(build registry.Builder) {
 }
 
 // newWiki returns a fresh gateway of the source, which records each call it answers.
-func (w *world) newWiki(source domain.Source) (ports.SourceGateway, error) {
+func (w *world) newWiki(source contract.Source) (ports.SourceGateway, error) {
 	return &wiki{id: source.ID().String(), asked: &w.registry.asked}, nil
 }
 
 // declare adds one source of the constructor's kind for each ID that the Given names.
-func (w *world) declare(build func(string, ...string) (domain.Source, error), ids ...string) error {
+func (w *world) declare(build func(string, ...string) (contract.Source, error), ids ...string) error {
 	for _, id := range ids {
 		source, err := build(id)
 		if err != nil {
@@ -72,10 +72,10 @@ func (w *world) declare(build func(string, ...string) (domain.Source, error), id
 }
 
 // registered returns the source that the Given declared under the ID.
-func (w *world) registered(id string) (domain.Source, error) {
+func (w *world) registered(id string) (contract.Source, error) {
 	source, known := w.registry.declared[id]
 	if !known {
-		return domain.Source{}, fmt.Errorf("the scenario declared no source %q", id)
+		return contract.Source{}, fmt.Errorf("the scenario declared no source %q", id)
 	}
 	return source, nil
 }
@@ -104,7 +104,7 @@ func (w *world) registerRegistryGivens(bind *bddsuite.Binder) {
 		})
 	bind.Given(`^a registry with a builder that fails for "([^"]*)" and succeeds for "([^"]*)"$`, w.failsForOne)
 	bind.Given(`^a registry whose gateway for "([^"]*)" cannot read operations$`, func(sourceID string) error {
-		w.outlineRegistry(func(domain.Source) (ports.SourceGateway, error) {
+		w.outlineRegistry(func(contract.Source) (ports.SourceGateway, error) {
 			return plainGateway{w: &wiki{id: sourceID, asked: &w.registry.asked}}, nil
 		})
 		return w.declare(outlineSource, sourceID)
@@ -205,7 +205,7 @@ func (w *world) keepAWriter(sourceID string) error {
 
 // failsForOne makes a registry whose builder fails for one source and succeeds for the other.
 func (w *world) failsForOne(failing, working string) error {
-	w.outlineRegistry(func(source domain.Source) (ports.SourceGateway, error) {
+	w.outlineRegistry(func(source contract.Source) (ports.SourceGateway, error) {
 		if source.ID().String() == failing {
 			return nil, errBuild
 		}

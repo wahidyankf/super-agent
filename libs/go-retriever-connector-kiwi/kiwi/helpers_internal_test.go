@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
 )
 
@@ -36,11 +36,11 @@ type staticCreds struct {
 	calls int
 }
 
-func (c *staticCreds) APIKey(domain.CredentialRef) (domain.ApiKey, error) {
+func (c *staticCreds) APIKey(contract.CredentialRef) (contract.ApiKey, error) {
 	c.mu.Lock()
 	c.calls++
 	c.mu.Unlock()
-	return domain.NewApiKey(keyVariable, sentinelKey)
+	return contract.NewApiKey(keyVariable, sentinelKey)
 }
 
 func (c *staticCreds) count() int {
@@ -52,8 +52,8 @@ func (c *staticCreds) count() int {
 // missingCreds reports a missing key, as the environment adapter does for an unset variable.
 type missingCreds struct{}
 
-func (missingCreds) APIKey(domain.CredentialRef) (domain.ApiKey, error) {
-	return domain.NewApiKey(keyVariable, "")
+func (missingCreds) APIKey(contract.CredentialRef) (contract.ApiKey, error) {
+	return contract.NewApiKey(keyVariable, "")
 }
 
 // fakeClock is a clock the test moves. Sleeping advances it and records the wait, so pacing and Retry-After are asserted
@@ -112,25 +112,25 @@ func newRig(t *testing.T, d kiwistub.Dataset, opts ...Option) testRig {
 }
 
 // testSourceAt returns a kiwi source whose endpoint is the test host.
-func testSourceAt(t *testing.T) domain.Source {
+func testSourceAt(t *testing.T) contract.Source {
 	t.Helper()
-	sourceID, err := domain.NewSourceID("kiwi")
+	sourceID, err := contract.NewSourceID("kiwi")
 	if err != nil {
 		t.Fatalf("NewSourceID: %v", err)
 	}
-	endpoint, err := domain.NewEndpoint("https://" + testHost)
+	endpoint, err := contract.NewEndpoint("https://" + testHost)
 	if err != nil {
 		t.Fatalf("NewEndpoint: %v", err)
 	}
-	ref, err := domain.NewCredentialRef(keyVariable)
+	ref, err := contract.NewCredentialRef(keyVariable)
 	if err != nil {
 		t.Fatalf("NewCredentialRef: %v", err)
 	}
-	tags, err := domain.NewTagSet()
+	tags, err := contract.NewTagSet()
 	if err != nil {
 		t.Fatalf("NewTagSet: %v", err)
 	}
-	return domain.NewSource(sourceID, domain.KindKiwi, tags, endpoint, ref)
+	return contract.NewSource(sourceID, contract.KindKiwi, tags, endpoint, ref)
 }
 
 // sampleDataset is the small Kiwi server most tests read: one product with two plans, two cases, and the lookup tables.

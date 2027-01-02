@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
@@ -80,7 +80,7 @@ func builtValue(name string, field spec.Field, obj map[string]any, base string, 
 		out = base + "/browse/" + key
 	}
 	if len(out) > *budget {
-		return nil, domain.ErrReplyTooLarge
+		return nil, contract.ErrReplyTooLarge
 	}
 	*budget -= len(out)
 	return out, nil

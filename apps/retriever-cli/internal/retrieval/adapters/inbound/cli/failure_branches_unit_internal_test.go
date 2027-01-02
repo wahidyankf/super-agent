@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestTypedFailuresKeepTheirTextAndTheirCode checks each typed failure that a command can return from a flag or a source
@@ -25,19 +25,19 @@ func TestTypedFailuresKeepTheirTextAndTheirCode(t *testing.T) {
 		},
 		{
 			name: "catalog",
-			err:  domain.CatalogError{Message: "the source catalog is invalid", Cause: nil},
+			err:  contract.CatalogError{Message: "the source catalog is invalid", Cause: nil},
 			text: "the source catalog is invalid",
 			code: "retriever.outline.catalog_invalid",
 		},
 		{
 			name: "unknown source",
-			err:  domain.UnknownSourceError{ID: "example"},
+			err:  contract.UnknownSourceError{ID: "example"},
 			text: `unknown source "example"; run retriever sources list`,
 			code: "retriever.outline.unknown_source",
 		},
 		{
 			name: "ambiguous source",
-			err:  domain.AmbiguousSourceError{Kind: domain.KindOutline, IDs: []string{"a", "b"}},
+			err:  contract.AmbiguousSourceError{Kind: contract.KindOutline, IDs: []string{"a", "b"}},
 			text: "more than one outline source exists (a, b); pass --source <id>",
 			code: "retriever.outline.ambiguous_source",
 		},
@@ -56,14 +56,14 @@ func TestTypedFailuresKeepTheirTextAndTheirCode(t *testing.T) {
 // plain error of another kind so its text and code carry that kind.
 func TestAnErrorThatNamesAKindKeepsIt(t *testing.T) {
 	t.Parallel()
-	named := domain.KindError{Kind: domain.KindKiwi, Err: errors.New("the case is missing")}
-	if got := withKind(domain.KindJira, named); !errors.Is(got, named) {
+	named := contract.KindError{Kind: contract.KindKiwi, Err: errors.New("the case is missing")}
+	if got := withKind(contract.KindJira, named); !errors.Is(got, named) {
 		t.Fatalf("an error that names a kind must keep it, got %v", got)
 	}
 	plain := errors.New("the case is missing")
-	wrapped := withKind(domain.KindKiwi, plain)
-	var kindErr domain.KindError
-	if !errors.As(wrapped, &kindErr) || kindErr.Kind != domain.KindKiwi {
+	wrapped := withKind(contract.KindKiwi, plain)
+	var kindErr contract.KindError
+	if !errors.As(wrapped, &kindErr) || kindErr.Kind != contract.KindKiwi {
 		t.Fatalf("a plain error of kind kiwi must name the kind, got %v", wrapped)
 	}
 }

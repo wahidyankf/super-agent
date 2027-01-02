@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestProjectCollectionIDMapsOnlyStrictProjectKeys checks the project key pattern and the collection ID it forms.
@@ -25,7 +25,7 @@ func TestProjectCollectionIDMapsOnlyStrictProjectKeys(t *testing.T) {
 	}
 	bad := []string{"", "A", "example", "EXA EMP", "EXA-EMP", "1ABC", "ABCDEFGHIJKLMNOPQRSTU", "EXA/EMP", "EXA\\n"}
 	for _, key := range bad {
-		if _, err := ProjectCollectionID(key); !errors.Is(err, domain.ErrInvalidCollectionID) {
+		if _, err := ProjectCollectionID(key); !errors.Is(err, contract.ErrInvalidCollectionID) {
 			t.Errorf("ProjectCollectionID(%q) = %v, want ErrInvalidCollectionID", key, err)
 		}
 	}
@@ -34,7 +34,7 @@ func TestProjectCollectionIDMapsOnlyStrictProjectKeys(t *testing.T) {
 // TestProjectKeyReadsOnlyProjectIDs checks that a collection ID is read back to its key, and that any other shape is refused.
 func TestProjectKeyReadsOnlyProjectIDs(t *testing.T) {
 	t.Parallel()
-	id, err := domain.NewCollectionID("project-EXAMPLE")
+	id, err := contract.NewCollectionID("project-EXAMPLE")
 	if err != nil {
 		t.Fatalf("NewCollectionID: %v", err)
 	}
@@ -43,11 +43,11 @@ func TestProjectKeyReadsOnlyProjectIDs(t *testing.T) {
 		t.Fatalf("ProjectKey = %q, %v; want EXAMPLE, nil", key, err)
 	}
 	for _, raw := range []string{"example", "project-example", "project-A", "issue-EXAMPLE-1", "project-", "EXAMPLE"} {
-		bad, err := domain.NewCollectionID(raw)
+		bad, err := contract.NewCollectionID(raw)
 		if err != nil {
 			t.Fatalf("NewCollectionID(%q): %v", raw, err)
 		}
-		if _, err := ProjectKey(bad); !errors.Is(err, domain.ErrInvalidCollectionID) {
+		if _, err := ProjectKey(bad); !errors.Is(err, contract.ErrInvalidCollectionID) {
 			t.Errorf("ProjectKey(%q) = %v, want ErrInvalidCollectionID", raw, err)
 		}
 	}
@@ -82,7 +82,7 @@ func TestParseIssueKeyAcceptsOnlyStrictUpperCaseKeys(t *testing.T) {
 		"ABCDEFGHIJKLMNOPQRSTU-1",
 	}
 	for _, key := range bad {
-		if _, err := ParseIssueKey(key); !errors.Is(err, domain.ErrInvalidDocumentID) {
+		if _, err := ParseIssueKey(key); !errors.Is(err, contract.ErrInvalidDocumentID) {
 			t.Errorf("ParseIssueKey(%q) = %v, want ErrInvalidDocumentID", key, err)
 		}
 	}
@@ -102,7 +102,7 @@ func TestIssueDocumentIDRoundTrip(t *testing.T) {
 	if err != nil || key != "EXAMPLE-12" {
 		t.Fatalf("IssueKey = %q, %v; want EXAMPLE-12, nil", key, err)
 	}
-	if _, err := IssueDocumentID("example-12"); !errors.Is(err, domain.ErrInvalidDocumentID) {
+	if _, err := IssueDocumentID("example-12"); !errors.Is(err, contract.ErrInvalidDocumentID) {
 		t.Fatalf("IssueDocumentID(lower case) = %v, want ErrInvalidDocumentID", err)
 	}
 }
@@ -111,11 +111,11 @@ func TestIssueDocumentIDRoundTrip(t *testing.T) {
 func TestIssueKeyReadsOnlyIssueIDs(t *testing.T) {
 	t.Parallel()
 	for _, raw := range []string{"project-EXAMPLE", "issue-example-12", "issue-EXAMPLE-0", "issue-", "EXAMPLE-12"} {
-		id, err := domain.NewDocumentID(raw)
+		id, err := contract.NewDocumentID(raw)
 		if err != nil {
 			t.Fatalf("NewDocumentID(%q): %v", raw, err)
 		}
-		if _, err := IssueKey(id); !errors.Is(err, domain.ErrInvalidDocumentID) {
+		if _, err := IssueKey(id); !errors.Is(err, contract.ErrInvalidDocumentID) {
 			t.Errorf("IssueKey(%q) = %v, want ErrInvalidDocumentID", raw, err)
 		}
 	}
@@ -128,7 +128,7 @@ func TestCheckBaseURLRefusesABadBase(t *testing.T) {
 	if err := CheckBaseURL("https://[::1"); !errors.Is(err, errInvalidBaseURL) {
 		t.Fatalf("CheckBaseURL error = %v, want errInvalidBaseURL", err)
 	}
-	if err := CheckBaseURL("http://127.0.0.1:9443"); !errors.Is(err, domain.ErrHTTPSRequired) {
+	if err := CheckBaseURL("http://127.0.0.1:9443"); !errors.Is(err, contract.ErrHTTPSRequired) {
 		t.Fatalf("CheckBaseURL error = %v, want ErrHTTPSRequired", err)
 	}
 	if err := CheckBaseURL("https://user@127.0.0.1:9443"); !errors.Is(err, errInvalidBaseURL) {
@@ -157,8 +157,8 @@ func TestKindErrorNamesJiraOnce(t *testing.T) {
 	if err := kindError(context.Canceled); !errors.Is(err, context.Canceled) {
 		t.Fatalf("kindError(context.Canceled) = %v, want the cancellation", err)
 	}
-	once := kindError(domain.ErrKeyRejected)
-	if !errors.Is(once, domain.ErrKeyRejected) {
+	once := kindError(contract.ErrKeyRejected)
+	if !errors.Is(once, contract.ErrKeyRejected) {
 		t.Fatalf("kindError does not wrap the sentinel: %v", once)
 	}
 	if twice := kindError(once); twice.Error() != once.Error() {

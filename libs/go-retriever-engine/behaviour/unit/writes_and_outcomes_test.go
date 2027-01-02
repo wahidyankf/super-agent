@@ -10,7 +10,7 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
@@ -369,7 +369,7 @@ func (w *world) aWriteThatKeepsBeingRateLimited() error {
 }
 
 func (w *world) theWriteStopsAfterThreeRetries() error {
-	if err := w.failsWith(domain.ErrSourceRateLimited); err != nil {
+	if err := w.failsWith(contract.ErrSourceRateLimited); err != nil {
 		return err
 	}
 	return w.stoppedAfterThreeWaits()
@@ -464,7 +464,7 @@ func (w *world) aFailureBeforeTheRequestLeaves(failure string) error {
 // source was dialed as often as the Given expects.
 func (w *world) refusedAsAKnownFailure() error {
 	return w.each(func(c *call) error {
-		if c.err == nil || errors.Is(c.err, domain.ErrWriteOutcomeUnknown) {
+		if c.err == nil || errors.Is(c.err, contract.ErrWriteOutcomeUnknown) {
 			return fmt.Errorf("the error is %w, want a known failure that is not an unknown outcome", c.err)
 		}
 		if got := len(c.network.dialed()); got != c.wantRequests {
@@ -491,12 +491,12 @@ func (w *world) aMappedStatus() error {
 }
 
 func (w *world) failsAsTheMappedError() error {
-	return w.failsWith(domain.ErrDocumentConflict)
+	return w.failsWith(contract.ErrDocumentConflict)
 }
 
 func (w *world) theOutcomeIsNotUnknown() error {
 	return w.each(func(c *call) error {
-		if c.err == nil || errors.Is(c.err, domain.ErrWriteOutcomeUnknown) {
+		if c.err == nil || errors.Is(c.err, contract.ErrWriteOutcomeUnknown) {
 			return fmt.Errorf("the error is %w, want a failure that is not an unknown outcome", c.err)
 		}
 		return nil
@@ -588,8 +588,8 @@ func (w *world) anAdminOperation() error {
 
 func (w *world) runsThroughBothPaths(ctx context.Context) error {
 	return w.run(func(c *call) {
-		_, c.err = c.eng.Write(ctx, c.op, domain.NewArgs(c.args))
-		_, c.again = c.eng.Read(ctx, c.op, domain.NewArgs(c.args))
+		_, c.err = c.eng.Write(ctx, c.op, contract.NewArgs(c.args))
+		_, c.again = c.eng.Read(ctx, c.op, contract.NewArgs(c.args))
 	})
 }
 
@@ -599,7 +599,7 @@ func (w *world) theWritePathServesIt() error {
 
 func (w *world) theReadPathRefusesIt() error {
 	return w.each(func(c *call) error {
-		if !errors.Is(c.again, domain.ErrWrongOperationClass) {
+		if !errors.Is(c.again, contract.ErrWrongOperationClass) {
 			return fmt.Errorf("the read path error is %w, want the wrong operation class", c.again)
 		}
 		return nil
@@ -635,7 +635,7 @@ func (w *world) aWritePathThatLeavesItsSegment() error {
 	if err != nil {
 		return err
 	}
-	c.wantErr = domain.ErrInvalidID
+	c.wantErr = contract.ErrInvalidID
 	return nil
 }
 
@@ -654,21 +654,21 @@ func (w *world) aPagedWrite() error {
 	eng, buildErr := engine.New(model, source, wirePorts(&rebindClock{}, transport))
 	w.calls = append(w.calls, &call{
 		name: "a paged write", eng: eng, op: wireCreate, args: map[string]any{"title": "First"},
-		transport: transport, err: buildErr, wantErr: domain.ErrUnsupportedOperation,
+		transport: transport, err: buildErr, wantErr: contract.ErrUnsupportedOperation,
 	})
 	return nil
 }
 
 func (w *world) writesThatTheCatalogRefuses() error {
 	rows := []struct {
-		op   domain.OperationID
+		op   contract.OperationID
 		args map[string]any
 		want error
 	}{
-		{op: "example-wiki.docs.nope", args: map[string]any{"title": "x"}, want: domain.ErrUnsupportedOperation},
-		{op: requestsOne, args: map[string]any{"id": "doc-1"}, want: domain.ErrWrongOperationClass},
-		{op: wireCreate, args: map[string]any{"title": "x", "extra": "y"}, want: domain.ErrUnknownArgument},
-		{op: wireCreate, args: map[string]any{}, want: domain.ErrMissingArgument},
+		{op: "example-wiki.docs.nope", args: map[string]any{"title": "x"}, want: contract.ErrUnsupportedOperation},
+		{op: requestsOne, args: map[string]any{"id": "doc-1"}, want: contract.ErrWrongOperationClass},
+		{op: wireCreate, args: map[string]any{"title": "x", "extra": "y"}, want: contract.ErrUnknownArgument},
+		{op: wireCreate, args: map[string]any{}, want: contract.ErrMissingArgument},
 	}
 	for _, row := range rows {
 		c, err := w.prepare(writesDocOp+readsObjectDoc(""), row.op, row.args, rebindJSON(http.StatusCreated, writesCreated))
@@ -685,6 +685,6 @@ func (w *world) anUnservedWriteConverter() error {
 	if err != nil {
 		return err
 	}
-	c.wantErr = domain.ErrUnsupportedOperation
+	c.wantErr = contract.ErrUnsupportedOperation
 	return nil
 }

@@ -1,7 +1,7 @@
 package graphql
 
 import (
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	usecases "github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
@@ -14,9 +14,9 @@ type Resolver struct {
 
 // kindArg returns the source kind a query names. An omitted kind is outline, so every call that predates the argument
 // keeps its meaning. A kind the code does not know is ErrUnknownSourceKind, before any request.
-func kindArg(kind *string) (domain.SourceKind, error) {
+func kindArg(kind *string) (contract.SourceKind, error) {
 	if kind == nil {
-		return domain.KindOutline, nil
+		return contract.KindOutline, nil
 	}
-	return domain.NewSourceKind(*kind)
+	return contract.NewSourceKind(*kind)
 }

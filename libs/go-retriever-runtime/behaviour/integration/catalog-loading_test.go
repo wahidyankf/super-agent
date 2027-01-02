@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/catalog"
@@ -19,7 +19,7 @@ import (
 // folder, under the name of the path that the scenario gives.
 type catalogCase struct {
 	dir, name string
-	loaded    domain.Catalog
+	loaded    contract.Catalog
 }
 
 // catalogAt prepares a temporary folder for the catalog file that the sentence names.
@@ -99,7 +99,7 @@ func (w *world) loadCatalog() error {
 		return errors.New("the scenario prepared no catalog file")
 	}
 	loader, err := catalog.NewWithFiles(filepath.Join(w.catalog.dir, w.catalog.name),
-		catalog.Files{FS: os.DirFS(w.catalog.dir), SameFile: os.SameFile}, domain.BuiltinKinds())
+		catalog.Files{FS: os.DirFS(w.catalog.dir), SameFile: os.SameFile}, contract.BuiltinKinds())
 	if err != nil {
 		return fmt.Errorf("make the loader: %w", err)
 	}

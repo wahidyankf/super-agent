@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -18,7 +18,7 @@ type lookup struct {
 
 // rowByID returns the built-in catalog row of the operation id, such as "documents.get".
 func rowByID(id string) (operations.Row, error) {
-	row, ok := operations.Lookup(domain.OperationID(id))
+	row, ok := operations.Lookup(contract.OperationID(id))
 	if !ok {
 		return operations.Row{}, fmt.Errorf("the catalog holds no operation %q", id)
 	}
@@ -32,7 +32,7 @@ type buildCatalog func() (any, bool, error)
 // giveRows keeps a catalog of the built-in kinds with rows as the catalog to build.
 func (w *world) giveRows(rows ...operations.Row) {
 	w.give("catalog to build", buildCatalog(func() (any, bool, error) {
-		catalog, err := operations.NewCatalog(domain.BuiltinKinds(), rows)
+		catalog, err := operations.NewCatalog(contract.BuiltinKinds(), rows)
 		return catalog, len(catalog.Rows()) == 0, err
 	}))
 }
@@ -51,7 +51,7 @@ func (w *world) registerOperationSteps(steps *binder) {
 	steps.Given(`^the built-in catalog$`, func() { w.give("built-in catalog", true) })
 	steps.When(`^the caller looks up the operation "([^"]*)"$`, func(id string) error {
 		return w.onBuiltinCatalog(func() {
-			row, found := operations.Lookup(domain.OperationID(id))
+			row, found := operations.Lookup(contract.OperationID(id))
 			w.returns("row", lookup{row: row, found: found}, nil, !found)
 		})
 	})
@@ -86,7 +86,7 @@ func (w *world) registerRefusedRows(steps *binder) {
 		})
 	steps.Given(`^a catalog of the kinds outline, kiwi, and jira with one row whose command path is "([^"]*)"$`,
 		func(path string) {
-			id := domain.OperationID(strings.ReplaceAll(path, " ", "."))
+			id := contract.OperationID(strings.ReplaceAll(path, " ", "."))
 			w.giveRows(operations.Row{ID: id, CLI: path})
 		})
 }
@@ -95,7 +95,7 @@ func (w *world) asksWhetherKindRuns(name, operation string) error {
 	if _, err := given[bool](w, "built-in catalog"); err != nil {
 		return err
 	}
-	kind, err := domain.BuiltinKinds().Kind(name)
+	kind, err := contract.BuiltinKinds().Kind(name)
 	if err != nil {
 		return fmt.Errorf("kind %q: %w", name, err)
 	}
@@ -127,7 +127,7 @@ func (w *world) rowIs(path, effect string) error {
 	if err := isText("command path", row.CLI, path); err != nil {
 		return err
 	}
-	return isText("effect", row.Effect, domain.Effect(effect))
+	return isText("effect", row.Effect, contract.Effect(effect))
 }
 
 func (w *world) effectIs(effect string) error {
@@ -135,7 +135,7 @@ func (w *world) effectIs(effect string) error {
 	if err != nil {
 		return err
 	}
-	return isText("effect", row.Effect, domain.Effect(effect))
+	return isText("effect", row.Effect, contract.Effect(effect))
 }
 
 // registerResourceSteps binds the sentences of the resource words and the tools value.
@@ -199,14 +199,14 @@ func (w *world) resourceWordsAreOutlineWords(first string) error {
 func noWordOfOtherKinds(words []string) error {
 	outlineWords := map[string]bool{}
 	for _, row := range operations.Rows() {
-		if kind, ok := row.Kind(); ok && kind == domain.KindOutline {
+		if kind, ok := row.Kind(); ok && kind == contract.KindOutline {
 			outlineWords[row.Resource()] = true
 		}
 	}
 	var failures []error
 	for _, row := range operations.Rows() {
 		kind, ok := row.Kind()
-		if !ok || kind == domain.KindOutline {
+		if !ok || kind == contract.KindOutline {
 			continue
 		}
 		if word := row.Resource(); word != "" && !outlineWords[word] && slices.Contains(words, word) {

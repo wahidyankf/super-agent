@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
@@ -64,7 +64,7 @@ func (w *world) aBadCollectionList(shape string) error {
 
 func (w *world) theTwoCollectionsInReplyOrder() error {
 	return w.succeeded(func(att *attempt) error {
-		want := []domain.Collection{{ID: "c1", Name: "One"}, {ID: "c2", Name: "Two"}}
+		want := []contract.Collection{{ID: "c1", Name: "One"}, {ID: "c2", Name: "Two"}}
 		if !reflect.DeepEqual(att.collections, want) {
 			return fmt.Errorf("collections = %+v, want %+v", att.collections, want)
 		}
@@ -88,7 +88,7 @@ func (w *world) aBadCollectionTree(shape string) error {
 }
 
 func (w *world) readsTheTree(ctx context.Context) error {
-	collection, err := domain.NewCollectionID("col-1")
+	collection, err := contract.NewCollectionID("col-1")
 	if err != nil {
 		return err
 	}
@@ -99,7 +99,7 @@ func (w *world) readsTheTree(ctx context.Context) error {
 }
 
 // twoNodes checks every attempt that read the tree of the root and its child.
-func (w *world) twoNodes(check func(root, child domain.TreeNode) error) error {
+func (w *world) twoNodes(check func(root, child contract.TreeNode) error) error {
 	return w.succeeded(func(att *attempt) error {
 		if len(att.nodes) != 2 {
 			return fmt.Errorf("nodes = %d, want 2", len(att.nodes))
@@ -109,7 +109,7 @@ func (w *world) twoNodes(check func(root, child domain.TreeNode) error) error {
 }
 
 func (w *world) theRootHasNoParent() error {
-	return w.twoNodes(func(root, child domain.TreeNode) error {
+	return w.twoNodes(func(root, child contract.TreeNode) error {
 		if root.ParentID != nil {
 			return fmt.Errorf("root parent = %q, want none", *root.ParentID)
 		}
@@ -121,7 +121,7 @@ func (w *world) theRootHasNoParent() error {
 }
 
 func (w *world) eachNodeCarriesItsDepth() error {
-	return w.twoNodes(func(root, child domain.TreeNode) error {
+	return w.twoNodes(func(root, child contract.TreeNode) error {
 		if root.Depth != 0 || child.Depth != 1 {
 			return fmt.Errorf("depths = %d and %d, want 0 and 1", root.Depth, child.Depth)
 		}
@@ -148,7 +148,7 @@ func (w *world) aNullResult() error {
 }
 
 func (w *world) readsADocument(ctx context.Context) error {
-	document, err := domain.NewDocumentID("doc-1")
+	document, err := contract.NewDocumentID("doc-1")
 	if err != nil {
 		return err
 	}
@@ -160,7 +160,7 @@ func (w *world) readsADocument(ctx context.Context) error {
 
 func (w *world) theDocumentOfTheReply() error {
 	return w.succeeded(func(att *attempt) error {
-		want := domain.SourceDocument{ID: "doc-1", Title: "Notes", URL: "/n", Markdown: "# Notes", CollectionID: "col-1"}
+		want := contract.SourceDocument{ID: "doc-1", Title: "Notes", URL: "/n", Markdown: "# Notes", CollectionID: "col-1"}
 		if !reflect.DeepEqual(att.document, want) {
 			return fmt.Errorf("document = %+v, want %+v", att.document, want)
 		}

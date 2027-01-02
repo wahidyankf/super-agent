@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // errScripted is the transport fault or sleep fault a scripted test makes a step return.
@@ -163,16 +163,16 @@ func TestKiwiReadRefusesAnOperationOutsideTheReadTable(t *testing.T) {
 
 	tests := []struct {
 		name string
-		op   domain.OperationID
+		op   contract.OperationID
 		args map[string]any
 		want error
 	}{
-		{name: "an unknown operation is unsupported", op: "kiwi.nope", args: map[string]any{}, want: domain.ErrUnsupportedOperation},
-		{name: "a write operation is the wrong class to read", op: domain.OpKiwiTestCasesCreate, args: map[string]any{}, want: domain.ErrWrongOperationClass},
-		{name: "a read of another kind's operation is unsupported", op: domain.OpCollectionsList, args: map[string]any{}, want: domain.ErrUnsupportedOperation},
-		{name: "a read with a bad collection ID is refused before any request", op: domain.OpKiwiProductsTree, args: map[string]any{"collectionId": "bad value!"}},
-		{name: "a product tree with an empty collection is refused before any request", op: domain.OpKiwiProductsTree, args: map[string]any{"collectionId": ""}, want: domain.ErrInvalidCollectionID},
-		{name: "a document read with an empty ID is refused before any request", op: domain.OpKiwiDocumentsGet, args: map[string]any{"documentId": ""}, want: domain.ErrInvalidDocumentID},
+		{name: "an unknown operation is unsupported", op: "kiwi.nope", args: map[string]any{}, want: contract.ErrUnsupportedOperation},
+		{name: "a write operation is the wrong class to read", op: contract.OpKiwiTestCasesCreate, args: map[string]any{}, want: contract.ErrWrongOperationClass},
+		{name: "a read of another kind's operation is unsupported", op: contract.OpCollectionsList, args: map[string]any{}, want: contract.ErrUnsupportedOperation},
+		{name: "a read with a bad collection ID is refused before any request", op: contract.OpKiwiProductsTree, args: map[string]any{"collectionId": "bad value!"}},
+		{name: "a product tree with an empty collection is refused before any request", op: contract.OpKiwiProductsTree, args: map[string]any{"collectionId": ""}, want: contract.ErrInvalidCollectionID},
+		{name: "a document read with an empty ID is refused before any request", op: contract.OpKiwiDocumentsGet, args: map[string]any{"documentId": ""}, want: contract.ErrInvalidDocumentID},
 	}
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -180,7 +180,7 @@ func TestKiwiReadRefusesAnOperationOutsideTheReadTable(t *testing.T) {
 
 			transport := &scriptedRT{answer: scriptFor(nil)}
 			gw := newScriptedGateway(t, transport)
-			_, err := gw.Read(context.Background(), testCase.op, domain.NewArgs(testCase.args))
+			_, err := gw.Read(context.Background(), testCase.op, contract.NewArgs(testCase.args))
 			if err == nil {
 				t.Fatalf("Read returned no error")
 			}
@@ -197,7 +197,7 @@ func TestKiwiReadRefusesAnOperationOutsideTheReadTable(t *testing.T) {
 // readFaultCase is one read whose scripted replies fail it: the operation and its arguments, the answers of the methods, and the fault the read must return.
 type readFaultCase struct {
 	name    string
-	op      domain.OperationID
+	op      contract.OperationID
 	args    map[string]any
 	answers map[string]scriptedAnswer
 	want    error
@@ -210,124 +210,124 @@ func readFaultCases() []readFaultCase {
 	return []readFaultCase{
 		{
 			name:    "the product list fails when the product reply fails",
-			op:      domain.OpKiwiProductsList,
+			op:      contract.OpKiwiProductsList,
 			args:    map[string]any{},
 			answers: map[string]scriptedAnswer{methodProductFilter: {fault: errScripted}},
-			want:    domain.ErrUnreachable,
+			want:    contract.ErrUnreachable,
 		},
 		{
 			name:    "the product tree fails when the product reply fails",
-			op:      domain.OpKiwiProductsTree,
+			op:      contract.OpKiwiProductsTree,
 			args:    map[string]any{"collectionId": "product-1"},
 			answers: map[string]scriptedAnswer{methodProductFilter: {fault: errScripted}},
-			want:    domain.ErrUnreachable,
+			want:    contract.ErrUnreachable,
 		},
 		{
 			name:    "a product reply that is not a list is unexpected",
-			op:      domain.OpKiwiProductsList,
+			op:      contract.OpKiwiProductsList,
 			args:    map[string]any{},
 			answers: map[string]scriptedAnswer{methodProductFilter: sReply(map[string]any{"id": 1})},
-			want:    domain.ErrUnexpectedResponse,
+			want:    contract.ErrUnexpectedResponse,
 		},
 		{
 			name: "a product list row without an ID is unexpected",
-			op:   domain.OpKiwiProductsList,
+			op:   contract.OpKiwiProductsList,
 			args: map[string]any{},
 			answers: map[string]scriptedAnswer{
 				methodProductFilter: sReply([]any{map[string]any{"name": "Nameless"}}),
 			},
-			want: domain.ErrUnexpectedResponse,
+			want: contract.ErrUnexpectedResponse,
 		},
 		{
 			name: "a product tree fails when the plan reply fails",
-			op:   domain.OpKiwiProductsTree,
+			op:   contract.OpKiwiProductsTree,
 			args: map[string]any{"collectionId": "product-1"},
 			answers: map[string]scriptedAnswer{
 				methodProductFilter:  sReply([]any{portalRow()}),
 				methodTestPlanFilter: {fault: errScripted},
 			},
-			want: domain.ErrUnreachable,
+			want: contract.ErrUnreachable,
 		},
 		{
 			name: "a document read fails when the case reply fails",
-			op:   domain.OpKiwiDocumentsGet,
+			op:   contract.OpKiwiDocumentsGet,
 			args: map[string]any{"documentId": "case-12"},
 			answers: map[string]scriptedAnswer{
 				methodTestCaseFilter: {fault: errScripted},
 			},
-			want: domain.ErrUnreachable,
+			want: contract.ErrUnreachable,
 		},
 		{
 			name: "a document read fails when the plan reply fails",
-			op:   domain.OpKiwiDocumentsGet,
+			op:   contract.OpKiwiDocumentsGet,
 			args: map[string]any{"documentId": "plan-2"},
 			answers: map[string]scriptedAnswer{
 				methodTestPlanFilter: {fault: errScripted},
 			},
-			want: domain.ErrUnreachable,
+			want: contract.ErrUnreachable,
 		},
 		{
 			name: "a plan document with no product is unexpected",
-			op:   domain.OpKiwiDocumentsGet,
+			op:   contract.OpKiwiDocumentsGet,
 			args: map[string]any{"documentId": "plan-2"},
 			answers: map[string]scriptedAnswer{
 				methodTestPlanFilter: sReply([]any{map[string]any{"id": 2, "name": "Login"}}),
 			},
-			want: domain.ErrUnexpectedResponse,
+			want: contract.ErrUnexpectedResponse,
 		},
 		{
 			name: "a case document fails when the lookup tables fail",
-			op:   domain.OpKiwiDocumentsGet,
+			op:   contract.OpKiwiDocumentsGet,
 			args: map[string]any{"documentId": "case-12"},
 			answers: map[string]scriptedAnswer{
 				methodTestCaseFilter: sReply([]any{caseRow(12, "Login works")}),
 				methodCategoryFilter: {fault: errScripted},
 			},
-			want: domain.ErrUnreachable,
+			want: contract.ErrUnreachable,
 		},
 		{
 			name: "a case document fails when the priority table fails",
-			op:   domain.OpKiwiDocumentsGet,
+			op:   contract.OpKiwiDocumentsGet,
 			args: map[string]any{"documentId": "case-12"},
 			answers: map[string]scriptedAnswer{
 				methodTestCaseFilter: sReply([]any{caseRow(12, "Login works")}),
 				methodPriorityFilter: {fault: errScripted},
 			},
-			want: domain.ErrUnreachable,
+			want: contract.ErrUnreachable,
 		},
 		{
 			name: "a case document fails when the status table fails",
-			op:   domain.OpKiwiDocumentsGet,
+			op:   contract.OpKiwiDocumentsGet,
 			args: map[string]any{"documentId": "case-12"},
 			answers: map[string]scriptedAnswer{
 				methodTestCaseFilter:       sReply([]any{caseRow(12, "Login works")}),
 				methodTestCaseStatusFilter: {fault: errScripted},
 			},
-			want: domain.ErrUnreachable,
+			want: contract.ErrUnreachable,
 		},
 		{
 			name: "a case document of a missing case is not found",
-			op:   domain.OpKiwiDocumentsGet,
+			op:   contract.OpKiwiDocumentsGet,
 			args: map[string]any{"documentId": "case-12"},
 			answers: map[string]scriptedAnswer{
 				methodTestCaseFilter: sReply([]any{}),
 			},
-			want: domain.ErrDocumentNotFound,
+			want: contract.ErrDocumentNotFound,
 		},
 		{
 			name: "a plan tree with a parent loop fails when a case reply in the loop fails",
-			op:   domain.OpKiwiProductsTree,
+			op:   contract.OpKiwiProductsTree,
 			args: map[string]any{"collectionId": "product-1"},
 			answers: map[string]scriptedAnswer{
 				methodProductFilter:  sReply([]any{portalRow()}),
 				methodTestPlanFilter: sReply([]any{planRow(1, new(2)), planRow(2, new(1))}),
 				methodTestCaseFilter: {fault: errScripted},
 			},
-			want: domain.ErrUnreachable,
+			want: contract.ErrUnreachable,
 		},
 		{
 			name: "a plan tree fails when the sort-key reply has the wrong shape",
-			op:   domain.OpKiwiProductsTree,
+			op:   contract.OpKiwiProductsTree,
 			args: map[string]any{"collectionId": "product-1"},
 			answers: map[string]scriptedAnswer{
 				methodProductFilter:    sReply([]any{portalRow()}),
@@ -335,11 +335,11 @@ func readFaultCases() []readFaultCase {
 				methodTestCaseFilter:   sReply([]any{caseRow(12, "Login works")}),
 				methodTestCaseSortkeys: sReply([]any{}),
 			},
-			want: domain.ErrUnexpectedResponse,
+			want: contract.ErrUnexpectedResponse,
 		},
 		{
 			name: "a plan tree fails when the sort-key reply fails",
-			op:   domain.OpKiwiProductsTree,
+			op:   contract.OpKiwiProductsTree,
 			args: map[string]any{"collectionId": "product-1"},
 			answers: map[string]scriptedAnswer{
 				methodProductFilter:    sReply([]any{portalRow()}),
@@ -347,7 +347,7 @@ func readFaultCases() []readFaultCase {
 				methodTestCaseFilter:   sReply([]any{caseRow(12, "Login works")}),
 				methodTestCaseSortkeys: {fault: errScripted},
 			},
-			want: domain.ErrUnreachable,
+			want: contract.ErrUnreachable,
 		},
 	}
 }
@@ -363,7 +363,7 @@ func TestKiwiReadsReturnTheFaultOfTheReplyTheyNeed(t *testing.T) {
 			t.Parallel()
 
 			gw := newScriptedGateway(t, &scriptedRT{answer: scriptFor(testCase.answers)})
-			_, err := gw.Read(context.Background(), testCase.op, domain.NewArgs(testCase.args))
+			_, err := gw.Read(context.Background(), testCase.op, contract.NewArgs(testCase.args))
 			if !errors.Is(err, testCase.want) {
 				t.Fatalf("Read error = %v, want %v", err, testCase.want)
 			}
@@ -378,10 +378,10 @@ func TestKiwiIDsThatAreNotCanonicalAreRefusedBeforeAnyRequest(t *testing.T) {
 
 	transport := &scriptedRT{answer: scriptFor(nil)}
 	gw := newScriptedGateway(t, transport)
-	if _, err := gw.CollectionTree(context.Background(), mustCollectionID(t, "product-0")); !errors.Is(err, domain.ErrInvalidCollectionID) {
+	if _, err := gw.CollectionTree(context.Background(), mustCollectionID(t, "product-0")); !errors.Is(err, contract.ErrInvalidCollectionID) {
 		t.Fatalf("CollectionTree(product-0) error = %v, want ErrInvalidCollectionID", err)
 	}
-	if _, err := gw.Document(context.Background(), mustDocumentID(t, "plan-0")); !errors.Is(err, domain.ErrInvalidDocumentID) {
+	if _, err := gw.Document(context.Background(), mustDocumentID(t, "plan-0")); !errors.Is(err, contract.ErrInvalidDocumentID) {
 		t.Fatalf("Document(plan-0) error = %v, want ErrInvalidDocumentID", err)
 	}
 	if len(transport.methods) != 0 {
@@ -395,8 +395,8 @@ func TestKiwiUpdateRefusesAPlanNamedAsACase(t *testing.T) {
 
 	transport := &scriptedRT{answer: scriptFor(nil)}
 	gw := newScriptedGateway(t, transport)
-	_, err := gw.Write(context.Background(), domain.OpKiwiTestCasesUpdate, domain.NewArgs(map[string]any{"documentId": "plan-2", "summary": "x"}))
-	if !errors.Is(err, domain.ErrInvalidDocumentID) {
+	_, err := gw.Write(context.Background(), contract.OpKiwiTestCasesUpdate, contract.NewArgs(map[string]any{"documentId": "plan-2", "summary": "x"}))
+	if !errors.Is(err, contract.ErrInvalidDocumentID) {
 		t.Fatalf("update of a plan error = %v, want ErrInvalidDocumentID", err)
 	}
 	if len(transport.methods) != 0 {
@@ -411,10 +411,10 @@ func TestKiwiWriteOfAnotherKindsOperationIsUnsupported(t *testing.T) {
 
 	transport := &scriptedRT{answer: scriptFor(nil)}
 	gw := newScriptedGateway(t, transport)
-	_, err := gw.Write(context.Background(), domain.OpDocumentsAddGroup, domain.NewArgs(map[string]any{
+	_, err := gw.Write(context.Background(), contract.OpDocumentsAddGroup, contract.NewArgs(map[string]any{
 		"documentId": "doc-1", "groupId": "123e4567-e89b-12d3-a456-426614174000",
 	}))
-	if !errors.Is(err, domain.ErrUnsupportedOperation) {
+	if !errors.Is(err, contract.ErrUnsupportedOperation) {
 		t.Fatalf("Write error = %v, want ErrUnsupportedOperation", err)
 	}
 	if len(transport.methods) != 0 {
@@ -453,17 +453,17 @@ func TestKiwiWritesRefuseBadArgumentsAndReadOperations(t *testing.T) {
 
 	tests := []struct {
 		name string
-		op   domain.OperationID
+		op   contract.OperationID
 		args map[string]any
 		want error
 	}{
-		{name: "a create with no arguments is refused", op: domain.OpKiwiTestCasesCreate, args: map[string]any{}},
-		{name: "an update with no case is refused", op: domain.OpKiwiTestCasesUpdate, args: map[string]any{}},
-		{name: "an add-case with no plan is refused", op: domain.OpKiwiPlansAddCase, args: map[string]any{"caseId": "case-13"}},
-		{name: "an add-case with a bad plan is refused", op: domain.OpKiwiPlansAddCase, args: map[string]any{"planId": "plan-x", "caseId": "case-13"}},
-		{name: "an add-case with a bad case is refused", op: domain.OpKiwiPlansAddCase, args: map[string]any{"planId": "plan-1", "caseId": "case-x"}},
-		{name: "a read operation is the wrong class to write", op: domain.OpKiwiProductsList, args: map[string]any{}, want: domain.ErrWrongOperationClass},
-		{name: "an unknown operation is unsupported", op: "kiwi.nope", args: map[string]any{}, want: domain.ErrUnsupportedOperation},
+		{name: "a create with no arguments is refused", op: contract.OpKiwiTestCasesCreate, args: map[string]any{}},
+		{name: "an update with no case is refused", op: contract.OpKiwiTestCasesUpdate, args: map[string]any{}},
+		{name: "an add-case with no plan is refused", op: contract.OpKiwiPlansAddCase, args: map[string]any{"caseId": "case-13"}},
+		{name: "an add-case with a bad plan is refused", op: contract.OpKiwiPlansAddCase, args: map[string]any{"planId": "plan-x", "caseId": "case-13"}},
+		{name: "an add-case with a bad case is refused", op: contract.OpKiwiPlansAddCase, args: map[string]any{"planId": "plan-1", "caseId": "case-x"}},
+		{name: "a read operation is the wrong class to write", op: contract.OpKiwiProductsList, args: map[string]any{}, want: contract.ErrWrongOperationClass},
+		{name: "an unknown operation is unsupported", op: "kiwi.nope", args: map[string]any{}, want: contract.ErrUnsupportedOperation},
 	}
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -471,7 +471,7 @@ func TestKiwiWritesRefuseBadArgumentsAndReadOperations(t *testing.T) {
 
 			transport := &scriptedRT{answer: scriptFor(nil)}
 			gw := newScriptedGateway(t, transport)
-			_, err := gw.Write(context.Background(), testCase.op, domain.NewArgs(testCase.args))
+			_, err := gw.Write(context.Background(), testCase.op, contract.NewArgs(testCase.args))
 			if err == nil {
 				t.Fatalf("Write returned no error")
 			}
@@ -517,14 +517,14 @@ func TestKiwiCreateFaultsAreReturnedBeforeTheWrite(t *testing.T) {
 		want    error
 		write   bool
 	}{
-		{name: "a category lookup fault stops the create", answers: map[string]scriptedAnswer{methodCategoryFilter: {fault: errScripted}}, want: domain.ErrUnreachable},
-		{name: "a priority lookup fault stops the create", answers: map[string]scriptedAnswer{methodPriorityFilter: {fault: errScripted}}, want: domain.ErrUnreachable},
-		{name: "a status lookup fault stops the create", answers: map[string]scriptedAnswer{methodTestCaseStatusFilter: {fault: errScripted}}, want: domain.ErrUnreachable},
-		{name: "a status that matches no row stops the create", answers: map[string]scriptedAnswer{methodTestCaseStatusFilter: sReply([]any{})}, want: domain.ErrUnresolvedName},
-		{name: "a priority with no ID is unexpected", answers: map[string]scriptedAnswer{methodPriorityFilter: sReply([]any{map[string]any{"value": "P1"}})}, want: domain.ErrUnexpectedResponse},
-		{name: "a write whose exchange fails has an unknown outcome", answers: map[string]scriptedAnswer{methodTestCaseCreate: {fault: errScripted}}, want: domain.ErrWriteOutcomeUnknown, write: true},
-		{name: "a reply without the new case ID is an unknown outcome", answers: map[string]scriptedAnswer{methodTestCaseCreate: sReply(map[string]any{"summary": "x"})}, want: domain.ErrWriteOutcomeUnknown, write: true},
-		{name: "a reply that is not an object is an unknown outcome", answers: map[string]scriptedAnswer{methodTestCaseCreate: sReply([]any{})}, want: domain.ErrWriteOutcomeUnknown, write: true},
+		{name: "a category lookup fault stops the create", answers: map[string]scriptedAnswer{methodCategoryFilter: {fault: errScripted}}, want: contract.ErrUnreachable},
+		{name: "a priority lookup fault stops the create", answers: map[string]scriptedAnswer{methodPriorityFilter: {fault: errScripted}}, want: contract.ErrUnreachable},
+		{name: "a status lookup fault stops the create", answers: map[string]scriptedAnswer{methodTestCaseStatusFilter: {fault: errScripted}}, want: contract.ErrUnreachable},
+		{name: "a status that matches no row stops the create", answers: map[string]scriptedAnswer{methodTestCaseStatusFilter: sReply([]any{})}, want: contract.ErrUnresolvedName},
+		{name: "a priority with no ID is unexpected", answers: map[string]scriptedAnswer{methodPriorityFilter: sReply([]any{map[string]any{"value": "P1"}})}, want: contract.ErrUnexpectedResponse},
+		{name: "a write whose exchange fails has an unknown outcome", answers: map[string]scriptedAnswer{methodTestCaseCreate: {fault: errScripted}}, want: contract.ErrWriteOutcomeUnknown, write: true},
+		{name: "a reply without the new case ID is an unknown outcome", answers: map[string]scriptedAnswer{methodTestCaseCreate: sReply(map[string]any{"summary": "x"})}, want: contract.ErrWriteOutcomeUnknown, write: true},
+		{name: "a reply that is not an object is an unknown outcome", answers: map[string]scriptedAnswer{methodTestCaseCreate: sReply([]any{})}, want: contract.ErrWriteOutcomeUnknown, write: true},
 	}
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -532,7 +532,7 @@ func TestKiwiCreateFaultsAreReturnedBeforeTheWrite(t *testing.T) {
 
 			transport := &scriptedRT{answer: scriptFor(createAnswers(testCase.answers))}
 			gw := newScriptedGateway(t, transport)
-			_, err := gw.Write(context.Background(), domain.OpKiwiTestCasesCreate, domain.NewArgs(createArgs()))
+			_, err := gw.Write(context.Background(), contract.OpKiwiTestCasesCreate, contract.NewArgs(createArgs()))
 			if !errors.Is(err, testCase.want) {
 				t.Fatalf("Write error = %v, want %v", err, testCase.want)
 			}
@@ -556,13 +556,13 @@ func TestKiwiUpdateFaultsAreReturnedBeforeTheWrite(t *testing.T) {
 		want    error
 		write   bool
 	}{
-		{name: "an update of a missing case is not found", args: map[string]any{"documentId": "case-12", "summary": "Renamed"}, answers: map[string]scriptedAnswer{methodTestCaseFilter: sReply([]any{})}, want: domain.ErrDocumentNotFound},
-		{name: "a case lookup fault stops the update", args: map[string]any{"documentId": "case-12", "summary": "Renamed"}, answers: map[string]scriptedAnswer{methodTestCaseFilter: {fault: errScripted}}, want: domain.ErrUnreachable},
+		{name: "an update of a missing case is not found", args: map[string]any{"documentId": "case-12", "summary": "Renamed"}, answers: map[string]scriptedAnswer{methodTestCaseFilter: sReply([]any{})}, want: contract.ErrDocumentNotFound},
+		{name: "a case lookup fault stops the update", args: map[string]any{"documentId": "case-12", "summary": "Renamed"}, answers: map[string]scriptedAnswer{methodTestCaseFilter: {fault: errScripted}}, want: contract.ErrUnreachable},
 		{name: "a text update sends the text", args: map[string]any{"documentId": "case-12", "text": "New steps"}, answers: map[string]scriptedAnswer{methodTestCaseFilter: caseFound, methodTestCaseUpdate: sReply(map[string]any{"id": 12})}, write: true},
-		{name: "a status lookup fault stops the update", args: map[string]any{"documentId": "case-12", "status": "CONFIRMED"}, answers: map[string]scriptedAnswer{methodTestCaseFilter: caseFound, methodTestCaseStatusFilter: {fault: errScripted}}, want: domain.ErrUnreachable},
-		{name: "a priority lookup fault stops the update", args: map[string]any{"documentId": "case-12", "priority": "P1"}, answers: map[string]scriptedAnswer{methodTestCaseFilter: caseFound, methodPriorityFilter: {fault: errScripted}}, want: domain.ErrUnreachable},
-		{name: "a write whose exchange fails has an unknown outcome", args: map[string]any{"documentId": "case-12", "summary": "Renamed"}, answers: map[string]scriptedAnswer{methodTestCaseFilter: caseFound, methodTestCaseUpdate: {fault: errScripted}}, want: domain.ErrWriteOutcomeUnknown, write: true},
-		{name: "a reply that names another case is an unknown outcome", args: map[string]any{"documentId": "case-12", "summary": "Renamed"}, answers: map[string]scriptedAnswer{methodTestCaseFilter: caseFound, methodTestCaseUpdate: sReply(map[string]any{"id": 13})}, want: domain.ErrWriteOutcomeUnknown, write: true},
+		{name: "a status lookup fault stops the update", args: map[string]any{"documentId": "case-12", "status": "CONFIRMED"}, answers: map[string]scriptedAnswer{methodTestCaseFilter: caseFound, methodTestCaseStatusFilter: {fault: errScripted}}, want: contract.ErrUnreachable},
+		{name: "a priority lookup fault stops the update", args: map[string]any{"documentId": "case-12", "priority": "P1"}, answers: map[string]scriptedAnswer{methodTestCaseFilter: caseFound, methodPriorityFilter: {fault: errScripted}}, want: contract.ErrUnreachable},
+		{name: "a write whose exchange fails has an unknown outcome", args: map[string]any{"documentId": "case-12", "summary": "Renamed"}, answers: map[string]scriptedAnswer{methodTestCaseFilter: caseFound, methodTestCaseUpdate: {fault: errScripted}}, want: contract.ErrWriteOutcomeUnknown, write: true},
+		{name: "a reply that names another case is an unknown outcome", args: map[string]any{"documentId": "case-12", "summary": "Renamed"}, answers: map[string]scriptedAnswer{methodTestCaseFilter: caseFound, methodTestCaseUpdate: sReply(map[string]any{"id": 13})}, want: contract.ErrWriteOutcomeUnknown, write: true},
 	}
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -570,7 +570,7 @@ func TestKiwiUpdateFaultsAreReturnedBeforeTheWrite(t *testing.T) {
 
 			transport := &scriptedRT{answer: scriptFor(testCase.answers)}
 			gw := newScriptedGateway(t, transport)
-			_, err := gw.Write(context.Background(), domain.OpKiwiTestCasesUpdate, domain.NewArgs(testCase.args))
+			_, err := gw.Write(context.Background(), contract.OpKiwiTestCasesUpdate, contract.NewArgs(testCase.args))
 			if testCase.want == nil && err != nil {
 				t.Fatalf("Write error = %v, want none", err)
 			}
@@ -592,8 +592,8 @@ func TestKiwiAddCaseWriteFaultHasAnUnknownOutcome(t *testing.T) {
 	gw := newScriptedGateway(t, &scriptedRT{answer: scriptFor(map[string]scriptedAnswer{
 		methodTestPlanAddCase: {fault: errScripted},
 	})})
-	_, err := gw.Write(context.Background(), domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{"planId": "plan-1", "caseId": "case-13"}))
-	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	_, err := gw.Write(context.Background(), contract.OpKiwiPlansAddCase, contract.NewArgs(map[string]any{"planId": "plan-1", "caseId": "case-13"}))
+	if !errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatalf("add-case error = %v, want ErrWriteOutcomeUnknown", err)
 	}
 }
@@ -608,11 +608,11 @@ func TestKiwiRetryAfterValuesAreReadOrRefused(t *testing.T) {
 		retryAfter string
 		want       error
 	}{
-		{name: "a missing Retry-After is rate limited without a retry", retryAfter: "", want: domain.ErrSourceRateLimited},
-		{name: "a text Retry-After is rate limited without a retry", retryAfter: "soon", want: domain.ErrSourceRateLimited},
-		{name: "a negative Retry-After is rate limited without a retry", retryAfter: "-1", want: domain.ErrSourceRateLimited},
-		{name: "a Retry-After over 60 seconds is refused", retryAfter: "61", want: domain.ErrRetryAfterTooLong},
-		{name: "a Retry-After too large to hold is refused", retryAfter: "99999999999999999999999", want: domain.ErrRetryAfterTooLong},
+		{name: "a missing Retry-After is rate limited without a retry", retryAfter: "", want: contract.ErrSourceRateLimited},
+		{name: "a text Retry-After is rate limited without a retry", retryAfter: "soon", want: contract.ErrSourceRateLimited},
+		{name: "a negative Retry-After is rate limited without a retry", retryAfter: "-1", want: contract.ErrSourceRateLimited},
+		{name: "a Retry-After over 60 seconds is refused", retryAfter: "61", want: contract.ErrRetryAfterTooLong},
+		{name: "a Retry-After too large to hold is refused", retryAfter: "99999999999999999999999", want: contract.ErrRetryAfterTooLong},
 	}
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -622,7 +622,7 @@ func TestKiwiRetryAfterValuesAreReadOrRefused(t *testing.T) {
 				methodProductFilter: {status: http.StatusTooManyRequests, retryAfter: testCase.retryAfter},
 			})}
 			gw := newScriptedGateway(t, transport)
-			_, err := gw.Read(context.Background(), domain.OpKiwiProductsList, domain.NewArgs(map[string]any{}))
+			_, err := gw.Read(context.Background(), contract.OpKiwiProductsList, contract.NewArgs(map[string]any{}))
 			if !errors.Is(err, testCase.want) {
 				t.Fatalf("Read error = %v, want %v", err, testCase.want)
 			}
@@ -642,7 +642,7 @@ func TestKiwiRetryWaitFaultIsReturned(t *testing.T) {
 		methodProductFilter: {status: http.StatusTooManyRequests, retryAfter: "1"},
 	})}
 	gw := newScriptedGateway(t, transport, WithSleep(func(context.Context, time.Duration) error { return errScripted }))
-	_, err := gw.Read(context.Background(), domain.OpKiwiProductsList, domain.NewArgs(map[string]any{}))
+	_, err := gw.Read(context.Background(), contract.OpKiwiProductsList, contract.NewArgs(map[string]any{}))
 	if !errors.Is(err, errScripted) {
 		t.Fatalf("Read error = %v, want the wait fault", err)
 	}
@@ -660,10 +660,10 @@ func TestKiwiPacingFaultStopsTheNextRequest(t *testing.T) {
 	gateway := newScriptedGateway(t, transport,
 		WithMinDelay(time.Second),
 		WithSleep(func(context.Context, time.Duration) error { return errScripted }))
-	if _, err := gateway.Read(context.Background(), domain.OpKiwiProductsList, domain.NewArgs(map[string]any{})); err != nil {
+	if _, err := gateway.Read(context.Background(), contract.OpKiwiProductsList, contract.NewArgs(map[string]any{})); err != nil {
 		t.Fatalf("first Read: %v", err)
 	}
-	_, err := gateway.Read(context.Background(), domain.OpKiwiProductsList, domain.NewArgs(map[string]any{}))
+	_, err := gateway.Read(context.Background(), contract.OpKiwiProductsList, contract.NewArgs(map[string]any{}))
 	if !errors.Is(err, errScripted) {
 		t.Fatalf("second Read error = %v, want the pacing fault", err)
 	}
@@ -689,7 +689,7 @@ func TestKiwiPacingNeverWaitsWhenTheGapHasPassed(t *testing.T) {
 		WithClock(clock),
 		WithSleep(func(context.Context, time.Duration) error { slept++; return nil }))
 	for i := range 2 {
-		if _, err := gw.Read(context.Background(), domain.OpKiwiProductsList, domain.NewArgs(map[string]any{})); err != nil {
+		if _, err := gw.Read(context.Background(), contract.OpKiwiProductsList, contract.NewArgs(map[string]any{})); err != nil {
 			t.Fatalf("Read %d: %v", i, err)
 		}
 	}
@@ -710,9 +710,9 @@ func TestKiwiTransportFaultsMapToTheirSentinels(t *testing.T) {
 		want            error
 	}{
 		{name: "a cancelled caller gets its own cancellation", callerCancelled: true, fault: errScripted, want: context.Canceled},
-		{name: "a timeout is timed out", fault: timeoutError{}, want: domain.ErrTimedOut},
-		{name: "a deadline is timed out", fault: context.DeadlineExceeded, want: domain.ErrTimedOut},
-		{name: "any other fault is unreachable", fault: errScripted, want: domain.ErrUnreachable},
+		{name: "a timeout is timed out", fault: timeoutError{}, want: contract.ErrTimedOut},
+		{name: "a deadline is timed out", fault: context.DeadlineExceeded, want: contract.ErrTimedOut},
+		{name: "any other fault is unreachable", fault: errScripted, want: contract.ErrUnreachable},
 	}
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -727,7 +727,7 @@ func TestKiwiTransportFaultsMapToTheirSentinels(t *testing.T) {
 				ctx, cancelCaller = context.WithCancel(ctx)
 				cancelCaller()
 			}
-			_, err := gateway.Read(ctx, domain.OpKiwiProductsList, domain.NewArgs(map[string]any{}))
+			_, err := gateway.Read(ctx, contract.OpKiwiProductsList, contract.NewArgs(map[string]any{}))
 			if !errors.Is(err, testCase.want) {
 				t.Fatalf("Read error = %v, want %v", err, testCase.want)
 			}
@@ -743,7 +743,7 @@ func TestKiwiBodyFaultAfterAStatusIsUnreachableForARead(t *testing.T) {
 	gw := newScriptedGateway(t, &scriptedRT{answer: scriptFor(map[string]scriptedAnswer{
 		methodProductFilter: {bodyErr: errScripted},
 	})})
-	if _, err := gw.Read(context.Background(), domain.OpKiwiProductsList, domain.NewArgs(map[string]any{})); !errors.Is(err, domain.ErrUnreachable) {
+	if _, err := gw.Read(context.Background(), contract.OpKiwiProductsList, contract.NewArgs(map[string]any{})); !errors.Is(err, contract.ErrUnreachable) {
 		t.Fatalf("Read error = %v, want ErrUnreachable", err)
 	}
 }
@@ -756,8 +756,8 @@ func TestKiwiBodyFaultAfterAStatusIsAnUnknownOutcomeForAWrite(t *testing.T) {
 	gw := newScriptedGateway(t, &scriptedRT{answer: scriptFor(map[string]scriptedAnswer{
 		methodTestPlanAddCase: {bodyErr: errScripted},
 	})})
-	_, err := gw.Write(context.Background(), domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{"planId": "plan-1", "caseId": "case-13"}))
-	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	_, err := gw.Write(context.Background(), contract.OpKiwiPlansAddCase, contract.NewArgs(map[string]any{"planId": "plan-1", "caseId": "case-13"}))
+	if !errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatalf("Write error = %v, want ErrWriteOutcomeUnknown", err)
 	}
 }
@@ -775,8 +775,8 @@ func TestKiwiTLSHandshakeFaultIsUnreachableEvenForAWrite(t *testing.T) {
 		return client, nil
 	}
 	gw := newScriptedGateway(t, &http.Transport{DialContext: pipeDial})
-	_, err := gw.Write(context.Background(), domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{"planId": "plan-1", "caseId": "case-13"}))
-	if !errors.Is(err, domain.ErrUnreachable) {
+	_, err := gw.Write(context.Background(), contract.OpKiwiPlansAddCase, contract.NewArgs(map[string]any{"planId": "plan-1", "caseId": "case-13"}))
+	if !errors.Is(err, contract.ErrUnreachable) {
 		t.Fatalf("Write error = %v, want ErrUnreachable for a failed handshake", err)
 	}
 }
@@ -817,7 +817,7 @@ func TestKiwiRequestWithAnInvalidURLIsInvalidBaseURL(t *testing.T) {
 	transport := &scriptedRT{answer: scriptFor(nil)}
 	gw := newScriptedGateway(t, transport)
 	gw.base = "https://bad\x7fhost"
-	if _, err := gw.Read(context.Background(), domain.OpKiwiProductsList, domain.NewArgs(map[string]any{})); !errors.Is(err, errInvalidBaseURL) {
+	if _, err := gw.Read(context.Background(), contract.OpKiwiProductsList, contract.NewArgs(map[string]any{})); !errors.Is(err, errInvalidBaseURL) {
 		t.Fatalf("Read error = %v, want errInvalidBaseURL", err)
 	}
 	if len(transport.methods) != 0 {
@@ -927,7 +927,7 @@ func TestKiwiBaseURLRules(t *testing.T) {
 		{name: "a base that does not parse is invalid", base: "https://[::1", want: errInvalidBaseURL},
 		{name: "a base with no host is invalid", base: "https://", want: errInvalidBaseURL},
 		{name: "a base with user information is invalid", base: "https://user@kiwi.example.test", want: errInvalidBaseURL},
-		{name: "a plain HTTP base is refused", base: "http://kiwi.example.test", want: domain.ErrHTTPSRequired},
+		{name: "a plain HTTP base is refused", base: "http://kiwi.example.test", want: contract.ErrHTTPSRequired},
 	}
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {

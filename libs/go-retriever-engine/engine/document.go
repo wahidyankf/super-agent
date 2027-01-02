@@ -8,7 +8,7 @@ package engine
 import (
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
@@ -19,10 +19,10 @@ func escapeText(s string) string {
 
 // renderDocument renders the document layout of a read of one object from its mapped record, and sets the markdown
 // output field. The text is charged to the shared output budget, like any mapped text.
-func renderDocument(o spec.Operation, rec domain.Record, budget *int) (domain.Record, error) {
+func renderDocument(o spec.Operation, rec contract.Record, budget *int) (contract.Record, error) {
 	text, err := documentText(o.Response.Document, rec)
 	if err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
 	return withComputedField(rec, spec.DocumentMarkdownField, text, budget)
 }
@@ -30,7 +30,7 @@ func renderDocument(o spec.Operation, rec domain.Record, budget *int) (domain.Re
 // documentText renders the title, the metadata lines in order, and the body of a document. A line with the skip
 // rule is left out when its value is still empty; any other line is emitted even when empty. The result ends with
 // the description and no trailing line break.
-func documentText(doc *spec.Document, rec domain.Record) (string, error) {
+func documentText(doc *spec.Document, rec contract.Record) (string, error) {
 	title, err := documentTitle(doc, rec)
 	if err != nil {
 		return "", err
@@ -57,7 +57,7 @@ func documentText(doc *spec.Document, rec domain.Record) (string, error) {
 
 // documentTitle renders the title of a document: one collapsed escaped line. The value must be text: a missing,
 // null, or non-text title fails the read.
-func documentTitle(doc *spec.Document, rec domain.Record) (string, error) {
+func documentTitle(doc *spec.Document, rec contract.Record) (string, error) {
 	v, _ := rec.Get(doc.Title)
 	s, isText := v.(string)
 	if !isText {
@@ -69,7 +69,7 @@ func documentTitle(doc *spec.Document, rec domain.Record) (string, error) {
 // documentLineValue renders one metadata line: its value, and whether the value is empty. A pair line renders the
 // name with the key, and any other line renders its field or verbatim value. A valid check empties a value outside
 // the issue-key shape, and a default fills a value that is still empty.
-func documentLineValue(line spec.DocLine, rec domain.Record) (string, bool, error) {
+func documentLineValue(line spec.DocLine, rec contract.Record) (string, bool, error) {
 	var value string
 	var err error
 	switch {
@@ -95,7 +95,7 @@ func documentLineValue(line spec.DocLine, rec domain.Record) (string, bool, erro
 // documentPairValue renders a pair line: the escaped name with the key in parentheses, or the bare key when the
 // name is empty. The key must be text: a missing or misshaped key fails the read, as the key of the read is never
 // optional.
-func documentPairValue(line spec.DocLine, rec domain.Record) (string, error) {
+func documentPairValue(line spec.DocLine, rec contract.Record) (string, error) {
 	var name string
 	if v, _ := rec.Get(line.Pair.Name); v != nil {
 		s, isText := v.(string)
@@ -117,7 +117,7 @@ func documentPairValue(line spec.DocLine, rec domain.Record) (string, error) {
 
 // documentFieldValue renders a field line: the escaped value, or the joined strings with the fixed separator. A
 // missing or null value is empty; any other misshaped value fails the read.
-func documentFieldValue(line spec.DocLine, rec domain.Record) (string, error) {
+func documentFieldValue(line spec.DocLine, rec contract.Record) (string, error) {
 	value, _ := rec.Get(line.Field)
 	if value == nil {
 		return "", nil
@@ -152,7 +152,7 @@ func documentJoinValue(line spec.DocLine, v any) (string, error) {
 
 // documentVerbatimValue writes a verbatim line as is: a shape-checked key or date, cleaned but never escaped. A
 // missing or null value is empty; any other misshaped value fails the read.
-func documentVerbatimValue(line spec.DocLine, rec domain.Record) (string, error) {
+func documentVerbatimValue(line spec.DocLine, rec contract.Record) (string, error) {
 	v, _ := rec.Get(line.Verbatim)
 	if v == nil {
 		return "", nil
@@ -166,7 +166,7 @@ func documentVerbatimValue(line spec.DocLine, rec domain.Record) (string, error)
 
 // documentBodyValue renders the description body: the converted description, or the empty constant when it is
 // blank. The value must be text: a misshaped body fails the read.
-func documentBodyValue(body spec.DocBody, rec domain.Record) (string, error) {
+func documentBodyValue(body spec.DocBody, rec contract.Record) (string, error) {
 	v, _ := rec.Get(body.Field)
 	if v == nil {
 		return body.Empty, nil

@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
@@ -325,7 +325,7 @@ const wireIdentityName = "EXAMPLE_WIKI_EMAIL"
 type build struct {
 	name      string
 	model     *spec.Spec
-	source    domain.Source
+	source    contract.Source
 	ports     engine.Ports
 	transport *rebindTransport
 	wantErr   error
@@ -467,7 +467,7 @@ func (w *world) aSpecOfKindExampleWiki() error {
 	if err != nil {
 		return err
 	}
-	b.wantErr = domain.ErrWrongSourceKind
+	b.wantErr = contract.ErrWrongSourceKind
 	return nil
 }
 
@@ -492,7 +492,7 @@ func (w *world) aSpecWithTheHostSuffix() error {
 	if err != nil {
 		return err
 	}
-	b.wantErr = domain.ErrInvalidEndpoint
+	b.wantErr = contract.ErrInvalidEndpoint
 	return nil
 }
 
@@ -563,7 +563,7 @@ func (w *world) aHandBuiltModelWithASpecFault(fault string) error {
 }
 
 // wikiCall keeps a call of the operation over the document, which lists no documents unless the replies say otherwise.
-func (w *world) wikiCall(doc string, op domain.OperationID, args map[string]any) (*call, error) {
+func (w *world) wikiCall(doc string, op contract.OperationID, args map[string]any) (*call, error) {
 	return w.add(doc, op, args, rebindJSON(200, `{"items":[],"next_cursor":null}`))
 }
 
@@ -576,7 +576,7 @@ func (w *world) basicAuthWithBothPorts() error {
 	if err != nil {
 		return err
 	}
-	ref, err := domain.NewIdentityRef(wireIdentityName)
+	ref, err := contract.NewIdentityRef(wireIdentityName)
 	if err != nil {
 		return err
 	}
@@ -694,9 +694,9 @@ func (w *world) aSpecWithTheGatewayRoles() error {
 }
 
 func (w *world) theCollectionsHoldIDAndName() error {
-	want := []domain.Collection{{ID: "col-1", Name: "Handbook"}, {ID: "col-2", Name: "Archive"}}
-	if n := reflect.TypeFor[domain.Collection]().NumField(); n != 2 {
-		return fmt.Errorf("domain.Collection has %d fields, want only the ID and the name", n)
+	want := []contract.Collection{{ID: "col-1", Name: "Handbook"}, {ID: "col-2", Name: "Archive"}}
+	if n := reflect.TypeFor[contract.Collection]().NumField(); n != 2 {
+		return fmt.Errorf("contract.Collection has %d fields, want only the ID and the name", n)
 	}
 	return w.succeeded(func(c *call) error {
 		if !reflect.DeepEqual(c.collections, want) {
@@ -715,7 +715,7 @@ func (w *world) theReplyErrorAndNoCollections() error {
 		if c.collections != nil {
 			return fmt.Errorf("collections = %v, want none", c.collections)
 		}
-		return failed(c, domain.ErrUpstreamFailure)
+		return failed(c, contract.ErrUpstreamFailure)
 	})
 }
 
@@ -743,7 +743,7 @@ func (w *world) aSpecWithAWriteOperation() error {
 	if !strings.Contains(wireWikiDoc, "access: write") {
 		return errors.New("the example spec declares no write operation")
 	}
-	made.wantErr = domain.ErrWrongOperationClass
+	made.wantErr = contract.ErrWrongOperationClass
 	return nil
 }
 

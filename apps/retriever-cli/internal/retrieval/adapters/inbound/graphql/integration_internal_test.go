@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestListenBindsLoopbackOnly checks that a real listener is bound to 127.0.0.1 and nothing wider.
@@ -71,7 +71,7 @@ func doLive(ctx context.Context, t *testing.T, client *http.Client, base string,
 //nolint:paralleltest,tparallel,cyclop,funlen // its subtests share one running server, shut down after them, so they run in order as one flow.
 func TestServeRoundTrip(t *testing.T) {
 	t.Parallel()
-	gateway := &countingGateway{collections: []domain.Collection{{ID: "col-1", Name: "Engineering"}}}
+	gateway := &countingGateway{collections: []contract.Collection{{ID: "col-1", Name: "Engineering"}}}
 	listener, err := Listen(0)
 	if err != nil {
 		t.Fatalf("Listen(0): %v", err)

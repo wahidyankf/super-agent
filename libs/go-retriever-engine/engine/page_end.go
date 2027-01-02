@@ -3,7 +3,7 @@ package engine
 import (
 	"fmt"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
@@ -14,7 +14,7 @@ const truncatedField = "truncated"
 // cutOf returns the page size to keep for a read with the page-end rule: the value of the Limit or Int parameter
 // that cut_to_limit names. A cut of zero or less keeps nothing meaningful, so it means no cut, and the walk stays
 // bounded by the page cap.
-func cutOf(o spec.Operation, args domain.Args) int {
+func cutOf(o spec.Operation, args contract.Args) int {
 	if o.Pagination == nil || o.Pagination.CutToLimit == "" {
 		return 0
 	}
@@ -23,7 +23,7 @@ func cutOf(o spec.Operation, args domain.Args) int {
 
 // cutPage keeps the first cut items of a page that holds more, and reports whether it cut. A page within the cut
 // passes whole.
-func cutPage(items []domain.Record, cut int) ([]domain.Record, bool) {
+func cutPage(items []contract.Record, cut int) ([]contract.Record, bool) {
 	if cut > 0 && len(items) > cut {
 		return items[:cut], true
 	}
@@ -36,11 +36,11 @@ func cutPage(items []domain.Record, cut int) ([]domain.Record, bool) {
 func lastOf(root any, pointer string) (bool, error) {
 	v, found := pointerValue(root, pointer)
 	if !found || v == nil {
-		return false, fmt.Errorf("last_pointer %s: %w", pointer, domain.ErrUnexpectedResponse)
+		return false, fmt.Errorf("last_pointer %s: %w", pointer, contract.ErrUnexpectedResponse)
 	}
 	last, isBool := v.(bool)
 	if !isBool {
-		return false, fmt.Errorf("last_pointer %s: %w", pointer, domain.ErrUnexpectedResponse)
+		return false, fmt.Errorf("last_pointer %s: %w", pointer, contract.ErrUnexpectedResponse)
 	}
 	return last, nil
 }
@@ -70,7 +70,7 @@ func tokenOf(root any, pointer string) (string, error) {
 	}
 	token, isText := v.(string)
 	if !isText {
-		return "", fmt.Errorf("truncated token %s: %w", pointer, domain.ErrUnexpectedResponse)
+		return "", fmt.Errorf("truncated token %s: %w", pointer, contract.ErrUnexpectedResponse)
 	}
 	return token, nil
 }
@@ -84,7 +84,7 @@ func lastOrFalse(root any, pointer string) (bool, error) {
 	}
 	last, isBool := v.(bool)
 	if !isBool {
-		return false, fmt.Errorf("truncated last %s: %w", pointer, domain.ErrUnexpectedResponse)
+		return false, fmt.Errorf("truncated last %s: %w", pointer, contract.ErrUnexpectedResponse)
 	}
 	return last, nil
 }

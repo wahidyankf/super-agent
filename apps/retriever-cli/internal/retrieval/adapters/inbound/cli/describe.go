@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // describeNode is the describe command, which prints the command tree of the run.
@@ -49,7 +49,7 @@ type describeFlag struct {
 // command. The tree is the one the run dispatched through, so a spec kind's commands are described too.
 func runDescribe(inv *invocation) error {
 	entries := describeTree(inv.rt.tree)
-	if inv.rt.format == domain.FormatJSON {
+	if inv.rt.format == contract.FormatJSON {
 		return writeJSON(inv.rt.stdout, describeDocument{SchemaVersion: schemaVersion, Commands: entries})
 	}
 	for _, entry := range entries {

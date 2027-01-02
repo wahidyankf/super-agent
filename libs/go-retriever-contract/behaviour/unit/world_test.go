@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // world is the state of one scenario: what its Givens prepared, and what its When got back. Each scenario gets its
@@ -123,10 +123,10 @@ func (w *world) refused(asked string) error {
 // with the same text does not pass.
 func sentinelsByText() map[string]error {
 	return map[string]error{
-		"invalid endpoint": domain.ErrInvalidEndpoint,
-		"invalid URL: HTTPS only, with a DNS host name and no credentials": domain.ErrInvalidURL,
-		"unknown source kind (known: outline, kiwi, jira)":                 domain.ErrUnknownSourceKind,
-		"unknown source kind (known: acme-wiki, kiwi)":                     domain.ErrUnknownSourceKind,
+		"invalid endpoint": contract.ErrInvalidEndpoint,
+		"invalid URL: HTTPS only, with a DNS host name and no credentials": contract.ErrInvalidURL,
+		"unknown source kind (known: outline, kiwi, jira)":                 contract.ErrUnknownSourceKind,
+		"unknown source kind (known: acme-wiki, kiwi)":                     contract.ErrUnknownSourceKind,
 	}
 }
 

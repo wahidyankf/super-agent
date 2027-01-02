@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
@@ -53,18 +53,18 @@ func (w *world) aFailingPluginCall(failure string) error {
 }
 
 func (w *world) callsEachGatewayMethod(ctx context.Context) error {
-	collection, collectionErr := domain.NewCollectionID("col-1")
-	document, documentErr := domain.NewDocumentID("doc-1")
+	collection, collectionErr := contract.NewCollectionID("col-1")
+	document, documentErr := contract.NewDocumentID("doc-1")
 	if err := errors.Join(collectionErr, documentErr); err != nil {
 		return err
 	}
-	args := domain.NewArgs(nil)
+	args := contract.NewArgs(nil)
 	return w.each(func(att *attempt) error {
 		_, list := att.gateway.ListCollections(ctx)
 		_, tree := att.gateway.CollectionTree(ctx, collection)
 		_, doc := att.gateway.Document(ctx, document)
-		_, read := att.gateway.Read(ctx, domain.OpDocumentsGet, args)
-		_, write := att.gateway.Write(ctx, domain.OpDocumentsGet, args)
+		_, read := att.gateway.Read(ctx, contract.OpDocumentsGet, args)
+		_, write := att.gateway.Write(ctx, contract.OpDocumentsGet, args)
 		att.methodErrs = map[string]error{
 			"ListCollections": list, "CollectionTree": tree, "Document": doc, "Read": read, "Write": write,
 		}

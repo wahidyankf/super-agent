@@ -3,7 +3,7 @@ package mcp
 import (
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -15,7 +15,7 @@ func postReadRow(writeHints bool) operations.Row {
 		Tool:        "example_wiki_docs_find",
 		Summary:     "Find documents in a collection.",
 		Description: "Find documents in a collection.",
-		Effect:      domain.EffectRead,
+		Effect:      contract.EffectRead,
 		OpensWorld:  true,
 		WriteHints:  writeHints,
 	}
@@ -53,7 +53,7 @@ func TestGetReadHintsAreUnchanged(t *testing.T) {
 		Tool:        "example_wiki_docs_get",
 		Summary:     "Read one document.",
 		Description: "Read one document.",
-		Effect:      domain.EffectRead,
+		Effect:      contract.EffectRead,
 		OpensWorld:  true,
 	}
 	hints := toolFor(get).Annotations

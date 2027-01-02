@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -18,19 +18,19 @@ const hostileKey = "documents.update\x1b]0;pwned\x07\u009b2J"
 // loses its terminal controls the same way a value does. A nested name is checked too.
 func TestWriteTextSanitizesFieldNamesLikeValues(t *testing.T) {
 	t.Parallel()
-	row, ok := operations.Lookup(domain.OpUsersNotificationsSubscribe)
+	row, ok := operations.Lookup(contract.OpUsersNotificationsSubscribe)
 	if !ok {
 		t.Fatal("users.notificationsSubscribe is not in the catalog")
 	}
-	cases := map[string]domain.Record{
-		"a top-level field name": domain.NewRecord(
-			domain.Field{Name: "id", Value: "user-1"},
-			domain.Field{Name: hostileKey, Value: "yes"},
+	cases := map[string]contract.Record{
+		"a top-level field name": contract.NewRecord(
+			contract.Field{Name: "id", Value: "user-1"},
+			contract.Field{Name: hostileKey, Value: "yes"},
 		),
-		"a nested field name": domain.NewRecord(
-			domain.Field{Name: "id", Value: "user-1"},
-			domain.Field{Name: "notificationSettings", Value: domain.NewRecord(
-				domain.Field{Name: hostileKey, Value: true},
+		"a nested field name": contract.NewRecord(
+			contract.Field{Name: "id", Value: "user-1"},
+			contract.Field{Name: "notificationSettings", Value: contract.NewRecord(
+				contract.Field{Name: hostileKey, Value: true},
 			)},
 		),
 	}

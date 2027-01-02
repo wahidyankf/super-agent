@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -135,9 +135,9 @@ func TestPlanArgsRendersEachKindAsItsRuleSays(t *testing.T) {
 	t.Parallel()
 
 	row := operations.Row{
-		ID:     domain.OpDocumentsUpdate,
+		ID:     contract.OpDocumentsUpdate,
 		CLI:    "outline documents update",
-		Effect: domain.EffectUpdate,
+		Effect: contract.EffectUpdate,
 		Params: []operations.Param{
 			{Name: "permission", Kind: operations.KindEnumList},
 			{Name: "count", Kind: operations.KindInt},
@@ -145,7 +145,7 @@ func TestPlanArgsRendersEachKindAsItsRuleSays(t *testing.T) {
 			{Name: "hook", Kind: operations.KindURL},
 		},
 	}
-	args := domain.NewArgs(map[string]any{
+	args := contract.NewArgs(map[string]any{
 		"permission": []string{"read", "write"},
 		"count":      3,
 		"when":       "2026-01-01T00:00:00Z",
@@ -194,8 +194,8 @@ func TestHostOfReturnsOnlyAnHTTPSHost(t *testing.T) {
 func TestConfirmHelpersNameTheirTargetAndNoValue(t *testing.T) {
 	t.Parallel()
 
-	deleteRow := mustRow(t, domain.OpDocumentsDelete)
-	emptyRow := mustRow(t, domain.OpDocumentsEmptyTrash)
+	deleteRow := mustRow(t, contract.OpDocumentsDelete)
+	emptyRow := mustRow(t, contract.OpDocumentsEmptyTrash)
 	if got := confirmValueOf(confirmInvocation(nil, nil, nil), deleteRow); got != "" {
 		t.Fatalf("confirmValueOf with no argument = %q, want empty", got)
 	}

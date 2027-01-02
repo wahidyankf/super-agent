@@ -3,7 +3,7 @@ package cli
 import (
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestReadOnlyRefusalHasItsCodeExitStatusAndNoRetry checks the failure of a write in read-only mode: its code names the
@@ -11,13 +11,13 @@ import (
 func TestReadOnlyRefusalHasItsCodeExitStatusAndNoRetry(t *testing.T) {
 	t.Parallel()
 
-	if got := errorCode(domain.ErrReadOnly, "outline"); got != "retriever.outline.read_only" {
+	if got := errorCode(contract.ErrReadOnly, "outline"); got != "retriever.outline.read_only" {
 		t.Fatalf("errorCode = %q, want retriever.outline.read_only", got)
 	}
-	if got := exitStatusOf(domain.ErrReadOnly); got != exitFailed {
+	if got := exitStatusOf(contract.ErrReadOnly); got != exitFailed {
 		t.Fatalf("exitStatusOf = %d, want %d", got, exitFailed)
 	}
-	if retryable(domain.ErrReadOnly) {
+	if retryable(contract.ErrReadOnly) {
 		t.Fatal("a read-only refusal is retryable, want not retryable")
 	}
 }

@@ -1,6 +1,6 @@
 package unit_test
 
-import "github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+import contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 // registerEndpointSteps binds the sentences of the source endpoints.
 func (w *world) registerEndpointSteps(steps *binder) {
@@ -9,13 +9,13 @@ func (w *world) registerEndpointSteps(steps *binder) {
 		if err != nil {
 			return err
 		}
-		endpoint, err := domain.NewEndpoint(address)
-		w.returns("endpoint", endpoint, err, endpoint == (domain.Endpoint{}))
+		endpoint, err := contract.NewEndpoint(address)
+		w.returns("endpoint", endpoint, err, endpoint == (contract.Endpoint{}))
 		return nil
 	})
 	steps.Then(`^the endpoint is accepted, its host is "([^"]*)", and its text is "([^"]*)"$`,
 		func(host, text string) error {
-			endpoint, err := returned[domain.Endpoint](w, "endpoint")
+			endpoint, err := returned[contract.Endpoint](w, "endpoint")
 			if err != nil {
 				return err
 			}

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
 )
@@ -70,7 +70,7 @@ func (w *world) registerWriteFailureSteps(bind *bddsuite.Binder) {
 }
 
 // aWrite adds a trial that runs one write over the sample server, and fails with want.
-func (w *world) aWrite(name string, want error, operation domain.OperationID, args domain.Args) (*trial, error) {
+func (w *world) aWrite(name string, want error, operation contract.OperationID, args contract.Args) (*trial, error) {
 	subject, err := w.stubbed(name, sampleDataset())
 	if err != nil {
 		return nil, err
@@ -84,12 +84,12 @@ func (w *world) aWrite(name string, want error, operation domain.OperationID, ar
 }
 
 // write runs one write on the only trial, and keeps its record and its failure.
-func (w *world) write(ctx context.Context, operation domain.OperationID, args map[string]any) error {
+func (w *world) write(ctx context.Context, operation contract.OperationID, args map[string]any) error {
 	subject, err := w.one()
 	if err != nil {
 		return err
 	}
-	subject.record, subject.err = subject.gw.Write(ctx, operation, domain.NewArgs(args))
+	subject.record, subject.err = subject.gw.Write(ctx, operation, contract.NewArgs(args))
 	return nil
 }
 
@@ -132,7 +132,7 @@ func (w *world) callsAre(method string, want int) error {
 }
 
 func (w *world) createsACaseWithThoseNames(ctx context.Context) error {
-	return w.write(ctx, domain.OpKiwiTestCasesCreate, createArgs("Functional").Values())
+	return w.write(ctx, contract.OpKiwiTestCasesCreate, createArgs("Functional").Values())
 }
 
 func (w *world) createCarriesTheIDs() error {
@@ -156,7 +156,7 @@ func (w *world) createCarriesTheIDs() error {
 func (w *world) exactlyOneCreateRequest() error { return w.callsAre("TestCase.create", 1) }
 
 func (w *world) aCreateWithStatusAndText() error {
-	_, err := w.aWrite("status and text", nil, domain.OpKiwiTestCasesCreate, domain.NewArgs(map[string]any{
+	_, err := w.aWrite("status and text", nil, contract.OpKiwiTestCasesCreate, contract.NewArgs(map[string]any{
 		"summary": "New case", "product": "product-1", "category": "Functional", "priority": "P1", "status": "CONFIRMED", "text": "Body text",
 	}))
 	return err
@@ -176,7 +176,7 @@ func (w *world) aNameThatDoesNotResolve(matches string) error {
 	if matches == "several rows" {
 		category = "Regression"
 	}
-	_, err := w.aWrite(matches, domain.ErrUnresolvedName, domain.OpKiwiTestCasesCreate, createArgs(category))
+	_, err := w.aWrite(matches, contract.ErrUnresolvedName, contract.OpKiwiTestCasesCreate, createArgs(category))
 	return err
 }
 
@@ -185,7 +185,7 @@ func (w *world) createRefusedWithNoWrite() error {
 }
 
 func (w *world) theCreateLookupFails() error {
-	subject, err := w.aWrite("category lookup", domain.ErrUpstreamFailure, domain.OpKiwiTestCasesCreate, createArgs("Functional"))
+	subject, err := w.aWrite("category lookup", contract.ErrUpstreamFailure, contract.OpKiwiTestCasesCreate, createArgs("Functional"))
 	if err != nil {
 		return err
 	}
@@ -206,16 +206,16 @@ func (w *world) theCreateReplyNamesNoCase() error {
 	if err != nil {
 		return err
 	}
-	subject.want = domain.ErrWriteOutcomeUnknown
+	subject.want = contract.ErrWriteOutcomeUnknown
 	subject.run = func(ctx context.Context) error {
-		_, err := subject.gw.Write(ctx, domain.OpKiwiTestCasesCreate, createArgs("Functional"))
+		_, err := subject.gw.Write(ctx, contract.OpKiwiTestCasesCreate, createArgs("Functional"))
 		return err
 	}
 	return nil
 }
 
 func (w *world) updatesTheSummary(ctx context.Context) error {
-	return w.write(ctx, domain.OpKiwiTestCasesUpdate, map[string]any{"documentId": "case-12", "summary": "Renamed"})
+	return w.write(ctx, contract.OpKiwiTestCasesUpdate, map[string]any{"documentId": "case-12", "summary": "Renamed"})
 }
 
 func (w *world) theCaseIsCheckedFirst() error {
@@ -238,7 +238,7 @@ func (w *world) updateCarriesOnlyTheSummary() error {
 }
 
 func (w *world) updatesStatusAndPriority(ctx context.Context) error {
-	return w.write(ctx, domain.OpKiwiTestCasesUpdate, map[string]any{"documentId": "case-12", "status": "DRAFT", "priority": "P1"})
+	return w.write(ctx, contract.OpKiwiTestCasesUpdate, map[string]any{"documentId": "case-12", "status": "DRAFT", "priority": "P1"})
 }
 
 func (w *world) updateCarriesStatusAndPriority() error {
@@ -251,11 +251,11 @@ func (w *world) updateCarriesStatusAndPriority() error {
 }
 
 func (w *world) updatesThatCase(ctx context.Context) error {
-	return w.write(ctx, domain.OpKiwiTestCasesUpdate, map[string]any{"documentId": w.id, "summary": "Renamed"})
+	return w.write(ctx, contract.OpKiwiTestCasesUpdate, map[string]any{"documentId": w.id, "summary": "Renamed"})
 }
 
 func (w *world) updateFailsBeforeTheRequest() error {
-	if err := w.fails(domain.ErrDocumentNotFound); err != nil {
+	if err := w.fails(contract.ErrDocumentNotFound); err != nil {
 		return err
 	}
 	return w.noUpdateRequest()
@@ -271,8 +271,8 @@ func (w *world) noUpdateRequest() error {
 }
 
 func (w *world) anUpdateOfAPlanID() error {
-	_, err := w.aWrite("plan ID", domain.ErrInvalidDocumentID, domain.OpKiwiTestCasesUpdate,
-		domain.NewArgs(map[string]any{"documentId": "plan-2", "summary": "Renamed"}))
+	_, err := w.aWrite("plan ID", contract.ErrInvalidDocumentID, contract.OpKiwiTestCasesUpdate,
+		contract.NewArgs(map[string]any{"documentId": "plan-2", "summary": "Renamed"}))
 	return err
 }
 
@@ -282,7 +282,7 @@ func (w *world) aStepOfAnUpdateFails(step string) error {
 	if step == "status or priority lookup" {
 		method, args = "TestCaseStatus.filter", map[string]any{"documentId": "case-12", "status": "DRAFT"}
 	}
-	subject, err := w.aWrite(step, domain.ErrUpstreamFailure, domain.OpKiwiTestCasesUpdate, domain.NewArgs(args))
+	subject, err := w.aWrite(step, contract.ErrUpstreamFailure, contract.OpKiwiTestCasesUpdate, contract.NewArgs(args))
 	if err != nil {
 		return err
 	}
@@ -291,7 +291,7 @@ func (w *world) aStepOfAnUpdateFails(step string) error {
 }
 
 func (w *world) addsTheCase(ctx context.Context) error {
-	return w.write(ctx, domain.OpKiwiPlansAddCase, map[string]any{"planId": "plan-2", "caseId": "case-12"})
+	return w.write(ctx, contract.OpKiwiPlansAddCase, map[string]any{"planId": "plan-2", "caseId": "case-12"})
 }
 
 func (w *world) exactlyOneAddRequest() error { return w.callsAre("TestPlan.add_case", 1) }
@@ -313,10 +313,10 @@ func (w *world) addCarriesBothIDs() error {
 }
 
 func (w *world) addsACaseToThatPlan(ctx context.Context) error {
-	return w.write(ctx, domain.OpKiwiPlansAddCase, map[string]any{"planId": w.id, "caseId": "case-12"})
+	return w.write(ctx, contract.OpKiwiPlansAddCase, map[string]any{"planId": w.id, "caseId": "case-12"})
 }
 
-func (w *world) failsAsNotFound() error { return w.fails(domain.ErrDocumentNotFound) }
+func (w *world) failsAsNotFound() error { return w.fails(contract.ErrDocumentNotFound) }
 
 func (w *world) theAddExchangeFails() error {
 	subject, err := w.served("connection reset", func(*http.Request, call) (*http.Response, error) {
@@ -325,23 +325,23 @@ func (w *world) theAddExchangeFails() error {
 	if err != nil {
 		return err
 	}
-	subject.want = domain.ErrWriteOutcomeUnknown
+	subject.want = contract.ErrWriteOutcomeUnknown
 	return nil
 }
 
 func (w *world) aWriteOfARead() error {
-	_, err := w.aWrite("a read", domain.ErrWrongOperationClass, domain.OpKiwiProductsList, domain.NewArgs(map[string]any{}))
+	_, err := w.aWrite("a read", contract.ErrWrongOperationClass, contract.OpKiwiProductsList, contract.NewArgs(map[string]any{}))
 	return err
 }
 
 func (w *world) aWriteOutsideTheCatalog() error {
-	_, err := w.aWrite("unknown operation", domain.ErrUnsupportedOperation, "kiwi.unknown.write", domain.NewArgs(map[string]any{}))
+	_, err := w.aWrite("unknown operation", contract.ErrUnsupportedOperation, "kiwi.unknown.write", contract.NewArgs(map[string]any{}))
 	return err
 }
 
 func (w *world) aWriteOfAnotherConnector() error {
-	_, err := w.aWrite("another connector", domain.ErrUnsupportedOperation, domain.OpDocumentsUpdate,
-		domain.NewArgs(map[string]any{"documentId": "x", "title": "Renamed"}))
+	_, err := w.aWrite("another connector", contract.ErrUnsupportedOperation, contract.OpDocumentsUpdate,
+		contract.NewArgs(map[string]any{"documentId": "x", "title": "Renamed"}))
 	return err
 }
 
@@ -352,7 +352,7 @@ func (w *world) theWriteBodyBreaks() error {
 	if err != nil {
 		return err
 	}
-	subject.want = domain.ErrWriteOutcomeUnknown
+	subject.want = contract.ErrWriteOutcomeUnknown
 	subject.run = func(ctx context.Context) error { return addCase(ctx, subject.gw) }
 	return nil
 }

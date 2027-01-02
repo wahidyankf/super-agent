@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -174,7 +174,7 @@ func wireParagraph(text string) string {
 }
 
 // adfCall keeps a call of one operation of wireADFOps with the arguments of its parameters.
-func (w *world) adfCall(op domain.OperationID, status int, body string) (*call, error) {
+func (w *world) adfCall(op contract.OperationID, status int, body string) (*call, error) {
 	args := map[string]any{"id": "doc-1"}
 	if op == wireADFWrite {
 		args = map[string]any{"title": "First document"}
@@ -402,7 +402,7 @@ func (w *world) inputsThatAreNotADocument() {
 
 func (w *world) theRenderingFailsAsUnexpected() error {
 	return w.everyRendering(func(r *rendering) error {
-		if !errors.Is(r.err, domain.ErrUnexpectedResponse) {
+		if !errors.Is(r.err, contract.ErrUnexpectedResponse) {
 			return fmt.Errorf("RenderADF err = %w, want ErrUnexpectedResponse", r.err)
 		}
 		return nil

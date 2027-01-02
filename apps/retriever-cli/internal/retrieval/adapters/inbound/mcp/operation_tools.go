@@ -12,7 +12,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
@@ -85,12 +85,12 @@ func rowAnnotations(row operations.Row) *sdk.ToolAnnotations {
 	world := row.OpensWorld
 	effect := row.Effect
 	if row.WriteHints {
-		effect = domain.EffectAdditive
+		effect = contract.EffectAdditive
 	}
 	switch effect { //nolint:exhaustive // a read and a destructive effect take the hints of annotationsOf below.
-	case domain.EffectAdditive:
+	case contract.EffectAdditive:
 		return &sdk.ToolAnnotations{IdempotentHint: row.SameOnRepeat, DestructiveHint: new(false), OpenWorldHint: &world}
-	case domain.EffectUpdate:
+	case contract.EffectUpdate:
 		return &sdk.ToolAnnotations{IdempotentHint: !row.NotIdempotent, DestructiveHint: new(false), OpenWorldHint: &world}
 	}
 	return annotationsOf(effect, row.OpensWorld)
@@ -98,7 +98,7 @@ func rowAnnotations(row operations.Row) *sdk.ToolAnnotations {
 
 // isWrite reports whether a row changes the wiki, so its tool takes the write input and runs through the write use case.
 func isWrite(row operations.Row) bool {
-	return row.Effect != domain.EffectRead
+	return row.Effect != contract.EffectRead
 }
 
 // inputSchema returns the JSON schema of the tool input: one property per catalog parameter in snake case, the source,
@@ -145,7 +145,7 @@ func enumValues(param operations.Param) []string {
 func propertySchema(param operations.Param) map[string]any {
 	switch param.Kind { //nolint:exhaustive // every other kind, an ID kind among them, is a string below.
 	case operations.KindLimit:
-		return map[string]any{"type": "integer", "minimum": 1, "maximum": domain.MaxPageLimit, "description": param.Help}
+		return map[string]any{"type": "integer", "minimum": 1, "maximum": contract.MaxPageLimit, "description": param.Help}
 	case operations.KindOffset:
 		return map[string]any{"type": "integer", "minimum": 0, "description": param.Help}
 	case operations.KindInt:
@@ -155,9 +155,9 @@ func propertySchema(param operations.Param) map[string]any {
 	case operations.KindScore:
 		return map[string]any{"type": "number", "minimum": -1, "maximum": 1, "description": param.Help}
 	case operations.KindIDList, operations.KindUUIDList, operations.KindEventList:
-		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": domain.MaxIDList, "description": param.Help}
+		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": contract.MaxIDList, "description": param.Help}
 	case operations.KindURLList:
-		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "minItems": 1, "maxItems": domain.MaxURLList, "description": param.Help}
+		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "minItems": 1, "maxItems": contract.MaxURLList, "description": param.Help}
 	case operations.KindEnum, operations.KindDirection:
 		return map[string]any{"type": "string", "enum": enumValues(param), "description": param.Help}
 	case operations.KindEnumList:
@@ -268,7 +268,7 @@ func runOperation(ctx context.Context, svc sources.Service, row operations.Row, 
 	if isWrite(row) {
 		return runWriteOperation(ctx, svc, row, args, sourceArg)
 	}
-	src, err := sources.Resolve(svc, domain.KindOutline, sourceArg)
+	src, err := sources.Resolve(svc, contract.KindOutline, sourceArg)
 	if err != nil {
 		outcome, failed := publicError(err)
 		return nil, "", outcome, failed
@@ -308,7 +308,7 @@ func runWriteOperation(ctx context.Context, svc sources.Service, row operations.
 // resolvedID returns the ID of the source a call names, for the answer and the log line. It returns "" when the call
 // names no source or names one the catalog does not hold, so the use case reports that refusal instead.
 func resolvedID(svc sources.Service, sourceArg *string) string {
-	src, err := sources.Resolve(svc, domain.KindOutline, sourceArg)
+	src, err := sources.Resolve(svc, contract.KindOutline, sourceArg)
 	if err != nil {
 		return ""
 	}
@@ -398,7 +398,7 @@ func bodyOffset(row operations.Row, args map[string]any) (int, error) {
 
 // render turns the Record of a call into the answer of the tool, with snake_case names and the source it ran against.
 // A list is cut to the rows that fit pageCap, with truncated set when rows were left out. A body is cut to one page.
-func render(row operations.Row, source string, rec domain.Record, offset int) (map[string]any, error) {
+func render(row operations.Row, source string, rec contract.Record, offset int) (map[string]any, error) {
 	if row.IsList() {
 		return renderList(row, source, rec)
 	}
@@ -410,7 +410,7 @@ func render(row operations.Row, source string, rec domain.Record, offset int) (m
 
 // renderObject answers one record, which is neither a list nor a body. It is cut to the page cap when it is too large,
 // with truncated set. Every row that is not a list or a body is an object, so the write and admin answers use it too.
-func renderObject(source string, rec domain.Record) map[string]any {
+func renderObject(source string, rec contract.Record) map[string]any {
 	out := snakeRecord(rec)
 	out["source"] = source
 	out["truncated"] = false
@@ -426,7 +426,7 @@ func renderObject(source string, rec domain.Record) map[string]any {
 // paged list also says whether more rows may follow (has_more) and the offset to ask for next (next_offset), so an
 // answer never stops at a page with no way forward. A single row that is larger than the cap is returned cut, with its
 // longest strings shortened, so the count is never 0 while rows exist.
-func renderList(row operations.Row, source string, rec domain.Record) (map[string]any, error) {
+func renderList(row operations.Row, source string, rec contract.Record) (map[string]any, error) {
 	key := snakeCase(row.ListKey)
 	page, paged := rec.Page()
 	rows := make([]map[string]any, 0, len(rec.Items()))
@@ -457,7 +457,7 @@ func renderList(row operations.Row, source string, rec domain.Record) (map[strin
 
 // renderBody answers a row with a body: its fields, the page of the body, and the paging facts. The body is named text
 // in the answer, as the get_document tool has always named it.
-func renderBody(row operations.Row, source string, rec domain.Record, offset int) (map[string]any, error) {
+func renderBody(row operations.Row, source string, rec contract.Record, offset int) (map[string]any, error) {
 	full := rec.Str(row.Body)
 	if offset > len(full) {
 		return nil, errOffsetPastEnd
@@ -476,10 +476,10 @@ func renderBody(row operations.Row, source string, rec domain.Record, offset int
 }
 
 // snakeRecord returns the fields of a Record as a map with snake_case names, with nested records converted too.
-func snakeRecord(rec domain.Record) map[string]any {
+func snakeRecord(rec contract.Record) map[string]any {
 	out := map[string]any{}
 	for _, f := range rec.Fields() {
-		if nested, ok := f.Value.(domain.Record); ok {
+		if nested, ok := f.Value.(contract.Record); ok {
 			out[snakeCase(f.Name)] = snakeRecord(nested)
 			continue
 		}

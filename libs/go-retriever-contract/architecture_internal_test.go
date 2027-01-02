@@ -74,19 +74,18 @@ func effectPackages() []string {
 }
 
 // moduleRules is the architecture of the contract module, the shared kernel of the retrieval context: it is pure, so
-// no package touches a file, a process, the network, or the clock. The domain depends on nothing else of the module;
-// the operation catalogue and the ports depend on the domain only; the root holds the contract version alone. The
-// module imports no other module of the repository.
+// no package touches a file, a process, the network, or the clock. The root holds the shared-kernel model and depends
+// on nothing else of the module; the operation catalogue and the ports depend on the root only. The module imports no
+// other module of the repository.
 func moduleRules() ruleSet {
 	return ruleSet{
 		module:   modulePath,
 		effects:  append(effectPackages(), "path/filepath", "io/fs"),
 		skipDirs: []string{"behaviour", "scripts", "testdata"},
 		packages: map[string]layerRule{
-			".":          {role: "contract version"},
-			"domain":     {role: "domain"},
-			"operations": {role: "operation catalogue", ownPackages: []string{"domain"}},
-			"ports":      {role: "ports", ownPackages: []string{"domain"}},
+			".":          {role: "shared-kernel model"},
+			"operations": {role: "operation catalogue", ownPackages: []string{"."}},
+			"ports":      {role: "ports", ownPackages: []string{"."}},
 		},
 	}
 }
@@ -94,13 +93,13 @@ func moduleRules() ruleSet {
 // violationFixtures returns one deliberate break of each rule of the contract module.
 func violationFixtures() []violationFixture {
 	return []violationFixture{
-		{"the domain touches a file", sourceFile{dir: "domain", name: "source.go", imports: []string{"os"}}},
-		{"the domain reads the clock", sourceFile{dir: "domain", name: "params.go", clockRefs: []string{"params.go:1:1"}}},
-		{"the domain walks a path", sourceFile{dir: "domain", name: "source.go", imports: []string{"path/filepath"}}},
-		{"the domain imports the catalogue", sourceFile{dir: "domain", name: "catalog.go", imports: []string{modulePath + "/operations"}}},
+		{"the model touches a file", sourceFile{dir: ".", name: "source.go", imports: []string{"os"}}},
+		{"the model reads the clock", sourceFile{dir: ".", name: "params.go", clockRefs: []string{"params.go:1:1"}}},
+		{"the model walks a path", sourceFile{dir: ".", name: "source.go", imports: []string{"path/filepath"}}},
+		{"the model imports the catalogue", sourceFile{dir: ".", name: "catalog.go", imports: []string{modulePath + "/operations"}}},
 		{"the catalogue imports the ports", sourceFile{dir: "operations", name: "bind.go", imports: []string{modulePath + "/ports"}}},
 		{"the ports open a socket", sourceFile{dir: "ports", name: "ports.go", imports: []string{"net"}}},
-		{"the domain imports another module", sourceFile{dir: "domain", name: "source.go", imports: []string{repositoryPrefix + "libs/go-retriever-spec"}}},
+		{"the model imports another module", sourceFile{dir: ".", name: "source.go", imports: []string{repositoryPrefix + "libs/go-retriever-spec"}}},
 	}
 }
 

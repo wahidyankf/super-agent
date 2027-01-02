@@ -16,7 +16,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -53,13 +53,13 @@ type Fault int
 const (
 	// FaultNone means the source serves the dataset normally.
 	FaultNone Fault = iota
-	// FaultKeyRejected answers every call as HTTP 401, which maps to domain.ErrKeyRejected.
+	// FaultKeyRejected answers every call as HTTP 401, which maps to contract.ErrKeyRejected.
 	FaultKeyRejected
-	// FaultAccessDenied answers every call as HTTP 403, which maps to domain.ErrAccessDenied.
+	// FaultAccessDenied answers every call as HTTP 403, which maps to contract.ErrAccessDenied.
 	FaultAccessDenied
-	// FaultMissingKey gives no key, which maps to a domain.MissingKeyError.
+	// FaultMissingKey gives no key, which maps to a contract.MissingKeyError.
 	FaultMissingKey
-	// FaultUpstream answers every call as HTTP 500, which maps to domain.ErrUpstreamFailure.
+	// FaultUpstream answers every call as HTTP 500, which maps to contract.ErrUpstreamFailure.
 	FaultUpstream
 )
 
@@ -264,7 +264,7 @@ type treeNodeWant struct {
 }
 
 // treeNodeIs reports whether the node at index is the node want names, and fails the check when it is not.
-func (s suite) treeNodeIs(report reporter, index int, node domain.TreeNode, wantNode treeNodeWant) bool {
+func (s suite) treeNodeIs(report reporter, index int, node contract.TreeNode, wantNode treeNodeWant) bool {
 	doc, ok := s.document(report, wantNode.id)
 	if !ok {
 		return false
@@ -311,7 +311,7 @@ func (s suite) unknownCollection(open opener, report reporter) {
 		return
 	}
 	_, err := open(s.standardWiring()).CollectionTree(context.Background(), id)
-	if !errors.Is(err, domain.ErrCollectionNotFound) {
+	if !errors.Is(err, contract.ErrCollectionNotFound) {
 		report.Fatalf("CollectionTree error = %v, want ErrCollectionNotFound", err)
 	}
 }
@@ -331,7 +331,7 @@ func (s suite) returnsDocument(open opener, report reporter) {
 		report.Fatalf("Document: %v", err)
 		return
 	}
-	want := domain.SourceDocument{
+	want := contract.SourceDocument{
 		ID:           s.p.SourceID("doc-2"),
 		Title:        "Setup",
 		URL:          s.p.URL(doc),
@@ -350,25 +350,25 @@ func (s suite) unknownDocument(open opener, report reporter) {
 		return
 	}
 	_, err := open(s.standardWiring()).Document(context.Background(), id)
-	if !errors.Is(err, domain.ErrDocumentNotFound) {
+	if !errors.Is(err, contract.ErrDocumentNotFound) {
 		report.Fatalf("Document error = %v, want ErrDocumentNotFound", err)
 	}
 }
 
 // keyRejected checks that every call fails with ErrKeyRejected when the key is refused.
 func (s suite) keyRejected(open opener, r reporter) {
-	s.assertAllCalls(r, open(Wiring{Dataset: s.standard, Fault: FaultKeyRejected}), isError(domain.ErrKeyRejected), "ErrKeyRejected")
+	s.assertAllCalls(r, open(Wiring{Dataset: s.standard, Fault: FaultKeyRejected}), isError(contract.ErrKeyRejected), "ErrKeyRejected")
 }
 
 // accessDenied checks that every call fails with ErrAccessDenied when access is refused.
 func (s suite) accessDenied(open opener, r reporter) {
-	s.assertAllCalls(r, open(Wiring{Dataset: s.standard, Fault: FaultAccessDenied}), isError(domain.ErrAccessDenied), "ErrAccessDenied")
+	s.assertAllCalls(r, open(Wiring{Dataset: s.standard, Fault: FaultAccessDenied}), isError(contract.ErrAccessDenied), "ErrAccessDenied")
 }
 
 // missingKey checks that every call fails with a MissingKeyError that names the profile's variable.
 func (s suite) missingKey(open opener, r reporter) {
 	match := func(err error) bool {
-		var missing domain.MissingKeyError
+		var missing contract.MissingKeyError
 		return errors.As(err, &missing) && missing.Variable == s.p.MissingKeyVariable
 	}
 	s.assertAllCalls(r, open(Wiring{Dataset: s.standard, Fault: FaultMissingKey}), match, "MissingKeyError naming "+s.p.MissingKeyVariable)
@@ -376,7 +376,7 @@ func (s suite) missingKey(open opener, r reporter) {
 
 // upstreamFailure checks that every call fails with ErrUpstreamFailure when the source answers with a server error.
 func (s suite) upstreamFailure(open opener, r reporter) {
-	s.assertAllCalls(r, open(Wiring{Dataset: s.standard, Fault: FaultUpstream}), isError(domain.ErrUpstreamFailure), "ErrUpstreamFailure")
+	s.assertAllCalls(r, open(Wiring{Dataset: s.standard, Fault: FaultUpstream}), isError(contract.ErrUpstreamFailure), "ErrUpstreamFailure")
 }
 
 // assertAllCalls checks that each of the three gateway calls fails with an error that match accepts.
@@ -410,23 +410,23 @@ func isError(target error) func(error) bool {
 }
 
 // collectionID returns the collection ID that raw names, or reports that the profile maps to an invalid one.
-func (s suite) collectionID(r reporter, raw string) (domain.CollectionID, bool) {
+func (s suite) collectionID(r reporter, raw string) (contract.CollectionID, bool) {
 	r.Helper()
-	id, err := domain.NewCollectionID(raw)
+	id, err := contract.NewCollectionID(raw)
 	if err != nil {
 		r.Fatalf("NewCollectionID(%q): %v", raw, err)
-		return domain.CollectionID{}, false
+		return contract.CollectionID{}, false
 	}
 	return id, true
 }
 
 // documentID returns the document ID that raw names, or reports that the profile maps to an invalid one.
-func (s suite) documentID(r reporter, raw string) (domain.DocumentID, bool) {
+func (s suite) documentID(r reporter, raw string) (contract.DocumentID, bool) {
 	r.Helper()
-	id, err := domain.NewDocumentID(raw)
+	id, err := contract.NewDocumentID(raw)
 	if err != nil {
 		r.Fatalf("NewDocumentID(%q): %v", raw, err)
-		return domain.DocumentID{}, false
+		return contract.DocumentID{}, false
 	}
 	return id, true
 }

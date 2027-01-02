@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
 
@@ -50,29 +50,29 @@ func epoch() time.Time {
 var errHandshake = errors.New("x509: certificate signed by unknown authority")
 
 // kiwiSource returns the Kiwi source of the steps, whose endpoint is the test host.
-func kiwiSource() (domain.Source, error) {
-	sourceID, idErr := domain.NewSourceID("kiwi")
-	endpoint, endpointErr := domain.NewEndpoint("https://" + testHost)
-	ref, refErr := domain.NewCredentialRef(keyVariable)
-	tags, tagsErr := domain.NewTagSet()
+func kiwiSource() (contract.Source, error) {
+	sourceID, idErr := contract.NewSourceID("kiwi")
+	endpoint, endpointErr := contract.NewEndpoint("https://" + testHost)
+	ref, refErr := contract.NewCredentialRef(keyVariable)
+	tags, tagsErr := contract.NewTagSet()
 	if err := errors.Join(idErr, endpointErr, refErr, tagsErr); err != nil {
-		return domain.Source{}, fmt.Errorf("setup: %w", err)
+		return contract.Source{}, fmt.Errorf("setup: %w", err)
 	}
-	return domain.NewSource(sourceID, domain.KindKiwi, tags, endpoint, ref), nil
+	return contract.NewSource(sourceID, contract.KindKiwi, tags, endpoint, ref), nil
 }
 
 // staticCreds returns the fake key for every request.
 type staticCreds struct{}
 
-func (staticCreds) APIKey(domain.CredentialRef) (domain.ApiKey, error) {
-	return domain.NewApiKey(keyVariable, sentinelKey)
+func (staticCreds) APIKey(contract.CredentialRef) (contract.ApiKey, error) {
+	return contract.NewApiKey(keyVariable, sentinelKey)
 }
 
 // missingCreds reports an unset key variable, as the environment adapter does.
 type missingCreds struct{}
 
-func (missingCreds) APIKey(domain.CredentialRef) (domain.ApiKey, error) {
-	return domain.NewApiKey(keyVariable, "")
+func (missingCreds) APIKey(contract.CredentialRef) (contract.ApiKey, error) {
+	return contract.NewApiKey(keyVariable, "")
 }
 
 // fakeClock is a clock the binding moves. A wait moves it past the wait and is recorded, so pacing and Retry-After are
@@ -156,8 +156,8 @@ func sampleDataset() kiwistub.Dataset {
 }
 
 // treeOf reads the collection tree of a product the way a caller holds the text: the domain check comes first.
-func treeOf(ctx context.Context, gateway *kiwi.Gateway, raw string) ([]domain.TreeNode, error) {
-	id, err := domain.NewCollectionID(raw)
+func treeOf(ctx context.Context, gateway *kiwi.Gateway, raw string) ([]contract.TreeNode, error) {
+	id, err := contract.NewCollectionID(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -165,10 +165,10 @@ func treeOf(ctx context.Context, gateway *kiwi.Gateway, raw string) ([]domain.Tr
 }
 
 // docOf reads the document of a plan or a case the way a caller holds the text: the domain check comes first.
-func docOf(ctx context.Context, gateway *kiwi.Gateway, raw string) (domain.SourceDocument, error) {
-	id, err := domain.NewDocumentID(raw)
+func docOf(ctx context.Context, gateway *kiwi.Gateway, raw string) (contract.SourceDocument, error) {
+	id, err := contract.NewDocumentID(raw)
 	if err != nil {
-		return domain.SourceDocument{}, err
+		return contract.SourceDocument{}, err
 	}
 	return gateway.Document(ctx, id)
 }
@@ -181,13 +181,13 @@ func listProducts(ctx context.Context, gateway *kiwi.Gateway) error {
 
 // addCase is the plainest write: case 12 added to plan 2.
 func addCase(ctx context.Context, gateway *kiwi.Gateway) error {
-	_, err := gateway.Write(ctx, domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{"planId": "plan-2", "caseId": "case-12"}))
+	_, err := gateway.Write(ctx, contract.OpKiwiPlansAddCase, contract.NewArgs(map[string]any{"planId": "plan-2", "caseId": "case-12"}))
 	return err
 }
 
 // createArgs returns the arguments of a create of the case "New case" in product-1, with the given category name.
-func createArgs(category string) domain.Args {
-	return domain.NewArgs(map[string]any{
+func createArgs(category string) contract.Args {
+	return contract.NewArgs(map[string]any{
 		"summary": "New case", "product": "product-1", "category": category, "priority": "P1",
 	})
 }
@@ -197,12 +197,12 @@ func describe(err error) string { return fmt.Sprintf("%v", err) }
 
 // isKiwiKind reports whether err names the Kiwi kind.
 func isKiwiKind(err error) bool {
-	var ke domain.KindError
-	return errors.As(err, &ke) && ke.Kind == domain.KindKiwi
+	var ke contract.KindError
+	return errors.As(err, &ke) && ke.Kind == contract.KindKiwi
 }
 
 // nodeIDs returns the ID of each node, in order.
-func nodeIDs(nodes []domain.TreeNode) []string {
+func nodeIDs(nodes []contract.TreeNode) []string {
 	out := make([]string, 0, len(nodes))
 	for _, n := range nodes {
 		out = append(out, n.ID)

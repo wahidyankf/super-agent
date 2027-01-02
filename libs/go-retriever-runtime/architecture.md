@@ -54,6 +54,10 @@ flowchart TD
 - `architecture_test.go` parses every Go file of the module with `go/parser` and fails when a file breaks the rule
   of its package. It embeds the source, so it is a hermetic unit test that runs in `test:unit`. Its own fixtures
   plant each kind of violation and check that the rule catches it.
+- `layout_test.go` pins the public packages `catalog`, `configpaths`, `envfile`, `markdownfiles`, `registry`,
+  `sources`, and `specfolder`. It fails when any other production package sits outside `internal/`, when a pinned
+  package holds no production file, or when a folder or a package is named after a layer. Its fixtures plant each
+  violation, and it runs in `test:unit`.
 - `apps/retriever-cli/tests/architecture` checks the layering across the modules.
 - Only the behaviour suites import the testkit, and only its `bddsuite` runner, which `depguard` lists for test files.
 - The `lint` target runs the strict `.golangci.yml` of this module at zero findings, then NilAway over the module's

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/outlineattach"
 )
@@ -91,7 +91,7 @@ func (w *world) attachStorage(seams seamSet) {
 	if w.storage == nil {
 		return
 	}
-	seam := seams[domain.KindOutline]
+	seam := seams[contract.KindOutline]
 	seam.redirect = &outlineattach.RedirectSeam{Transport: w.storage} //nolint:exhaustruct // the network is the storage stub; no plain HTTP is allowed.
-	seams[domain.KindOutline] = seam
+	seams[contract.KindOutline] = seam
 }

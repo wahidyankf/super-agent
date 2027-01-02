@@ -7,7 +7,7 @@ import (
 
 	"github.com/cucumber/godog"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // page is the offset and the limit of one page that a caller asks for.
@@ -16,8 +16,8 @@ type page struct{ offset, limit int }
 // checkSentinels returns the error of each value rule, by the words the sentences use.
 func checkSentinels() map[string]error {
 	sentinels := idSentinels()
-	sentinels["name"] = domain.ErrInvalidName
-	sentinels["e-mail address"] = domain.ErrInvalidEmail
+	sentinels["name"] = contract.ErrInvalidName
+	sentinels["e-mail address"] = contract.ErrInvalidEmail
 	return sentinels
 }
 
@@ -112,19 +112,19 @@ func validates[T any](scene *world, name string, validate func(T) error) func() 
 
 // registerCheckSteps binds the value checks and the sentences about their verdict.
 func (w *world) registerCheckSteps(steps *binder) {
-	steps.When(`^the caller validates the name$`, validates(w, "name", domain.ValidateName))
-	steps.When(`^the caller validates the text$`, validates(w, "text", domain.ValidateText))
-	steps.When(`^the caller validates the reason$`, validates(w, "reason", domain.ValidateReason))
-	steps.When(`^the caller validates the e-mail address$`, validates(w, "e-mail address", domain.ValidateEmail))
-	steps.When(`^the caller validates the time$`, validates(w, "time", domain.ValidateTime))
-	steps.When(`^the caller validates the index$`, validates(w, "index", domain.ValidateIndex))
-	steps.When(`^the caller validates the colour$`, validates(w, "colour", domain.ValidateColor))
-	steps.When(`^the caller validates the icon$`, validates(w, "icon", domain.ValidateIcon))
-	steps.When(`^the caller validates the score$`, validates(w, "score", domain.ValidateScore))
-	steps.When(`^the caller validates the ID list$`, validates(w, "ID list", domain.ValidateIDList))
-	steps.When(`^the caller validates the event names$`, validates(w, "event names", domain.ValidateEventList))
-	steps.When(`^the caller validates the address$`, validates(w, "address", domain.ValidateURL))
-	steps.When(`^the caller validates the address list$`, validates(w, "address list", domain.ValidateURLList))
+	steps.When(`^the caller validates the name$`, validates(w, "name", contract.ValidateName))
+	steps.When(`^the caller validates the text$`, validates(w, "text", contract.ValidateText))
+	steps.When(`^the caller validates the reason$`, validates(w, "reason", contract.ValidateReason))
+	steps.When(`^the caller validates the e-mail address$`, validates(w, "e-mail address", contract.ValidateEmail))
+	steps.When(`^the caller validates the time$`, validates(w, "time", contract.ValidateTime))
+	steps.When(`^the caller validates the index$`, validates(w, "index", contract.ValidateIndex))
+	steps.When(`^the caller validates the colour$`, validates(w, "colour", contract.ValidateColor))
+	steps.When(`^the caller validates the icon$`, validates(w, "icon", contract.ValidateIcon))
+	steps.When(`^the caller validates the score$`, validates(w, "score", contract.ValidateScore))
+	steps.When(`^the caller validates the ID list$`, validates(w, "ID list", contract.ValidateIDList))
+	steps.When(`^the caller validates the event names$`, validates(w, "event names", contract.ValidateEventList))
+	steps.When(`^the caller validates the address$`, validates(w, "address", contract.ValidateURL))
+	steps.When(`^the caller validates the address list$`, validates(w, "address list", contract.ValidateURLList))
 	steps.Then(`^the check passes$`, w.checkPasses)
 	steps.Then(`^the check returns the error "(.*)"$`, func(text string) error {
 		if err := w.refused("check"); err != nil {
@@ -157,7 +157,7 @@ func (w *world) registerQueryAndPageSteps(steps *binder) {
 		if err != nil {
 			return err
 		}
-		got, err := domain.NewSearchQuery(raw)
+		got, err := contract.NewSearchQuery(raw)
 		w.returns("check", got, err, got == "")
 		return nil
 	})
@@ -166,7 +166,7 @@ func (w *world) registerQueryAndPageSteps(steps *binder) {
 		if err != nil {
 			return err
 		}
-		w.checked(domain.CheckPage(asked.offset, asked.limit))
+		w.checked(contract.CheckPage(asked.offset, asked.limit))
 		return nil
 	})
 	steps.Then(`^the query is accepted and returned as "([^"]*)"$`, func(want string) error {

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/markdownfiles"
 )
 
@@ -63,18 +63,18 @@ func openRead(name string) (io.ReadCloser, error) {
 // entry other than a regular file. A missing file is accepted. It changes nothing.
 func (f AttachmentFiles) CheckTarget(path string) error {
 	if !plainTarget(path) {
-		return domain.ErrLocalPathRefused
+		return contract.ErrLocalPathRefused
 	}
 	info, err := f.Lstat(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil
 	case err != nil:
-		return domain.ErrLocalPathRefused
+		return contract.ErrLocalPathRefused
 	case info.Mode().IsRegular():
 		return nil
 	}
-	return domain.ErrLocalPathRefused
+	return contract.ErrLocalPathRefused
 }
 
 // plainTarget reports whether a path ends in one plain name: not empty, not a dot name, and not a folder path.
@@ -93,15 +93,15 @@ func plainTarget(path string) bool {
 func (f AttachmentFiles) WriteTarget(_ context.Context, path string, data []byte) (string, error) {
 	dir := filepath.Dir(path)
 	if err := f.MkdirAll(dir, folderMode); err != nil {
-		return "", domain.ErrAttachmentWriteFailed
+		return "", contract.ErrAttachmentWriteFailed
 	}
 	tmp, err := f.CreateTemp(dir, tempPattern)
 	if err != nil {
-		return "", domain.ErrAttachmentWriteFailed
+		return "", contract.ErrAttachmentWriteFailed
 	}
 	if err := stageTemp(tmp, data); err != nil {
 		_ = f.Remove(tmp.Name()) //nolint:errcheck // a failed cleanup must not hide the write error the caller gets
-		return "", domain.ErrAttachmentWriteFailed
+		return "", contract.ErrAttachmentWriteFailed
 	}
 	if err := f.CheckTarget(path); err != nil {
 		_ = f.Remove(tmp.Name()) //nolint:errcheck // a failed cleanup must not hide the refusal the caller gets
@@ -109,7 +109,7 @@ func (f AttachmentFiles) WriteTarget(_ context.Context, path string, data []byte
 	}
 	if err := f.Rename(tmp.Name(), path); err != nil {
 		_ = f.Remove(tmp.Name()) //nolint:errcheck // a failed cleanup must not hide the write error the caller gets
-		return "", domain.ErrAttachmentWriteFailed
+		return "", contract.ErrAttachmentWriteFailed
 	}
 	return path, nil
 }
@@ -129,7 +129,7 @@ func stageTemp(tmp markdownfiles.TempFile, data []byte) error {
 func (f AttachmentFiles) Size(path string) (int64, error) {
 	info, err := f.Stat(path)
 	if err != nil || !info.Mode().IsRegular() {
-		return 0, domain.ErrLocalFileUnavailable
+		return 0, contract.ErrLocalFileUnavailable
 	}
 	return info.Size(), nil
 }
@@ -138,7 +138,7 @@ func (f AttachmentFiles) Size(path string) (int64, error) {
 func (f AttachmentFiles) Open(path string) (io.ReadCloser, error) {
 	rc, err := f.OpenFile(path)
 	if err != nil {
-		return nil, domain.ErrLocalFileUnavailable
+		return nil, contract.ErrLocalFileUnavailable
 	}
 	return rc, nil
 }

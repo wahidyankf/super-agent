@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay"
@@ -70,8 +70,8 @@ func TestS3_AWriteThatTimesOutAfterItLeftIsAnUnknownOutcomeAndIsNotSentAgain(t *
 
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	stub.Fail(http.MethodPost, docsPath, context.DeadlineExceeded)
-	_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
-	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	_, err := eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs()))
+	if !errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatalf("err = %v, want ErrWriteOutcomeUnknown", err)
 	}
 	if n := len(stub.Requests()); n != 1 {
@@ -119,8 +119,8 @@ func TestAWriteIsNeverSentAgainAfterAnUnknownOutcome(t *testing.T) {
 
 			eng, stub, _ := newStubEngine(t, loadSpec(t))
 			tc.setup(stub)
-			_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
-			if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+			_, err := eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs()))
+			if !errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 				t.Fatalf("err = %v, want ErrWriteOutcomeUnknown", err)
 			}
 			if n := len(stub.Requests()); n != 1 {
@@ -138,8 +138,8 @@ func TestS9_AWriteReplyNestedPastTheDepthCapIsAnUnknownOutcomeAndNeverPanics(t *
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	deep := strings.Repeat("[", 70) + strings.Repeat("]", 70)
 	stub.Script(http.MethodPost, docsPath, replay.Reply{Status: http.StatusCreated, Body: []byte(deep), Header: nil})
-	_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
-	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	_, err := eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs()))
+	if !errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatalf("err = %v, want ErrWriteOutcomeUnknown", err)
 	}
 	if n := len(stub.Requests()); n != 1 {
@@ -155,8 +155,8 @@ func TestS3_AWriteReplyOverTheCapIsAnUnknownOutcome(t *testing.T) {
 	doc := replaceIn(t, wikiYAML, "timeout_seconds: 20", "timeout_seconds: 20\n  max_reply_bytes: 10")
 	eng, stub, _ := writeEngine(t, doc)
 	stub.Script(http.MethodPost, docsPath, created("doc-2"))
-	_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
-	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	_, err := eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs()))
+	if !errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatalf("err = %v, want ErrWriteOutcomeUnknown", err)
 	}
 	if n := len(stub.Requests()); n != 1 {
@@ -170,7 +170,7 @@ func TestAWriteThatTheStubAcceptsIsSentOnceWithNoConfirmation(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
-	rec, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
+	rec, err := eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs()))
 	if err != nil {
 		t.Fatalf("Write: %v", err)
 	}
@@ -211,7 +211,7 @@ func TestAWriteLeavesAnUnsetOptionalBodyKeyOut(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
-	if _, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(map[string]any{"title": "First document"})); err != nil {
+	if _, err := eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(map[string]any{"title": "First document"})); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 	body := requestBody(t, stub.Requests()[0])
@@ -228,7 +228,7 @@ func TestS1_ABodyValueIsJSONEncodedAndNeverSpliced(t *testing.T) {
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	text := "line one\n\"two\" {{title}}"
 	args := map[string]any{"title": "{{text}}", "text": text}
-	if _, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(args)); err != nil {
+	if _, err := eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(args)); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 	request := stub.Requests()[0]
@@ -250,7 +250,7 @@ func TestS6_AHeaderValueWithALineBreakIsRefusedBeforeAnyRequest(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := writeEngine(t, writesYAML)
-	_, err := eng.Write(context.Background(), "example-wiki.docs.note", domain.NewArgs(map[string]any{"id": "doc-1", "note": "first\r\nX-Evil: yes"}))
+	_, err := eng.Write(context.Background(), "example-wiki.docs.note", contract.NewArgs(map[string]any{"id": "doc-1", "note": "first\r\nX-Evil: yes"}))
 	if !errors.Is(err, engine.ErrInvalidHeader) {
 		t.Fatalf("err = %v, want ErrInvalidHeader", err)
 	}
@@ -268,7 +268,7 @@ func TestS6_AWriteSendsOnlyTheDeclaredHeaders(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := writeEngine(t, writesYAML)
-	if _, err := eng.Write(context.Background(), "example-wiki.docs.note", domain.NewArgs(map[string]any{"id": "doc-1", "note": "first"})); err != nil {
+	if _, err := eng.Write(context.Background(), "example-wiki.docs.note", contract.NewArgs(map[string]any{"id": "doc-1", "note": "first"})); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 	r := stub.Requests()[0]
@@ -288,8 +288,8 @@ func TestS7_AWritePathValueIsRefusedBeforeAnyRequest(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := writeEngine(t, writesYAML)
-	_, err := eng.Write(context.Background(), "example-wiki.docs.note", domain.NewArgs(map[string]any{"id": "../admin", "note": "first"}))
-	if !errors.Is(err, domain.ErrInvalidID) {
+	_, err := eng.Write(context.Background(), "example-wiki.docs.note", contract.NewArgs(map[string]any{"id": "../admin", "note": "first"}))
+	if !errors.Is(err, contract.ErrInvalidID) {
 		t.Fatalf("err = %v, want ErrInvalidID", err)
 	}
 	if n := len(stub.Requests()); n != 0 {
@@ -303,7 +303,7 @@ func TestS8_TheKeyTravelsOnlyInTheAuthorizationHeader(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
-	if _, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs())); err != nil {
+	if _, err := eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs())); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 	request := stub.Requests()[0]
@@ -326,8 +326,8 @@ func TestR1_AWriteErrorReplyNeverEchoesItsBody(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	stub.Script(http.MethodPost, docsPath, replay.Reply{Status: http.StatusBadRequest, Body: []byte(`{"message":"` + fixtureKey + ` and an echoed sentence"}`), Header: nil})
-	_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
-	if !errors.Is(err, domain.ErrBadRequest) {
+	_, err := eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs()))
+	if !errors.Is(err, contract.ErrBadRequest) {
 		t.Fatalf("err = %v, want ErrBadRequest", err)
 	}
 	if strings.Contains(err.Error(), fixtureKey) || strings.Contains(err.Error(), "echoed") {
@@ -345,11 +345,11 @@ func TestS4_AWriteRedirectIsRefusedAfterOneRequest(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	stub.Script(http.MethodPost, docsPath, replay.Reply{Status: http.StatusFound, Header: header("Location", "https://elsewhere.example.test/v1/docs"), Body: nil})
-	_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
-	if !errors.Is(err, domain.ErrRedirected) {
+	_, err := eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs()))
+	if !errors.Is(err, contract.ErrRedirected) {
 		t.Fatalf("err = %v, want ErrRedirected", err)
 	}
-	if errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	if errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatal("a redirect is a known answer, not an unknown outcome")
 	}
 	if n := len(stub.Requests()); n != 1 {
@@ -366,12 +366,12 @@ func TestAWrite4xxReplyMapsThroughTheSpecErrorMapAndIsKnown(t *testing.T) {
 		status int
 		want   error
 	}{
-		{http.StatusUnauthorized, domain.ErrKeyRejected},
-		{http.StatusForbidden, domain.ErrAccessDenied},
-		{http.StatusBadRequest, domain.ErrBadRequest},
-		{http.StatusNotFound, domain.ErrNotFound},
-		{http.StatusConflict, domain.ErrDocumentConflict},
-		{http.StatusTeapot, domain.ErrUnexpectedResponse},
+		{http.StatusUnauthorized, contract.ErrKeyRejected},
+		{http.StatusForbidden, contract.ErrAccessDenied},
+		{http.StatusBadRequest, contract.ErrBadRequest},
+		{http.StatusNotFound, contract.ErrNotFound},
+		{http.StatusConflict, contract.ErrDocumentConflict},
+		{http.StatusTeapot, contract.ErrUnexpectedResponse},
 	}
 	for _, item := range cases {
 		t.Run(http.StatusText(item.status), func(t *testing.T) {
@@ -379,11 +379,11 @@ func TestAWrite4xxReplyMapsThroughTheSpecErrorMapAndIsKnown(t *testing.T) {
 
 			eng, stub, _ := writeEngine(t, writesYAML)
 			stub.Script(http.MethodDelete, "/v1/docs/doc-1", replay.Reply{Status: item.status, Body: []byte(`{"error":"x"}`), Header: nil})
-			_, err := eng.Write(context.Background(), "example-wiki.docs.remove", domain.NewArgs(map[string]any{"id": "doc-1"}))
+			_, err := eng.Write(context.Background(), "example-wiki.docs.remove", contract.NewArgs(map[string]any{"id": "doc-1"}))
 			if !errors.Is(err, item.want) {
 				t.Fatalf("err = %v, want %v", err, item.want)
 			}
-			if errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+			if errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 				t.Fatal("a 4xx reply was reported as an unknown outcome")
 			}
 			reqs := stub.Requests()
@@ -401,7 +401,7 @@ func TestAWriteIsRetriedAfterA429AsAReadIs(t *testing.T) {
 
 	eng, stub, clock := newStubEngine(t, loadSpec(t))
 	stub.Script(http.MethodPost, docsPath, replay.Reply{Status: http.StatusTooManyRequests, Header: header("Retry-After", "1"), Body: nil}, created("doc-2"))
-	rec, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
+	rec, err := eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs()))
 	if err != nil {
 		t.Fatalf("Write after one 429: %v", err)
 	}
@@ -423,8 +423,8 @@ func TestAWriteStopsAfterThreeRetriesOf429(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpec(t))
 	stub.Script(http.MethodPost, docsPath, replay.Reply{Status: http.StatusTooManyRequests, Header: header("Retry-After", "1"), Body: nil})
-	_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
-	if !errors.Is(err, domain.ErrSourceRateLimited) {
+	_, err := eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs()))
+	if !errors.Is(err, contract.ErrSourceRateLimited) {
 		t.Fatalf("err = %v, want ErrSourceRateLimited", err)
 	}
 	if n := len(stub.Requests()); n != 4 {
@@ -441,7 +441,7 @@ func TestAWriteNamedByOneEntryIsSentWithTheResolvedID(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := writeEngine(t, writesYAML)
-	rec, err := eng.Write(context.Background(), "example-wiki.docs.file", domain.NewArgs(map[string]any{"title": "First document", "category": "Handbook"}))
+	rec, err := eng.Write(context.Background(), "example-wiki.docs.file", contract.NewArgs(map[string]any{"title": "First document", "category": "Handbook"}))
 	if err != nil {
 		t.Fatalf("Write: %v", err)
 	}
@@ -486,8 +486,8 @@ func TestAWriteWhoseNameMatchesOtherThanOneEntrySendsNoWrite(t *testing.T) {
 
 			eng, stub, _ := writeEngine(t, writesYAML)
 			stub.Script(http.MethodGet, categoryPath, replay.Reply{Status: http.StatusOK, Body: []byte(c.body), Header: nil})
-			_, err := eng.Write(context.Background(), "example-wiki.docs.file", domain.NewArgs(map[string]any{"title": "First document", "category": "Handbook"}))
-			if !errors.Is(err, domain.ErrUnresolvedName) {
+			_, err := eng.Write(context.Background(), "example-wiki.docs.file", contract.NewArgs(map[string]any{"title": "First document", "category": "Handbook"}))
+			if !errors.Is(err, contract.ErrUnresolvedName) {
 				t.Fatalf("err = %v, want ErrUnresolvedName", err)
 			}
 			if got := engine.Code("example-wiki", err); got != "retriever.example-wiki.unresolved_name" {
@@ -514,22 +514,22 @@ func TestAWriteWhoseLookupFailsSendsNoWrite(t *testing.T) {
 	}{
 		{"the lookup gets a not found reply", func(s *replay.Stub) {
 			s.Script(http.MethodGet, categoryPath, replay.Reply{Status: http.StatusNotFound, Header: nil, Body: nil})
-		}, domain.ErrNotFound},
+		}, contract.ErrNotFound},
 		{"the lookup times out", func(s *replay.Stub) {
 			s.Fail(http.MethodGet, categoryPath, context.DeadlineExceeded)
-		}, domain.ErrTimedOut},
+		}, contract.ErrTimedOut},
 		{"the lookup is rate limited without a clear", func(s *replay.Stub) {
 			s.Script(http.MethodGet, categoryPath, replay.Reply{Status: http.StatusTooManyRequests, Header: header("Retry-After", "1"), Body: nil})
-		}, domain.ErrSourceRateLimited},
+		}, contract.ErrSourceRateLimited},
 		{"the lookup reply names no id", func(s *replay.Stub) {
 			s.Script(http.MethodGet, categoryPath, replay.Reply{Status: http.StatusOK, Body: []byte(`{"items":[{"name":"Handbook"}]}`), Header: nil})
-		}, domain.ErrUnexpectedResponse},
+		}, contract.ErrUnexpectedResponse},
 		{"the lookup reply names the zero id", func(s *replay.Stub) {
 			s.Script(http.MethodGet, categoryPath, replay.Reply{Status: http.StatusOK, Body: []byte(`{"items":[{"id":0,"name":"Handbook"}]}`), Header: nil})
-		}, domain.ErrUnexpectedResponse},
+		}, contract.ErrUnexpectedResponse},
 		{"the lookup reply names an empty text id", func(s *replay.Stub) {
 			s.Script(http.MethodGet, categoryPath, replay.Reply{Status: http.StatusOK, Body: []byte(`{"items":[{"id":"","name":"Handbook"}]}`), Header: nil})
-		}, domain.ErrUnexpectedResponse},
+		}, contract.ErrUnexpectedResponse},
 	}
 	for _, item := range cases {
 		t.Run(item.name, func(t *testing.T) {
@@ -537,7 +537,7 @@ func TestAWriteWhoseLookupFailsSendsNoWrite(t *testing.T) {
 
 			eng, stub, _ := writeEngine(t, writesYAML)
 			item.setup(stub)
-			_, err := eng.Write(context.Background(), "example-wiki.docs.file", domain.NewArgs(map[string]any{"title": "First document", "category": "Handbook"}))
+			_, err := eng.Write(context.Background(), "example-wiki.docs.file", contract.NewArgs(map[string]any{"title": "First document", "category": "Handbook"}))
 			if !errors.Is(err, item.want) {
 				t.Fatalf("err = %v, want %v", err, item.want)
 			}
@@ -559,7 +559,7 @@ func TestAWriteLookupReadsEveryEntryWhenTheReadHasNoNameParameter(t *testing.T) 
 	doc = replaceIn(t, doc, "          name: Handbook\n        response:", "          label: Handbook\n        response:")
 	eng, stub, _ := writeEngine(t, doc)
 	stub.Script(http.MethodGet, "/v1/categories", replay.Reply{Status: http.StatusOK, Body: []byte(`{"items":[{"id":7,"name":"Handbook"}]}`), Header: nil})
-	if _, err := eng.Write(context.Background(), "example-wiki.docs.file", domain.NewArgs(map[string]any{"title": "First document", "category": "Handbook"})); err != nil {
+	if _, err := eng.Write(context.Background(), "example-wiki.docs.file", contract.NewArgs(map[string]any{"title": "First document", "category": "Handbook"})); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 	reqs := stub.Requests()
@@ -575,7 +575,7 @@ func TestAWriteNamedByAnEntryWithATextIDSendsThatID(t *testing.T) {
 
 	eng, stub, _ := writeEngine(t, writesYAML)
 	stub.Script(http.MethodGet, categoryPath, replay.Reply{Status: http.StatusOK, Body: []byte(`{"items":[{"id":"cat-7","name":"Handbook"}]}`), Header: nil})
-	if _, err := eng.Write(context.Background(), "example-wiki.docs.file", domain.NewArgs(map[string]any{"title": "First document", "category": "Handbook"})); err != nil {
+	if _, err := eng.Write(context.Background(), "example-wiki.docs.file", contract.NewArgs(map[string]any{"title": "First document", "category": "Handbook"})); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 	body := requestBody(t, stub.Requests()[1])
@@ -591,7 +591,7 @@ func TestAWriteWithAnUnsetOptionalLookupSendsNoLookup(t *testing.T) {
 
 	doc := replaceIn(t, writesYAML, "        required: true\n        resolve:", "        required: false\n        resolve:")
 	eng, stub, _ := writeEngine(t, doc)
-	if _, err := eng.Write(context.Background(), "example-wiki.docs.file", domain.NewArgs(map[string]any{"title": "First document"})); err != nil {
+	if _, err := eng.Write(context.Background(), "example-wiki.docs.file", contract.NewArgs(map[string]any{"title": "First document"})); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 	reqs := stub.Requests()
@@ -611,7 +611,7 @@ func TestAWriteLookupPassesTheCallersArgumentsThatTheReadDeclares(t *testing.T) 
 	eng, stub, _ := writeEngine(t, writesYAML)
 	stub.Script(http.MethodGet, "/v1/categories?folder=Archive&name=Handbook", replay.Reply{Status: http.StatusOK, Body: []byte(`{"items":[{"id":7,"name":"Handbook"}]}`), Header: nil})
 	stub.Script(http.MethodPost, "/v1/docs?folder=Archive", created("doc-2"))
-	rec, err := eng.Write(context.Background(), "example-wiki.docs.file", domain.NewArgs(map[string]any{"title": "First document", "category": "Handbook", "folder": "Archive"}))
+	rec, err := eng.Write(context.Background(), "example-wiki.docs.file", contract.NewArgs(map[string]any{"title": "First document", "category": "Handbook", "folder": "Archive"}))
 	if err != nil {
 		t.Fatalf("Write: %v", err)
 	}
@@ -633,8 +633,8 @@ func TestAWriteWhoseLookupIsPagedIsRefusedBeforeAnyRequest(t *testing.T) {
 		"    response:\n      items: /items",
 		"    pagination:\n      style: cursor\n      max_pages: 2\n      cursor_param: name\n      next_pointer: /next\n    response:\n      items: /items")
 	eng, stub, _ := writeEngine(t, doc)
-	_, err := eng.Write(context.Background(), "example-wiki.docs.file", domain.NewArgs(map[string]any{"title": "First document", "category": "Handbook"}))
-	if !errors.Is(err, domain.ErrUnsupportedOperation) {
+	_, err := eng.Write(context.Background(), "example-wiki.docs.file", contract.NewArgs(map[string]any{"title": "First document", "category": "Handbook"}))
+	if !errors.Is(err, contract.ErrUnsupportedOperation) {
 		t.Fatalf("err = %v, want ErrUnsupportedOperation", err)
 	}
 	if n := len(stub.Requests()); n != 0 {
@@ -647,8 +647,8 @@ func TestAWriteWithAMarkdownConverterIsRefusedBeforeAnyRequest(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := writeEngine(t, writesYAML)
-	_, err := eng.Write(context.Background(), "example-wiki.docs.revise", domain.NewArgs(map[string]any{"id": "doc-1", "body": "<p>Hello</p>"}))
-	if !errors.Is(err, domain.ErrUnsupportedOperation) {
+	_, err := eng.Write(context.Background(), "example-wiki.docs.revise", contract.NewArgs(map[string]any{"id": "doc-1", "body": "<p>Hello</p>"}))
+	if !errors.Is(err, contract.ErrUnsupportedOperation) {
 		t.Fatalf("err = %v, want ErrUnsupportedOperation", err)
 	}
 	if n := len(stub.Requests()); n != 0 {
@@ -664,8 +664,8 @@ func TestAWritePagedOperationIsRefusedBeforeAnyRequest(t *testing.T) {
 	doc := replaceIn(t, writesYAML, "    body:\n      title: \"{{title}}\"",
 		"    pagination:\n      style: cursor\n      max_pages: 2\n      cursor_param: folder\n      next_pointer: /next\n    body:\n      title: \"{{title}}\"")
 	eng, stub, _ := writeEngine(t, doc)
-	_, err := eng.Write(context.Background(), "example-wiki.docs.file", domain.NewArgs(map[string]any{"title": "First document", "category": "Handbook"}))
-	if !errors.Is(err, domain.ErrUnsupportedOperation) {
+	_, err := eng.Write(context.Background(), "example-wiki.docs.file", contract.NewArgs(map[string]any{"title": "First document", "category": "Handbook"}))
+	if !errors.Is(err, contract.ErrUnsupportedOperation) {
 		t.Fatalf("err = %v, want ErrUnsupportedOperation", err)
 	}
 	if n := len(stub.Requests()); n != 0 {
@@ -681,7 +681,7 @@ func TestAWriteWithPagingStyleNoneIsServed(t *testing.T) {
 	doc := replaceIn(t, writesYAML, "    body:\n      title: \"{{title}}\"",
 		"    pagination:\n      style: none\n    body:\n      title: \"{{title}}\"")
 	eng, _, _ := writeEngine(t, doc)
-	rec, err := eng.Write(context.Background(), "example-wiki.docs.file", domain.NewArgs(map[string]any{"title": "First document", "category": "Handbook"}))
+	rec, err := eng.Write(context.Background(), "example-wiki.docs.file", contract.NewArgs(map[string]any{"title": "First document", "category": "Handbook"}))
 	if err != nil {
 		t.Fatalf("Write with style none: %v", err)
 	}
@@ -697,21 +697,21 @@ func TestAWriteRefusesWhatTheCatalogRefusesBeforeAnyRequest(t *testing.T) {
 
 	cases := []struct {
 		name string
-		op   domain.OperationID
+		op   contract.OperationID
 		args map[string]any
 		want error
 	}{
-		{"an operation the spec does not hold", "example-wiki.docs.nothing", nil, domain.ErrUnsupportedOperation},
-		{"a read named as a write", "example-wiki.collections.list", map[string]any{}, domain.ErrWrongOperationClass},
-		{"an argument the operation does not declare", "example-wiki.docs.create", map[string]any{"title": "x", "page": 2}, domain.ErrUnknownArgument},
-		{"a required argument that is missing", "example-wiki.docs.create", map[string]any{"text": "x"}, domain.ErrMissingArgument},
+		{"an operation the spec does not hold", "example-wiki.docs.nothing", nil, contract.ErrUnsupportedOperation},
+		{"a read named as a write", "example-wiki.collections.list", map[string]any{}, contract.ErrWrongOperationClass},
+		{"an argument the operation does not declare", "example-wiki.docs.create", map[string]any{"title": "x", "page": 2}, contract.ErrUnknownArgument},
+		{"a required argument that is missing", "example-wiki.docs.create", map[string]any{"text": "x"}, contract.ErrMissingArgument},
 	}
 	for _, item := range cases {
 		t.Run(item.name, func(t *testing.T) {
 			t.Parallel()
 
 			eng, stub, _ := newStubEngine(t, loadSpec(t))
-			_, err := eng.Write(context.Background(), item.op, domain.NewArgs(item.args))
+			_, err := eng.Write(context.Background(), item.op, contract.NewArgs(item.args))
 			if !errors.Is(err, item.want) {
 				t.Fatalf("err = %v, want %v", err, item.want)
 			}
@@ -728,7 +728,7 @@ func TestAnAdminOperationIsServedAsAWrite(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := writeEngine(t, writesYAML)
-	rec, err := eng.Write(context.Background(), "example-wiki.docs.remove", domain.NewArgs(map[string]any{"id": "doc-1"}))
+	rec, err := eng.Write(context.Background(), "example-wiki.docs.remove", contract.NewArgs(map[string]any{"id": "doc-1"}))
 	if err != nil {
 		t.Fatalf("Write: %v", err)
 	}
@@ -739,7 +739,7 @@ func TestAnAdminOperationIsServedAsAWrite(t *testing.T) {
 	if len(reqs) != 1 || reqs[0].Method != http.MethodDelete || reqs[0].Path != "/v1/docs/doc-1" {
 		t.Fatalf("requests = %+v, want one DELETE of the document", reqs)
 	}
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.remove", domain.NewArgs(map[string]any{"id": "doc-1"})); !errors.Is(err, domain.ErrWrongOperationClass) {
+	if _, err := eng.Read(context.Background(), "example-wiki.docs.remove", contract.NewArgs(map[string]any{"id": "doc-1"})); !errors.Is(err, contract.ErrWrongOperationClass) {
 		t.Fatalf("Read of an admin operation = %v, want ErrWrongOperationClass", err)
 	}
 }
@@ -758,8 +758,8 @@ func TestAWriteBodyThatFailsWhileReadIsAnUnknownOutcome(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	_, err = eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
-	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	_, err = eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs()))
+	if !errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatalf("err = %v, want ErrWriteOutcomeUnknown", err)
 	}
 }
@@ -778,8 +778,8 @@ func TestAWriteWithAnInjectedTransportFailingAfterSendIsUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	_, err = eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
-	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	_, err = eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs()))
+	if !errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatalf("err = %v, want ErrWriteOutcomeUnknown", err)
 	}
 }

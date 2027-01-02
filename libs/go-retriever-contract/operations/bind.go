@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // standardInputMarker is the whole value of a text parameter that asks to read standard input. Retriever does not read
@@ -27,35 +27,35 @@ const SourceParam = "source"
 // and MCP passes the decoded JSON values; both go through here, so a value is checked the same way on every surface.
 // A parameter the caller does not set takes its default. An argument the row does not declare is refused, and so is a
 // missing required argument. Bind makes no call.
-func Bind(row Row, raw map[string]any) (domain.Args, error) {
+func Bind(row Row, raw map[string]any) (contract.Args, error) {
 	if err := checkDeclared(row, raw); err != nil {
-		return domain.Args{}, err
+		return contract.Args{}, err
 	}
 	values := map[string]any{}
 	for _, param := range row.Params {
 		value, set, err := paramValue(param, raw)
 		if err != nil {
-			return domain.Args{}, err
+			return contract.Args{}, err
 		}
 		if !set {
 			continue
 		}
 		out, err := convert(param, value)
 		if err != nil {
-			return domain.Args{}, err
+			return contract.Args{}, err
 		}
 		values[param.Name] = out
 	}
 	if err := checkOneOf(row, values); err != nil {
-		return domain.Args{}, err
+		return contract.Args{}, err
 	}
 	if err := checkAnyOf(row, values); err != nil {
-		return domain.Args{}, err
+		return contract.Args{}, err
 	}
 	if err := checkNotSame(row, values); err != nil {
-		return domain.Args{}, err
+		return contract.Args{}, err
 	}
-	return domain.NewArgs(values), nil
+	return contract.NewArgs(values), nil
 }
 
 // checkNotSame refuses a pair of parameters that name the same document, such as a document moved under itself. Two values
@@ -67,7 +67,7 @@ func checkNotSame(row Row, values map[string]any) error {
 		first, okFirst := values[pair[0]].(string)
 		second, okSecond := values[pair[1]].(string)
 		if okFirst && okSecond && sameDocument(first, second) {
-			return domain.ErrSameDocument
+			return contract.ErrSameDocument
 		}
 	}
 	return nil
@@ -78,7 +78,7 @@ func sameDocument(first, second string) bool {
 	if first == second {
 		return true
 	}
-	return domain.ValidateUUID(first) == nil && domain.ValidateUUID(second) == nil && strings.EqualFold(first, second)
+	return contract.ValidateUUID(first) == nil && contract.ValidateUUID(second) == nil && strings.EqualFold(first, second)
 }
 
 // checkDeclared refuses an argument that the row does not declare. The source argument is on every operation, so it
@@ -89,7 +89,7 @@ func checkDeclared(row Row, raw map[string]any) error {
 			continue
 		}
 		if _, ok := row.Param(name); !ok {
-			return domain.ErrUnknownArgument
+			return contract.ErrUnknownArgument
 		}
 	}
 	return nil
@@ -103,7 +103,7 @@ func paramValue(param Param, raw map[string]any) (any, bool, error) {
 		return value, true, nil
 	}
 	if param.Required {
-		return nil, false, domain.ErrMissingArgument
+		return nil, false, contract.ErrMissingArgument
 	}
 	if param.Default == nil {
 		return nil, false, nil
@@ -124,7 +124,7 @@ func checkOneOf(row Row, values map[string]any) error {
 		}
 	}
 	if set != 1 {
-		return domain.ErrExactlyOneArgument
+		return contract.ErrExactlyOneArgument
 	}
 	return nil
 }
@@ -140,12 +140,12 @@ func checkAnyOf(row Row, values map[string]any) error {
 			return nil
 		}
 	}
-	return domain.ErrMissingArgument
+	return contract.ErrMissingArgument
 }
 
 // Validate checks the values of an Args again, with the rules of row. The use case and the Outline adapter both call
 // it before a value goes into a request, so a value that reaches the wire has passed the catalog's rules.
-func Validate(row Row, args domain.Args) error {
+func Validate(row Row, args contract.Args) error {
 	_, err := Bind(row, args.Values())
 	return err
 }
@@ -154,7 +154,7 @@ func Validate(row Row, args domain.Args) error {
 func convert(param Param, value any) (any, error) {
 	check, ok := converters()[param.Kind]
 	if !ok {
-		return nil, domain.ErrUnsupportedOperation
+		return nil, contract.ErrUnsupportedOperation
 	}
 	return check(param, value)
 }
@@ -165,33 +165,33 @@ type converter func(param Param, value any) (any, error)
 // converters returns the converter of every parameter kind.
 func converters() map[Kind]converter {
 	return map[Kind]converter{
-		KindID:             textValidated(domain.ErrInvalidID, domain.ValidateID),
-		KindCollectionID:   textChecked(domain.ErrInvalidCollectionID, checkCollectionID),
-		KindDocumentID:     textChecked(domain.ErrInvalidDocumentID, checkDocumentID),
-		KindIssueKey:       textChecked(domain.ErrInvalidDocumentID, checkIssueKey),
-		KindCollectionUUID: textChecked(domain.ErrInvalidCollectionID, checkCollectionUUID),
+		KindID:             textValidated(contract.ErrInvalidID, contract.ValidateID),
+		KindCollectionID:   textChecked(contract.ErrInvalidCollectionID, checkCollectionID),
+		KindDocumentID:     textChecked(contract.ErrInvalidDocumentID, checkDocumentID),
+		KindIssueKey:       textChecked(contract.ErrInvalidDocumentID, checkIssueKey),
+		KindCollectionUUID: textChecked(contract.ErrInvalidCollectionID, checkCollectionUUID),
 		KindQuery:          convertQuery,
 		KindLimit:          convertLimit,
 		KindOffset:         convertOffset,
 		KindInt:            convertInt,
 		KindBool:           convertBool,
-		KindName:           textValidated(domain.ErrInvalidName, domain.ValidateName),
+		KindName:           textValidated(contract.ErrInvalidName, contract.ValidateName),
 		KindText:           convertText,
-		KindReason:         textValidated(domain.ErrInvalidReason, domain.ValidateReason),
+		KindReason:         textValidated(contract.ErrInvalidReason, contract.ValidateReason),
 		KindEnum:           convertEnum,
 		KindIDList:         convertIDList,
-		KindEventList:      listValidated(domain.ErrInvalidName, domain.ValidateEventList),
-		KindURLList:        listValidated(domain.ErrInvalidURL, domain.ValidateURLList),
-		KindUUID:           textValidated(domain.ErrInvalidUUID, domain.ValidateUUID),
-		KindShareID:        textValidated(domain.ErrInvalidShareID, domain.ValidateShareID),
+		KindEventList:      listValidated(contract.ErrInvalidName, contract.ValidateEventList),
+		KindURLList:        listValidated(contract.ErrInvalidURL, contract.ValidateURLList),
+		KindUUID:           textValidated(contract.ErrInvalidUUID, contract.ValidateUUID),
+		KindShareID:        textValidated(contract.ErrInvalidShareID, contract.ValidateShareID),
 		KindUUIDList:       convertUUIDList,
 		KindEnumList:       convertEnumList,
-		KindTime:           textValidated(domain.ErrInvalidTime, domain.ValidateTime),
-		KindURL:            textValidated(domain.ErrInvalidURL, domain.ValidateURL),
-		KindIndex:          textValidated(domain.ErrInvalidIndex, domain.ValidateIndex),
-		KindColor:          textValidated(domain.ErrInvalidColor, domain.ValidateColor),
-		KindEmail:          textValidated(domain.ErrInvalidEmail, domain.ValidateEmail),
-		KindIcon:           textValidated(domain.ErrInvalidIcon, domain.ValidateIcon),
+		KindTime:           textValidated(contract.ErrInvalidTime, contract.ValidateTime),
+		KindURL:            textValidated(contract.ErrInvalidURL, contract.ValidateURL),
+		KindIndex:          textValidated(contract.ErrInvalidIndex, contract.ValidateIndex),
+		KindColor:          textValidated(contract.ErrInvalidColor, contract.ValidateColor),
+		KindEmail:          textValidated(contract.ErrInvalidEmail, contract.ValidateEmail),
+		KindIcon:           textValidated(contract.ErrInvalidIcon, contract.ValidateIcon),
 		KindScore:          convertScore,
 		KindDirection:      convertDirection,
 		KindParentUUID:     convertParentUUID,
@@ -239,74 +239,74 @@ func listValidated(bad error, validate func([]string) error) converter {
 
 // checkCollectionID refuses text that is not a collection ID.
 func checkCollectionID(text string) error {
-	_, err := domain.NewCollectionID(text)
+	_, err := contract.NewCollectionID(text)
 	return err
 }
 
 // checkDocumentID refuses text that is not a document ID.
 func checkDocumentID(text string) error {
-	_, err := domain.NewDocumentID(text)
+	_, err := contract.NewDocumentID(text)
 	return err
 }
 
 // checkIssueKey refuses text that is not a Jira issue key, as an invalid document ID.
 func checkIssueKey(text string) error {
 	if !issueKeyPattern.MatchString(text) {
-		return domain.ErrInvalidDocumentID
+		return contract.ErrInvalidDocumentID
 	}
 	return nil
 }
 
 // checkCollectionUUID refuses text that is not a canonical UUID, as an invalid collection ID.
 func checkCollectionUUID(text string) error {
-	if domain.ValidateUUID(text) != nil {
-		return domain.ErrInvalidCollectionID
+	if contract.ValidateUUID(text) != nil {
+		return contract.ErrInvalidCollectionID
 	}
 	return nil
 }
 
 // convertQuery returns a search query.
 func convertQuery(_ Param, value any) (any, error) {
-	text, err := asText(value, domain.ErrInvalidQuery)
+	text, err := asText(value, contract.ErrInvalidQuery)
 	if err != nil {
 		return nil, err
 	}
-	return domain.NewSearchQuery(text)
+	return contract.NewSearchQuery(text)
 }
 
 // convertLimit returns a page size from 1 to the page limit.
 func convertLimit(_ Param, value any) (any, error) {
-	count, err := asInt(value, domain.ErrInvalidLimit)
+	count, err := asInt(value, contract.ErrInvalidLimit)
 	if err != nil {
 		return nil, err
 	}
-	if count < 1 || count > domain.MaxPageLimit {
-		return nil, domain.ErrInvalidLimit
+	if count < 1 || count > contract.MaxPageLimit {
+		return nil, contract.ErrInvalidLimit
 	}
 	return count, nil
 }
 
 // convertOffset returns a page offset of 0 or more.
 func convertOffset(_ Param, value any) (any, error) {
-	count, err := asInt(value, domain.ErrInvalidOffset)
+	count, err := asInt(value, contract.ErrInvalidOffset)
 	if err != nil {
 		return nil, err
 	}
 	if count < 0 {
-		return nil, domain.ErrInvalidOffset
+		return nil, contract.ErrInvalidOffset
 	}
 	return count, nil
 }
 
 // convertInt returns an integer in the range of the parameter.
 func convertInt(param Param, value any) (any, error) {
-	count, err := asInt(value, domain.ErrInvalidInt)
+	count, err := asInt(value, contract.ErrInvalidInt)
 	if err != nil {
 		return nil, err
 	}
 	if count < param.Min || count > param.Max {
 		// The message names the parameter, so a refused --limit says "limit", as every other refusal of a number does.
-		return nil, fmt.Errorf("%s: %w", param.Name, domain.ErrInvalidInt)
+		return nil, fmt.Errorf("%s: %w", param.Name, contract.ErrInvalidInt)
 	}
 	return count, nil
 }
@@ -319,24 +319,24 @@ func convertBool(_ Param, value any) (any, error) {
 // convertText returns a text of at most 1 MiB. Retriever reads no standard input, so a dash is refused rather than
 // sent as the literal text (finding B1).
 func convertText(_ Param, value any) (any, error) {
-	text, err := asText(value, domain.ErrInvalidText)
+	text, err := asText(value, contract.ErrInvalidText)
 	if err != nil {
 		return nil, err
 	}
 	if text == standardInputMarker {
-		return nil, domain.ErrStandardInputUnsupported
+		return nil, contract.ErrStandardInputUnsupported
 	}
-	return text, domain.ValidateText(text)
+	return text, contract.ValidateText(text)
 }
 
 // convertEnum returns one of the values of the parameter.
 func convertEnum(param Param, value any) (any, error) {
-	text, err := asText(value, domain.ErrInvalidEnum)
+	text, err := asText(value, contract.ErrInvalidEnum)
 	if err != nil {
 		return nil, err
 	}
 	if !slices.Contains(param.Values, text) {
-		return nil, domain.ErrInvalidEnum
+		return nil, contract.ErrInvalidEnum
 	}
 	return text, nil
 }
@@ -347,20 +347,20 @@ func convertIDList(_ Param, value any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ids, domain.ValidateIDList(ids)
+	return ids, contract.ValidateIDList(ids)
 }
 
 // convertUUIDList returns a list of at most MaxIDList canonical UUIDs.
 func convertUUIDList(_ Param, value any) (any, error) {
-	ids, err := asStrings(value, domain.ErrInvalidUUID)
+	ids, err := asStrings(value, contract.ErrInvalidUUID)
 	if err != nil {
 		return nil, err
 	}
-	if len(ids) > domain.MaxIDList {
-		return nil, domain.ErrInvalidUUID
+	if len(ids) > contract.MaxIDList {
+		return nil, contract.ErrInvalidUUID
 	}
 	for _, id := range ids {
-		if err := domain.ValidateUUID(id); err != nil {
+		if err := contract.ValidateUUID(id); err != nil {
 			return nil, err
 		}
 	}
@@ -370,17 +370,17 @@ func convertUUIDList(_ Param, value any) (any, error) {
 // convertEnumList returns a list of values of the parameter. A list holds each value at most once, so it is never
 // longer than the values it may pick from. A repeated value is sent once, in its first position.
 func convertEnumList(param Param, value any) (any, error) {
-	items, err := asStrings(value, domain.ErrInvalidEnum)
+	items, err := asStrings(value, contract.ErrInvalidEnum)
 	if err != nil {
 		return nil, err
 	}
 	if len(items) > len(param.Values) {
-		return nil, domain.ErrInvalidEnum
+		return nil, contract.ErrInvalidEnum
 	}
 	out := make([]string, 0, len(items))
 	for _, item := range items {
 		if !slices.Contains(param.Values, item) {
-			return nil, domain.ErrInvalidEnum
+			return nil, contract.ErrInvalidEnum
 		}
 		if !slices.Contains(out, item) {
 			out = append(out, item)
@@ -391,11 +391,11 @@ func convertEnumList(param Param, value any) (any, error) {
 
 // convertScore returns a number from -1 to 1.
 func convertScore(_ Param, value any) (any, error) {
-	number, err := asNumber(value, domain.ErrInvalidScore)
+	number, err := asNumber(value, contract.ErrInvalidScore)
 	if err != nil {
 		return nil, err
 	}
-	return number, domain.ValidateScore(number)
+	return number, contract.ValidateScore(number)
 }
 
 // asText returns v as text. Any other type is the bad error.
@@ -459,12 +459,12 @@ func asBool(v any) (bool, error) {
 			return false, nil
 		}
 	}
-	return false, domain.ErrInvalidBool
+	return false, contract.ErrInvalidBool
 }
 
 // asIDs returns v as a list of IDs. Any other value is ErrInvalidIDList.
 func asIDs(v any) ([]string, error) {
-	return asStrings(v, domain.ErrInvalidIDList)
+	return asStrings(v, contract.ErrInvalidIDList)
 }
 
 // asStrings returns v as a list of text: a list of text, or one text of comma-separated items with the spaces around

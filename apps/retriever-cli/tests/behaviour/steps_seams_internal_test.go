@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/cucumber/godog"
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
 )
@@ -98,7 +98,7 @@ func registerSeamCheckSteps(ctx *godog.ScenarioContext, cur func() *world) {
 			return w.startBinaryWithSeam()
 		}
 		s := &cur().seamSteps
-		s.kiwi = oshost.CheckSeam(domain.KindKiwi, s.lookup, s.readFile)
+		s.kiwi = oshost.CheckSeam(contract.KindKiwi, s.lookup, s.readFile)
 		s.kiwiChecked = true
 		if s.kiwi.Err != nil {
 			s.refusal = s.kiwi.Err.Error()

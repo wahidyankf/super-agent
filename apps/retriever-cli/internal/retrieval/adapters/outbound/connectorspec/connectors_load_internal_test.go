@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/specfolder"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
@@ -218,14 +218,14 @@ func TestEffectFollowsTheAccessLabelAndTheMethod(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		access, method string
-		want           domain.Effect
+		want           contract.Effect
 	}{
-		{"read", "GET", domain.EffectRead},
-		{"write", "POST", domain.EffectAdditive},
-		{"write", "PUT", domain.EffectUpdate},
-		{"write", "PATCH", domain.EffectUpdate},
-		{"write", "DELETE", domain.EffectDestructive},
-		{"admin", "POST", domain.EffectDestructive},
+		{"read", "GET", contract.EffectRead},
+		{"write", "POST", contract.EffectAdditive},
+		{"write", "PUT", contract.EffectUpdate},
+		{"write", "PATCH", contract.EffectUpdate},
+		{"write", "DELETE", contract.EffectDestructive},
+		{"admin", "POST", contract.EffectDestructive},
 	}
 	for _, c := range cases {
 		if got := effectOf(spec.Operation{Access: c.access, Method: c.method}); got != c.want {

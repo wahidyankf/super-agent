@@ -13,7 +13,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
@@ -178,7 +178,7 @@ func (w *world) aNullResult() error {
 }
 
 func (w *world) readsADocument(ctx context.Context) error {
-	document, err := domain.NewDocumentID("doc-1")
+	document, err := contract.NewDocumentID("doc-1")
 	if err != nil {
 		return err
 	}

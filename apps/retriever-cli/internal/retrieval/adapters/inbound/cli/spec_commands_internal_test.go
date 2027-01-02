@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
@@ -18,10 +18,10 @@ import (
 type wikiRowsReader struct{}
 
 // Read returns one list item with an ID and a title.
-func (wikiRowsReader) Read(context.Context, domain.OperationID, domain.Args) (domain.Record, error) {
-	return domain.NewList([]domain.Record{domain.NewRecord(
-		domain.Field{Name: "id", Value: "doc-1"},
-		domain.Field{Name: "title", Value: "First document"},
+func (wikiRowsReader) Read(context.Context, contract.OperationID, contract.Args) (contract.Record, error) {
+	return contract.NewList([]contract.Record{contract.NewRecord(
+		contract.Field{Name: "id", Value: "doc-1"},
+		contract.Field{Name: "title", Value: "First document"},
 	)}), nil
 }
 
@@ -31,7 +31,7 @@ func specCLIRow() operations.Row {
 		ID:      "example-wiki.docs.list",
 		CLI:     "example-wiki docs list",
 		Summary: "List documents.",
-		Effect:  domain.EffectRead,
+		Effect:  contract.EffectRead,
 		ListKey: "items",
 		Noun:    "document",
 		Fields:  []string{"id", "title"},
@@ -43,7 +43,7 @@ func specCLIRow() operations.Row {
 // kind. A reader serves the row.
 func specService(t *testing.T, row operations.Row) sources.Service {
 	t.Helper()
-	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false})
+	kinds, err := contract.NewKindSet(contract.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false})
 	if err != nil {
 		t.Fatalf("NewKindSet: %v", err)
 	}
@@ -55,23 +55,23 @@ func specService(t *testing.T, row operations.Row) sources.Service {
 	if err != nil {
 		t.Fatalf("NewCatalog: %v", err)
 	}
-	srcID, err := domain.NewSourceID("wiki")
+	srcID, err := contract.NewSourceID("wiki")
 	if err != nil {
 		t.Fatalf("NewSourceID: %v", err)
 	}
-	endpoint, err := domain.NewEndpoint("https://wiki.example.test")
+	endpoint, err := contract.NewEndpoint("https://wiki.example.test")
 	if err != nil {
 		t.Fatalf("NewEndpoint: %v", err)
 	}
-	ref, err := domain.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
+	ref, err := contract.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
 	if err != nil {
 		t.Fatalf("NewCredentialRef: %v", err)
 	}
-	tags, err := domain.NewTagSet()
+	tags, err := contract.NewTagSet()
 	if err != nil {
 		t.Fatalf("NewTagSet: %v", err)
 	}
-	catalog, err := domain.NewCatalog([]domain.Source{domain.NewSource(srcID, kind, tags, endpoint, ref)})
+	catalog, err := contract.NewCatalog([]contract.Source{contract.NewSource(srcID, kind, tags, endpoint, ref)})
 	if err != nil {
 		t.Fatalf("NewCatalog sources: %v", err)
 	}
@@ -87,23 +87,23 @@ func specService(t *testing.T, row operations.Row) sources.Service {
 type specGateway struct{}
 
 // Read answers the read through wikiRowsReader.
-func (specGateway) Read(ctx context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
+func (specGateway) Read(ctx context.Context, op contract.OperationID, args contract.Args) (contract.Record, error) {
 	return wikiRowsReader{}.Read(ctx, op, args)
 }
 
 // ListCollections refuses, because the spec commands of these tests do not list collections.
-func (specGateway) ListCollections(context.Context) ([]domain.Collection, error) {
-	return nil, domain.ErrUnsupportedOperation
+func (specGateway) ListCollections(context.Context) ([]contract.Collection, error) {
+	return nil, contract.ErrUnsupportedOperation
 }
 
 // CollectionTree refuses, because the spec commands of these tests do not read trees.
-func (specGateway) CollectionTree(context.Context, domain.CollectionID) ([]domain.TreeNode, error) {
-	return nil, domain.ErrUnsupportedOperation
+func (specGateway) CollectionTree(context.Context, contract.CollectionID) ([]contract.TreeNode, error) {
+	return nil, contract.ErrUnsupportedOperation
 }
 
 // Document refuses, because the spec commands of these tests do not read documents.
-func (specGateway) Document(context.Context, domain.DocumentID) (domain.SourceDocument, error) {
-	return domain.SourceDocument{}, domain.ErrUnsupportedOperation
+func (specGateway) Document(context.Context, contract.DocumentID) (contract.SourceDocument, error) {
+	return contract.SourceDocument{}, contract.ErrUnsupportedOperation
 }
 
 var _ ports.SourceGateway = specGateway{}

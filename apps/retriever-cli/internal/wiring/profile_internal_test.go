@@ -6,7 +6,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/catalog"
 
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/cli"
@@ -39,7 +39,7 @@ func profileTestHost(gotCatalog *string) host {
 	hostDeps := testHost()
 	hostDeps.isDir = func(path string) bool { return path == "/cfg/.config/retriever/profiles" }
 	hostDeps.isSymlink = func(string) bool { return false }
-	hostDeps.openCatalog = func(path string, kinds domain.KindSet) (*catalog.Loader, error) {
+	hostDeps.openCatalog = func(path string, kinds contract.KindSet) (*catalog.Loader, error) {
 		*gotCatalog = path
 		return catalog.NewWithFiles(path, catalog.Files{FS: files, SameFile: sameName}, kinds)
 	}

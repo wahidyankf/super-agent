@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
 )
@@ -172,7 +172,7 @@ func (w *world) noSuchProduct(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	subject.want = domain.ErrCollectionNotFound
+	subject.want = contract.ErrCollectionNotFound
 	return nil
 }
 
@@ -247,7 +247,7 @@ func (w *world) casesAreInIDOrder() error {
 
 func (w *world) failsAtThePageCap() error {
 	return w.each(func(subject *trial) error {
-		if !errors.Is(subject.err, domain.ErrPageCapReached) {
+		if !errors.Is(subject.err, contract.ErrPageCapReached) {
 			return fmt.Errorf("the read failed with %s, want the page-cap error", describe(subject.err))
 		}
 		if n := subject.calls("TestCase.filter") + subject.calls("TestCase.sortkeys"); n != 0 {
@@ -272,7 +272,7 @@ func (w *world) idsOutsideTheRange(ctx context.Context) error {
 	return nil
 }
 
-func (w *world) failsAsUnexpected() error { return w.fails(domain.ErrUnexpectedResponse) }
+func (w *world) failsAsUnexpected() error { return w.fails(contract.ErrUnexpectedResponse) }
 
 func (w *world) theSecondReplyFails(ctx context.Context) error {
 	subject, err := w.served(ctx, "plan list fault", sampleDataset())
@@ -280,7 +280,7 @@ func (w *world) theSecondReplyFails(ctx context.Context) error {
 		return err
 	}
 	subject.server.Stub.SetMethodFault("TestPlan.filter", kiwistub.Fault{Status: 500})
-	subject.want = domain.ErrUpstreamFailure
+	subject.want = contract.ErrUpstreamFailure
 	subject.run = func(ctx context.Context) error {
 		_, err := treeOf(ctx, subject.gw, "product-1")
 		return err

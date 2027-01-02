@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
@@ -70,8 +70,8 @@ func (w *world) isMarkedRetryable() error {
 // mapsToExitStatus124 checks the sentinel that the CLI exits 124 on.
 func (w *world) mapsToExitStatus124() error {
 	return w.each(func(att *attempt) error {
-		if !errors.Is(att.err, domain.ErrTimedOut) {
-			return fmt.Errorf("call error = %s, want it to unwrap to domain.ErrTimedOut", describe(att.err))
+		if !errors.Is(att.err, contract.ErrTimedOut) {
+			return fmt.Errorf("call error = %s, want it to unwrap to contract.ErrTimedOut", describe(att.err))
 		}
 		return nil
 	})

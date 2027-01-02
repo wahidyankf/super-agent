@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestResourceIsTheWordAfterOutlineOfEveryRow checks that a row's resource is the second word of its command path, the
@@ -13,13 +13,13 @@ import (
 func TestResourceIsTheWordAfterOutlineOfEveryRow(t *testing.T) {
 	t.Parallel()
 
-	if got := rowOf(t, domain.OpCollectionsDocuments).Resource(); got != "collections" {
+	if got := rowOf(t, contract.OpCollectionsDocuments).Resource(); got != "collections" {
 		t.Fatalf("resource of collections.documents = %q, want collections", got)
 	}
-	if got := rowOf(t, domain.OpDocumentsGet).Resource(); got != "documents" {
+	if got := rowOf(t, contract.OpDocumentsGet).Resource(); got != "documents" {
 		t.Fatalf("resource of documents.get = %q, want documents", got)
 	}
-	for _, row := range RowsOf(domain.KindOutline) {
+	for _, row := range RowsOf(contract.KindOutline) {
 		path := row.Path()
 		if len(path) < 2 || path[0] != "outline" {
 			t.Fatalf("row %s has the command %q, want outline <resource> ...", row.ID, row.CLI)
@@ -42,7 +42,7 @@ func TestResourcesAreTheDistinctWordsOfTheCatalog(t *testing.T) {
 	if len(slices.Compact(slices.Clone(got))) != len(got) {
 		t.Fatalf("Resources() = %v holds a word twice", got)
 	}
-	for _, row := range RowsOf(domain.KindOutline) {
+	for _, row := range RowsOf(contract.KindOutline) {
 		if !slices.Contains(got, row.Resource()) {
 			t.Fatalf("Resources() does not hold the resource %q of row %s", row.Resource(), row.ID)
 		}

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/catalog"
 )
 
@@ -14,7 +14,7 @@ import (
 func hostWithCatalog(content string) host {
 	files := fstest.MapFS{"sources.yml": &fstest.MapFile{Data: []byte(content)}}
 	h := testHost()
-	h.openCatalog = func(path string, kinds domain.KindSet) (*catalog.Loader, error) {
+	h.openCatalog = func(path string, kinds contract.KindSet) (*catalog.Loader, error) {
 		return catalog.NewWithFiles(path, catalog.Files{FS: files, SameFile: sameName}, kinds)
 	}
 	return h
@@ -30,13 +30,13 @@ sources:
 `
 
 // wikiRegistration registers the example wiki kind beside the built-in kinds, as a composition root that adds a kind would.
-func wikiRegistration(t *testing.T) domain.KindSet {
+func wikiRegistration(t *testing.T) contract.KindSet {
 	t.Helper()
-	set, err := domain.NewKindSet(
-		domain.KindDefinition{Name: "outline", Display: "Outline", UsesIdentity: false},
-		domain.KindDefinition{Name: "kiwi", Display: "Kiwi", UsesIdentity: false},
-		domain.KindDefinition{Name: "jira", Display: "Jira", UsesIdentity: true},
-		domain.KindDefinition{Name: "example-wiki", Display: "Example Wiki", UsesIdentity: false},
+	set, err := contract.NewKindSet(
+		contract.KindDefinition{Name: "outline", Display: "Outline", UsesIdentity: false},
+		contract.KindDefinition{Name: "kiwi", Display: "Kiwi", UsesIdentity: false},
+		contract.KindDefinition{Name: "jira", Display: "Jira", UsesIdentity: true},
+		contract.KindDefinition{Name: "example-wiki", Display: "Example Wiki", UsesIdentity: false},
 	)
 	if err != nil {
 		t.Fatalf("NewKindSet: %v", err)

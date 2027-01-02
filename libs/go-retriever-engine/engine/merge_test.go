@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // mergeDoc is a mention search that merges users and documents with constant labels. Each list maps its own id field,
@@ -113,7 +113,7 @@ func TestMergeKeepsDeclaredOrderAndLabels(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, mergeDoc))
 	stub.Script("GET", "/v1/mention", page(`{"data":{"users":[{"id":"u-1"},{"id":"u-2"}],"documents":[{"id":"d-1"}]}}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.mention.search", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.mention.search", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("a merge of two lists was refused: %v", err)
 	}
@@ -192,7 +192,7 @@ func TestMergeConverterIsUnsupportedBeforeAnyRequest(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, mergeConvertDoc))
-	if _, err := eng.Read(context.Background(), "example-wiki.mention.search", domain.NewArgs(nil)); !errors.Is(err, domain.ErrUnsupportedOperation) {
+	if _, err := eng.Read(context.Background(), "example-wiki.mention.search", contract.NewArgs(nil)); !errors.Is(err, contract.ErrUnsupportedOperation) {
 		t.Fatalf("err = %v, want ErrUnsupportedOperation", err)
 	}
 	if n := len(stub.Requests()); n != 0 {
@@ -211,7 +211,7 @@ func TestMergeNeedsListsOfObjects(t *testing.T) {
 	} {
 		eng, stub, _ := newStubEngine(t, loadSpecFrom(t, mergeDoc))
 		stub.Script("GET", "/v1/mention", page(body))
-		if _, err := eng.Read(context.Background(), "example-wiki.mention.search", domain.NewArgs(nil)); !errors.Is(err, domain.ErrUnexpectedResponse) {
+		if _, err := eng.Read(context.Background(), "example-wiki.mention.search", contract.NewArgs(nil)); !errors.Is(err, contract.ErrUnexpectedResponse) {
 			t.Fatalf("merge of %s = %v, want ErrUnexpectedResponse", body, err)
 		}
 	}
@@ -224,7 +224,7 @@ func TestMergeLabelBeatsReplyField(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, mergeBeatsDoc))
 	stub.Script("GET", "/v1/mention", page(`{"data":{"users":[{"id":"u-1","type":"bogus-user"}],"documents":[{"id":"d-1","type":"bogus-document"}]}}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.mention.search", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.mention.search", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("a merge whose reply names the label field was refused: %v", err)
 	}

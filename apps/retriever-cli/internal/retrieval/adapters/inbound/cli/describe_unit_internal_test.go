@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -60,7 +60,7 @@ func TestDescribeHoldsEveryOutlineRowWithItsEffect(t *testing.T) {
 	for _, c := range doc.Commands {
 		byPath[c.Path] = c
 	}
-	for _, row := range operations.RowsOf(domain.KindOutline) {
+	for _, row := range operations.RowsOf(contract.KindOutline) {
 		got, ok := byPath[row.CLI]
 		if !ok {
 			t.Errorf("describe has no command %q", row.CLI)
@@ -69,8 +69,8 @@ func TestDescribeHoldsEveryOutlineRowWithItsEffect(t *testing.T) {
 		if got.Effect != string(row.Effect) {
 			t.Errorf("%s effect = %q, want %q", row.CLI, got.Effect, row.Effect)
 		}
-		if got.Writes != (row.Effect != domain.EffectRead) {
-			t.Errorf("%s writes = %v, want %v", row.CLI, got.Writes, row.Effect != domain.EffectRead)
+		if got.Writes != (row.Effect != contract.EffectRead) {
+			t.Errorf("%s writes = %v, want %v", row.CLI, got.Writes, row.Effect != contract.EffectRead)
 		}
 	}
 }

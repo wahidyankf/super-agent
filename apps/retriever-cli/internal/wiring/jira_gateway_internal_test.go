@@ -14,7 +14,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
@@ -102,7 +102,7 @@ func jiraFixture(t *testing.T, transport http.RoundTripper) *jiraGateway {
 		t.Fatal("the bundled set holds no jira spec")
 	}
 	src := seamSourceOf(t, "jira", "https://jira.example.test", "EXAMPLE_JIRA_API_TOKEN")
-	identity, err := domain.NewIdentityRef("EXAMPLE_JIRA_EMAIL")
+	identity, err := contract.NewIdentityRef("EXAMPLE_JIRA_EMAIL")
 	if err != nil {
 		t.Fatalf("NewIdentityRef: %v", err)
 	}
@@ -154,7 +154,7 @@ func TestJiraGatewayServesWhoamiOnTheEngine(t *testing.T) {
 		"GET /rest/api/3/myself": {{status: 200, body: `{"displayName":"Ada","accountType":"atlassian","active":true}`}},
 	}}
 	gw := jiraFixture(t, transport)
-	rec, err := gw.Read(context.Background(), domain.OpJiraWhoami, domain.NewArgs(nil))
+	rec, err := gw.Read(context.Background(), contract.OpJiraWhoami, contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read = %v, want nil", err)
 	}
@@ -188,8 +188,8 @@ func TestJiraGatewayServesProjectsListOnTheEngine(t *testing.T) {
 			`"values":[{"key":"EXAMPLE","name":"Synthetic project","projectTypeKey":"software","style":"classic"}]}`}},
 	}}
 	gw := jiraFixture(t, transport)
-	rec, err := gw.Read(context.Background(), domain.OpJiraProjectsList,
-		domain.NewArgs(map[string]any{"limit": 25}))
+	rec, err := gw.Read(context.Background(), contract.OpJiraProjectsList,
+		contract.NewArgs(map[string]any{"limit": 25}))
 	if err != nil {
 		t.Fatalf("Read = %v, want nil", err)
 	}
@@ -221,8 +221,8 @@ func TestJiraGatewayServesIssuesSearchOnTheEngine(t *testing.T) {
 			`"isLast":false,"nextPageToken":"p1"}`}},
 	}}
 	gw := jiraFixture(t, transport)
-	rec, err := gw.Read(context.Background(), domain.OpJiraIssuesSearch,
-		domain.NewArgs(map[string]any{"jql": "project=EXAMPLE", "limit": 5}))
+	rec, err := gw.Read(context.Background(), contract.OpJiraIssuesSearch,
+		contract.NewArgs(map[string]any{"jql": "project=EXAMPLE", "limit": 5}))
 	if err != nil {
 		t.Fatalf("Read = %v, want nil", err)
 	}
@@ -278,8 +278,8 @@ func TestJiraGatewayServesIssuesGetOnTheEngine(t *testing.T) {
 			`"project":{"key":"EXAMPLE","name":"Example"}}}`}},
 	}}
 	gw := jiraFixture(t, transport)
-	rec, err := gw.Read(context.Background(), domain.OpJiraIssuesGet,
-		domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
+	rec, err := gw.Read(context.Background(), contract.OpJiraIssuesGet,
+		contract.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
 	if err != nil {
 		t.Fatalf("Read = %v, want nil", err)
 	}
@@ -326,8 +326,8 @@ func TestJiraGatewayServesCommentsListOnTheEngine(t *testing.T) {
 			`"content":[{"type":"text","text":"First comment."}]}]}}]}`}},
 	}}
 	gw := jiraFixture(t, transport)
-	rec, err := gw.Read(context.Background(), domain.OpJiraCommentsList,
-		domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-1", "limit": 50}))
+	rec, err := gw.Read(context.Background(), contract.OpJiraCommentsList,
+		contract.NewArgs(map[string]any{"issueKey": "EXAMPLE-1", "limit": 50}))
 	if err != nil {
 		t.Fatalf("Read = %v, want nil", err)
 	}
@@ -350,27 +350,27 @@ func TestJiraGatewayServesCommentsListOnTheEngine(t *testing.T) {
 // as the Go gateway maps them.
 func TestJiraGatewayRestoresTheDocumentNotFoundSentinel(t *testing.T) {
 	t.Parallel()
-	for _, op := range []domain.OperationID{domain.OpJiraIssuesGet, domain.OpJiraCommentsList} {
+	for _, op := range []contract.OperationID{contract.OpJiraIssuesGet, contract.OpJiraCommentsList} {
 		transport := &cannedJiraTransport{}
 		gw := jiraFixture(t, transport)
-		_, err := gw.Read(context.Background(), op, domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-999"}))
-		if !errors.Is(err, domain.ErrDocumentNotFound) {
+		_, err := gw.Read(context.Background(), op, contract.NewArgs(map[string]any{"issueKey": "EXAMPLE-999"}))
+		if !errors.Is(err, contract.ErrDocumentNotFound) {
 			t.Fatalf("Read(%s) = %v, want the document-not-found sentinel", op, err)
 		}
 	}
-	for _, opID := range []domain.OperationID{
-		domain.OpJiraWhoami, domain.OpJiraProjectsList, domain.OpJiraIssuesSearch,
+	for _, opID := range []contract.OperationID{
+		contract.OpJiraWhoami, contract.OpJiraProjectsList, contract.OpJiraIssuesSearch,
 	} {
 		transport := &cannedJiraTransport{}
 		gateway := jiraFixture(t, transport)
-		var args domain.Args
-		if opID == domain.OpJiraIssuesSearch {
-			args = domain.NewArgs(map[string]any{"jql": "project=EXAMPLE"})
+		var args contract.Args
+		if opID == contract.OpJiraIssuesSearch {
+			args = contract.NewArgs(map[string]any{"jql": "project=EXAMPLE"})
 		} else {
-			args = domain.NewArgs(nil)
+			args = contract.NewArgs(nil)
 		}
 		_, err := gateway.Read(context.Background(), opID, args)
-		if !errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrDocumentNotFound) {
+		if !errors.Is(err, contract.ErrNotFound) || errors.Is(err, contract.ErrDocumentNotFound) {
 			t.Fatalf("Read(%s) = %v, want a plain not found", opID, err)
 		}
 	}
@@ -384,11 +384,11 @@ func TestJiraGatewayRestoresBareUnreachable(t *testing.T) {
 		return nil, errors.New("memnet: connection refused at 127.0.0.1:40000, no listener holds it")
 	})
 	gw := jiraFixture(t, transport)
-	_, err := gw.Read(context.Background(), domain.OpJiraWhoami, domain.NewArgs(nil))
-	if !errors.Is(err, domain.ErrUnreachable) {
+	_, err := gw.Read(context.Background(), contract.OpJiraWhoami, contract.NewArgs(nil))
+	if !errors.Is(err, contract.ErrUnreachable) {
 		t.Fatalf("Read = %v, want unreachable", err)
 	}
-	if !errors.Is(err, domain.ErrUnreachable) {
+	if !errors.Is(err, contract.ErrUnreachable) {
 		t.Fatalf("Read = %v, want the bare sentinel without the dial text", err)
 	}
 }
@@ -405,14 +405,14 @@ func TestJiraGatewayHidesNothingItDoesNotMap(t *testing.T) {
 	t.Parallel()
 	transport := &cannedJiraTransport{}
 	gw := jiraFixture(t, transport)
-	if _, err := gw.Read(context.Background(), domain.OpJiraWhoami, domain.NewArgs(nil)); !errors.Is(err,
-		domain.ErrNotFound) || errors.Is(err, domain.ErrDocumentNotFound) {
+	if _, err := gw.Read(context.Background(), contract.OpJiraWhoami, contract.NewArgs(nil)); !errors.Is(err,
+		contract.ErrNotFound) || errors.Is(err, contract.ErrDocumentNotFound) {
 		t.Fatalf("Read(whoami) = %v, want a plain not found", err)
 	}
-	if err := translateJiraNotFound(domain.OpJiraWhoami, nil); err != nil {
+	if err := translateJiraNotFound(contract.OpJiraWhoami, nil); err != nil {
 		t.Fatalf("translateJiraNotFound(nil) = %v, want nil", err)
 	}
-	if err := restoreJiraError(domain.OpJiraWhoami, errBoom); !errors.Is(err, errBoom) {
+	if err := restoreJiraError(contract.OpJiraWhoami, errBoom); !errors.Is(err, errBoom) {
 		t.Fatalf("restoreJiraError(boom) = %v, want the failure unchanged", err)
 	}
 }
@@ -469,7 +469,7 @@ func TestJiraGatewayRefusesAnOperationItDoesNotServe(t *testing.T) {
 	transport := &cannedJiraTransport{}
 	gw := jiraFixture(t, transport)
 	if _, err := gw.Read(context.Background(), "outline.collections.list",
-		domain.NewArgs(nil)); !errors.Is(err, domain.ErrUnsupportedOperation) {
+		contract.NewArgs(nil)); !errors.Is(err, contract.ErrUnsupportedOperation) {
 		t.Fatalf("Read(outline.collections.list) = %v, want unsupported", err)
 	}
 }
@@ -513,7 +513,7 @@ func TestBuildJiraGatewayBuildsTheEngine(t *testing.T) {
 	if !ok {
 		t.Fatalf("built %T, want the Jira gateway", gateway)
 	}
-	if _, err := timedGateway.Read(context.Background(), domain.OpJiraWhoami, domain.NewArgs(nil)); err == nil {
+	if _, err := timedGateway.Read(context.Background(), contract.OpJiraWhoami, contract.NewArgs(nil)); err == nil {
 		t.Fatal("Read against the refusing transport succeeds")
 	}
 }
@@ -549,7 +549,7 @@ func TestJiraGatewayFollowsTheSabotagedSpecModel(t *testing.T) {
 			`"fields":{"summary":"Login fails","status":{"name":"To Do"}}}`}},
 	}}
 	src := seamSourceOf(t, "jira", "https://jira.example.test", "EXAMPLE_JIRA_API_TOKEN")
-	identity, err := domain.NewIdentityRef("EXAMPLE_JIRA_EMAIL")
+	identity, err := contract.NewIdentityRef("EXAMPLE_JIRA_EMAIL")
 	if err != nil {
 		t.Fatalf("NewIdentityRef: %v", err)
 	}
@@ -560,7 +560,7 @@ func TestJiraGatewayFollowsTheSabotagedSpecModel(t *testing.T) {
 		t.Fatalf("buildJiraEngine: %v", err)
 	}
 	rec, err := eng.Read(context.Background(), "jira.issues.read",
-		domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
+		contract.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
 	if err != nil {
 		t.Fatalf("Read = %v, want nil", err)
 	}
@@ -588,7 +588,7 @@ func TestJiraGatewayCollectionTreeWalksEveryPage(t *testing.T) {
 		},
 	}}
 	gw := jiraFixture(t, transport)
-	collection, err := domain.NewCollectionID("project-EXAMPLE")
+	collection, err := contract.NewCollectionID("project-EXAMPLE")
 	if err != nil {
 		t.Fatalf("NewCollectionID: %v", err)
 	}
@@ -631,15 +631,15 @@ func TestJiraGatewayCollectionTreeKeepsTheCollectionSentinel(t *testing.T) {
 		"POST /rest/api/3/search/jql": {{status: 400, body: `{"unexpected":true}`}},
 	}}
 	gateway := jiraFixture(t, transport)
-	collection, err := domain.NewCollectionID("project-EXAMPLE")
+	collection, err := contract.NewCollectionID("project-EXAMPLE")
 	if err != nil {
 		t.Fatalf("NewCollectionID: %v", err)
 	}
-	if _, err = gateway.CollectionTree(context.Background(), collection); !errors.Is(err, domain.ErrCollectionNotFound) {
+	if _, err = gateway.CollectionTree(context.Background(), collection); !errors.Is(err, contract.ErrCollectionNotFound) {
 		t.Fatalf("CollectionTree on a refused JQL = %v, want the collection sentinel", err)
 	}
 	before := len(transport.callsTo("POST", "/rest/api/3/search/jql"))
-	bad, err := domain.NewCollectionID("issue-EXAMPLE-1")
+	bad, err := contract.NewCollectionID("issue-EXAMPLE-1")
 	if err != nil {
 		t.Fatalf("NewCollectionID: %v", err)
 	}
@@ -652,7 +652,7 @@ func TestJiraGatewayCollectionTreeKeepsTheCollectionSentinel(t *testing.T) {
 	failing := jiraFixture(t, &cannedJiraTransport{scripts: map[string][]cannedJiraReply{
 		"POST /rest/api/3/search/jql": {{status: 500, body: `{"unexpected":true}`}},
 	}})
-	if _, err := failing.CollectionTree(context.Background(), collection); !errors.Is(err, domain.ErrUpstreamFailure) {
+	if _, err := failing.CollectionTree(context.Background(), collection); !errors.Is(err, contract.ErrUpstreamFailure) {
 		t.Fatalf("CollectionTree on an upstream failure = %v, want it unchanged", err)
 	}
 }
@@ -661,19 +661,19 @@ func TestJiraGatewayCollectionTreeKeepsTheCollectionSentinel(t *testing.T) {
 // unexpected response, as the Go gateway mapped it.
 func TestJiraGatewayTreeNodesRefuseAParentCycle(t *testing.T) {
 	t.Parallel()
-	item := func(key, parent string) domain.Record {
-		fields := []domain.Field{
+	item := func(key, parent string) contract.Record {
+		fields := []contract.Field{
 			{Name: "key", Value: key},
 			{Name: "title", Value: key},
 			{Name: "url", Value: "https://jira.example.test/browse/" + key},
 		}
 		if parent != "" {
-			fields = append(fields, domain.Field{Name: "parent", Value: parent})
+			fields = append(fields, contract.Field{Name: "parent", Value: parent})
 		}
-		return domain.NewRecord(fields...)
+		return contract.NewRecord(fields...)
 	}
-	cyclic := domain.NewList([]domain.Record{item("EXAMPLE-1", "EXAMPLE-2"), item("EXAMPLE-2", "EXAMPLE-1")})
-	if _, err := jiraTreeNodes(cyclic); !errors.Is(err, domain.ErrUnexpectedResponse) {
+	cyclic := contract.NewList([]contract.Record{item("EXAMPLE-1", "EXAMPLE-2"), item("EXAMPLE-2", "EXAMPLE-1")})
+	if _, err := jiraTreeNodes(cyclic); !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("jiraTreeNodes on a parent cycle = %v, want unexpected", err)
 	}
 }
@@ -697,7 +697,7 @@ func TestJiraParentIndexKeepsOnlyAWellFormedParentInTheList(t *testing.T) {
 	for _, tcase := range cases {
 		t.Run(tcase.name, func(t *testing.T) {
 			t.Parallel()
-			item := domain.NewRecord(domain.Field{Name: "parent", Value: tcase.parent})
+			item := contract.NewRecord(contract.Field{Name: "parent", Value: tcase.parent})
 			j, key, ok := jiraParentIndex(item, index)
 			if ok != tcase.want {
 				t.Fatalf("jiraParentIndex(%v) ok = %v, want %v", tcase.parent, ok, tcase.want)
@@ -707,7 +707,7 @@ func TestJiraParentIndexKeepsOnlyAWellFormedParentInTheList(t *testing.T) {
 			}
 		})
 	}
-	if _, _, ok := jiraParentIndex(domain.NewRecord(), index); ok {
+	if _, _, ok := jiraParentIndex(contract.NewRecord(), index); ok {
 		t.Fatal("an issue with no parent has a parent index")
 	}
 }
@@ -742,14 +742,14 @@ func TestJiraGatewayListCollectionsPrefixesEveryProject(t *testing.T) {
 	failing := jiraFixture(t, &cannedJiraTransport{scripts: map[string][]cannedJiraReply{
 		"GET /rest/api/3/project/search": {{status: 500, body: `{"unexpected":true}`}},
 	}})
-	if _, err := failing.ListCollections(context.Background()); !errors.Is(err, domain.ErrUpstreamFailure) {
+	if _, err := failing.ListCollections(context.Background()); !errors.Is(err, contract.ErrUpstreamFailure) {
 		t.Fatalf("ListCollections on an upstream failure = %v, want it unchanged", err)
 	}
 	hostile := jiraFixture(t, &cannedJiraTransport{scripts: map[string][]cannedJiraReply{
 		"GET /rest/api/3/project/search": {{status: 200, body: `{"isLast":true,` +
 			`"values":[{"key":"not a key","name":"Hostile project"}]}`}},
 	}})
-	if _, err := hostile.ListCollections(context.Background()); !errors.Is(err, domain.ErrUnexpectedResponse) {
+	if _, err := hostile.ListCollections(context.Background()); !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("ListCollections on a hostile project key = %v, want unexpected", err)
 	}
 }
@@ -766,7 +766,7 @@ func TestJiraGatewayDocumentMapsTheGetRead(t *testing.T) {
 			`"fields":{"summary":"Synthetic issue"}}`}},
 	}}
 	gateway := jiraFixture(t, transport)
-	document, err := domain.NewDocumentID("issue-EXAMPLE-1")
+	document, err := contract.NewDocumentID("issue-EXAMPLE-1")
 	if err != nil {
 		t.Fatalf("NewDocumentID: %v", err)
 	}
@@ -780,14 +780,14 @@ func TestJiraGatewayDocumentMapsTheGetRead(t *testing.T) {
 	if doc.URL != "https://jira.example.test/browse/EXAMPLE-1" || doc.CollectionID != "project-EXAMPLE" {
 		t.Fatalf("document = %+v, want the built URL and collection", doc)
 	}
-	missing, err := domain.NewDocumentID("issue-EXAMPLE-999")
+	missing, err := contract.NewDocumentID("issue-EXAMPLE-999")
 	if err != nil {
 		t.Fatalf("NewDocumentID: %v", err)
 	}
-	if _, err = gateway.Document(context.Background(), missing); !errors.Is(err, domain.ErrDocumentNotFound) {
+	if _, err = gateway.Document(context.Background(), missing); !errors.Is(err, contract.ErrDocumentNotFound) {
 		t.Fatalf("Document on a missing issue = %v, want the document sentinel", err)
 	}
-	bad, err := domain.NewDocumentID("project-EXAMPLE")
+	bad, err := contract.NewDocumentID("project-EXAMPLE")
 	if err != nil {
 		t.Fatalf("NewDocumentID: %v", err)
 	}
@@ -800,10 +800,10 @@ func TestJiraGatewayDocumentMapsTheGetRead(t *testing.T) {
 // gives no Outline model and no Jira model, so the gateway builders refuse to build without one.
 func TestBundledModelsAreNilInASetWithoutThem(t *testing.T) {
 	t.Parallel()
-	if model := bundledOutline(connectorspec.Set{Specs: nil, Kinds: domain.KindSet{}, Operations: operations.Catalog{}, CLIRows: nil, Digests: nil}); model != nil {
+	if model := bundledOutline(connectorspec.Set{Specs: nil, Kinds: contract.KindSet{}, Operations: operations.Catalog{}, CLIRows: nil, Digests: nil}); model != nil {
 		t.Fatalf("bundledOutline(empty set) = %+v, want nil", model)
 	}
-	if model := bundledJira(connectorspec.Set{Specs: nil, Kinds: domain.KindSet{}, Operations: operations.Catalog{}, CLIRows: nil, Digests: nil}); model != nil {
+	if model := bundledJira(connectorspec.Set{Specs: nil, Kinds: contract.KindSet{}, Operations: operations.Catalog{}, CLIRows: nil, Digests: nil}); model != nil {
 		t.Fatalf("bundledJira(empty set) = %+v, want nil", model)
 	}
 }

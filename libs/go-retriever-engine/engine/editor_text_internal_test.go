@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
@@ -111,7 +111,7 @@ func TestEditorTextRefusesAnotherScalar(t *testing.T) {
 
 	budget := 1 << 20
 	for _, raw := range []any{float64(3), true} {
-		if _, err := editorText(raw, &budget); !errors.Is(err, domain.ErrUnexpectedResponse) {
+		if _, err := editorText(raw, &budget); !errors.Is(err, contract.ErrUnexpectedResponse) {
 			t.Fatalf("editorText(%v) = %v, want ErrUnexpectedResponse", raw, err)
 		}
 	}
@@ -141,7 +141,7 @@ func TestEditorTextFailsAnObjectPastTheBudget(t *testing.T) {
 
 	budget := 4
 	node := editorValue(t, `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hello"}]}]}`)
-	if _, err := editorText(node, &budget); !errors.Is(err, domain.ErrReplyTooLarge) {
+	if _, err := editorText(node, &budget); !errors.Is(err, contract.ErrReplyTooLarge) {
 		t.Fatalf("editorText = %v, want ErrReplyTooLarge", err)
 	}
 }
@@ -152,7 +152,7 @@ func TestEditorTextChargesTheSharedBudget(t *testing.T) {
 	t.Parallel()
 
 	budget := 2
-	if _, err := editorText("abc", &budget); !errors.Is(err, domain.ErrReplyTooLarge) {
+	if _, err := editorText("abc", &budget); !errors.Is(err, contract.ErrReplyTooLarge) {
 		t.Fatalf("an over-budget text passes")
 	}
 	budget = 64 << 10

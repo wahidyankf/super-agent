@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // lastValues returns the "values" object of the last request with the given method, for the create and update checks.
@@ -50,7 +50,7 @@ func TestCreateCaseResolvesItsNamesAndSendsOneWrite(t *testing.T) {
 	t.Parallel()
 
 	rig := newRig(t, sampleDataset())
-	rec, err := rig.gw.Write(context.Background(), domain.OpKiwiTestCasesCreate, domain.NewArgs(map[string]any{
+	rec, err := rig.gw.Write(context.Background(), contract.OpKiwiTestCasesCreate, contract.NewArgs(map[string]any{
 		"summary": "New case", "product": "product-1", "category": "Functional", "priority": "P1",
 	}))
 	if err != nil {
@@ -76,7 +76,7 @@ func TestCreateCaseSendsTheOptionalStatusAndText(t *testing.T) {
 	t.Parallel()
 
 	rig := newRig(t, sampleDataset())
-	_, err := rig.gw.Write(context.Background(), domain.OpKiwiTestCasesCreate, domain.NewArgs(map[string]any{
+	_, err := rig.gw.Write(context.Background(), contract.OpKiwiTestCasesCreate, contract.NewArgs(map[string]any{
 		"summary": "New case", "product": "product-1", "category": "Functional", "priority": "P1",
 		"status": "CONFIRMED", "text": "Body",
 	}))
@@ -105,8 +105,8 @@ func TestCreateCaseWithAmbiguousOrUnknownNamesSendsNoWrite(t *testing.T) {
 			t.Parallel()
 
 			r := newRig(t, sampleDataset())
-			_, err := r.gw.Write(context.Background(), domain.OpKiwiTestCasesCreate, domain.NewArgs(args))
-			if !errors.Is(err, domain.ErrUnresolvedName) {
+			_, err := r.gw.Write(context.Background(), contract.OpKiwiTestCasesCreate, contract.NewArgs(args))
+			if !errors.Is(err, contract.ErrUnresolvedName) {
 				t.Fatalf("error = %v, want ErrUnresolvedName", err)
 			}
 			if r.stub.Calls(methodTestCaseCreate) != 0 {
@@ -121,7 +121,7 @@ func TestUpdateCaseChangesOnlyTheNamedFields(t *testing.T) {
 	t.Parallel()
 
 	rig := newRig(t, sampleDataset())
-	rec, err := rig.gw.Write(context.Background(), domain.OpKiwiTestCasesUpdate, domain.NewArgs(map[string]any{
+	rec, err := rig.gw.Write(context.Background(), contract.OpKiwiTestCasesUpdate, contract.NewArgs(map[string]any{
 		"documentId": "case-12", "summary": "Renamed",
 	}))
 	if err != nil {
@@ -147,7 +147,7 @@ func TestUpdateCaseWithStatusAndPriorityResolvesBoth(t *testing.T) {
 	t.Parallel()
 
 	rig := newRig(t, sampleDataset())
-	_, err := rig.gw.Write(context.Background(), domain.OpKiwiTestCasesUpdate, domain.NewArgs(map[string]any{
+	_, err := rig.gw.Write(context.Background(), contract.OpKiwiTestCasesUpdate, contract.NewArgs(map[string]any{
 		"documentId": "case-13", "status": "CONFIRMED", "priority": "P1",
 	}))
 	if err != nil {
@@ -164,10 +164,10 @@ func TestUpdateOfAMissingCaseSendsNoUpdate(t *testing.T) {
 	t.Parallel()
 
 	rig := newRig(t, sampleDataset())
-	_, err := rig.gw.Write(context.Background(), domain.OpKiwiTestCasesUpdate, domain.NewArgs(map[string]any{
+	_, err := rig.gw.Write(context.Background(), contract.OpKiwiTestCasesUpdate, contract.NewArgs(map[string]any{
 		"documentId": "case-999", "summary": "Renamed",
 	}))
-	if !errors.Is(err, domain.ErrDocumentNotFound) {
+	if !errors.Is(err, contract.ErrDocumentNotFound) {
 		t.Fatalf("error = %v, want ErrDocumentNotFound", err)
 	}
 	if rig.stub.Calls(methodTestCaseUpdate) != 0 {
@@ -180,7 +180,7 @@ func TestAddCaseLinksThePlanAndTheCase(t *testing.T) {
 	t.Parallel()
 
 	rig := newRig(t, sampleDataset())
-	rec, err := rig.gw.Write(context.Background(), domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{
+	rec, err := rig.gw.Write(context.Background(), contract.OpKiwiPlansAddCase, contract.NewArgs(map[string]any{
 		"planId": "plan-1", "caseId": "case-13",
 	}))
 	if err != nil {
@@ -203,10 +203,10 @@ func TestAddCaseToAMissingPlanIsNotFound(t *testing.T) {
 	t.Parallel()
 
 	r := newRig(t, sampleDataset())
-	_, err := r.gw.Write(context.Background(), domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{
+	_, err := r.gw.Write(context.Background(), contract.OpKiwiPlansAddCase, contract.NewArgs(map[string]any{
 		"planId": "plan-999", "caseId": "case-13",
 	}))
-	if !errors.Is(err, domain.ErrDocumentNotFound) {
+	if !errors.Is(err, contract.ErrDocumentNotFound) {
 		t.Fatalf("error = %v, want ErrDocumentNotFound", err)
 	}
 }
@@ -216,8 +216,8 @@ func TestWriteRefusesAReadOperation(t *testing.T) {
 	t.Parallel()
 
 	r := newRig(t, sampleDataset())
-	_, err := r.gw.Write(context.Background(), domain.OpKiwiProductsList, domain.NewArgs(map[string]any{}))
-	if !errors.Is(err, domain.ErrWrongOperationClass) {
+	_, err := r.gw.Write(context.Background(), contract.OpKiwiProductsList, contract.NewArgs(map[string]any{}))
+	if !errors.Is(err, contract.ErrWrongOperationClass) {
 		t.Fatalf("error = %v, want ErrWrongOperationClass", err)
 	}
 	if len(r.stub.Requests()) != 0 {
@@ -230,8 +230,8 @@ func TestWriteRefusesAnUnknownOperation(t *testing.T) {
 	t.Parallel()
 
 	r := newRig(t, sampleDataset())
-	_, err := r.gw.Write(context.Background(), domain.OperationID("kiwi.nope"), domain.NewArgs(map[string]any{}))
-	if !errors.Is(err, domain.ErrUnsupportedOperation) {
+	_, err := r.gw.Write(context.Background(), contract.OperationID("kiwi.nope"), contract.NewArgs(map[string]any{}))
+	if !errors.Is(err, contract.ErrUnsupportedOperation) {
 		t.Fatalf("error = %v, want ErrUnsupportedOperation", err)
 	}
 }
@@ -241,7 +241,7 @@ func TestCreateRejectsAProductInTheWrongShape(t *testing.T) {
 	t.Parallel()
 
 	rig := newRig(t, sampleDataset())
-	_, err := rig.gw.Write(context.Background(), domain.OpKiwiTestCasesCreate, domain.NewArgs(map[string]any{
+	_, err := rig.gw.Write(context.Background(), contract.OpKiwiTestCasesCreate, contract.NewArgs(map[string]any{
 		"summary": "New", "product": "plan-1", "category": "Functional", "priority": "P1",
 	}))
 	if err == nil {

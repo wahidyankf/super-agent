@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -147,7 +147,7 @@ func (w *world) exitsWith(status int) error {
 }
 
 func (w *world) failsAsTooLongAWait(status int) error {
-	if err := w.failsWithoutWaiting(domain.ErrRetryAfterTooLong); err != nil {
+	if err := w.failsWithoutWaiting(contract.ErrRetryAfterTooLong); err != nil {
 		return err
 	}
 	return w.exitsWith(status)
@@ -159,7 +159,7 @@ func (w *world) aRateLimitWithoutAWait() error {
 }
 
 func (w *world) failsAtOnceAsRateLimited() error {
-	return w.failsWithoutWaiting(domain.ErrSourceRateLimited)
+	return w.failsWithoutWaiting(contract.ErrSourceRateLimited)
 }
 
 func (w *world) aSourceThatKeepsRateLimiting() error {
@@ -177,7 +177,7 @@ func (w *world) stoppedAfterThreeWaits() error {
 }
 
 func (w *world) failsAsRateLimitedWithStatus(status int) error {
-	if err := w.failsWith(domain.ErrSourceRateLimited); err != nil {
+	if err := w.failsWith(contract.ErrSourceRateLimited); err != nil {
 		return err
 	}
 	return w.exitsWith(status)

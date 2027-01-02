@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/vektah/gqlparser/v2/gqlerror"
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -19,10 +19,10 @@ import (
 const rawSecret = "sentinel-key-7f3a9c"
 
 // TestPublicMessageMapsEveryPublicError is the drift guard of the safe-error list for GraphQL. Each sentinel of
-// domain.PublicErrors() maps to its own fixed text, bare and wrapped with raw detail, and the raw detail never shows.
+// contract.PublicErrors() maps to its own fixed text, bare and wrapped with raw detail, and the raw detail never shows.
 func TestPublicMessageMapsEveryPublicError(t *testing.T) {
 	t.Parallel()
-	for _, sentinel := range domain.PublicErrors() {
+	for _, sentinel := range contract.PublicErrors() {
 		t.Run(sentinel.Error(), func(t *testing.T) {
 			t.Parallel()
 			got, found := publicMessage(sentinel)
@@ -45,18 +45,18 @@ func TestPublicMessageMapsEveryPublicError(t *testing.T) {
 // their own text: the unknown and ambiguous errors name the source, and each keeps its text when wrapped.
 func TestPublicMessageMapsSourceSelectionErrors(t *testing.T) {
 	t.Parallel()
-	ambiguous := domain.AmbiguousSourceError{Kind: domain.KindOutline, IDs: []string{"outline", "outline-engineering"}}
+	ambiguous := contract.AmbiguousSourceError{Kind: contract.KindOutline, IDs: []string{"outline", "outline-engineering"}}
 	cases := []struct {
 		name string
 		err  error
 		want string
 	}{
-		{name: "an unknown source", err: domain.UnknownSourceError{ID: "rnd"}, want: `unknown source "rnd"`},
-		{name: "an unknown source, wrapped with raw detail", err: fmt.Errorf("upstream %s: %w", rawSecret, domain.UnknownSourceError{ID: "rnd"}), want: `unknown source "rnd"`},
+		{name: "an unknown source", err: contract.UnknownSourceError{ID: "rnd"}, want: `unknown source "rnd"`},
+		{name: "an unknown source, wrapped with raw detail", err: fmt.Errorf("upstream %s: %w", rawSecret, contract.UnknownSourceError{ID: "rnd"}), want: `unknown source "rnd"`},
 		{name: "an ambiguous source", err: ambiguous, want: "more than one outline source exists (outline, outline-engineering); pass the source argument"},
 		{name: "an ambiguous source, wrapped with raw detail", err: fmt.Errorf("upstream %s: %w", rawSecret, ambiguous), want: "more than one outline source exists (outline, outline-engineering); pass the source argument"},
-		{name: "no source of the kind", err: domain.ErrNoSourceOfKind, want: "no outline source is configured"},
-		{name: "no source of the kind, wrapped with raw detail", err: fmt.Errorf("upstream %s: %w", rawSecret, domain.ErrNoSourceOfKind), want: "no outline source is configured"},
+		{name: "no source of the kind", err: contract.ErrNoSourceOfKind, want: "no outline source is configured"},
+		{name: "no source of the kind, wrapped with raw detail", err: fmt.Errorf("upstream %s: %w", rawSecret, contract.ErrNoSourceOfKind), want: "no outline source is configured"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -77,14 +77,14 @@ func TestPublicMessageMapsSourceSelectionErrors(t *testing.T) {
 func TestPublicMessageFragmentsOfTheFeatures(t *testing.T) {
 	t.Parallel()
 	cases := map[string]error{
-		"unsupported source":               domain.ErrUnsupportedSource,
-		"invalid document ID":              domain.ErrInvalidDocumentID,
-		"Outline rejected the API key":     domain.ErrKeyRejected,
-		"Outline denied access":            domain.ErrAccessDenied,
-		"Outline returned an error":        domain.ErrUpstreamFailure,
-		"Outline could not be reached":     domain.ErrUnreachable,
-		"rate limited":                     domain.ErrSourceRateLimited,
-		"unexpected response from Outline": domain.ErrUnexpectedResponse,
+		"unsupported source":               contract.ErrUnsupportedSource,
+		"invalid document ID":              contract.ErrInvalidDocumentID,
+		"Outline rejected the API key":     contract.ErrKeyRejected,
+		"Outline denied access":            contract.ErrAccessDenied,
+		"Outline returned an error":        contract.ErrUpstreamFailure,
+		"Outline could not be reached":     contract.ErrUnreachable,
+		"rate limited":                     contract.ErrSourceRateLimited,
+		"unexpected response from Outline": contract.ErrUnexpectedResponse,
 	}
 	for fragment, sentinel := range cases {
 		t.Run(fragment, func(t *testing.T) {
@@ -100,7 +100,7 @@ func TestPublicMessageFragmentsOfTheFeatures(t *testing.T) {
 // TestPublicMessageNamesTheMissingVariableOnly checks that the missing-key error names the variable and no value.
 func TestPublicMessageNamesTheMissingVariableOnly(t *testing.T) {
 	t.Parallel()
-	got, ok := publicMessage(domain.MissingKeyError{Variable: "EXAMPLE_OUTLINE_API_KEY"})
+	got, ok := publicMessage(contract.MissingKeyError{Variable: "EXAMPLE_OUTLINE_API_KEY"})
 	if !ok || got != "EXAMPLE_OUTLINE_API_KEY is not set" {
 		t.Fatalf("publicMessage = (%q, %v), want the variable name and the missing text", got, ok)
 	}
@@ -133,9 +133,9 @@ func TestErrorPresenter(t *testing.T) {
 	})
 	t.Run("a core error is mapped, not copied", func(t *testing.T) {
 		t.Parallel()
-		got := present(context.Background(), fmt.Errorf("body %s: %w", rawSecret, domain.ErrKeyRejected))
-		if got.Message != domain.ErrKeyRejected.Error() {
-			t.Fatalf("message = %q, want %q", got.Message, domain.ErrKeyRejected.Error())
+		got := present(context.Background(), fmt.Errorf("body %s: %w", rawSecret, contract.ErrKeyRejected))
+		if got.Message != contract.ErrKeyRejected.Error() {
+			t.Fatalf("message = %q, want %q", got.Message, contract.ErrKeyRejected.Error())
 		}
 	})
 	t.Run("an unknown error becomes the generic message", func(t *testing.T) {
@@ -150,15 +150,15 @@ func TestErrorPresenter(t *testing.T) {
 // panicGateway is a source gateway whose every call panics with the value it holds.
 type panicGateway struct{ value any }
 
-func (g panicGateway) ListCollections(context.Context) ([]domain.Collection, error) {
+func (g panicGateway) ListCollections(context.Context) ([]contract.Collection, error) {
 	panic(g.value)
 }
 
-func (g panicGateway) CollectionTree(context.Context, domain.CollectionID) ([]domain.TreeNode, error) {
+func (g panicGateway) CollectionTree(context.Context, contract.CollectionID) ([]contract.TreeNode, error) {
 	panic(g.value)
 }
 
-func (g panicGateway) Document(context.Context, domain.DocumentID) (domain.SourceDocument, error) {
+func (g panicGateway) Document(context.Context, contract.DocumentID) (contract.SourceDocument, error) {
 	panic(g.value)
 }
 

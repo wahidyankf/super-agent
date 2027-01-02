@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay"
 )
@@ -71,7 +71,7 @@ func TestFallbackPointerMapsTheWrappedShape(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, dualShapeYAML))
 	stub.Script("POST", "/v1/docs/get", page(`{"data":{"document":{"id":"doc-1","title":"Setup"}}}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.get", contract.NewArgs(map[string]any{"id": "doc-1"}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -90,7 +90,7 @@ func TestFallbackPointerMapsTheUnwrappedShape(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, dualShapeYAML))
 	stub.Script("POST", "/v1/docs/get", page(`{"data":{"id":"doc-1","title":"Setup"}}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.get", contract.NewArgs(map[string]any{"id": "doc-1"}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -110,7 +110,7 @@ func TestFallbackPointerPrefersAnExplicitNull(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, dualShapeYAML))
 	stub.Script("POST", "/v1/docs/get", page(`{"data":{"document":{"id":null},"id":"doc-1"}}`))
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.get", domain.NewArgs(map[string]any{"id": "doc-1"})); !errors.Is(err, domain.ErrUnexpectedResponse) {
+	if _, err := eng.Read(context.Background(), "example-wiki.docs.get", contract.NewArgs(map[string]any{"id": "doc-1"})); !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 }
@@ -127,8 +127,8 @@ func TestUnavailableMessageDistinguishesAMissingMethod(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, dualShapeYAML))
 	stub.Script("POST", "/v1/docs/get", replay.Reply{Status: http.StatusNotFound, Body: unavailableReply("Endpoint not found"), Header: nil})
-	_, err := eng.Read(context.Background(), "example-wiki.docs.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
-	if _, ok := errors.AsType[domain.OperationUnavailableError](err); !ok {
+	_, err := eng.Read(context.Background(), "example-wiki.docs.get", contract.NewArgs(map[string]any{"id": "doc-1"}))
+	if _, ok := errors.AsType[contract.OperationUnavailableError](err); !ok {
 		t.Fatalf("err = %v, want OperationUnavailableError", err)
 	}
 }
@@ -140,8 +140,8 @@ func TestUnavailableMessageKeepsAMissingObjectNotFound(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, dualShapeYAML))
 	stub.Script("POST", "/v1/docs/get", replay.Reply{Status: http.StatusNotFound, Body: unavailableReply("No document with this ID"), Header: nil})
-	_, err := eng.Read(context.Background(), "example-wiki.docs.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
-	if !errors.Is(err, domain.ErrNotFound) {
+	_, err := eng.Read(context.Background(), "example-wiki.docs.get", contract.NewArgs(map[string]any{"id": "doc-1"}))
+	if !errors.Is(err, contract.ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
 }
@@ -153,8 +153,8 @@ func TestUnavailableMessageLeavesOtherStatusesAlone(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, dualShapeYAML))
 	stub.Script("POST", "/v1/docs/get", replay.Reply{Status: http.StatusUnauthorized, Body: unavailableReply("Endpoint not found"), Header: nil})
-	_, err := eng.Read(context.Background(), "example-wiki.docs.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
-	if !errors.Is(err, domain.ErrKeyRejected) {
+	_, err := eng.Read(context.Background(), "example-wiki.docs.get", contract.NewArgs(map[string]any{"id": "doc-1"}))
+	if !errors.Is(err, contract.ErrKeyRejected) {
 		t.Fatalf("err = %v, want ErrKeyRejected", err)
 	}
 }

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	usecases "github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
@@ -145,7 +145,7 @@ func (h *harness) assertNoUpstreamOrWrite() {
 
 func TestCollectionsQueryReturnsCollections(t *testing.T) {
 	t.Parallel()
-	gateway := &countingGateway{collections: []domain.Collection{{ID: "col-1", Name: "Engineering"}, {ID: "col-2", Name: "Operations"}}}
+	gateway := &countingGateway{collections: []contract.Collection{{ID: "col-1", Name: "Engineering"}, {ID: "col-2", Name: "Operations"}}}
 	h := newHarness(t, gateway)
 	rec := h.send(graphqlPOST(`{ collections { id name } }`))
 	if rec.Code != http.StatusOK {
@@ -167,7 +167,7 @@ func TestCollectionsQueryReturnsCollections(t *testing.T) {
 func TestCollectionTreeIsFlatWithParentIDsAndDepths(t *testing.T) {
 	t.Parallel()
 	parent := "doc-1"
-	gw := &countingGateway{tree: []domain.TreeNode{
+	gw := &countingGateway{tree: []contract.TreeNode{
 		{ID: "doc-1", Title: "Getting Started", URL: "/doc/getting-started", ParentID: nil, Depth: 0},
 		{ID: "doc-2", Title: "Setup", URL: "/doc/setup", ParentID: &parent, Depth: 1},
 	}}
@@ -193,7 +193,7 @@ func TestCollectionTreeIsFlatWithParentIDsAndDepths(t *testing.T) {
 
 func TestDocumentQueryReturnsMarkdown(t *testing.T) {
 	t.Parallel()
-	gw := &countingGateway{doc: domain.SourceDocument{ID: "doc-1", Title: "Getting Started", URL: "/doc/getting-started", Markdown: "Welcome to the wiki.", CollectionID: "col-1"}}
+	gw := &countingGateway{doc: contract.SourceDocument{ID: "doc-1", Title: "Getting Started", URL: "/doc/getting-started", Markdown: "Welcome to the wiki.", CollectionID: "col-1"}}
 	h := newHarness(t, gw)
 	answer := decode(t, h.send(graphqlPOST(`{ document(id: "doc-1") { id title url markdown collectionId } }`)))
 	if len(answer.Errors) != 0 {
@@ -235,7 +235,7 @@ func TestInvalidDocumentIDIsRefusedBeforeUpstream(t *testing.T) {
 // TestUpstreamErrorTextIsNeverExposed checks that a typed upstream error reaches the caller as its fixed text only.
 func TestUpstreamErrorTextIsNeverExposed(t *testing.T) {
 	t.Parallel()
-	gw := &countingGateway{err: fmt.Errorf("status 401 body echoed %s: %w", rawSecret, domain.ErrKeyRejected)}
+	gw := &countingGateway{err: fmt.Errorf("status 401 body echoed %s: %w", rawSecret, contract.ErrKeyRejected)}
 	h := newHarness(t, gw)
 	rec := h.send(graphqlPOST(`{ collections { id } }`))
 	r := decode(t, rec)

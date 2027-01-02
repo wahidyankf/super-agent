@@ -3,7 +3,7 @@ package unit_test
 import (
 	"fmt"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // registerPluginPinSteps binds the sentences of the plugin references.
@@ -25,13 +25,13 @@ func (w *world) registerPluginPinSteps(steps *binder) {
 		if err != nil {
 			return err
 		}
-		ref, err := domain.NewPluginRef(path, pin)
-		w.returns("plugin reference", ref, err, ref == (domain.PluginRef{}))
+		ref, err := contract.NewPluginRef(path, pin)
+		w.returns("plugin reference", ref, err, ref == (contract.PluginRef{}))
 		return nil
 	})
 	steps.Then(`^the plugin reference is built, its path is "([^"]*)", and its pin is the same pin$`,
 		func(path string) error {
-			ref, err := returned[domain.PluginRef](w, "plugin reference")
+			ref, err := returned[contract.PluginRef](w, "plugin reference")
 			if err != nil {
 				return err
 			}

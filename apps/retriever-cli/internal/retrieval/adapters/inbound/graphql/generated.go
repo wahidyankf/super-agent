@@ -15,7 +15,7 @@ import (
 	"github.com/99designs/gqlgen/graphql/introspection"
 	gqlparser "github.com/vektah/gqlparser/v2"
 	"github.com/vektah/gqlparser/v2/ast"
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // region    ***************************** api!.gotpl *****************************
@@ -75,10 +75,10 @@ type ComplexityRoot struct {
 // region    ************************** generated!.gotpl **************************
 
 type QueryResolver interface {
-	Sources(ctx context.Context, kind *string, tags []string) ([]*domain.SourceSummary, error)
-	Collections(ctx context.Context, source *string, kind *string) ([]*domain.Collection, error)
-	CollectionTree(ctx context.Context, id string, source *string, kind *string) ([]*domain.TreeNode, error)
-	Document(ctx context.Context, id string, source *string, kind *string) (*domain.SourceDocument, error)
+	Sources(ctx context.Context, kind *string, tags []string) ([]*contract.SourceSummary, error)
+	Collections(ctx context.Context, source *string, kind *string) ([]*contract.Collection, error)
+	CollectionTree(ctx context.Context, id string, source *string, kind *string) ([]*contract.TreeNode, error)
+	Document(ctx context.Context, id string, source *string, kind *string) (*contract.SourceDocument, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -689,7 +689,7 @@ func (ec *executionContext) field___Type_inputFields_args(ctx context.Context, r
 
 // region    **************************** field.gotpl *****************************
 
-func (ec *executionContext) _Collection_id(ctx context.Context, field graphql.CollectedField, obj *domain.Collection) (ret graphql.Marshaler) {
+func (ec *executionContext) _Collection_id(ctx context.Context, field graphql.CollectedField, obj *contract.Collection) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -712,7 +712,7 @@ func (ec *executionContext) fieldContext_Collection_id(_ context.Context, field 
 	return graphql.NewScalarFieldContext("Collection", field, false, false, "ID")
 }
 
-func (ec *executionContext) _Collection_name(ctx context.Context, field graphql.CollectedField, obj *domain.Collection) (ret graphql.Marshaler) {
+func (ec *executionContext) _Collection_name(ctx context.Context, field graphql.CollectedField, obj *contract.Collection) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -735,7 +735,7 @@ func (ec *executionContext) fieldContext_Collection_name(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("Collection", field, false, false, "String")
 }
 
-func (ec *executionContext) _Document_id(ctx context.Context, field graphql.CollectedField, obj *domain.SourceDocument) (ret graphql.Marshaler) {
+func (ec *executionContext) _Document_id(ctx context.Context, field graphql.CollectedField, obj *contract.SourceDocument) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -758,7 +758,7 @@ func (ec *executionContext) fieldContext_Document_id(_ context.Context, field gr
 	return graphql.NewScalarFieldContext("Document", field, false, false, "ID")
 }
 
-func (ec *executionContext) _Document_title(ctx context.Context, field graphql.CollectedField, obj *domain.SourceDocument) (ret graphql.Marshaler) {
+func (ec *executionContext) _Document_title(ctx context.Context, field graphql.CollectedField, obj *contract.SourceDocument) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -781,7 +781,7 @@ func (ec *executionContext) fieldContext_Document_title(_ context.Context, field
 	return graphql.NewScalarFieldContext("Document", field, false, false, "String")
 }
 
-func (ec *executionContext) _Document_url(ctx context.Context, field graphql.CollectedField, obj *domain.SourceDocument) (ret graphql.Marshaler) {
+func (ec *executionContext) _Document_url(ctx context.Context, field graphql.CollectedField, obj *contract.SourceDocument) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -804,7 +804,7 @@ func (ec *executionContext) fieldContext_Document_url(_ context.Context, field g
 	return graphql.NewScalarFieldContext("Document", field, false, false, "String")
 }
 
-func (ec *executionContext) _Document_markdown(ctx context.Context, field graphql.CollectedField, obj *domain.SourceDocument) (ret graphql.Marshaler) {
+func (ec *executionContext) _Document_markdown(ctx context.Context, field graphql.CollectedField, obj *contract.SourceDocument) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -827,7 +827,7 @@ func (ec *executionContext) fieldContext_Document_markdown(_ context.Context, fi
 	return graphql.NewScalarFieldContext("Document", field, false, false, "String")
 }
 
-func (ec *executionContext) _Document_collectionId(ctx context.Context, field graphql.CollectedField, obj *domain.SourceDocument) (ret graphql.Marshaler) {
+func (ec *executionContext) _Document_collectionId(ctx context.Context, field graphql.CollectedField, obj *contract.SourceDocument) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -863,8 +863,8 @@ func (ec *executionContext) _Query_sources(ctx context.Context, field graphql.Co
 			return ec.Resolvers.Query().Sources(ctx, fc.Args["kind"].(*string), fc.Args["tags"].([]string))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*domain.SourceSummary) graphql.Marshaler {
-			return ec.marshalNSource2ᚕᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋappsᚋretrieverᚑcliᚋinternalᚋcoreᚋdomainᚐSourceSummaryᚄ(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v []*contract.SourceSummary) graphql.Marshaler {
+			return ec.marshalNSource2ᚕᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋlibsᚋgoᚑretrieverᚑcontractᚐSourceSummaryᚄ(ctx, selections, v)
 		},
 		true,
 		true,
@@ -907,8 +907,8 @@ func (ec *executionContext) _Query_collections(ctx context.Context, field graphq
 			return ec.Resolvers.Query().Collections(ctx, fc.Args["source"].(*string), fc.Args["kind"].(*string))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*domain.Collection) graphql.Marshaler {
-			return ec.marshalNCollection2ᚕᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋappsᚋretrieverᚑcliᚋinternalᚋcoreᚋdomainᚐCollectionᚄ(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v []*contract.Collection) graphql.Marshaler {
+			return ec.marshalNCollection2ᚕᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋlibsᚋgoᚑretrieverᚑcontractᚐCollectionᚄ(ctx, selections, v)
 		},
 		true,
 		true,
@@ -951,8 +951,8 @@ func (ec *executionContext) _Query_collectionTree(ctx context.Context, field gra
 			return ec.Resolvers.Query().CollectionTree(ctx, fc.Args["id"].(string), fc.Args["source"].(*string), fc.Args["kind"].(*string))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*domain.TreeNode) graphql.Marshaler {
-			return ec.marshalNTreeNode2ᚕᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋappsᚋretrieverᚑcliᚋinternalᚋcoreᚋdomainᚐTreeNodeᚄ(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v []*contract.TreeNode) graphql.Marshaler {
+			return ec.marshalNTreeNode2ᚕᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋlibsᚋgoᚑretrieverᚑcontractᚐTreeNodeᚄ(ctx, selections, v)
 		},
 		true,
 		true,
@@ -995,8 +995,8 @@ func (ec *executionContext) _Query_document(ctx context.Context, field graphql.C
 			return ec.Resolvers.Query().Document(ctx, fc.Args["id"].(string), fc.Args["source"].(*string), fc.Args["kind"].(*string))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *domain.SourceDocument) graphql.Marshaler {
-			return ec.marshalNDocument2ᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋappsᚋretrieverᚑcliᚋinternalᚋcoreᚋdomainᚐSourceDocument(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *contract.SourceDocument) graphql.Marshaler {
+			return ec.marshalNDocument2ᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋlibsᚋgoᚑretrieverᚑcontractᚐSourceDocument(ctx, selections, v)
 		},
 		true,
 		true,
@@ -1102,7 +1102,7 @@ func (ec *executionContext) fieldContext_Query___schema(_ context.Context, field
 	return fc, nil
 }
 
-func (ec *executionContext) _Source_id(ctx context.Context, field graphql.CollectedField, obj *domain.SourceSummary) (ret graphql.Marshaler) {
+func (ec *executionContext) _Source_id(ctx context.Context, field graphql.CollectedField, obj *contract.SourceSummary) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -1125,7 +1125,7 @@ func (ec *executionContext) fieldContext_Source_id(_ context.Context, field grap
 	return graphql.NewScalarFieldContext("Source", field, false, false, "ID")
 }
 
-func (ec *executionContext) _Source_kind(ctx context.Context, field graphql.CollectedField, obj *domain.SourceSummary) (ret graphql.Marshaler) {
+func (ec *executionContext) _Source_kind(ctx context.Context, field graphql.CollectedField, obj *contract.SourceSummary) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -1148,7 +1148,7 @@ func (ec *executionContext) fieldContext_Source_kind(_ context.Context, field gr
 	return graphql.NewScalarFieldContext("Source", field, false, false, "String")
 }
 
-func (ec *executionContext) _Source_tags(ctx context.Context, field graphql.CollectedField, obj *domain.SourceSummary) (ret graphql.Marshaler) {
+func (ec *executionContext) _Source_tags(ctx context.Context, field graphql.CollectedField, obj *contract.SourceSummary) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -1171,7 +1171,7 @@ func (ec *executionContext) fieldContext_Source_tags(_ context.Context, field gr
 	return graphql.NewScalarFieldContext("Source", field, false, false, "String")
 }
 
-func (ec *executionContext) _TreeNode_id(ctx context.Context, field graphql.CollectedField, obj *domain.TreeNode) (ret graphql.Marshaler) {
+func (ec *executionContext) _TreeNode_id(ctx context.Context, field graphql.CollectedField, obj *contract.TreeNode) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -1194,7 +1194,7 @@ func (ec *executionContext) fieldContext_TreeNode_id(_ context.Context, field gr
 	return graphql.NewScalarFieldContext("TreeNode", field, false, false, "ID")
 }
 
-func (ec *executionContext) _TreeNode_title(ctx context.Context, field graphql.CollectedField, obj *domain.TreeNode) (ret graphql.Marshaler) {
+func (ec *executionContext) _TreeNode_title(ctx context.Context, field graphql.CollectedField, obj *contract.TreeNode) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -1217,7 +1217,7 @@ func (ec *executionContext) fieldContext_TreeNode_title(_ context.Context, field
 	return graphql.NewScalarFieldContext("TreeNode", field, false, false, "String")
 }
 
-func (ec *executionContext) _TreeNode_url(ctx context.Context, field graphql.CollectedField, obj *domain.TreeNode) (ret graphql.Marshaler) {
+func (ec *executionContext) _TreeNode_url(ctx context.Context, field graphql.CollectedField, obj *contract.TreeNode) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -1240,7 +1240,7 @@ func (ec *executionContext) fieldContext_TreeNode_url(_ context.Context, field g
 	return graphql.NewScalarFieldContext("TreeNode", field, false, false, "String")
 }
 
-func (ec *executionContext) _TreeNode_parentId(ctx context.Context, field graphql.CollectedField, obj *domain.TreeNode) (ret graphql.Marshaler) {
+func (ec *executionContext) _TreeNode_parentId(ctx context.Context, field graphql.CollectedField, obj *contract.TreeNode) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -1263,7 +1263,7 @@ func (ec *executionContext) fieldContext_TreeNode_parentId(_ context.Context, fi
 	return graphql.NewScalarFieldContext("TreeNode", field, false, false, "ID")
 }
 
-func (ec *executionContext) _TreeNode_depth(ctx context.Context, field graphql.CollectedField, obj *domain.TreeNode) (ret graphql.Marshaler) {
+func (ec *executionContext) _TreeNode_depth(ctx context.Context, field graphql.CollectedField, obj *contract.TreeNode) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -2369,7 +2369,7 @@ func (ec *executionContext) fieldContext___Type_isOneOf(_ context.Context, field
 
 var collectionImplementors = []string{"Collection"}
 
-func (ec *executionContext) _Collection(ctx context.Context, sel ast.SelectionSet, obj *domain.Collection) graphql.Marshaler {
+func (ec *executionContext) _Collection(ctx context.Context, sel ast.SelectionSet, obj *contract.Collection) graphql.Marshaler {
 	fields := graphql.CollectFields(ec.OperationContext, sel, collectionImplementors)
 
 	out := graphql.NewFieldSet(fields)
@@ -2407,7 +2407,7 @@ func (ec *executionContext) _Collection(ctx context.Context, sel ast.SelectionSe
 
 var documentImplementors = []string{"Document"}
 
-func (ec *executionContext) _Document(ctx context.Context, sel ast.SelectionSet, obj *domain.SourceDocument) graphql.Marshaler {
+func (ec *executionContext) _Document(ctx context.Context, sel ast.SelectionSet, obj *contract.SourceDocument) graphql.Marshaler {
 	fields := graphql.CollectFields(ec.OperationContext, sel, documentImplementors)
 
 	out := graphql.NewFieldSet(fields)
@@ -2534,7 +2534,7 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 
 var sourceImplementors = []string{"Source"}
 
-func (ec *executionContext) _Source(ctx context.Context, sel ast.SelectionSet, obj *domain.SourceSummary) graphql.Marshaler {
+func (ec *executionContext) _Source(ctx context.Context, sel ast.SelectionSet, obj *contract.SourceSummary) graphql.Marshaler {
 	fields := graphql.CollectFields(ec.OperationContext, sel, sourceImplementors)
 
 	out := graphql.NewFieldSet(fields)
@@ -2577,7 +2577,7 @@ func (ec *executionContext) _Source(ctx context.Context, sel ast.SelectionSet, o
 
 var treeNodeImplementors = []string{"TreeNode"}
 
-func (ec *executionContext) _TreeNode(ctx context.Context, sel ast.SelectionSet, obj *domain.TreeNode) graphql.Marshaler {
+func (ec *executionContext) _TreeNode(ctx context.Context, sel ast.SelectionSet, obj *contract.TreeNode) graphql.Marshaler {
 	fields := graphql.CollectFields(ec.OperationContext, sel, treeNodeImplementors)
 
 	out := graphql.NewFieldSet(fields)
@@ -3004,11 +3004,11 @@ func (ec *executionContext) marshalNBoolean2bool(ctx context.Context, sel ast.Se
 	return res
 }
 
-func (ec *executionContext) marshalNCollection2ᚕᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋappsᚋretrieverᚑcliᚋinternalᚋcoreᚋdomainᚐCollectionᚄ(ctx context.Context, sel ast.SelectionSet, v []*domain.Collection) graphql.Marshaler {
+func (ec *executionContext) marshalNCollection2ᚕᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋlibsᚋgoᚑretrieverᚑcontractᚐCollectionᚄ(ctx context.Context, sel ast.SelectionSet, v []*contract.Collection) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
 		fc.Result = &v[i]
-		return ec.marshalNCollection2ᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋappsᚋretrieverᚑcliᚋinternalᚋcoreᚋdomainᚐCollection(ctx, sel, v[i])
+		return ec.marshalNCollection2ᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋlibsᚋgoᚑretrieverᚑcontractᚐCollection(ctx, sel, v[i])
 	})
 
 	for _, e := range ret {
@@ -3020,7 +3020,7 @@ func (ec *executionContext) marshalNCollection2ᚕᚖgithubᚗcomᚋwahidyankf�
 	return ret
 }
 
-func (ec *executionContext) marshalNCollection2ᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋappsᚋretrieverᚑcliᚋinternalᚋcoreᚋdomainᚐCollection(ctx context.Context, sel ast.SelectionSet, v *domain.Collection) graphql.Marshaler {
+func (ec *executionContext) marshalNCollection2ᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋlibsᚋgoᚑretrieverᚑcontractᚐCollection(ctx context.Context, sel ast.SelectionSet, v *contract.Collection) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "Collection!")
 		return graphql.Null
@@ -3028,7 +3028,7 @@ func (ec *executionContext) marshalNCollection2ᚖgithubᚗcomᚋwahidyankfᚋsu
 	return ec._Collection(ctx, sel, v)
 }
 
-func (ec *executionContext) marshalNDocument2ᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋappsᚋretrieverᚑcliᚋinternalᚋcoreᚋdomainᚐSourceDocument(ctx context.Context, sel ast.SelectionSet, v *domain.SourceDocument) graphql.Marshaler {
+func (ec *executionContext) marshalNDocument2ᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋlibsᚋgoᚑretrieverᚑcontractᚐSourceDocument(ctx context.Context, sel ast.SelectionSet, v *contract.SourceDocument) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "Document!")
 		return graphql.Null
@@ -3064,11 +3064,11 @@ func (ec *executionContext) marshalNInt2int(ctx context.Context, sel ast.Selecti
 	return res
 }
 
-func (ec *executionContext) marshalNSource2ᚕᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋappsᚋretrieverᚑcliᚋinternalᚋcoreᚋdomainᚐSourceSummaryᚄ(ctx context.Context, sel ast.SelectionSet, v []*domain.SourceSummary) graphql.Marshaler {
+func (ec *executionContext) marshalNSource2ᚕᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋlibsᚋgoᚑretrieverᚑcontractᚐSourceSummaryᚄ(ctx context.Context, sel ast.SelectionSet, v []*contract.SourceSummary) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
 		fc.Result = &v[i]
-		return ec.marshalNSource2ᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋappsᚋretrieverᚑcliᚋinternalᚋcoreᚋdomainᚐSourceSummary(ctx, sel, v[i])
+		return ec.marshalNSource2ᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋlibsᚋgoᚑretrieverᚑcontractᚐSourceSummary(ctx, sel, v[i])
 	})
 
 	for _, e := range ret {
@@ -3080,7 +3080,7 @@ func (ec *executionContext) marshalNSource2ᚕᚖgithubᚗcomᚋwahidyankfᚋsup
 	return ret
 }
 
-func (ec *executionContext) marshalNSource2ᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋappsᚋretrieverᚑcliᚋinternalᚋcoreᚋdomainᚐSourceSummary(ctx context.Context, sel ast.SelectionSet, v *domain.SourceSummary) graphql.Marshaler {
+func (ec *executionContext) marshalNSource2ᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋlibsᚋgoᚑretrieverᚑcontractᚐSourceSummary(ctx context.Context, sel ast.SelectionSet, v *contract.SourceSummary) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "Source!")
 		return graphql.Null
@@ -3131,11 +3131,11 @@ func (ec *executionContext) marshalNString2ᚕstringᚄ(ctx context.Context, sel
 	return ret
 }
 
-func (ec *executionContext) marshalNTreeNode2ᚕᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋappsᚋretrieverᚑcliᚋinternalᚋcoreᚋdomainᚐTreeNodeᚄ(ctx context.Context, sel ast.SelectionSet, v []*domain.TreeNode) graphql.Marshaler {
+func (ec *executionContext) marshalNTreeNode2ᚕᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋlibsᚋgoᚑretrieverᚑcontractᚐTreeNodeᚄ(ctx context.Context, sel ast.SelectionSet, v []*contract.TreeNode) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
 		fc.Result = &v[i]
-		return ec.marshalNTreeNode2ᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋappsᚋretrieverᚑcliᚋinternalᚋcoreᚋdomainᚐTreeNode(ctx, sel, v[i])
+		return ec.marshalNTreeNode2ᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋlibsᚋgoᚑretrieverᚑcontractᚐTreeNode(ctx, sel, v[i])
 	})
 
 	for _, e := range ret {
@@ -3147,7 +3147,7 @@ func (ec *executionContext) marshalNTreeNode2ᚕᚖgithubᚗcomᚋwahidyankfᚋs
 	return ret
 }
 
-func (ec *executionContext) marshalNTreeNode2ᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋappsᚋretrieverᚑcliᚋinternalᚋcoreᚋdomainᚐTreeNode(ctx context.Context, sel ast.SelectionSet, v *domain.TreeNode) graphql.Marshaler {
+func (ec *executionContext) marshalNTreeNode2ᚖgithubᚗcomᚋwahidyankfᚋsuperᚑagentᚋlibsᚋgoᚑretrieverᚑcontractᚐTreeNode(ctx context.Context, sel ast.SelectionSet, v *contract.TreeNode) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "TreeNode!")
 		return graphql.Null

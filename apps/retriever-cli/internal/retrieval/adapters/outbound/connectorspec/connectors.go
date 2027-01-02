@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/specfolder"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
@@ -74,7 +74,7 @@ type Spec struct {
 	// Model is the validated spec.
 	Model *spec.Spec
 	// Kind is the source kind the spec declares, which the engine serves.
-	Kind domain.SourceKind
+	Kind contract.SourceKind
 }
 
 // Set is what a folder of specs registers at start-up. Kinds holds the three built-in kinds and every spec kind.
@@ -83,15 +83,15 @@ type Spec struct {
 // kind to the digest of its file, which a catalog spec_sha256 pin is checked against.
 type Set struct {
 	Specs      []Spec
-	Kinds      domain.KindSet
+	Kinds      contract.KindSet
 	Operations operations.Catalog
 	CLIRows    []operations.Row
 	Digests    map[string]string
 }
 
 // builtinKinds lists the three built-in kinds with the fields a kind definition takes.
-func builtinKinds() []domain.SourceKind {
-	return []domain.SourceKind{domain.KindOutline, domain.KindKiwi, domain.KindJira}
+func builtinKinds() []contract.SourceKind {
+	return []contract.SourceKind{contract.KindOutline, contract.KindKiwi, contract.KindJira}
 }
 
 // isReserved reports whether a kind name is the first word of a built-in command. The spec module already refuses a
@@ -106,11 +106,11 @@ func Load(files []specfolder.File) (Set, error) {
 	set := Set{
 		Digests:    map[string]string{},
 		Specs:      nil,
-		Kinds:      domain.KindSet{},
+		Kinds:      contract.KindSet{},
 		Operations: operations.Catalog{},
 		CLIRows:    nil,
 	}
-	var defs []domain.KindDefinition
+	var defs []contract.KindDefinition
 	var rows []operations.Row
 	cliPaths := map[string]bool{}
 	toolNames := map[string]bool{}
@@ -137,10 +137,10 @@ func Load(files []specfolder.File) (Set, error) {
 			File:   file.Name,
 			Digest: file.Digest,
 			Model:  model,
-			Kind:   domain.SourceKind{},
+			Kind:   contract.SourceKind{},
 		})
 		set.Digests[model.Kind] = file.Digest
-		defs = append(defs, domain.KindDefinition{
+		defs = append(defs, contract.KindDefinition{
 			Name:         model.Kind,
 			UsesIdentity: model.Auth.Type == "basic",
 			Display:      "",
@@ -156,7 +156,7 @@ func Load(files []specfolder.File) (Set, error) {
 
 // mustKind returns the kind of a validated spec name from the set the run registers. The spec module checks the grammar of
 // the name, and Load registers every spec kind, so a failure here is a broken invariant, and it fails loudly.
-func mustKind(kinds domain.KindSet, name string) domain.SourceKind {
+func mustKind(kinds contract.KindSet, name string) contract.SourceKind {
 	kind, err := kinds.Kind(name)
 	if err != nil {
 		panic(err)
@@ -167,12 +167,12 @@ func mustKind(kinds domain.KindSet, name string) domain.SourceKind {
 // kindSet returns the set of the built-in kinds and the spec kinds. The spec module refuses a kind name outside the
 // contract grammar and a built-in name, and Load refuses a repeated name, so the set cannot fail on input. A failure here
 // is a broken invariant, so it fails loudly.
-func kindSet(defs []domain.KindDefinition) domain.KindSet {
-	all := make([]domain.KindDefinition, 0, len(builtinKinds())+len(defs))
+func kindSet(defs []contract.KindDefinition) contract.KindSet {
+	all := make([]contract.KindDefinition, 0, len(builtinKinds())+len(defs))
 	for _, b := range builtinKinds() {
-		all = append(all, domain.KindDefinition{Name: b.String(), Display: b.Display(), UsesIdentity: b.UsesIdentity()})
+		all = append(all, contract.KindDefinition{Name: b.String(), Display: b.Display(), UsesIdentity: b.UsesIdentity()})
 	}
-	kinds, err := domain.NewKindSet(append(all, defs...)...)
+	kinds, err := contract.NewKindSet(append(all, defs...)...)
 	if err != nil {
 		panic(fmt.Errorf("connectors: the kind set broke its invariant: %w", err))
 	}
@@ -183,7 +183,7 @@ func kindSet(defs []domain.KindDefinition) domain.KindSet {
 // catalog come first, so the built-in order stays the order the help text shows. Operation IDs are unique within a spec,
 // and every spec kind is unique, so the catalog cannot refuse the rows on input. A refusal here is a broken invariant, so
 // it fails loudly.
-func buildCatalog(kinds domain.KindSet, specRows []operations.Row) operations.Catalog {
+func buildCatalog(kinds contract.KindSet, specRows []operations.Row) operations.Catalog {
 	catalog, err := operations.NewCatalog(kinds, append(operations.Rows(), specRows...))
 	if err != nil {
 		panic(fmt.Errorf("connectors: the operation catalog broke its invariant: %w", err))
@@ -198,10 +198,10 @@ func buildCatalog(kinds domain.KindSet, specRows []operations.Row) operations.Ca
 func (s Set) WithPinned(pinned map[string]bool) Set {
 	// A spec row is found by the operation IDs of the loaded specs, never by its prefix: a built-in row such as
 	// collections.list shares its first word with a spec kind of the same name.
-	specIDs := make(map[domain.OperationID]bool)
+	specIDs := make(map[contract.OperationID]bool)
 	for _, sp := range s.Specs {
 		for _, op := range sp.Model.Operations {
-			specIDs[domain.OperationID(op.ID)] = true
+			specIDs[contract.OperationID(op.ID)] = true
 		}
 	}
 	pinRow := func(row operations.Row) operations.Row {
@@ -267,7 +267,7 @@ func rowsOf(file string, m *spec.Spec, cliPaths, toolNames map[string]bool) ([]o
 // when the spec turns the tool off.
 func rowOf(kind string, oper spec.Operation) operations.Row {
 	row := operations.Row{
-		ID:          domain.OperationID(oper.ID),
+		ID:          contract.OperationID(oper.ID),
 		CLI:         kind + " " + commandPath(kind, oper),
 		Tool:        toolName(oper),
 		Summary:     oper.Summary,
@@ -308,16 +308,16 @@ func toolName(op spec.Operation) string {
 
 // effectOf returns the effect of an operation from its access label and its method, so the MCP hints follow the label.
 // A read has no effect. A delete and an admin operation are destructive. A POST adds, and a PUT or a PATCH updates.
-func effectOf(oper spec.Operation) domain.Effect {
+func effectOf(oper spec.Operation) contract.Effect {
 	switch {
 	case oper.Access == "read":
-		return domain.EffectRead
+		return contract.EffectRead
 	case oper.Access == "admin", oper.Method == "DELETE": //nolint:usestdlibvars // net/http stays out of this package.
-		return domain.EffectDestructive
+		return contract.EffectDestructive
 	case oper.Method == "POST": //nolint:usestdlibvars // net/http stays out of this package; see the architecture test.
-		return domain.EffectAdditive
+		return contract.EffectAdditive
 	}
-	return domain.EffectUpdate
+	return contract.EffectUpdate
 }
 
 // paramOf returns the catalog parameter of one spec parameter. A missing bound is the widest one, as the engine has it.

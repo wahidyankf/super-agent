@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
@@ -109,9 +109,9 @@ func (w *world) readsTheCredentialOncePerCall() error {
 }
 
 func (w *world) aFaultPreventsTheCall(fault string) error {
-	creds := &fixedCredentials{identErr: domain.InvalidIdentityError{Variable: "EXAMPLE_WIKI_EMAIL"}}
+	creds := &fixedCredentials{identErr: contract.InvalidIdentityError{Variable: "EXAMPLE_WIKI_EMAIL"}}
 	if fault == missingCredential {
-		creds = &fixedCredentials{apiErr: domain.MissingKeyError{Variable: "EXAMPLE_WIKI_API_KEY"}}
+		creds = &fixedCredentials{apiErr: contract.MissingKeyError{Variable: "EXAMPLE_WIKI_API_KEY"}}
 	}
 	script, marker, err := w.markerScript()
 	if err != nil {
@@ -127,8 +127,8 @@ func (w *world) aFaultPreventsTheCall(fault string) error {
 
 func (w *world) failsWithItsOwnError(fault string) error {
 	return w.each(func(att *attempt) error {
-		_, missing := errors.AsType[domain.MissingKeyError](att.err)
-		_, bad := errors.AsType[domain.InvalidIdentityError](att.err)
+		_, missing := errors.AsType[contract.MissingKeyError](att.err)
+		_, bad := errors.AsType[contract.InvalidIdentityError](att.err)
 		if (fault == missingCredential && !missing) || (fault == badIdentity && !bad) {
 			return fmt.Errorf("error = %s, want its own error for the %s", describe(att.err), fault)
 		}

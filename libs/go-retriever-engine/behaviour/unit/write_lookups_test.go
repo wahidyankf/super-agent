@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"slices"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
@@ -248,7 +248,7 @@ func (w *world) aLookupWithoutASingleMatch(matches string) error {
 }
 
 func (w *world) failsAsUnresolved() error {
-	return w.failsWith(domain.ErrUnresolvedName)
+	return w.failsWith(contract.ErrUnresolvedName)
 }
 
 // onlyReadsAreSent checks that the lookup read ran and that no request changed the wiki.
@@ -273,7 +273,7 @@ func (w *world) aFailingLookupRead() error {
 }
 
 func (w *world) failsAsTheReadDid() error {
-	return w.failsWith(domain.ErrSourceRateLimited)
+	return w.failsWith(contract.ErrSourceRateLimited)
 }
 
 func (w *world) aPagedLookup() error {
@@ -282,7 +282,7 @@ func (w *world) aPagedLookup() error {
 	if err != nil {
 		return err
 	}
-	c.wantErr = domain.ErrUnsupportedOperation
+	c.wantErr = contract.ErrUnsupportedOperation
 	return nil
 }
 

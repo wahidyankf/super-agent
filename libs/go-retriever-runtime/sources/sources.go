@@ -7,14 +7,14 @@ package sources
 import (
 	"context"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
 // Service holds the two collaborators that every source use case needs. It never holds a gateway.
 type Service struct {
-	Catalog  domain.Catalog
+	Catalog  contract.Catalog
 	Gateways ports.GatewayResolver
 	// Operations is the operation catalog the calls read, with the rows of every kind the run registers. Nil means the
 	// built-in catalog.
@@ -31,7 +31,7 @@ type Service struct {
 }
 
 // ListCollections returns the collections of the selected source of the kind. A nil source applies the default rule.
-func ListCollections(ctx context.Context, svc Service, kind domain.SourceKind, source *string) ([]domain.Collection, error) {
+func ListCollections(ctx context.Context, svc Service, kind contract.SourceKind, source *string) ([]contract.Collection, error) {
 	src, err := selectSource(svc, kind, source)
 	if err != nil {
 		return nil, err
@@ -44,12 +44,12 @@ func ListCollections(ctx context.Context, svc Service, kind domain.SourceKind, s
 }
 
 // ListCollectionTree returns the flat document tree of one collection of the selected source of the kind.
-func ListCollectionTree(ctx context.Context, svc Service, kind domain.SourceKind, source *string, collectionID string) ([]domain.TreeNode, error) {
+func ListCollectionTree(ctx context.Context, svc Service, kind contract.SourceKind, source *string, collectionID string) ([]contract.TreeNode, error) {
 	src, err := selectSource(svc, kind, source)
 	if err != nil {
 		return nil, err
 	}
-	collection, err := domain.NewCollectionID(collectionID)
+	collection, err := contract.NewCollectionID(collectionID)
 	if err != nil {
 		return nil, err
 	}
@@ -61,18 +61,18 @@ func ListCollectionTree(ctx context.Context, svc Service, kind domain.SourceKind
 }
 
 // GetDocument returns one document of the selected source of the kind, with its Markdown body.
-func GetDocument(ctx context.Context, svc Service, kind domain.SourceKind, source *string, documentID string) (domain.SourceDocument, error) {
+func GetDocument(ctx context.Context, svc Service, kind contract.SourceKind, source *string, documentID string) (contract.SourceDocument, error) {
 	src, err := selectSource(svc, kind, source)
 	if err != nil {
-		return domain.SourceDocument{}, err
+		return contract.SourceDocument{}, err
 	}
-	docID, err := domain.NewDocumentID(documentID)
+	docID, err := contract.NewDocumentID(documentID)
 	if err != nil {
-		return domain.SourceDocument{}, err
+		return contract.SourceDocument{}, err
 	}
 	gw, err := svc.Gateways.For(src)
 	if err != nil {
-		return domain.SourceDocument{}, err
+		return contract.SourceDocument{}, err
 	}
 	return gw.Document(ctx, docID)
 }
@@ -81,12 +81,12 @@ func GetDocument(ctx context.Context, svc Service, kind domain.SourceKind, sourc
 // known kind, or one that its kind does not support is ErrUnsupportedOperation, and it is refused before any source is
 // selected. The kind of a row comes from its command path, so Read and Write need no
 // kind argument.
-func rowOf(svc Service, op domain.OperationID) (operations.Row, domain.SourceKind, error) {
+func rowOf(svc Service, op contract.OperationID) (operations.Row, contract.SourceKind, error) {
 	cat := svc.OperationCatalog()
 	row, found := cat.Lookup(op)
 	kind, known := cat.KindOf(row)
 	if !found || !known || !cat.Supports(kind, row) {
-		return operations.Row{}, domain.SourceKind{}, domain.ErrUnsupportedOperation
+		return operations.Row{}, contract.SourceKind{}, contract.ErrUnsupportedOperation
 	}
 	return row, kind, nil
 }
@@ -102,12 +102,12 @@ func (svc Service) OperationCatalog() operations.Catalog {
 
 // selectSource validates the optional source ID and applies the default rule for the kind: with an ID, the source must
 // exist and have the kind; without one, exactly one source of the kind must exist. A nil source means the default rule.
-func selectSource(svc Service, kind domain.SourceKind, source *string) (domain.Source, error) {
-	var sourceID *domain.SourceID
+func selectSource(svc Service, kind contract.SourceKind, source *string) (contract.Source, error) {
+	var sourceID *contract.SourceID
 	if source != nil {
-		parsed, err := domain.NewSourceID(*source)
+		parsed, err := contract.NewSourceID(*source)
 		if err != nil {
-			return domain.Source{}, err
+			return contract.Source{}, err
 		}
 		sourceID = &parsed
 	}
@@ -116,6 +116,6 @@ func selectSource(svc Service, kind domain.SourceKind, source *string) (domain.S
 
 // Resolve returns the source of the kind that the optional source ID selects, by the default rule. It makes no gateway
 // call, so an adapter can name the resolved source in its output before it reads the source.
-func Resolve(svc Service, kind domain.SourceKind, source *string) (domain.Source, error) {
+func Resolve(svc Service, kind contract.SourceKind, source *string) (contract.Source, error) {
 	return selectSource(svc, kind, source)
 }

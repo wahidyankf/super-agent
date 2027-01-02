@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -156,7 +156,7 @@ func (w *world) servePlain(ctx context.Context) (string, error) {
 }
 
 func (w *world) theWriteIsAKnownFailure() error {
-	if w.err == nil || errors.Is(w.err, domain.ErrWriteOutcomeUnknown) {
+	if w.err == nil || errors.Is(w.err, contract.ErrWriteOutcomeUnknown) {
 		return fmt.Errorf("the error is %w, want a known failure", w.err)
 	}
 	if w.wantErr != nil {
@@ -180,7 +180,7 @@ func (w *world) aWriteThatIsRedirected() error {
 }
 
 func (w *world) theRedirectedWriteSentOneRequest() error {
-	if err := w.failedWith(domain.ErrRedirected); err != nil {
+	if err := w.failedWith(contract.ErrRedirected); err != nil {
 		return err
 	}
 	return w.received(1)

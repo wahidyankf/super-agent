@@ -7,16 +7,16 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // giveSources keeps a catalog of sources as the catalog to build. err is the failure to build one of the sources.
-func (w *world) giveSources(sources []domain.Source, err error) error {
+func (w *world) giveSources(sources []contract.Source, err error) error {
 	if err != nil {
 		return err
 	}
 	w.give("catalog to build", buildCatalog(func() (any, bool, error) {
-		catalog, err := domain.NewCatalog(sources)
+		catalog, err := contract.NewCatalog(sources)
 		return catalog, len(catalog.All()) == 0, err
 	}))
 	return nil
@@ -28,7 +28,7 @@ func (w *world) giveCatalog(specs ...sourceSpec) error {
 	if err != nil {
 		return err
 	}
-	catalog, err := domain.NewCatalog(sources)
+	catalog, err := contract.NewCatalog(sources)
 	if err != nil {
 		return fmt.Errorf("catalog: %w", err)
 	}
@@ -49,7 +49,7 @@ func numberedOutlineSpecs(count int) []sourceSpec {
 
 // registerCatalogGivens binds the lists of sources that a catalog is built from.
 func (w *world) registerCatalogGivens(steps *binder) {
-	steps.Given(`^an empty list of sources$`, func() error { return w.giveSources([]domain.Source{}, nil) })
+	steps.Given(`^an empty list of sources$`, func() error { return w.giveSources([]contract.Source{}, nil) })
 	steps.Given(`^(\d+) valid outline sources with distinct IDs and distinct credentials$`, func(count int) error {
 		return w.giveSources(sourcesOf(numberedOutlineSpecs(count)...))
 	})
@@ -59,7 +59,7 @@ func (w *world) registerCatalogGivens(steps *binder) {
 	})
 	steps.Given(`^one valid jira source with no identity name$`, func() error {
 		return w.giveSources(sourcesOf(sourceSpec{
-			kind: domain.KindJira, id: "jira", host: "a.example.test", credential: "JIRA_API_KEY", tags: nil,
+			kind: contract.KindJira, id: "jira", host: "a.example.test", credential: "JIRA_API_KEY", tags: nil,
 		}))
 	})
 	steps.Given(`^one valid outline source that names the identity "([^"]*)"$`, func(identity string) error {
@@ -68,20 +68,20 @@ func (w *world) registerCatalogGivens(steps *binder) {
 			return err
 		}
 		source, err = withIdentity(source, identity)
-		return w.giveSources([]domain.Source{source}, err)
+		return w.giveSources([]contract.Source{source}, err)
 	})
 	steps.Given(`^two valid outline sources on the host "([^"]*)" that share the credential "([^"]*)"$`,
 		func(host, credential string) error {
 			return w.giveSources(sourcesOf(
-				sourceSpec{kind: domain.KindOutline, id: "a", host: host, credential: credential, tags: nil},
-				sourceSpec{kind: domain.KindOutline, id: "b", host: host, credential: credential, tags: nil},
+				sourceSpec{kind: contract.KindOutline, id: "a", host: host, credential: credential, tags: nil},
+				sourceSpec{kind: contract.KindOutline, id: "b", host: host, credential: credential, tags: nil},
 			))
 		})
 	steps.Given(`^a valid outline source on "([^"]*)" and a second on "([^"]*)", both with the credential "([^"]*)"$`,
 		func(first, second, credential string) error {
 			return w.giveSources(sourcesOf(
-				sourceSpec{kind: domain.KindOutline, id: "a", host: first, credential: credential, tags: nil},
-				sourceSpec{kind: domain.KindOutline, id: "b", host: second, credential: credential, tags: nil},
+				sourceSpec{kind: contract.KindOutline, id: "a", host: first, credential: credential, tags: nil},
+				sourceSpec{kind: contract.KindOutline, id: "b", host: second, credential: credential, tags: nil},
 			))
 		})
 	steps.Given(`^two valid jira sources with the identity "([^"]*)", on the hosts "([^"]*)" and "([^"]*)"$`,
@@ -89,22 +89,22 @@ func (w *world) registerCatalogGivens(steps *binder) {
 }
 
 func (w *world) giveSourceWithNoID() error {
-	endpoint, err := domain.NewEndpoint("https://" + outlineHost)
+	endpoint, err := contract.NewEndpoint("https://" + outlineHost)
 	if err != nil {
 		return fmt.Errorf("endpoint: %w", err)
 	}
-	credential, err := domain.NewCredentialRef(outlineKey)
+	credential, err := contract.NewCredentialRef(outlineKey)
 	if err != nil {
 		return fmt.Errorf("credential: %w", err)
 	}
-	source := domain.NewSource(domain.SourceID{}, domain.KindOutline, domain.TagSet{}, endpoint, credential)
-	return w.giveSources([]domain.Source{source}, nil)
+	source := contract.NewSource(contract.SourceID{}, contract.KindOutline, contract.TagSet{}, endpoint, credential)
+	return w.giveSources([]contract.Source{source}, nil)
 }
 
 func (w *world) giveTwoJiraSources(identity, first, second string) error {
 	sources, err := sourcesOf(
-		sourceSpec{kind: domain.KindJira, id: "jira-a", host: first, credential: "JIRA_A_API_KEY", tags: nil},
-		sourceSpec{kind: domain.KindJira, id: "jira-b", host: second, credential: "JIRA_B_API_KEY", tags: nil},
+		sourceSpec{kind: contract.KindJira, id: "jira-a", host: first, credential: "JIRA_A_API_KEY", tags: nil},
+		sourceSpec{kind: contract.KindJira, id: "jira-b", host: second, credential: "JIRA_B_API_KEY", tags: nil},
 	)
 	if err != nil {
 		return err
@@ -139,7 +139,7 @@ func (w *world) registerCatalogSteps(steps *binder) {
 		return nil
 	})
 	steps.Then(`^the catalog is built and holds (\d+) sources$`, func(count int) error {
-		catalog, err := returned[domain.Catalog](w, "catalog")
+		catalog, err := returned[contract.Catalog](w, "catalog")
 		if err != nil {
 			return err
 		}
@@ -151,7 +151,7 @@ func (w *world) registerCatalogSteps(steps *binder) {
 // registerSearchSteps binds the listing of a catalog, and finding its sources by ID and by filter.
 func (w *world) registerSearchSteps(steps *binder) {
 	steps.When(`^the caller lists the sources of the catalog$`, func() error {
-		catalog, err := given[domain.Catalog](w, "catalog")
+		catalog, err := given[contract.Catalog](w, "catalog")
 		if err != nil {
 			return err
 		}
@@ -190,11 +190,11 @@ func (w *world) registerSearchSteps(steps *binder) {
 }
 
 func (w *world) findByID(raw string) error {
-	catalog, err := given[domain.Catalog](w, "catalog")
+	catalog, err := given[contract.Catalog](w, "catalog")
 	if err != nil {
 		return err
 	}
-	id, err := domain.NewSourceID(raw)
+	id, err := contract.NewSourceID(raw)
 	if err != nil {
 		return fmt.Errorf("source ID %q: %w", raw, err)
 	}
@@ -227,7 +227,7 @@ func filterArguments(text string) (*string, []string, error) {
 }
 
 func (w *world) findByFilter(text string) error {
-	catalog, err := given[domain.Catalog](w, "catalog")
+	catalog, err := given[contract.Catalog](w, "catalog")
 	if err != nil {
 		return err
 	}
@@ -235,7 +235,7 @@ func (w *world) findByFilter(text string) error {
 	if err != nil {
 		return err
 	}
-	filter, err := domain.NewSourceFilter(kind, tags...)
+	filter, err := contract.NewSourceFilter(kind, tags...)
 	if err != nil {
 		return fmt.Errorf("filter %q: %w", text, err)
 	}
@@ -253,7 +253,7 @@ func (w *world) registerSelectionSteps(steps *binder) {
 		func(id string) error { return w.giveCatalog(outlineSpec(id)) })
 	steps.When(`^the caller selects a source of the kind "([^"]*)" with the ID "([^"]*)"$`,
 		func(kind, raw string) error {
-			id, err := domain.NewSourceID(raw)
+			id, err := contract.NewSourceID(raw)
 			if err != nil {
 				return fmt.Errorf("source ID %q: %w", raw, err)
 			}
@@ -262,7 +262,7 @@ func (w *world) registerSelectionSteps(steps *binder) {
 	steps.When(`^the caller selects a source of the kind "([^"]*)" with no ID$`,
 		func(kind string) error { return w.selectSource(kind, nil) })
 	steps.Then(`^the source "([^"]*)" is selected$`, func(want string) error {
-		source, err := returned[domain.Source](w, "source")
+		source, err := returned[contract.Source](w, "source")
 		if err != nil {
 			return err
 		}
@@ -272,7 +272,7 @@ func (w *world) registerSelectionSteps(steps *binder) {
 		if err := w.refused("source"); err != nil {
 			return err
 		}
-		if !errors.Is(w.err, domain.ErrUnknownSource) {
+		if !errors.Is(w.err, contract.ErrUnknownSource) {
 			return fmt.Errorf("error = %w, want the unknown source error", w.err)
 		}
 		return hasText(w.err, fmt.Sprintf("unknown source %q", sourceID))
@@ -304,16 +304,16 @@ func (w *world) registerFilterSteps(steps *binder) {
 }
 
 func (w *world) buildFilter(kind *string, tags ...string) {
-	filter, err := domain.NewSourceFilter(kind, tags...)
+	filter, err := contract.NewSourceFilter(kind, tags...)
 	w.returns("filter", filter, err, filter.Kind == nil && len(filter.Tags.Values()) == 0)
 }
 
-func (w *world) selectSource(name string, sourceID *domain.SourceID) error {
-	catalog, err := given[domain.Catalog](w, "catalog")
+func (w *world) selectSource(name string, sourceID *contract.SourceID) error {
+	catalog, err := given[contract.Catalog](w, "catalog")
 	if err != nil {
 		return err
 	}
-	kind, err := domain.BuiltinKinds().Kind(name)
+	kind, err := contract.BuiltinKinds().Kind(name)
 	if err != nil {
 		return fmt.Errorf("kind %q: %w", name, err)
 	}
@@ -330,7 +330,7 @@ func (w *world) registerSourceReportSteps(steps *binder) {
 		func(id string) error { return w.giveSource(outlineSpec(id)) })
 	steps.Given(`^one valid outline source "([^"]*)" with the plugin path "([^"]*)" and its pin$`, w.givePluggedSource)
 	steps.When(`^the caller reads the summary of the source$`, func() error {
-		source, err := given[domain.Source](w, "source")
+		source, err := given[contract.Source](w, "source")
 		if err != nil {
 			return err
 		}
@@ -338,7 +338,7 @@ func (w *world) registerSourceReportSteps(steps *binder) {
 		return nil
 	})
 	steps.When(`^the caller reads whether the source has a plugin$`, func() error {
-		source, err := given[domain.Source](w, "source")
+		source, err := given[contract.Source](w, "source")
 		if err != nil {
 			return err
 		}
@@ -361,7 +361,7 @@ func (w *world) giveSource(spec sourceSpec) error {
 }
 
 func (w *world) givePluggedSource(id, path string) error {
-	ref, err := domain.NewPluginRef(path, validPluginPin)
+	ref, err := contract.NewPluginRef(path, validPluginPin)
 	if err != nil {
 		return fmt.Errorf("plugin reference: %w", err)
 	}
@@ -374,11 +374,11 @@ func (w *world) givePluggedSource(id, path string) error {
 }
 
 func (w *world) summaryIs(id, kind, first, second string) error {
-	summary, err := returned[domain.SourceSummary](w, "summary")
+	summary, err := returned[contract.SourceSummary](w, "summary")
 	if err != nil {
 		return err
 	}
-	want := domain.SourceSummary{ID: id, Kind: kind, Tags: []string{first, second}}
+	want := contract.SourceSummary{ID: id, Kind: kind, Tags: []string{first, second}}
 	if !reflect.DeepEqual(summary, want) {
 		return fmt.Errorf("summary = %+v, want %+v", summary, want)
 	}
@@ -394,7 +394,7 @@ func (w *world) pluginStateIs(want bool) (string, error) {
 	if err = is("HasPlugin", has, want); err != nil {
 		return "", err
 	}
-	source, err := given[domain.Source](w, "source")
+	source, err := given[contract.Source](w, "source")
 	if err != nil {
 		return "", err
 	}

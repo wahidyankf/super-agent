@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay"
 )
@@ -158,7 +158,7 @@ func TestBodyOffsetPagingStopsAtMaxPages(t *testing.T) {
 		replies = append(replies, page(fullOffsetPage(i)))
 	}
 	stub.Script("POST", "/v1/docs/page", replies...)
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.page", domain.NewArgs(map[string]any{"limit": 2}))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.page", contract.NewArgs(map[string]any{"limit": 2}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -202,7 +202,7 @@ func TestBodyPagingStopsWithoutProgress(t *testing.T) {
 	stub.Script("POST", "/v1/docs/changes",
 		page(`{"items":[{"id":"doc-1"}],"next_cursor":"c2"}`),
 		page(`{"items":[{"id":"doc-2"}],"next_cursor":"c2"}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.changes", domain.NewArgs(map[string]any{"limit": 20}))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.changes", contract.NewArgs(map[string]any{"limit": 20}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -223,7 +223,7 @@ func TestBodyCursorPaging(t *testing.T) {
 	stub.Script("POST", "/v1/docs/changes",
 		page(`{"items":[{"id":"doc-1"}],"next_cursor":"c2"}`),
 		page(`{"items":[{"id":"doc-2"}],"next_cursor":null}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.changes", domain.NewArgs(map[string]any{"limit": 20}))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.changes", contract.NewArgs(map[string]any{"limit": 20}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -253,8 +253,8 @@ func TestBodyOffsetAboveTheIntegerCapIsRefused(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, bodyOffsetYAML))
 	_, err := eng.Read(context.Background(), "example-wiki.docs.page",
-		domain.NewArgs(map[string]any{"limit": 2, "offset": 1 << 31}))
-	if !errors.Is(err, domain.ErrInvalidOffset) {
+		contract.NewArgs(map[string]any{"limit": 2, "offset": 1 << 31}))
+	if !errors.Is(err, contract.ErrInvalidOffset) {
 		t.Fatalf("Read = %v; want the invalid offset error", err)
 	}
 	if got := len(stub.Requests()); got != 0 {

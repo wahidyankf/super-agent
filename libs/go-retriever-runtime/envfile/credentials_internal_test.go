@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // outlineKey returns the revealed key for source, failing the test on any error.
@@ -24,7 +24,7 @@ func outlineKey(t *testing.T, c *Credentials) string {
 
 // missingKey reports whether err is the MissingKeyError that names the Outline variable.
 func missingKey(err error) bool {
-	var missing domain.MissingKeyError
+	var missing contract.MissingKeyError
 	return errors.As(err, &missing) && missing.Variable == outlineVariable
 }
 
@@ -99,7 +99,7 @@ func TestAPIKeyRefusesTheZeroReference(t *testing.T) {
 	t.Parallel()
 
 	root := newRoot(t, "")
-	if _, err := newCredentials(t, root, nil).APIKey(domain.CredentialRef{}); !errors.Is(err, domain.ErrInvalidCredentialRef) {
+	if _, err := newCredentials(t, root, nil).APIKey(contract.CredentialRef{}); !errors.Is(err, contract.ErrInvalidCredentialRef) {
 		t.Fatalf("APIKey(zero) error = %v, want ErrInvalidCredentialRef", err)
 	}
 }
@@ -107,12 +107,12 @@ func TestAPIKeyRefusesTheZeroReference(t *testing.T) {
 func TestAPIKeyReadsOnlyTheNamedVariable(t *testing.T) {
 	t.Parallel()
 
-	ref, err := domain.NewCredentialRef("NAMED_API_KEY")
+	ref, err := contract.NewCredentialRef("NAMED_API_KEY")
 	if err != nil {
 		t.Fatalf("NewCredentialRef: %v", err)
 	}
 	_, err = newCredentials(t, newRoot(t, ""), map[string]string{"OTHER_API_KEY": "other-value"}).APIKey(ref)
-	var missing domain.MissingKeyError
+	var missing contract.MissingKeyError
 	if !errors.As(err, &missing) || missing.Variable != "NAMED_API_KEY" {
 		t.Fatalf("APIKey error = %v, want the named variable reported missing", err)
 	}

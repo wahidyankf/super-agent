@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
 
@@ -70,7 +70,7 @@ func (w *world) aCallWithAForbiddenKey(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	subject.want = domain.ErrBadRequest
+	subject.want = contract.ErrBadRequest
 	return nil
 }
 
@@ -85,9 +85,9 @@ func (w *world) runsEveryPath(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	write := func(operation domain.OperationID, args map[string]any) func() error {
+	write := func(operation contract.OperationID, args map[string]any) func() error {
 		return func() error {
-			_, err := subject.gw.Write(ctx, operation, domain.NewArgs(args))
+			_, err := subject.gw.Write(ctx, operation, contract.NewArgs(args))
 			return err
 		}
 	}
@@ -96,11 +96,11 @@ func (w *world) runsEveryPath(ctx context.Context) error {
 		func() error { _, err := treeOf(ctx, subject.gw, "product-1"); return err },
 		func() error { _, err := docOf(ctx, subject.gw, "plan-2"); return err },
 		func() error { _, err := docOf(ctx, subject.gw, "case-12"); return err },
-		write(domain.OpKiwiTestCasesCreate, map[string]any{
+		write(contract.OpKiwiTestCasesCreate, map[string]any{
 			"summary": "New case", "product": "product-1", "category": "Functional", "priority": "P1", "status": "CONFIRMED", "text": "Body",
 		}),
-		write(domain.OpKiwiTestCasesUpdate, map[string]any{"documentId": "case-12", "summary": "Renamed"}),
-		write(domain.OpKiwiPlansAddCase, map[string]any{"planId": "plan-1", "caseId": "case-13"}),
+		write(contract.OpKiwiTestCasesUpdate, map[string]any{"documentId": "case-12", "summary": "Renamed"}),
+		write(contract.OpKiwiPlansAddCase, map[string]any{"planId": "plan-1", "caseId": "case-13"}),
 	}
 	for _, path := range paths {
 		subject.err = errors.Join(subject.err, path())
@@ -150,13 +150,13 @@ func (w *world) answersWithAStatus(ctx context.Context, kind string, status int)
 
 func (w *world) failsWithTheNamedError(name string) error {
 	return w.fails(map[string]error{
-		"key-rejected":        domain.ErrKeyRejected,
-		"access-denied":       domain.ErrAccessDenied,
-		"unexpected-response": domain.ErrUnexpectedResponse,
-		"upstream-failure":    domain.ErrUpstreamFailure,
-		"unknown-outcome":     domain.ErrWriteOutcomeUnknown,
-		"rate-limit":          domain.ErrSourceRateLimited,
-		"too-long wait":       domain.ErrRetryAfterTooLong,
+		"key-rejected":        contract.ErrKeyRejected,
+		"access-denied":       contract.ErrAccessDenied,
+		"unexpected-response": contract.ErrUnexpectedResponse,
+		"upstream-failure":    contract.ErrUpstreamFailure,
+		"unknown-outcome":     contract.ErrWriteOutcomeUnknown,
+		"rate-limit":          contract.ErrSourceRateLimited,
+		"too-long wait":       contract.ErrRetryAfterTooLong,
 	}[name])
 }
 
@@ -178,14 +178,14 @@ func (w *world) answersWithEachErrorCode(ctx context.Context) error {
 		message string
 		want    error
 	}{
-		{-32600, "Invalid Request", domain.ErrBadRequest},
-		{-32601, "Method not found", domain.ErrBadRequest},
-		{-32602, "Invalid params", domain.ErrBadRequest},
-		{-32603, "authentication credentials were not provided", domain.ErrKeyRejected},
-		{-32603, "You do not have permission to read products", domain.ErrAccessDenied},
-		{-32603, "Product matching query does not exist.", domain.ErrCollectionNotFound},
-		{-32603, "This field is required: name.", domain.ErrBadRequest},
-		{-32603, "the server had a fault", domain.ErrUpstreamFailure},
+		{-32600, "Invalid Request", contract.ErrBadRequest},
+		{-32601, "Method not found", contract.ErrBadRequest},
+		{-32602, "Invalid params", contract.ErrBadRequest},
+		{-32603, "authentication credentials were not provided", contract.ErrKeyRejected},
+		{-32603, "You do not have permission to read products", contract.ErrAccessDenied},
+		{-32603, "Product matching query does not exist.", contract.ErrCollectionNotFound},
+		{-32603, "This field is required: name.", contract.ErrBadRequest},
+		{-32603, "the server had a fault", contract.ErrUpstreamFailure},
 	}
 	for _, row := range rows {
 		err := w.aListingThatFails(ctx, row.message, row.want, func(stub *kiwistub.Stub) {
@@ -240,7 +240,7 @@ func (w *world) makesACall(ctx context.Context) error {
 
 func (w *world) errorNamesTheKeyVariable() error {
 	return w.each(func(subject *trial) error {
-		missing, ok := errors.AsType[domain.MissingKeyError](subject.err)
+		missing, ok := errors.AsType[contract.MissingKeyError](subject.err)
 		if !ok || missing.Variable != keyVariable {
 			return fmt.Errorf("the error %s does not name the key variable %s", describe(subject.err), keyVariable)
 		}
@@ -276,7 +276,7 @@ func (w *world) failsEachKindOfCall(ctx context.Context) error {
 		{"the collection tree", func(ctx context.Context) error { _, err := treeOf(ctx, gateway, "product-1"); return err }},
 		{"the document", func(ctx context.Context) error { _, err := docOf(ctx, gateway, "plan-2"); return err }},
 		{"the unknown read", func(ctx context.Context) error {
-			_, err := gateway.Read(ctx, "kiwi.unknown", domain.NewArgs(nil))
+			_, err := gateway.Read(ctx, "kiwi.unknown", contract.NewArgs(nil))
 			return err
 		}},
 		{"the write", func(ctx context.Context) error { return addCase(ctx, gateway) }},

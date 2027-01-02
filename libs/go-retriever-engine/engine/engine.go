@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
@@ -113,11 +113,11 @@ func WithTimeout(d time.Duration) Option {
 // Engine runs the reads of one spec against one source. It is safe for one caller at a time.
 type Engine struct {
 	model        *spec.Spec
-	src          domain.Source
+	src          contract.Source
 	ports        Ports
 	client       *http.Client
 	base         string
-	ops          map[domain.OperationID]spec.Operation
+	ops          map[contract.OperationID]spec.Operation
 	roles        map[string]spec.Operation
 	allowPrivate bool
 	timeout      time.Duration
@@ -131,7 +131,7 @@ var (
 
 // New builds an engine for one source of a validated spec. It refuses a source of another kind, a host that the spec's
 // host suffixes do not bind, a port that is missing, and a model that the spec rules would refuse.
-func New(model *spec.Spec, src domain.Source, ports Ports, opts ...Option) (*Engine, error) {
+func New(model *spec.Spec, src contract.Source, ports Ports, opts ...Option) (*Engine, error) {
 	if err := checkNew(model, src, ports); err != nil {
 		return nil, err
 	}
@@ -143,7 +143,7 @@ func New(model *spec.Spec, src domain.Source, ports Ports, opts ...Option) (*Eng
 		src:      src,
 		ports:    ports,
 		base:     "https://" + src.Endpoint().Host(),
-		ops:      make(map[domain.OperationID]spec.Operation, len(model.Operations)),
+		ops:      make(map[contract.OperationID]spec.Operation, len(model.Operations)),
 		roles:    make(map[string]spec.Operation),
 		timeout:  capDuration(model.Limits.TimeoutSeconds),
 		maxReply: capInt(defaultMaxReply, model.Limits.MaxReplyBytes),
@@ -157,7 +157,7 @@ func New(model *spec.Spec, src domain.Source, ports Ports, opts ...Option) (*Eng
 	}
 	built.client = &http.Client{Transport: rt, CheckRedirect: refuseRedirects}
 	for _, o := range model.Operations {
-		built.ops[domain.OperationID(o.ID)] = o
+		built.ops[contract.OperationID(o.ID)] = o
 		if o.Role != "" && o.Access == accessRead {
 			built.roles[o.Role] = o
 		}
@@ -167,7 +167,7 @@ func New(model *spec.Spec, src domain.Source, ports Ports, opts ...Option) (*Eng
 
 // checkNew refuses what New cannot build an engine from, in this order: a missing model, credential port, or clock; a
 // source of another kind or on a host the spec does not bind; and a missing port that the spec or the transport needs.
-func checkNew(model *spec.Spec, src domain.Source, ports Ports) error {
+func checkNew(model *spec.Spec, src contract.Source, ports Ports) error {
 	if model == nil || ports.Credentials == nil || ports.Clock == nil {
 		return ErrNotConfigured
 	}
@@ -178,12 +178,12 @@ func checkNew(model *spec.Spec, src domain.Source, ports Ports) error {
 }
 
 // checkSource refuses a source of another kind than the spec, or on a host that the spec does not bind.
-func checkSource(model *spec.Spec, src domain.Source) error {
+func checkSource(model *spec.Spec, src contract.Source) error {
 	if model.Kind != src.Kind().String() {
-		return domain.ErrWrongSourceKind
+		return contract.ErrWrongSourceKind
 	}
 	if !bindsHost(model.Endpoint.HostSuffix, src.Endpoint().Host()) {
-		return domain.ErrInvalidEndpoint
+		return contract.ErrInvalidEndpoint
 	}
 	return nil
 }
@@ -208,33 +208,33 @@ func refuseRedirects(*http.Request, []*http.Request) error {
 // Read runs one read operation of the spec with its validated arguments. A write is refused, and a lookup or the HTML
 // converter fails before any request is sent. An argument the spec does not declare, or one of the wrong kind, fails the
 // same way.
-func (e *Engine) Read(ctx context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
+func (e *Engine) Read(ctx context.Context, op contract.OperationID, args contract.Args) (contract.Record, error) {
 	operation, ok := e.ops[op]
 	if !ok {
-		return domain.Record{}, domain.ErrUnsupportedOperation
+		return contract.Record{}, contract.ErrUnsupportedOperation
 	}
 	if operation.Access != accessRead {
-		return domain.Record{}, domain.ErrWrongOperationClass
+		return contract.Record{}, contract.ErrWrongOperationClass
 	}
 	bound, err := operations.Bind(rowOf(operation), args.Values())
 	if err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
 	if err := unsupported(operation); err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
 	return e.run(ctx, operation, bound)
 }
 
 // ListCollections returns the collections of the source, read by the spec's list-collections operation.
-func (e *Engine) ListCollections(ctx context.Context) ([]domain.Collection, error) {
+func (e *Engine) ListCollections(ctx context.Context) ([]contract.Collection, error) {
 	rec, err := e.roleRead(ctx, "list-collections", "", "")
 	if err != nil {
 		return nil, err
 	}
-	var out []domain.Collection
+	var out []contract.Collection
 	for _, item := range rec.Items() {
-		out = append(out, domain.Collection{ID: item.Str("id"), Name: item.Str("name")})
+		out = append(out, contract.Collection{ID: item.Str("id"), Name: item.Str("name")})
 	}
 	return out, nil
 }
@@ -242,14 +242,14 @@ func (e *Engine) ListCollections(ctx context.Context) ([]domain.Collection, erro
 // CollectionTree returns the documents of one collection, read by the spec's collection-tree operation. The depth and
 // the parent are read from the fields depth and parent_id, when the spec declares them. The spec names its parameters and
 // fields in snake case, so the role names the parameter collection_id.
-func (e *Engine) CollectionTree(ctx context.Context, id domain.CollectionID) ([]domain.TreeNode, error) {
+func (e *Engine) CollectionTree(ctx context.Context, id contract.CollectionID) ([]contract.TreeNode, error) {
 	rec, err := e.roleRead(ctx, "collection-tree", "collection_id", id.String())
 	if err != nil {
 		return nil, err
 	}
-	var out []domain.TreeNode
+	var out []contract.TreeNode
 	for _, item := range rec.Items() {
-		node := domain.TreeNode{
+		node := contract.TreeNode{
 			ID:       item.Str("id"),
 			Title:    item.Str("title"),
 			URL:      item.Str("url"),
@@ -272,12 +272,12 @@ func (e *Engine) CollectionTree(ctx context.Context, id domain.CollectionID) ([]
 }
 
 // Document returns one document, read by the spec's get-document operation.
-func (e *Engine) Document(ctx context.Context, id domain.DocumentID) (domain.SourceDocument, error) {
+func (e *Engine) Document(ctx context.Context, id contract.DocumentID) (contract.SourceDocument, error) {
 	rec, err := e.roleRead(ctx, "get-document", "document_id", id.String())
 	if err != nil {
-		return domain.SourceDocument{}, err
+		return contract.SourceDocument{}, err
 	}
-	return domain.SourceDocument{
+	return contract.SourceDocument{
 		ID:           rec.Str("id"),
 		Title:        rec.Str("title"),
 		URL:          rec.Str("url"),
@@ -288,22 +288,22 @@ func (e *Engine) Document(ctx context.Context, id domain.DocumentID) (domain.Sou
 
 // roleRead runs the read operation that the spec gives a gateway role. The one identifier is passed under the parameter
 // name the role needs, and a role with no parameter takes none.
-func (e *Engine) roleRead(ctx context.Context, role, param, value string) (domain.Record, error) {
+func (e *Engine) roleRead(ctx context.Context, role, param, value string) (contract.Record, error) {
 	operation, ok := e.roles[role]
 	if !ok {
-		return domain.Record{}, domain.ErrUnsupportedOperation
+		return contract.Record{}, contract.ErrUnsupportedOperation
 	}
 	var raw map[string]any
 	if param != "" {
 		raw = map[string]any{param: value}
 	}
-	return e.Read(ctx, domain.OperationID(operation.ID), domain.NewArgs(raw))
+	return e.Read(ctx, contract.OperationID(operation.ID), contract.NewArgs(raw))
 }
 
 // run sends the request of a bound read, follows its pages, and maps the reply. The output budget is shared by every
 // page of one read, so a read cannot build more output than one reply may hold. A read with a declared fallback runs
 // under runWithFallback instead, so both requests share the time limit.
-func (e *Engine) run(ctx context.Context, operation spec.Operation, args domain.Args) (domain.Record, error) {
+func (e *Engine) run(ctx context.Context, operation spec.Operation, args contract.Args) (contract.Record, error) {
 	budget := e.maxReply
 	if operation.Fallback != nil {
 		return e.runWithFallback(ctx, operation, args, &budget)
@@ -318,20 +318,20 @@ func (e *Engine) run(ctx context.Context, operation spec.Operation, args domain.
 	}
 	root, err := e.fetch(ctx, operation, args, nil)
 	if err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
 	return mapReply(operation, args, root, &budget, e.base)
 }
 
 // fetch renders the request of one page and sends it. A refused argument or header fails here, before any request.
-func (e *Engine) fetch(ctx context.Context, o spec.Operation, args domain.Args, extra url.Values) (any, error) {
+func (e *Engine) fetch(ctx context.Context, o spec.Operation, args contract.Args, extra url.Values) (any, error) {
 	root, _, err := e.fetchFull(ctx, o, args, extra)
 	return root, err
 }
 
 // fetchFull renders the request of one page, sends it, and returns the decoded reply with the status of the last
 // reply it received, or zero when no reply arrived. A refused argument or header fails here, before any request.
-func (e *Engine) fetchFull(ctx context.Context, o spec.Operation, args domain.Args, extra url.Values) (any, int, error) {
+func (e *Engine) fetchFull(ctx context.Context, o spec.Operation, args contract.Args, extra url.Values) (any, int, error) {
 	req, err := renderRequest(e.model.Endpoint.BasePath, o, args, extra)
 	if err != nil {
 		return nil, 0, err
@@ -347,7 +347,7 @@ func unsupported(o spec.Operation) error {
 	}
 	for _, p := range o.Params {
 		if p.Resolve != nil {
-			return domain.ErrUnsupportedOperation
+			return contract.ErrUnsupportedOperation
 		}
 	}
 	return nil
@@ -360,14 +360,14 @@ func unsupported(o spec.Operation) error {
 func converterUnsupported(operation spec.Operation) error {
 	for _, f := range operation.Response.Fields {
 		if f.Convert == "markdown-from-html" {
-			return domain.ErrUnsupportedOperation
+			return contract.ErrUnsupportedOperation
 		}
 	}
 	if operation.Response.Merge != nil {
 		for _, l := range operation.Response.Merge.Lists {
 			for _, f := range l.Fields {
 				if f.Convert == "markdown-from-html" {
-					return domain.ErrUnsupportedOperation
+					return contract.ErrUnsupportedOperation
 				}
 			}
 		}
@@ -380,34 +380,34 @@ func converterUnsupported(operation spec.Operation) error {
 // rides on items. A read of one object with the key echo checks the mapped reply after mapping: the text at the
 // pointer must equal the request argument exactly. A read of one object with a document renders the layout from the
 // mapped record into the markdown output field.
-func mapReply(operation spec.Operation, args domain.Args, root any, budget *int, base string) (domain.Record, error) {
+func mapReply(operation spec.Operation, args contract.Args, root any, budget *int, base string) (contract.Record, error) {
 	if operation.Response.First != "" {
 		return firstRecord(operation, root, budget, base)
 	}
 	if operation.Response.Merge != nil {
 		items, err := mergeRecords(operation, root, budget, base)
 		if err != nil {
-			return domain.Record{}, err
+			return contract.Record{}, err
 		}
-		return domain.NewList(items), nil
+		return contract.NewList(items), nil
 	}
 	if operation.Response.Items != "" {
 		items, err := pageItems(operation, args, root, budget, base)
 		if err != nil {
-			return domain.Record{}, err
+			return contract.Record{}, err
 		}
-		return domain.NewList(items), nil
+		return contract.NewList(items), nil
 	}
 	obj, ok := root.(map[string]any)
 	if !ok {
-		return domain.Record{}, domain.ErrUnexpectedResponse
+		return contract.Record{}, contract.ErrUnexpectedResponse
 	}
 	rec, err := mapRecord(operation.Response.Fields, obj, budget, base)
 	if err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
 	if err := checkEchoValue(operation, args, root); err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
 	if operation.Response.Document != nil {
 		return renderDocument(operation, rec, budget)

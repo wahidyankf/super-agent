@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
@@ -22,19 +22,19 @@ import (
 //
 //nolint:gochecknoglobals // read-only lookup tables; nothing assigns them after package load.
 var (
-	collectionNotFoundReads = map[domain.OperationID]bool{
-		domain.OpCollectionsInfo:         true,
-		domain.OpCollectionsDocuments:    true,
-		domain.OpCollectionsMemberships:  true,
-		domain.OpCollectionsGroupMembers: true,
+	collectionNotFoundReads = map[contract.OperationID]bool{
+		contract.OpCollectionsInfo:         true,
+		contract.OpCollectionsDocuments:    true,
+		contract.OpCollectionsMemberships:  true,
+		contract.OpCollectionsGroupMembers: true,
 	}
-	documentNotFoundReads = map[domain.OperationID]bool{
-		domain.OpDocumentsGet:              true,
-		domain.OpDocumentsChildren:         true,
-		domain.OpDocumentsInsights:         true,
-		domain.OpDocumentsMemberships:      true,
-		domain.OpDocumentsGroupMemberships: true,
-		domain.OpDocumentsUsers:            true,
+	documentNotFoundReads = map[contract.OperationID]bool{
+		contract.OpDocumentsGet:              true,
+		contract.OpDocumentsChildren:         true,
+		contract.OpDocumentsInsights:         true,
+		contract.OpDocumentsMemberships:      true,
+		contract.OpDocumentsGroupMemberships: true,
+		contract.OpDocumentsUsers:            true,
 	}
 )
 
@@ -54,7 +54,7 @@ var (
 
 // buildOutlineGateway returns the gateway of one Outline source: the engine of the bundled outline.yml. A source
 // whose engine cannot be built stops the source.
-func buildOutlineGateway(model *spec.Spec, src domain.Source, creds *envfile.Credentials, seam seamConfig,
+func buildOutlineGateway(model *spec.Spec, src contract.Source, creds *envfile.Credentials, seam seamConfig,
 	eseam engineSeam,
 ) (ports.SourceGateway, error) {
 	eng, err := buildOutlineEngine(model, src, creds, seam, eseam)
@@ -68,7 +68,7 @@ func buildOutlineGateway(model *spec.Spec, src domain.Source, creds *envfile.Cre
 // only the connection base: the transport rewrites each request to the seam base and round-trips with the seam
 // client, so the engine reaches the stub. The seam's timeout bounds one engine request, so a run that gets no reply
 // stops at the bound. Without a seam the engine is built as any other spec source is.
-func buildOutlineEngine(model *spec.Spec, src domain.Source, creds *envfile.Credentials, seam seamConfig,
+func buildOutlineEngine(model *spec.Spec, src contract.Source, creds *envfile.Credentials, seam seamConfig,
 	eseam engineSeam,
 ) (*engine.Engine, error) {
 	if !seam.on || seam.client == nil {
@@ -111,20 +111,20 @@ func (t seamEngineTransport) RoundTrip(r *http.Request) (*http.Response, error) 
 
 // specOperationID returns the engine operation of a catalog operation: the bundled spec prefixes the catalog ID with
 // the kind, so documents.get runs as outline.documents.get.
-func specOperationID(op domain.OperationID) domain.OperationID {
-	return domain.OperationID(domain.KindOutline.String() + "." + string(op))
+func specOperationID(op contract.OperationID) contract.OperationID {
+	return contract.OperationID(contract.KindOutline.String() + "." + string(op))
 }
 
 // Read runs one catalog operation against the wiki on the engine, restoring the collection or document not-found
 // sentinel the retired Go gateway mapped.
-func (g *outlineGateway) Read(ctx context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
+func (g *outlineGateway) Read(ctx context.Context, op contract.OperationID, args contract.Args) (contract.Record, error) {
 	rec, err := g.engine.Read(ctx, specOperationID(op), args)
 	return rec, translateOutlineNotFound(op, err)
 }
 
 // translateOutlineNotFound restores the not-found sentinel of an engine-served read, which the engine reports as a
 // plain not found. Any other outcome passes through, so an unavailable method keeps its own failure.
-func translateOutlineNotFound(opID domain.OperationID, err error) error {
+func translateOutlineNotFound(opID contract.OperationID, err error) error {
 	if err == nil {
 		return nil
 	}
@@ -132,49 +132,49 @@ func translateOutlineNotFound(opID domain.OperationID, err error) error {
 		return err
 	}
 	if collectionNotFoundReads[opID] {
-		return domain.ErrCollectionNotFound
+		return contract.ErrCollectionNotFound
 	}
 	if documentNotFoundReads[opID] {
-		return domain.ErrDocumentNotFound
+		return contract.ErrDocumentNotFound
 	}
 	return err
 }
 
 // isNotFound reports whether err is a plain not found, and not a sentinel of a missing collection or document.
 func isNotFound(err error) bool {
-	return err != nil && errors.Is(err, domain.ErrNotFound) &&
-		!errors.Is(err, domain.ErrCollectionNotFound) && !errors.Is(err, domain.ErrDocumentNotFound)
+	return err != nil && errors.Is(err, contract.ErrNotFound) &&
+		!errors.Is(err, contract.ErrCollectionNotFound) && !errors.Is(err, contract.ErrDocumentNotFound)
 }
 
 // Write runs one change operation against the wiki on the engine.
-func (g *outlineGateway) Write(ctx context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
+func (g *outlineGateway) Write(ctx context.Context, op contract.OperationID, args contract.Args) (contract.Record, error) {
 	return g.engine.Write(ctx, specOperationID(op), args)
 }
 
 // ListCollections returns the collections of the source from the bundled-spec engine, which pages every page of
 // the page-all rule and fails at the page cap.
-func (g *outlineGateway) ListCollections(ctx context.Context) ([]domain.Collection, error) {
+func (g *outlineGateway) ListCollections(ctx context.Context) ([]contract.Collection, error) {
 	return g.engine.ListCollections(ctx)
 }
 
 // CollectionTree returns the documents of one collection from the engine's tree read of the bundled spec, mapped to
 // the flat nodes the retired Go gateway answered: the id, title, and URL of each entry, with the parent ID of every
 // child and the depth from 0. A missing collection keeps the collection-not-found sentinel of the tree read.
-func (g *outlineGateway) CollectionTree(ctx context.Context, id domain.CollectionID) ([]domain.TreeNode, error) {
-	rec, err := g.engine.Read(ctx, specOperationID(domain.OpCollectionsDocuments),
-		domain.NewArgs(map[string]any{"collectionId": id.String()}))
+func (g *outlineGateway) CollectionTree(ctx context.Context, id contract.CollectionID) ([]contract.TreeNode, error) {
+	rec, err := g.engine.Read(ctx, specOperationID(contract.OpCollectionsDocuments),
+		contract.NewArgs(map[string]any{"collectionId": id.String()}))
 	if err != nil {
-		return nil, translateOutlineNotFound(domain.OpCollectionsDocuments, err)
+		return nil, translateOutlineNotFound(contract.OpCollectionsDocuments, err)
 	}
 	return treeNodes(rec)
 }
 
 // treeNodes maps the items of a tree read to flat nodes. The parent of a top node is null, so its ParentID stays
 // nil, and the depth counts from 0.
-func treeNodes(rec domain.Record) ([]domain.TreeNode, error) {
-	out := make([]domain.TreeNode, 0, len(rec.Items()))
+func treeNodes(rec contract.Record) ([]contract.TreeNode, error) {
+	out := make([]contract.TreeNode, 0, len(rec.Items()))
 	for _, item := range rec.Items() {
-		node := domain.TreeNode{
+		node := contract.TreeNode{
 			ID:       item.Str("id"),
 			Title:    item.Str("title"),
 			URL:      item.Str("url"),
@@ -199,13 +199,13 @@ func treeNodes(rec domain.Record) ([]domain.TreeNode, error) {
 // Document returns one document from the engine's get read of the bundled spec, with its Markdown body: the wrapped
 // and unwrapped reply shapes map through the spec's fallback pointers, and a missing body maps through the declared
 // export fallback. A missing document keeps the document-not-found sentinel of the get read.
-func (g *outlineGateway) Document(ctx context.Context, id domain.DocumentID) (domain.SourceDocument, error) {
-	rec, err := g.engine.Read(ctx, specOperationID(domain.OpDocumentsGet),
-		domain.NewArgs(map[string]any{"documentId": id.String()}))
+func (g *outlineGateway) Document(ctx context.Context, id contract.DocumentID) (contract.SourceDocument, error) {
+	rec, err := g.engine.Read(ctx, specOperationID(contract.OpDocumentsGet),
+		contract.NewArgs(map[string]any{"documentId": id.String()}))
 	if err != nil {
-		return domain.SourceDocument{}, translateOutlineNotFound(domain.OpDocumentsGet, err)
+		return contract.SourceDocument{}, translateOutlineNotFound(contract.OpDocumentsGet, err)
 	}
-	return domain.SourceDocument{
+	return contract.SourceDocument{
 		ID:           rec.Str("id"),
 		Title:        rec.Str("title"),
 		URL:          rec.Str("url"),

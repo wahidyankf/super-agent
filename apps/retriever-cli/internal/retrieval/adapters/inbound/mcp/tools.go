@@ -10,7 +10,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
@@ -23,7 +23,7 @@ type binder func(server *sdk.Server, meta *sdk.Tool, c caller)
 type tool struct {
 	name        string
 	description string
-	effect      domain.Effect
+	effect      contract.Effect
 	opensWorld  bool
 	bind        binder
 }
@@ -36,7 +36,7 @@ var handWrittenTools = []tool{
 	{
 		name:        "list_sources",
 		description: "Lists the configured wiki sources with their kind and tags. Filter by kind and by tags; a source must have every tag given. The endpoint and the credential name are never shown. The answer names the active profile.",
-		effect:      domain.EffectRead,
+		effect:      contract.EffectRead,
 		opensWorld:  false,
 		bind:        bindListSources,
 	},
@@ -97,10 +97,10 @@ func describe(text string) string {
 // write row come from rowAnnotations, which reads the row's own flags. Every pointer is set, because the SDK defaults a
 // nil DestructiveHint to true, and a read tool must not be announced as a writer. The hints are advice from the server:
 // the control is the use case, not the annotation.
-func annotationsOf(e domain.Effect, opensWorld bool) *sdk.ToolAnnotations {
+func annotationsOf(e contract.Effect, opensWorld bool) *sdk.ToolAnnotations {
 	world := opensWorld
 	switch e { //nolint:exhaustive // the default gives every effect but a read the most cautious hints.
-	case domain.EffectRead:
+	case contract.EffectRead:
 		return &sdk.ToolAnnotations{
 			ReadOnlyHint:    true,
 			IdempotentHint:  true,
@@ -252,7 +252,7 @@ func refuseUnknownListArgs(args map[string]any) error {
 
 // listSources returns the catalog rows that match the filter, with the active profile. It reads the catalog only.
 func listSources(_ context.Context, svc sources.Service, in listSourcesIn) (listSourcesOut, string, error) {
-	filter, err := domain.NewSourceFilter(in.Kind, in.Tags...)
+	filter, err := contract.NewSourceFilter(in.Kind, in.Tags...)
 	if err != nil {
 		return listSourcesOut{}, "", err
 	}
@@ -304,25 +304,25 @@ func publicError(err error) (string, error) {
 // sourcePublicError maps the typed errors about a source, its key, its identity, and its operations. ok is false for any
 // other error.
 func sourcePublicError(err error) (string, publicTextError, bool) {
-	if _, ok := errors.AsType[domain.MissingKeyError](err); ok {
+	if _, ok := errors.AsType[contract.MissingKeyError](err); ok {
 		return "missing key", publicTextError(missingKeyText), true
 	}
-	if _, ok := errors.AsType[domain.InvalidIdentityError](err); ok {
+	if _, ok := errors.AsType[contract.InvalidIdentityError](err); ok {
 		// The variable name is never shown to a model, as for a missing key.
 		return "invalid identity", publicTextError(invalidIdentityText), true
 	}
-	if unknown, ok := errors.AsType[domain.UnknownSourceError](err); ok {
+	if unknown, ok := errors.AsType[contract.UnknownSourceError](err); ok {
 		return "unknown source", publicTextError(fmt.Sprintf("unknown source %q", unknown.ID)), true
 	}
-	if ambiguous, ok := errors.AsType[domain.AmbiguousSourceError](err); ok {
+	if ambiguous, ok := errors.AsType[contract.AmbiguousSourceError](err); ok {
 		text := fmt.Sprintf("more than one %s source exists (%s); pass the source argument",
 			ambiguous.Kind, strings.Join(ambiguous.IDs, ", "))
 		return "ambiguous source", publicTextError(text), true
 	}
-	if unavailable, ok := errors.AsType[domain.OperationUnavailableError](err); ok {
+	if unavailable, ok := errors.AsType[contract.OperationUnavailableError](err); ok {
 		return "operation unavailable", publicTextError(unavailable.Error()), true
 	}
-	if noSource, ok := errors.AsType[domain.NoSourceOfKindError](err); ok {
+	if noSource, ok := errors.AsType[contract.NoSourceOfKindError](err); ok {
 		return "no source of kind", publicTextError(noSource.Error()), true
 	}
 	return "", "", false
@@ -332,7 +332,7 @@ func sourcePublicError(err error) (string, publicTextError, bool) {
 // a kind-named error whose kind has a public text, and the public sentinels of the domain. Any other error is the
 // unexpected error.
 func fixedPublicError(err error) (string, error) {
-	if errors.Is(err, domain.ErrNoSourceOfKind) {
+	if errors.Is(err, contract.ErrNoSourceOfKind) {
 		// A raw sentinel names no kind, so it gets the default kind's text.
 		return "no source of kind", publicTextError("no outline source is configured")
 	}
@@ -341,12 +341,12 @@ func fixedPublicError(err error) (string, error) {
 			return typed.Error(), typed
 		}
 	}
-	if kindErr, ok := errors.AsType[domain.KindError](err); ok {
+	if kindErr, ok := errors.AsType[contract.KindError](err); ok {
 		if text, ok := kindErr.PublicText(); ok {
 			return text, publicTextError(text)
 		}
 	}
-	for _, typed := range domain.PublicErrors() {
+	for _, typed := range contract.PublicErrors() {
 		if errors.Is(err, typed) {
 			return typed.Error(), typed
 		}

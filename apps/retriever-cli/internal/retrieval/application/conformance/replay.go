@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay"
@@ -38,8 +38,8 @@ func fixtureHostOf(s *spec.Spec) string {
 type replayCredentials struct{}
 
 // APIKey returns the fixed fake key.
-func (replayCredentials) APIKey(ref domain.CredentialRef) (domain.ApiKey, error) {
-	return domain.NewApiKey(ref.Name(), fixtureKey)
+func (replayCredentials) APIKey(ref contract.CredentialRef) (contract.ApiKey, error) {
+	return contract.NewApiKey(ref.Name(), fixtureKey)
 }
 
 // replayIdentities is the identities port of a replay: it returns the fixed
@@ -47,8 +47,8 @@ func (replayCredentials) APIKey(ref domain.CredentialRef) (domain.ApiKey, error)
 type replayIdentities struct{}
 
 // Identity returns the fixed fake address.
-func (replayIdentities) Identity(ref domain.IdentityRef) (domain.Identity, error) {
-	return domain.NewIdentity(ref.Name(), fixtureIdentity)
+func (replayIdentities) Identity(ref contract.IdentityRef) (contract.Identity, error) {
+	return contract.NewIdentity(ref.Name(), fixtureIdentity)
 }
 
 // replayClock is the clock of a replay: it records no time and starts no
@@ -68,7 +68,7 @@ func (replayClock) Sleep(ctx context.Context, _ time.Duration) error {
 // mustKind returns the registered kind of a set, panicking on an unregistered
 // name. The set is built from the name just before, so a failure is a broken
 // invariant.
-func mustKind(kinds domain.KindSet, name string) domain.SourceKind {
+func mustKind(kinds contract.KindSet, name string) contract.SourceKind {
 	kind, err := kinds.Kind(name)
 	if err != nil {
 		panic(err)
@@ -82,30 +82,30 @@ func mustKind(kinds domain.KindSet, name string) domain.SourceKind {
 // too. A spec the engine refuses cannot replay, and the caller reports it as
 // a replay issue with no value.
 func testEngine(model *spec.Spec, stub *replay.Stub) (*engine.Engine, error) {
-	kinds, err := domain.NewKindSet(domain.KindDefinition{Name: model.Kind, Display: "", UsesIdentity: false})
+	kinds, err := contract.NewKindSet(contract.KindDefinition{Name: model.Kind, Display: "", UsesIdentity: false})
 	if err != nil {
 		return nil, err
 	}
 	kind := mustKind(kinds, model.Kind)
-	srcID, err := domain.NewSourceID("conformance")
+	srcID, err := contract.NewSourceID("conformance")
 	if err != nil {
 		return nil, err
 	}
-	endpoint, err := domain.NewEndpoint("https://" + fixtureHostOf(model))
+	endpoint, err := contract.NewEndpoint("https://" + fixtureHostOf(model))
 	if err != nil {
 		return nil, err
 	}
-	cred, err := domain.NewCredentialRef(model.Auth.CredentialEnv)
+	cred, err := contract.NewCredentialRef(model.Auth.CredentialEnv)
 	if err != nil {
 		return nil, err
 	}
-	tags, err := domain.NewTagSet()
+	tags, err := contract.NewTagSet()
 	if err != nil {
 		return nil, err
 	}
-	src := domain.NewSource(srcID, kind, tags, endpoint, cred)
+	src := contract.NewSource(srcID, kind, tags, endpoint, cred)
 	if model.Auth.Type == "basic" {
-		ref, err := domain.NewIdentityRef(model.Auth.IdentityEnv)
+		ref, err := contract.NewIdentityRef(model.Auth.IdentityEnv)
 		if err != nil {
 			return nil, fmt.Errorf("the identity variable is refused: %w", err)
 		}

@@ -108,6 +108,9 @@ apply the table to the Go source with the parser. The rule table has its own tes
 walk over the real files carries the `integration` tag, and it runs in the `test:conformance` target. The tests also
 check that each module's `go.mod` requires and replaces the siblings it imports.
 
+Each library also has a layout test at its module root. It pins the library's public packages, and it fails on any
+other production package outside `internal/` and on a folder or a package named after a layer.
+
 ## Known exceptions
 
 The rules above cover the contract and the runtime's `sources` package. They do not cover the rest of the libraries, so

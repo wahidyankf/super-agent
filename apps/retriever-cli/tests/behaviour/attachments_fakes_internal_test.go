@@ -7,7 +7,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -33,7 +33,7 @@ func (f memAttachFiles) resolve(name string) string {
 // CheckTarget refuses a name that ends in a slash or that names a folder, and accepts any other name.
 func (f memAttachFiles) CheckTarget(name string) error {
 	if strings.HasSuffix(name, "/") || f.m.dirExists(f.resolve(name)) {
-		return domain.ErrLocalPathRefused
+		return contract.ErrLocalPathRefused
 	}
 	return nil
 }
@@ -44,7 +44,7 @@ func (f memAttachFiles) WriteTarget(ctx context.Context, name string, data []byt
 		return "", err
 	}
 	if err := f.m.writeFile(f.resolve(name), data); err != nil {
-		return "", domain.ErrAttachmentWriteFailed
+		return "", contract.ErrAttachmentWriteFailed
 	}
 	return name, nil
 }
@@ -53,7 +53,7 @@ func (f memAttachFiles) WriteTarget(ctx context.Context, name string, data []byt
 func (f memAttachFiles) Size(name string) (int64, error) {
 	data, err := f.m.readFile(f.resolve(name))
 	if err != nil {
-		return 0, domain.ErrLocalFileUnavailable
+		return 0, contract.ErrLocalFileUnavailable
 	}
 	return int64(len(data)), nil
 }
@@ -62,7 +62,7 @@ func (f memAttachFiles) Size(name string) (int64, error) {
 func (f memAttachFiles) Open(name string) (io.ReadCloser, error) {
 	data, err := f.m.readFile(f.resolve(name))
 	if err != nil {
-		return nil, domain.ErrLocalFileUnavailable
+		return nil, contract.ErrLocalFileUnavailable
 	}
 	return io.NopCloser(bytes.NewReader(data)), nil
 }

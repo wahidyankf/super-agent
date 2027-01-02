@@ -4,7 +4,7 @@ import (
 	"context"
 	"io"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
@@ -19,7 +19,7 @@ func writeSourceFlag() flag {
 
 // runWrite runs one write row against the named source. It prints the reply of the wiki: the projected record in JSON
 // mode, or one line naming the change and the record in text mode.
-func runWrite(inv *invocation, row operations.Row, kind domain.SourceKind) error {
+func runWrite(inv *invocation, row operations.Row, kind contract.SourceKind) error {
 	if inv.dryRun {
 		return runPlan(inv, row, kind)
 	}
@@ -29,7 +29,7 @@ func runWrite(inv *invocation, row operations.Row, kind domain.SourceKind) error
 		return withKind(kind, err)
 	}
 	// A read-only service refuses the change itself, so the confirmation is checked only when the change could run.
-	if row.Effect == domain.EffectDestructive && !service.ReadOnly {
+	if row.Effect == contract.EffectDestructive && !service.ReadOnly {
 		if confirmErr := checkConfirm(inv, row); confirmErr != nil {
 			return withKind(kind, confirmErr)
 		}
@@ -38,7 +38,7 @@ func runWrite(inv *invocation, row operations.Row, kind domain.SourceKind) error
 	if err != nil {
 		return withKind(kind, err)
 	}
-	if rtm.format == domain.FormatJSON {
+	if rtm.format == contract.FormatJSON {
 		return writeJSON(rtm.stdout, jsonDocument(row, rec))
 	}
 	writeChanged(rtm.stdout, row, rec)
@@ -46,7 +46,7 @@ func runWrite(inv *invocation, row operations.Row, kind domain.SourceKind) error
 }
 
 // writeChanged prints the record the wiki answered for a write, after one line that names the change.
-func writeChanged(w io.Writer, row operations.Row, rec domain.Record) {
+func writeChanged(w io.Writer, row operations.Row, rec contract.Record) {
 	printf(w, "changed: %s\n", row.CLI)
 	writeText(w, row, rec)
 }

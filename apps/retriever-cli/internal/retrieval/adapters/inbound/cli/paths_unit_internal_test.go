@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
@@ -297,8 +297,8 @@ type adminAcking struct {
 }
 
 // Write acknowledges the change without a request.
-func (adminAcking) Write(context.Context, domain.OperationID, domain.Args) (domain.Record, error) {
-	return domain.NewRecord(domain.Field{Name: "ok", Value: true}), nil
+func (adminAcking) Write(context.Context, contract.OperationID, contract.Args) (contract.Record, error) {
+	return contract.NewRecord(contract.Field{Name: "ok", Value: true}), nil
 }
 
 // TestAdminCommandPrintsTheChangeItSent checks that a destructive command runs through the admin use case once its
@@ -337,14 +337,14 @@ type writeAcking struct {
 }
 
 // Write answers the change with the document fields a document write answers with, without a request.
-func (writeAcking) Write(context.Context, domain.OperationID, domain.Args) (domain.Record, error) {
-	return domain.NewRecord(
-		domain.Field{Name: "id", Value: "doc-1"},
-		domain.Field{Name: "title", Value: "Renamed"},
-		domain.Field{Name: "url", Value: "/doc/renamed"},
-		domain.Field{Name: "collectionId", Value: "col-1"},
-		domain.Field{Name: "revision", Value: 2},
-		domain.Field{Name: "createdAt", Value: "2026-01-01T00:00:00Z"}, domain.Field{Name: "updatedAt", Value: "2026-01-02T00:00:00Z"}, domain.Field{Name: "publishedAt", Value: nil},
+func (writeAcking) Write(context.Context, contract.OperationID, contract.Args) (contract.Record, error) {
+	return contract.NewRecord(
+		contract.Field{Name: "id", Value: "doc-1"},
+		contract.Field{Name: "title", Value: "Renamed"},
+		contract.Field{Name: "url", Value: "/doc/renamed"},
+		contract.Field{Name: "collectionId", Value: "col-1"},
+		contract.Field{Name: "revision", Value: 2},
+		contract.Field{Name: "createdAt", Value: "2026-01-01T00:00:00Z"}, contract.Field{Name: "updatedAt", Value: "2026-01-02T00:00:00Z"}, contract.Field{Name: "publishedAt", Value: nil},
 	), nil
 }
 
@@ -356,8 +356,8 @@ type adminFailing struct {
 }
 
 // Write refuses the change with the fixed error, without a request.
-func (g adminFailing) Write(context.Context, domain.OperationID, domain.Args) (domain.Record, error) {
-	return domain.Record{}, g.err
+func (g adminFailing) Write(context.Context, contract.OperationID, contract.Args) (contract.Record, error) {
+	return contract.Record{}, g.err
 }
 
 // TestWriteCommandPrintsTheRecordAsJSON checks that a write in JSON mode prints the record the wiki answered, as one JSON
@@ -397,7 +397,7 @@ func TestAdminFailureIsPrintedAndExitsFailed(t *testing.T) {
 	t.Parallel()
 	setup := wikiSetup(t)
 	res := mustBe[fixedResolver](setup.service.Gateways)
-	setup.service.Gateways = fixedResolver{gw: adminFailing{countingGateway: mustBe[*countingGateway](res.gw), err: domain.ErrDocumentNotFound}}
+	setup.service.Gateways = fixedResolver{gw: adminFailing{countingGateway: mustBe[*countingGateway](res.gw), err: contract.ErrDocumentNotFound}}
 	code, out, errOut := runRetriever(t, []string{
 		"outline", "documents", "delete", pathsDocumentID,
 		"--permanent", "true", "--source", "outline",
@@ -421,24 +421,24 @@ func TestASearchWithNoMatchExitsOne(t *testing.T) {
 func wikiSetup(t *testing.T) outlineSetup {
 	t.Helper()
 	setup, gateway := wikiWith(treeDataset)
-	srcID, err := domain.NewSourceID("outline")
+	srcID, err := contract.NewSourceID("outline")
 	if err != nil {
 		t.Fatal(err)
 	}
-	endpoint, err := domain.NewEndpoint("https://docs.example.test")
+	endpoint, err := contract.NewEndpoint("https://docs.example.test")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref, err := domain.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
+	ref, err := contract.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
 	if err != nil {
 		t.Fatal(err)
 	}
-	tags, err := domain.NewTagSet()
+	tags, err := contract.NewTagSet()
 	if err != nil {
 		t.Fatal(err)
 	}
-	cat, err := domain.NewCatalog([]domain.Source{
-		domain.NewSource(srcID, domain.KindOutline, tags, endpoint, ref),
+	cat, err := contract.NewCatalog([]contract.Source{
+		contract.NewSource(srcID, contract.KindOutline, tags, endpoint, ref),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -449,7 +449,7 @@ func wikiSetup(t *testing.T) outlineSetup {
 
 func TestSourceRowsAsJSONAreNeverNull(t *testing.T) {
 	t.Parallel()
-	rows := sourceRowsJSON([]domain.SourceSummary{{ID: "example-outline", Kind: "outline", Tags: nil}})
+	rows := sourceRowsJSON([]contract.SourceSummary{{ID: "example-outline", Kind: "outline", Tags: nil}})
 	if len(rows) != 1 || rows[0].Tags == nil || len(rows[0].Tags) != 0 {
 		t.Fatalf("an untagged source must read as an empty list, got %+v", rows)
 	}
@@ -493,7 +493,7 @@ func TestOutlineLeafPathsNameEveryOutlineLeaf(t *testing.T) {
 
 func TestUnavailableOperationHasItsOwnTextAndCode(t *testing.T) {
 	t.Parallel()
-	unavailable := domain.OperationUnavailableError{Method: "documents.example"}
+	unavailable := contract.OperationUnavailableError{Method: "documents.example"}
 	if got := publicMessage(unavailable); !strings.Contains(got, "documents.example") {
 		t.Fatalf("public text of an unavailable operation = %q, want the method", got)
 	}
@@ -507,7 +507,7 @@ func TestRefusedAndCatalogFailuresHaveTheirOwnCodes(t *testing.T) {
 	if got := errorCode(refusedError{err: errors.New("the port is busy")}, "serve"); got != "retriever.serve.refused" {
 		t.Fatalf("code of a refused setup = %q", got)
 	}
-	if got := errorCode(domain.CatalogError{Message: "the catalog is malformed", Cause: nil}, "sources"); got != "retriever.sources.catalog_invalid" {
+	if got := errorCode(contract.CatalogError{Message: "the catalog is malformed", Cause: nil}, "sources"); got != "retriever.sources.catalog_invalid" {
 		t.Fatalf("code of a catalog failure = %q", got)
 	}
 }

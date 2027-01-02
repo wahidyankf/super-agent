@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/markdownfiles"
@@ -104,24 +104,24 @@ sources:
 `
 
 // outlineSource returns an outline source with the ID given, served by the Outline API key.
-func outlineSource(ident string) (domain.Source, error) {
-	sid, err := domain.NewSourceID(ident)
+func outlineSource(ident string) (contract.Source, error) {
+	sid, err := contract.NewSourceID(ident)
 	if err != nil {
-		return domain.Source{}, fmt.Errorf("NewSourceID: %w", err)
+		return contract.Source{}, fmt.Errorf("NewSourceID: %w", err)
 	}
-	endpoint, err := domain.NewEndpoint("https://" + ident + ".example.test")
+	endpoint, err := contract.NewEndpoint("https://" + ident + ".example.test")
 	if err != nil {
-		return domain.Source{}, fmt.Errorf("NewEndpoint: %w", err)
+		return contract.Source{}, fmt.Errorf("NewEndpoint: %w", err)
 	}
-	ref, err := domain.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
+	ref, err := contract.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
 	if err != nil {
-		return domain.Source{}, fmt.Errorf("NewCredentialRef: %w", err)
+		return contract.Source{}, fmt.Errorf("NewCredentialRef: %w", err)
 	}
-	set, err := domain.NewTagSet()
+	set, err := contract.NewTagSet()
 	if err != nil {
-		return domain.Source{}, fmt.Errorf("NewTagSet: %w", err)
+		return contract.Source{}, fmt.Errorf("NewTagSet: %w", err)
 	}
-	return domain.NewSource(sid, domain.KindOutline, set, endpoint, ref), nil
+	return contract.NewSource(sid, contract.KindOutline, set, endpoint, ref), nil
 }
 
 // docsGateway is the outline gateway of the integration bindings. It answers one document, so the export has a body to
@@ -133,19 +133,19 @@ type docsGateway struct {
 var _ ports.SourceGateway = docsGateway{}
 
 // ListCollections returns no collections.
-func (docsGateway) ListCollections(context.Context) ([]domain.Collection, error) { return nil, nil }
+func (docsGateway) ListCollections(context.Context) ([]contract.Collection, error) { return nil, nil }
 
 // CollectionTree returns no nodes.
-func (docsGateway) CollectionTree(context.Context, domain.CollectionID) ([]domain.TreeNode, error) {
+func (docsGateway) CollectionTree(context.Context, contract.CollectionID) ([]contract.TreeNode, error) {
 	return nil, nil
 }
 
 // Document returns the one document, and refuses any other ID.
-func (g docsGateway) Document(_ context.Context, id domain.DocumentID) (domain.SourceDocument, error) {
+func (g docsGateway) Document(_ context.Context, id contract.DocumentID) (contract.SourceDocument, error) {
 	if id.String() != g.document {
-		return domain.SourceDocument{}, domain.ErrNotFound
+		return contract.SourceDocument{}, contract.ErrNotFound
 	}
-	return domain.SourceDocument{ID: g.document, Title: g.title, Markdown: g.markdown, URL: "", CollectionID: ""}, nil
+	return contract.SourceDocument{ID: g.document, Title: g.title, Markdown: g.markdown, URL: "", CollectionID: ""}, nil
 }
 
 // realCreateTemp is the temporary-file call of the export sink over the real disk.

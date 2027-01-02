@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -45,7 +45,7 @@ func (w *world) codeIs(target error, want string) error {
 }
 
 func (w *world) theFailureCarriesItsCode() error {
-	return w.codeIs(domain.ErrNotFound, "retriever.example-wiki.not_found")
+	return w.codeIs(contract.ErrNotFound, "retriever.example-wiki.not_found")
 }
 
 func (w *world) theCodeIsInTheConnectorArea() error {

@@ -19,7 +19,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -46,7 +46,7 @@ type Files struct {
 type Loader struct {
 	path    string
 	files   Files
-	kinds   domain.KindSet
+	kinds   contract.KindSet
 	digests map[string]string
 	pinned  map[string]bool
 	// profile is the active profile name, or "" for the single catalog. A profile run refuses a credential or
@@ -109,7 +109,7 @@ func (l *Loader) WithProfile(name string) *Loader {
 }
 
 // checkPin checks the spec_sha256 pin of a source of kind against the digests of the loaded spec files.
-func checkPin(pin string, kind domain.SourceKind, digests map[string]string) error {
+func checkPin(pin string, kind contract.SourceKind, digests map[string]string) error {
 	digest, isSpec := digests[kind.String()]
 	if !isSpec {
 		return errPinNotSpecKind
@@ -128,7 +128,7 @@ var errRelativeCatalogPath = errors.New("the catalog path must be absolute")
 
 // NewWithFiles returns a loader for the catalog file at path that makes its file calls through files. path must be
 // absolute. A source names a kind of kinds, the set the composition root registered, and no other kind loads.
-func NewWithFiles(path string, files Files, kinds domain.KindSet) (*Loader, error) {
+func NewWithFiles(path string, files Files, kinds contract.KindSet) (*Loader, error) {
 	if !filepath.IsAbs(path) {
 		return nil, errRelativeCatalogPath
 	}
@@ -136,15 +136,15 @@ func NewWithFiles(path string, files Files, kinds domain.KindSet) (*Loader, erro
 }
 
 // Load reads the catalog file once. A missing file, a file that is not a regular file, a file that is too large, and a
-// file that is invalid each return a domain.CatalogError.
-func (l *Loader) Load() (domain.Catalog, error) {
+// file that is invalid each return a contract.CatalogError.
+func (l *Loader) Load() (contract.Catalog, error) {
 	l.pinned = map[string]bool{}
 	data, found, err := l.read()
 	if err != nil {
-		return domain.Catalog{}, err
+		return contract.Catalog{}, err
 	}
 	if !found {
-		return domain.Catalog{}, catalogCause("not found: set --catalog or RETRIEVER_CATALOG, or create ./sources.yml", domain.ErrCatalogMissing)
+		return contract.Catalog{}, catalogCause("not found: set --catalog or RETRIEVER_CATALOG, or create ./sources.yml", contract.ErrCatalogMissing)
 	}
 	return parse(data, l.kinds, l.digests, l.pinned, l.profile)
 }
@@ -234,44 +234,44 @@ type pluginEntry struct {
 	SHA256 string `yaml:"sha256"`
 }
 
-// parse decodes data strictly and maps it onto a domain.Catalog. Each source kind is resolved through kinds, and each
+// parse decodes data strictly and maps it onto a contract.Catalog. Each source kind is resolved through kinds, and each
 // spec_sha256 pin is checked against digests. pinned receives, for each kind, whether every source of that kind pins it.
 // profile is the active profile name, or "" for the single catalog: a profile run refuses a credential or identity name
 // that does not start with the profile prefix.
-func parse(data []byte, kinds domain.KindSet, digests map[string]string, pinned map[string]bool, profile string) (domain.Catalog, error) {
+func parse(data []byte, kinds contract.KindSet, digests map[string]string, pinned map[string]bool, profile string) (contract.Catalog, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	var doc fileDoc
 	if err := dec.Decode(&doc); err != nil {
 		// The access key was removed. A catalog that still names it is refused under its own rule, so the change is seen.
 		if strings.Contains(err.Error(), "field access not found") {
-			return domain.Catalog{}, catalogErr(accessRemovedRule)
+			return contract.Catalog{}, catalogErr(accessRemovedRule)
 		}
-		return domain.Catalog{}, catalogErr("the file is not valid YAML, or it has an unknown or repeated field")
+		return contract.Catalog{}, catalogErr("the file is not valid YAML, or it has an unknown or repeated field")
 	}
 	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return domain.Catalog{}, catalogErr("the file must hold one YAML document")
+		return contract.Catalog{}, catalogErr("the file must hold one YAML document")
 	}
 	if doc.Version == nil || *doc.Version != schemaVersion {
-		return domain.Catalog{}, catalogErr("version: must be 1")
+		return contract.Catalog{}, catalogErr("version: must be 1")
 	}
 	list, err := toSources(doc.Sources, kinds, digests, pinned, profile)
 	if err != nil {
-		return domain.Catalog{}, err
+		return contract.Catalog{}, err
 	}
-	cat, err := domain.NewCatalog(list)
+	cat, err := contract.NewCatalog(list)
 	if err != nil {
-		return domain.Catalog{}, catalogFault(err)
+		return contract.Catalog{}, catalogFault(err)
 	}
 	return cat, nil
 }
 
 // toSources maps each entry onto a source, in order, and records in pinned, for each kind, whether every source of
 // that kind pins its spec.
-func toSources(entries []sourceEntry, kinds domain.KindSet, digests map[string]string, pinned map[string]bool,
+func toSources(entries []sourceEntry, kinds contract.KindSet, digests map[string]string, pinned map[string]bool,
 	profile string,
-) ([]domain.Source, error) {
-	list := make([]domain.Source, 0, len(entries))
+) ([]contract.Source, error) {
+	list := make([]contract.Source, 0, len(entries))
 	for i, entry := range entries {
 		src, err := toSource(i+1, entry, kinds, digests, profile)
 		if err != nil {
@@ -290,35 +290,35 @@ func toSources(entries []sourceEntry, kinds domain.KindSet, digests map[string]s
 
 // toSource maps one entry onto the value objects. position is the 1-based source number used in the error text, kind
 // is resolved through kinds, and profile is the active profile name, or "" for the single catalog.
-func toSource(position int, entry sourceEntry, kinds domain.KindSet, digests map[string]string, profile string) (domain.Source, error) {
-	ident, err := domain.NewSourceID(entry.ID)
+func toSource(position int, entry sourceEntry, kinds contract.KindSet, digests map[string]string, profile string) (contract.Source, error) {
+	ident, err := contract.NewSourceID(entry.ID)
 	if err != nil {
-		return domain.Source{}, fieldErr(position, "id", err)
+		return contract.Source{}, fieldErr(position, "id", err)
 	}
 	kind, err := kinds.Kind(entry.Kind)
 	if err != nil {
-		return domain.Source{}, fieldErr(position, "kind", err)
+		return contract.Source{}, fieldErr(position, "kind", err)
 	}
-	tags, err := domain.NewTagSet(entry.Tags...)
+	tags, err := contract.NewTagSet(entry.Tags...)
 	if err != nil {
-		return domain.Source{}, fieldErr(position, "tags", err)
+		return contract.Source{}, fieldErr(position, "tags", err)
 	}
-	endpoint, err := domain.NewEndpoint(entry.Endpoint)
+	endpoint, err := contract.NewEndpoint(entry.Endpoint)
 	if err != nil {
-		if errors.Is(err, domain.ErrHTTPSRequired) {
+		if errors.Is(err, contract.ErrHTTPSRequired) {
 			// A plain HTTP endpoint is refused at load, before any request, under the kind's own code.
-			err = domain.KindError{Kind: kind, Err: err}
+			err = contract.KindError{Kind: kind, Err: err}
 		}
-		return domain.Source{}, fieldErr(position, "endpoint", err)
+		return contract.Source{}, fieldErr(position, "endpoint", err)
 	}
-	credential, err := domain.NewCredentialRef(entry.CredentialEnv)
+	credential, err := contract.NewCredentialRef(entry.CredentialEnv)
 	if err != nil {
-		return domain.Source{}, fieldErr(position, "credential_env", err)
+		return contract.Source{}, fieldErr(position, "credential_env", err)
 	}
 	if !inProfile(entry.CredentialEnv, profile) {
-		return domain.Source{}, fieldErr(position, "credential_env", errProfilePrefix)
+		return contract.Source{}, fieldErr(position, "credential_env", errProfilePrefix)
 	}
-	return withOptionalFields(position, entry, domain.NewSource(ident, kind, tags, endpoint, credential), digests, profile)
+	return withOptionalFields(position, entry, contract.NewSource(ident, kind, tags, endpoint, credential), digests, profile)
 }
 
 // inProfile reports whether a credential or identity name fits the active profile: any name does in the single
@@ -329,28 +329,28 @@ func inProfile(name, profile string) bool {
 
 // withOptionalFields adds the optional fields of an entry to its source: the identity, the spec pin, and the plugin.
 // A nil pointer means the field is absent; an empty value is a name that fails its rule.
-func withOptionalFields(position int, entry sourceEntry, src domain.Source, digests map[string]string,
+func withOptionalFields(position int, entry sourceEntry, src contract.Source, digests map[string]string,
 	profile string,
-) (domain.Source, error) {
+) (contract.Source, error) {
 	if entry.IdentityEnv != nil {
-		identity, err := domain.NewIdentityRef(*entry.IdentityEnv)
+		identity, err := contract.NewIdentityRef(*entry.IdentityEnv)
 		if err != nil {
-			return domain.Source{}, fieldErr(position, "identity_env", err)
+			return contract.Source{}, fieldErr(position, "identity_env", err)
 		}
 		if !inProfile(*entry.IdentityEnv, profile) {
-			return domain.Source{}, fieldErr(position, "identity_env", errProfilePrefix)
+			return contract.Source{}, fieldErr(position, "identity_env", errProfilePrefix)
 		}
 		src = src.WithIdentity(identity)
 	}
 	if entry.SpecSHA256 != nil {
 		if err := checkPin(*entry.SpecSHA256, src.Kind(), digests); err != nil {
-			return domain.Source{}, fieldErr(position, "spec_sha256", err)
+			return contract.Source{}, fieldErr(position, "spec_sha256", err)
 		}
 	}
 	if entry.Plugin != nil {
-		ref, err := domain.NewPluginRef(entry.Plugin.Path, entry.Plugin.SHA256)
+		ref, err := contract.NewPluginRef(entry.Plugin.Path, entry.Plugin.SHA256)
 		if err != nil {
-			return domain.Source{}, fieldErr(position, "plugin", err)
+			return contract.Source{}, fieldErr(position, "plugin", err)
 		}
 		src = src.WithPlugin(ref)
 	}
@@ -360,13 +360,13 @@ func withOptionalFields(position int, entry sourceEntry, src domain.Source, dige
 // catalogErr returns the safe catalog error with a rule that names no value. The text never holds the file path, which
 // may name a personal folder.
 func catalogErr(rule string) error {
-	return domain.CatalogError{Message: "sources catalog: " + rule, Cause: nil}
+	return contract.CatalogError{Message: "sources catalog: " + rule, Cause: nil}
 }
 
 // catalogCause returns the safe catalog error with the typed rule that broke as its cause, so the failure code can name
 // the kind and the reason. The rule text stays the same as catalogErr's.
 func catalogCause(rule string, cause error) error {
-	return domain.CatalogError{Message: "sources catalog: " + rule, Cause: cause}
+	return contract.CatalogError{Message: "sources catalog: " + rule, Cause: cause}
 }
 
 // fieldErr reports one source field that broke its rule.
@@ -376,14 +376,14 @@ func fieldErr(position int, field string, err error) error {
 
 // catalogFault maps a domain invariant failure onto the safe catalog error.
 func catalogFault(err error) error {
-	var fault domain.SourceFault
+	var fault contract.SourceFault
 	switch {
 	case errors.As(err, &fault):
 		return catalogCause(fmt.Sprintf("source %d %s: %s", fault.Position, fault.Field, invariantRule(fault.Err)), fault)
-	case errors.Is(err, domain.ErrEmptyCatalog):
-		return catalogErr("sources: " + domain.ErrEmptyCatalog.Error())
-	case errors.Is(err, domain.ErrTooManySources):
-		return catalogErr("sources: " + domain.ErrTooManySources.Error())
+	case errors.Is(err, contract.ErrEmptyCatalog):
+		return catalogErr("sources: " + contract.ErrEmptyCatalog.Error())
+	case errors.Is(err, contract.ErrTooManySources):
+		return catalogErr("sources: " + contract.ErrTooManySources.Error())
 	}
 	return catalogErr("sources: invalid")
 }
@@ -392,7 +392,7 @@ func catalogFault(err error) error {
 // never a value, so the text is the same for every value a field could hold. An unknown kind lists the registered
 // kinds, in the alphabetical order the set keeps.
 func fieldRule(err error) string {
-	if unknown, ok := errors.AsType[domain.UnknownKindError](err); ok {
+	if unknown, ok := errors.AsType[contract.UnknownKindError](err); ok {
 		return "unknown kind (known: " + strings.Join(unknown.Known, ", ") + ")"
 	}
 	if errors.As(err, &PinMismatchError{}) {
@@ -415,31 +415,31 @@ type fieldRuleText struct {
 // fieldRules returns the rule text of each sentinel error that a source field may break, in the order they are tried.
 func fieldRules() []fieldRuleText {
 	return []fieldRuleText{
-		{domain.ErrInvalidSourceID, "must be a lowercase slug"},
-		{domain.ErrInvalidTag, "must be lowercase slugs"},
-		{domain.ErrTooManyTags, "at most 16 distinct tags"},
-		{domain.ErrInvalidEndpoint, "must be an https host name"},
-		{domain.ErrHTTPSRequired, "must be an https host name"},
-		{domain.ErrInvalidCredentialRef, "must be an upper-case *_API_KEY name"},
-		{domain.ErrInvalidIdentityRef, "must be an upper-case *_EMAIL name"},
+		{contract.ErrInvalidSourceID, "must be a lowercase slug"},
+		{contract.ErrInvalidTag, "must be lowercase slugs"},
+		{contract.ErrTooManyTags, "at most 16 distinct tags"},
+		{contract.ErrInvalidEndpoint, "must be an https host name"},
+		{contract.ErrHTTPSRequired, "must be an https host name"},
+		{contract.ErrInvalidCredentialRef, "must be an upper-case *_API_KEY name"},
+		{contract.ErrInvalidIdentityRef, "must be an upper-case *_EMAIL name"},
 		{errPinNotSpecKind, errPinNotSpecKind.Error()},
 		{errPinFormat, errPinFormat.Error()},
 		{errProfilePrefix, errProfilePrefix.Error()},
-		{domain.ErrInvalidPluginPath, domain.ErrInvalidPluginPath.Error()},
-		{domain.ErrInvalidPluginPin, domain.ErrInvalidPluginPin.Error()},
+		{contract.ErrInvalidPluginPath, contract.ErrInvalidPluginPath.Error()},
+		{contract.ErrInvalidPluginPin, contract.ErrInvalidPluginPin.Error()},
 	}
 }
 
 // invariantRule returns the rule text for a catalog invariant that broke.
 func invariantRule(err error) string {
 	switch {
-	case errors.Is(err, domain.ErrDuplicateSource):
+	case errors.Is(err, contract.ErrDuplicateSource):
 		return "duplicate"
-	case errors.Is(err, domain.ErrCredentialHostMismatch):
+	case errors.Is(err, contract.ErrCredentialHostMismatch):
 		return "one credential serves one host only"
-	case errors.Is(err, domain.ErrIdentityHostMismatch):
-		return domain.ErrIdentityHostMismatch.Error()
-	case errors.Is(err, domain.ErrIdentityRequired), errors.Is(err, domain.ErrIdentityNotUsed):
+	case errors.Is(err, contract.ErrIdentityHostMismatch):
+		return contract.ErrIdentityHostMismatch.Error()
+	case errors.Is(err, contract.ErrIdentityRequired), errors.Is(err, contract.ErrIdentityNotUsed):
 		// These texts name the kind and the rule, never a value, so the typed error's own text is the rule.
 		return err.Error()
 	}

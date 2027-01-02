@@ -5,17 +5,17 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // definition returns the definition of a registered kind that uses no identity.
-func definition(name, display string) domain.KindDefinition {
-	return domain.KindDefinition{Name: name, Display: display, UsesIdentity: false}
+func definition(name, display string) contract.KindDefinition {
+	return contract.KindDefinition{Name: name, Display: display, UsesIdentity: false}
 }
 
 // giveKindSet keeps the kind set of the definitions, and fails when the set is refused.
-func (w *world) giveKindSet(definitions ...domain.KindDefinition) error {
-	set, err := domain.NewKindSet(definitions...)
+func (w *world) giveKindSet(definitions ...contract.KindDefinition) error {
+	set, err := contract.NewKindSet(definitions...)
 	if err != nil {
 		return fmt.Errorf("kind set: %w", err)
 	}
@@ -31,8 +31,8 @@ func (w *world) registerSourceKindSteps(steps *binder) {
 		if err != nil {
 			return err
 		}
-		kind, err := domain.NewSourceKind(name)
-		w.returns("kind", kind, err, kind == (domain.SourceKind{}))
+		kind, err := contract.NewSourceKind(name)
+		w.returns("kind", kind, err, kind == (contract.SourceKind{}))
 		return nil
 	})
 	steps.Then(`^the kind name is "([^"]*)", its display name is "([^"]*)", and its identity rule is "([^"]*)"$`,
@@ -51,31 +51,31 @@ func (w *world) registerKindSetSteps(steps *binder) {
 		func(first, second string) error { return w.giveKindSet(definition(first, ""), definition(second, "")) })
 	steps.Given(`^a kind set built from the names "([^"]*)"$`, func(names string) {
 		listed := listOf(names)
-		definitions := make([]domain.KindDefinition, 0, len(listed))
+		definitions := make([]contract.KindDefinition, 0, len(listed))
 		for _, name := range listed {
 			definitions = append(definitions, definition(name, ""))
 		}
 		w.give("definitions", definitions)
 	})
 	steps.Given(`^a kind set built from no definitions$`,
-		func() { w.give("definitions", []domain.KindDefinition{}) })
+		func() { w.give("definitions", []contract.KindDefinition{}) })
 	steps.Given(`^a kind set built from a name of (\d+) lowercase letter a characters$`, w.giveLongKindName)
 	steps.When(`^the caller builds the kind set$`, func() error {
-		definitions, err := given[[]domain.KindDefinition](w, "definitions")
+		definitions, err := given[[]contract.KindDefinition](w, "definitions")
 		if err != nil {
 			return err
 		}
-		set, err := domain.NewKindSet(definitions...)
+		set, err := contract.NewKindSet(definitions...)
 		w.returns("kind set", set, err, len(set.Names()) == 0)
 		return nil
 	})
 	steps.When(`^the caller asks the set for the kind "([^"]*)"$`, func(name string) error {
-		set, err := given[domain.KindSet](w, "kind set")
+		set, err := given[contract.KindSet](w, "kind set")
 		if err != nil {
 			return err
 		}
 		kind, err := set.Kind(name)
-		w.returns("kind", kind, err, kind == (domain.SourceKind{}))
+		w.returns("kind", kind, err, kind == (contract.SourceKind{}))
 		return nil
 	})
 	steps.Then(`^the kind is found, its name is "([^"]*)", and its display name is "([^"]*)"$`,
@@ -90,21 +90,21 @@ func (w *world) registerKindSetSteps(steps *binder) {
 }
 
 func (w *world) giveLongKindName(count int) {
-	w.give("definitions", []domain.KindDefinition{definition(strings.Repeat("a", count), "")})
+	w.give("definitions", []contract.KindDefinition{definition(strings.Repeat("a", count), "")})
 }
 
 // registerKindFailureSteps binds the text of a failure of a kind.
 func (w *world) registerKindFailureSteps(steps *binder) {
 	steps.Given(`^a failure of the kind "([^"]*)" whose text is "([^"]*)"$`, func(name, text string) error {
-		kind, err := domain.BuiltinKinds().Kind(name)
+		kind, err := contract.BuiltinKinds().Kind(name)
 		if err != nil {
 			return fmt.Errorf("kind %q: %w", name, err)
 		}
-		w.give("failure", domain.KindError{Kind: kind, Err: errors.New(text)})
+		w.give("failure", contract.KindError{Kind: kind, Err: errors.New(text)})
 		return nil
 	})
 	steps.When(`^the caller reads the text of the failure$`, func() error {
-		failure, err := given[domain.KindError](w, "failure")
+		failure, err := given[contract.KindError](w, "failure")
 		if err != nil {
 			return err
 		}
@@ -120,7 +120,7 @@ func (w *world) builtinKindIs(name, display, identity string) error {
 	if err := w.kindDisplayIs(display); err != nil {
 		return err
 	}
-	kind, err := returned[domain.SourceKind](w, "kind")
+	kind, err := returned[contract.SourceKind](w, "kind")
 	if err != nil {
 		return err
 	}
@@ -132,7 +132,7 @@ func (w *world) builtinKindIs(name, display, identity string) error {
 }
 
 func (w *world) kindNameIs(want string) error {
-	kind, err := returned[domain.SourceKind](w, "kind")
+	kind, err := returned[contract.SourceKind](w, "kind")
 	if err != nil {
 		return err
 	}
@@ -140,7 +140,7 @@ func (w *world) kindNameIs(want string) error {
 }
 
 func (w *world) kindDisplayIs(want string) error {
-	kind, err := returned[domain.SourceKind](w, "kind")
+	kind, err := returned[contract.SourceKind](w, "kind")
 	if err != nil {
 		return err
 	}

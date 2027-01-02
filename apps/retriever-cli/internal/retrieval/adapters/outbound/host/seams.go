@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // The names of the test seam variables. The rules below and the startup read name the same variables.
@@ -35,7 +35,7 @@ type SeamSettings struct {
 // SeamResult is the outcome of checking one test seam. Err is the refusal, or nil. The settings are valid only when Err
 // is nil.
 type SeamResult struct {
-	Kind     domain.SourceKind
+	Kind     contract.SourceKind
 	Settings SeamSettings
 	Err      error
 }
@@ -51,7 +51,7 @@ func (e seamError) Error() string {
 // seamRule holds the variable names and the wording of one test seam's refusals. The wording differs by kind, so each
 // kind keeps the text it has always given.
 type seamRule struct {
-	kind       domain.SourceKind
+	kind       contract.SourceKind
 	baseEnv    string
 	caFileEnv  string
 	timeoutEnv string
@@ -64,23 +64,23 @@ type seamRule struct {
 }
 
 // seamOrder lists the test seams in the order the startup read checks them.
-func seamOrder() []domain.SourceKind {
-	return []domain.SourceKind{domain.KindOutline, domain.KindKiwi, domain.KindJira}
+func seamOrder() []contract.SourceKind {
+	return []contract.SourceKind{contract.KindOutline, contract.KindKiwi, contract.KindJira}
 }
 
 // rules returns the rule of each test seam.
-func rules() map[domain.SourceKind]seamRule {
-	return map[domain.SourceKind]seamRule{
-		domain.KindOutline: outlineRule(),
-		domain.KindKiwi:    kiwiRule(),
-		domain.KindJira:    jiraRule(),
+func rules() map[contract.SourceKind]seamRule {
+	return map[contract.SourceKind]seamRule{
+		contract.KindOutline: outlineRule(),
+		contract.KindKiwi:    kiwiRule(),
+		contract.KindJira:    jiraRule(),
 	}
 }
 
 // CheckSeam checks the variables of one test seam through the lookup, and reads its CA file through readFile only when the
 // settings are valid. A kind with no test seam is refused, never reported as a seam that is off. The startup read runs the
 // same check for each seam, in order. This export lets a behaviour test check one seam alone.
-func CheckSeam(kind domain.SourceKind, lookup func(string) string, readFile func(string) ([]byte, error)) SeamResult {
+func CheckSeam(kind contract.SourceKind, lookup func(string) string, readFile func(string) ([]byte, error)) SeamResult {
 	rule, ok := rules()[kind]
 	if !ok {
 		return SeamResult{Kind: kind, Err: seamError{text: fmt.Sprintf("no test seam for source kind %q", kind.String())}}
@@ -91,12 +91,12 @@ func CheckSeam(kind domain.SourceKind, lookup func(string) string, readFile func
 // outlineRule is the rule of the Outline test seam.
 func outlineRule() seamRule {
 	return seamRule{
-		kind:       domain.KindOutline,
+		kind:       contract.KindOutline,
 		baseEnv:    outlineBaseEnv,
 		caFileEnv:  outlineCAFileEnv,
 		timeoutEnv: outlineTimeoutEnv,
 		loopback:   "must name a loopback host",
-		httpsCause: domain.ErrHTTPSRequired,
+		httpsCause: contract.ErrHTTPSRequired,
 		read: func(error) error {
 			return seamError{text: outlineCAFileEnv + " names a file that cannot be read"}
 		},
@@ -106,12 +106,12 @@ func outlineRule() seamRule {
 // kiwiRule is the rule of the Kiwi test seam. Like every seam, its unreadable-file refusal names the variable and no path.
 func kiwiRule() seamRule {
 	return seamRule{
-		kind:       domain.KindKiwi,
+		kind:       contract.KindKiwi,
 		baseEnv:    kiwiBaseEnv,
 		caFileEnv:  kiwiCAFileEnv,
 		timeoutEnv: kiwiTimeoutEnv,
 		loopback:   "must name a loopback host",
-		httpsCause: domain.ErrHTTPSRequired,
+		httpsCause: contract.ErrHTTPSRequired,
 		read: func(error) error {
 			return seamError{text: kiwiCAFileEnv + " names a file that cannot be read"}
 		},
@@ -122,12 +122,12 @@ func kiwiRule() seamRule {
 // Jira kind.
 func jiraRule() seamRule {
 	return seamRule{
-		kind:       domain.KindJira,
+		kind:       contract.KindJira,
 		baseEnv:    jiraBaseEnv,
 		caFileEnv:  jiraCAFileEnv,
 		timeoutEnv: jiraTimeoutEnv,
 		loopback:   "must name a loopback IP address",
-		httpsCause: domain.KindError{Kind: domain.KindJira, Err: domain.ErrHTTPSRequired},
+		httpsCause: contract.KindError{Kind: contract.KindJira, Err: contract.ErrHTTPSRequired},
 		read: func(error) error {
 			return seamError{text: jiraCAFileEnv + " names a file that cannot be read"}
 		},

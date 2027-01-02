@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -72,25 +72,25 @@ func wireReplace(doc, from, to string) (string, error) {
 }
 
 // rebindSource returns a source of the example kind, on a documentation host, with the example credential name.
-func rebindSource() (domain.Source, error) {
+func rebindSource() (contract.Source, error) {
 	return wireSource(rebindKind, "https://docs.example.test")
 }
 
 // wireSource returns a source of the named kind on the endpoint, with the example credential name.
-func wireSource(kindName, endpoint string) (domain.Source, error) {
-	kinds, kindsErr := domain.NewKindSet(domain.KindDefinition{Name: kindName, Display: "", UsesIdentity: false})
+func wireSource(kindName, endpoint string) (contract.Source, error) {
+	kinds, kindsErr := contract.NewKindSet(contract.KindDefinition{Name: kindName, Display: "", UsesIdentity: false})
 	if kindsErr != nil {
-		return domain.Source{}, kindsErr
+		return contract.Source{}, kindsErr
 	}
 	kind, kindErr := kinds.Kind(kindName)
-	sourceID, idErr := domain.NewSourceID("wiki-main")
-	wantEndpoint, endpointErr := domain.NewEndpoint(endpoint)
-	cred, credErr := domain.NewCredentialRef(rebindCredential)
-	tags, tagsErr := domain.NewTagSet()
+	sourceID, idErr := contract.NewSourceID("wiki-main")
+	wantEndpoint, endpointErr := contract.NewEndpoint(endpoint)
+	cred, credErr := contract.NewCredentialRef(rebindCredential)
+	tags, tagsErr := contract.NewTagSet()
 	if err := errors.Join(kindErr, idErr, endpointErr, credErr, tagsErr); err != nil {
-		return domain.Source{}, err
+		return contract.Source{}, err
 	}
-	return domain.NewSource(sourceID, kind, tags, wantEndpoint, cred), nil
+	return contract.NewSource(sourceID, kind, tags, wantEndpoint, cred), nil
 }
 
 // rebindCredentials is the credentials port of a binding. It returns the fake key for any name, and it counts the reads.
@@ -100,19 +100,19 @@ type rebindCredentials struct {
 }
 
 // APIKey returns the fake key and counts the call.
-func (c *rebindCredentials) APIKey(ref domain.CredentialRef) (domain.ApiKey, error) {
+func (c *rebindCredentials) APIKey(ref contract.CredentialRef) (contract.ApiKey, error) {
 	c.mu.Lock()
 	c.calls++
 	c.mu.Unlock()
-	return domain.NewApiKey(ref.Name(), rebindKey)
+	return contract.NewApiKey(ref.Name(), rebindKey)
 }
 
 // rebindIdentities is the identity port of a binding. It returns a documentation address.
 type rebindIdentities struct{}
 
 // Identity returns the documentation address.
-func (rebindIdentities) Identity(ref domain.IdentityRef) (domain.Identity, error) {
-	return domain.NewIdentity(ref.Name(), rebindIdentity)
+func (rebindIdentities) Identity(ref contract.IdentityRef) (contract.Identity, error) {
+	return contract.NewIdentity(ref.Name(), rebindIdentity)
 }
 
 // rebindClock is the clock of a binding. It records each time limit and each wait, and it never reads the real clock
@@ -324,7 +324,7 @@ func rebindEngine(model *spec.Spec, transport http.RoundTripper, clock engine.Cl
 }
 
 // rebindIDs returns the id field of each item of a list record, in order.
-func rebindIDs(rec domain.Record) []string {
+func rebindIDs(rec contract.Record) []string {
 	items := rec.Items()
 	ids := make([]string, 0, len(items))
 	for _, item := range items {

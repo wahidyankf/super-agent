@@ -7,7 +7,7 @@ package operations
 import (
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // Kind is the type of one parameter. Each kind has one validator, so every inbound adapter
@@ -73,12 +73,12 @@ type Param struct {
 //   - Fields is the neutral field list of the result. The Outline adapter's projection must return exactly these
 //     names, which a test checks.
 type Row struct {
-	ID          domain.OperationID
+	ID          contract.OperationID
 	CLI         string
 	Tool        string
 	Summary     string
 	Description string
-	Effect      domain.Effect
+	Effect      contract.Effect
 	OpensWorld  bool
 	Params      []Param
 	Fields      []string
@@ -122,12 +122,12 @@ func Rows() []Row {
 
 // RowsOf returns a copy of the built-in catalog rows of one source kind, in catalog order. The Outline adapter, the
 // Outline command tree, and the Outline tests use it, so a Kiwi row never joins the Outline surface.
-func RowsOf(kind domain.SourceKind) []Row {
+func RowsOf(kind contract.SourceKind) []Row {
 	return BuiltinCatalog().RowsOf(kind)
 }
 
 // Lookup returns the row of id in the built-in catalog, and false when the catalog holds no such operation.
-func Lookup(id domain.OperationID) (Row, bool) {
+func Lookup(id contract.OperationID) (Row, bool) {
 	return BuiltinCatalog().Lookup(id)
 }
 
@@ -164,18 +164,18 @@ func (r Row) IsList() bool {
 
 // Kind returns the source kind that the row belongs to: the first word of its CLI path, read as a kind. It returns false
 // when that word names no known kind. The convention ties a row to its kind, and a test checks every catalog row.
-func (r Row) Kind() (domain.SourceKind, bool) {
+func (r Row) Kind() (contract.SourceKind, bool) {
 	path := r.Path()
 	if len(path) == 0 {
-		return domain.SourceKind{}, false
+		return contract.SourceKind{}, false
 	}
-	kind, err := domain.NewSourceKind(path[0])
+	kind, err := contract.NewSourceKind(path[0])
 	return kind, err == nil
 }
 
 // Supports reports whether a source kind runs the row, under the rules of the built-in catalog. The Outline kind runs every
 // Outline row, and the Kiwi kind runs the closed list of its six rows, and the Jira kind the closed list of its five read
 // rows. A kind that is not listed runs none.
-func Supports(kind domain.SourceKind, row Row) bool {
+func Supports(kind contract.SourceKind, row Row) bool {
 	return BuiltinCatalog().Supports(kind, row)
 }

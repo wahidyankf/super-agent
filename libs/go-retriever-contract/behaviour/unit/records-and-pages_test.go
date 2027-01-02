@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // fieldResult is what a read of one record field returned.
@@ -19,17 +19,17 @@ func (w *world) registerRecordSteps(steps *binder) {
 	w.registerArgumentReads(steps)
 	w.registerArgumentCopies(steps)
 	steps.Given(`^a record with the field "([^"]*)" set to "([^"]*)"$`, func(name, value string) {
-		w.give("record", domain.NewRecord(domain.Field{Name: name, Value: value}))
+		w.give("record", contract.NewRecord(contract.Field{Name: name, Value: value}))
 	})
 	steps.Given(`^a record with the field "([^"]*)" set to "([^"]*)" and the field "([^"]*)" set to (\d+)$`,
 		func(first, value, second string, number int) {
-			w.give("record", domain.NewRecord(
-				domain.Field{Name: first, Value: value},
-				domain.Field{Name: second, Value: number},
+			w.give("record", contract.NewRecord(
+				contract.Field{Name: first, Value: value},
+				contract.Field{Name: second, Value: number},
 			))
 		})
 	steps.When(`^the caller reads the field "([^"]*)"$`, func(name string) error {
-		record, err := given[domain.Record](w, "record")
+		record, err := given[contract.Record](w, "record")
 		if err != nil {
 			return err
 		}
@@ -66,10 +66,10 @@ func (w *world) fieldIs(want any) error {
 func (w *world) registerArgumentReads(steps *binder) {
 	steps.Given(`^arguments with the values "([^"]*)" set to (\d+) and "([^"]*)" set to "([^"]*)"$`,
 		func(number string, value int, text, word string) {
-			w.give("arguments", domain.NewArgs(map[string]any{number: value, text: word}))
+			w.give("arguments", contract.NewArgs(map[string]any{number: value, text: word}))
 		})
 	steps.When(`^the caller reads the argument "([^"]*)" as (number|text)$`, func(name, kind string) error {
-		args, err := given[domain.Args](w, "arguments")
+		args, err := given[contract.Args](w, "arguments")
 		if err != nil {
 			return err
 		}
@@ -99,10 +99,10 @@ func (w *world) registerArgumentCopies(steps *binder) {
 	steps.Given(`^arguments built from a map with the value "([^"]*)" for "([^"]*)"$`, func(value, name string) {
 		input := map[string]any{name: value}
 		w.give("input map", input)
-		w.give("arguments", domain.NewArgs(input))
+		w.give("arguments", contract.NewArgs(input))
 	})
 	steps.Given(`^arguments that hold the list "([^"]*)", "([^"]*)"$`, func(first, second string) {
-		w.give("arguments", domain.NewArgs(map[string]any{"tags": []string{first, second}}))
+		w.give("arguments", contract.NewArgs(map[string]any{"tags": []string{first, second}}))
 	})
 	steps.When(`^the caller changes the map to hold "([^"]*)" for "([^"]*)"$`, func(value, name string) error {
 		input, err := given[map[string]any](w, "input map")
@@ -113,7 +113,7 @@ func (w *world) registerArgumentCopies(steps *binder) {
 		return nil
 	})
 	steps.When(`^the caller changes the list it read back to hold "([^"]*)"$`, func(value string) error {
-		args, err := given[domain.Args](w, "arguments")
+		args, err := given[contract.Args](w, "arguments")
 		if err != nil {
 			return err
 		}
@@ -125,14 +125,14 @@ func (w *world) registerArgumentCopies(steps *binder) {
 		return nil
 	})
 	steps.Then(`^the arguments still hold "([^"]*)" for "([^"]*)"$`, func(value, name string) error {
-		args, err := given[domain.Args](w, "arguments")
+		args, err := given[contract.Args](w, "arguments")
 		if err != nil {
 			return err
 		}
 		return isText(name, args.String(name), value)
 	})
 	steps.Then(`^the arguments still hold the list "([^"]*)", "([^"]*)"$`, func(first, second string) error {
-		args, err := given[domain.Args](w, "arguments")
+		args, err := given[contract.Args](w, "arguments")
 		if err != nil {
 			return err
 		}
@@ -144,18 +144,18 @@ func (w *world) registerArgumentCopies(steps *binder) {
 func (w *world) registerPageSteps(steps *binder) {
 	steps.Given(`^a page that starts at offset (\d+), asks for at most (\d+) rows, and receives (\d+) rows$`,
 		func(offset, limit, count int) {
-			w.give("record", domain.NewList(nil).WithPage(domain.NewPage(offset, limit, count)))
+			w.give("record", contract.NewList(nil).WithPage(contract.NewPage(offset, limit, count)))
 		})
 	steps.Given(`^a list record of two items with the page starting at offset (\d+) for a limit of (\d+)$`,
 		func(offset, limit int) {
-			items := []domain.Record{
-				domain.NewRecord(domain.Field{Name: "name", Value: "Engineering"}),
-				domain.NewRecord(domain.Field{Name: "name", Value: "Support"}),
+			items := []contract.Record{
+				contract.NewRecord(contract.Field{Name: "name", Value: "Engineering"}),
+				contract.NewRecord(contract.Field{Name: "name", Value: "Support"}),
 			}
-			w.give("record", domain.NewList(items).WithPage(domain.NewPage(offset, limit, len(items))))
+			w.give("record", contract.NewList(items).WithPage(contract.NewPage(offset, limit, len(items))))
 		})
 	read := func() error {
-		record, err := given[domain.Record](w, "record")
+		record, err := given[contract.Record](w, "record")
 		if err != nil {
 			return err
 		}
@@ -187,12 +187,12 @@ func (w *world) registerPageSteps(steps *binder) {
 
 // pageResult is what a read of the page of a record returned.
 type pageResult struct {
-	page    domain.Page
+	page    contract.Page
 	present bool
 }
 
-func (w *world) presentPage() (domain.Page, error) {
-	var none domain.Page
+func (w *world) presentPage() (contract.Page, error) {
+	var none contract.Page
 	result, err := returned[pageResult](w, "page")
 	if err != nil {
 		return none, err

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestPlanWriteNamesTheStepsOfAChangeAndSendsNothing checks a dry run: the plan carries the operation, its effect, the
@@ -15,15 +15,15 @@ func TestPlanWriteNamesTheStepsOfAChangeAndSendsNothing(t *testing.T) {
 
 	writer := &fakeWriter{reply: writtenDocument()}
 	svc, res := writeService(t, writer)
-	plan, err := PlanWrite(context.Background(), svc, domain.OpDocumentsUpdate, new("outline"),
+	plan, err := PlanWrite(context.Background(), svc, contract.OpDocumentsUpdate, new("outline"),
 		map[string]any{"documentId": "doc-1", "title": "Renamed"})
 	if err != nil {
 		t.Fatalf("PlanWrite: %v", err)
 	}
-	if plan.Operation != domain.OpDocumentsUpdate {
-		t.Fatalf("Operation = %q, want %q", plan.Operation, domain.OpDocumentsUpdate)
+	if plan.Operation != contract.OpDocumentsUpdate {
+		t.Fatalf("Operation = %q, want %q", plan.Operation, contract.OpDocumentsUpdate)
 	}
-	if plan.Effect != domain.EffectUpdate {
+	if plan.Effect != contract.EffectUpdate {
 		t.Fatalf("Effect = %v, want the update effect", plan.Effect)
 	}
 	if plan.Source != "outline" {
@@ -48,7 +48,7 @@ func TestPlanWriteWorksInReadOnlyModeBecauseAPlanIsNotAWrite(t *testing.T) {
 	writer := &fakeWriter{reply: writtenDocument()}
 	svc, _ := writeService(t, writer)
 	svc.ReadOnly = true
-	if _, err := PlanWrite(context.Background(), svc, domain.OpDocumentsUpdate, new("outline"),
+	if _, err := PlanWrite(context.Background(), svc, contract.OpDocumentsUpdate, new("outline"),
 		map[string]any{"documentId": "doc-1", "title": "New"}); err != nil {
 		t.Fatalf("PlanWrite in read-only mode: %v, want a plan", err)
 	}
@@ -64,16 +64,16 @@ func TestPlanWriteRefusesWhatWriteRefusesWithTheSameError(t *testing.T) {
 
 	cases := []struct {
 		name   string
-		op     domain.OperationID
+		op     contract.OperationID
 		source *string
 		raw    map[string]any
 		want   error
 	}{
-		{"a read operation", domain.OpDocumentsList, new("outline"), nil, domain.ErrWrongOperationClass},
-		{"an unknown operation", domain.OperationID("nope.nope"), new("outline"), nil, domain.ErrUnsupportedOperation},
-		{"no source named", domain.OpDocumentsUpdate, nil, map[string]any{"documentId": "doc-1", "title": "New"}, domain.ErrSourceRequired},
-		{"no document named", domain.OpDocumentsUpdate, new("outline"), map[string]any{}, domain.ErrMissingArgument},
-		{"an argument the row does not declare", domain.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "bogus": 1}, domain.ErrUnknownArgument},
+		{"a read operation", contract.OpDocumentsList, new("outline"), nil, contract.ErrWrongOperationClass},
+		{"an unknown operation", contract.OperationID("nope.nope"), new("outline"), nil, contract.ErrUnsupportedOperation},
+		{"no source named", contract.OpDocumentsUpdate, nil, map[string]any{"documentId": "doc-1", "title": "New"}, contract.ErrSourceRequired},
+		{"no document named", contract.OpDocumentsUpdate, new("outline"), map[string]any{}, contract.ErrMissingArgument},
+		{"an argument the row does not declare", contract.OpDocumentsUpdate, new("outline"), map[string]any{"documentId": "doc-1", "bogus": 1}, contract.ErrUnknownArgument},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

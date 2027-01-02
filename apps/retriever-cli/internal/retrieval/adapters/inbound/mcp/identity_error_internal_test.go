@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestInvalidIdentityGivesAFixedTextForTheModel checks that a malformed e-mail variable reaches a model with a fixed text
@@ -13,7 +13,7 @@ import (
 func TestInvalidIdentityGivesAFixedTextForTheModel(t *testing.T) {
 	t.Parallel()
 	const want = "the e-mail address for this source is not valid"
-	err := domain.InvalidIdentityError{Variable: "EXAMPLE_JIRA_EMAIL"}
+	err := contract.InvalidIdentityError{Variable: "EXAMPLE_JIRA_EMAIL"}
 	for _, e := range []error{err, fmt.Errorf("load: %w", err)} {
 		class, public := publicError(e)
 		if public == nil || public.Error() != want {

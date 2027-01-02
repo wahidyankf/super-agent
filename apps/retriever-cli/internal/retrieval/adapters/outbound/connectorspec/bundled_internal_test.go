@@ -6,7 +6,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/specfolder"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
@@ -391,7 +391,7 @@ func TestLoadBundledLoadsTheOutlineSpec(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadBundled() error = %v, want nil", err)
 	}
-	model := bundledModelOf(t, set, "outline.yml", domain.KindOutline)
+	model := bundledModelOf(t, set, "outline.yml", contract.KindOutline)
 	if _, ok := set.Digests["outline"]; !ok {
 		t.Fatalf("digests = %v, want the outline digest", set.Digests)
 	}
@@ -405,7 +405,7 @@ func TestLoadBundledLoadsTheOutlineSpec(t *testing.T) {
 		}
 	}
 	var missing []string
-	for _, row := range operations.RowsOf(domain.KindOutline) {
+	for _, row := range operations.RowsOf(contract.KindOutline) {
 		if !claimed[string(row.ID)] && !unclaimedChangeRows[string(row.ID)] {
 			missing = append(missing, string(row.ID))
 		}
@@ -417,8 +417,8 @@ func TestLoadBundledLoadsTheOutlineSpec(t *testing.T) {
 		if claimed[row] {
 			t.Fatalf("row %s is claimed but listed as unclaimed", row)
 		}
-		looked, ok := operations.Lookup(domain.OperationID(row))
-		if !ok || looked.Effect == domain.EffectRead {
+		looked, ok := operations.Lookup(contract.OperationID(row))
+		if !ok || looked.Effect == contract.EffectRead {
 			t.Fatalf("unclaimed row %s is not an Outline change row", row)
 		}
 	}
@@ -437,7 +437,7 @@ func TestBundledSpecCoversEveryCatalogRowForJira(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadBundled() error = %v, want nil", err)
 	}
-	model := bundledModelOf(t, set, "jira.yml", domain.KindJira)
+	model := bundledModelOf(t, set, "jira.yml", contract.KindJira)
 	if _, ok := set.Digests["jira"]; !ok {
 		t.Fatalf("digests = %v, want the jira digest", set.Digests)
 	}
@@ -448,7 +448,7 @@ func TestBundledSpecCoversEveryCatalogRowForJira(t *testing.T) {
 		}
 	}
 	var missing []string
-	for _, row := range operations.RowsOf(domain.KindJira) {
+	for _, row := range operations.RowsOf(contract.KindJira) {
 		if !claimed[string(row.ID)] {
 			missing = append(missing, string(row.ID))
 		}
@@ -460,7 +460,7 @@ func TestBundledSpecCoversEveryCatalogRowForJira(t *testing.T) {
 
 // bundledModelOf returns the model of the bundled file of the kind, requiring the set to hold exactly the two
 // bundled specs: the jira.yml before the outline.yml, in embedded name order.
-func bundledModelOf(t *testing.T, set Set, file string, kind domain.SourceKind) *spec.Spec {
+func bundledModelOf(t *testing.T, set Set, file string, kind contract.SourceKind) *spec.Spec {
 	t.Helper()
 	if len(set.Specs) != 2 || set.Specs[0].File != "jira.yml" || set.Specs[1].File != "outline.yml" {
 		t.Fatalf("specs = %+v, want jira.yml then outline.yml", set.Specs)

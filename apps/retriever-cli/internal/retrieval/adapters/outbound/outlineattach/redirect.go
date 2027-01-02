@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // The URL schemes of the attachment flows.
@@ -64,10 +64,10 @@ func (s *Store) checkRedirectTarget(target *url.URL) error {
 	schemeOK := target.Scheme == schemeHTTPS || (allowHTTP && target.Scheme == schemeHTTP)
 	host := hostKey(target.Hostname())
 	if !schemeOK || target.User != nil || host == "" || host == "localhost" || strings.HasSuffix(host, ".localhost") {
-		return domain.ErrAttachmentURLRefused
+		return contract.ErrAttachmentURLRefused
 	}
 	if _, err := netip.ParseAddr(host); err == nil {
-		return domain.ErrAttachmentURLRefused
+		return contract.ErrAttachmentURLRefused
 	}
 	return nil
 }
@@ -77,26 +77,26 @@ func (s *Store) checkRedirectTarget(target *url.URL) error {
 // that is not 2xx, and a file over the limit are ErrAttachmentRedirectFailed, and that text names no address.
 func (s *Store) fetchRedirect(ctx context.Context, status int, target *url.URL) ([]byte, error) {
 	if status != http.StatusFound && status != http.StatusSeeOther && status != http.StatusTemporaryRedirect {
-		return nil, domain.ErrAttachmentRedirectRefused
+		return nil, contract.ErrAttachmentRedirectRefused
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
 	if err != nil {
-		return nil, domain.ErrAttachmentURLRefused
+		return nil, contract.ErrAttachmentURLRefused
 	}
 	resp, err := s.file.Do(req)
 	if err != nil {
 		return nil, transportError(err)
 	}
 	defer resp.Body.Close() //nolint:errcheck // the body is closed once the reply is read
-	if !success(resp.StatusCode) || resp.ContentLength > domain.MaxAttachmentBytes {
-		return nil, domain.ErrAttachmentRedirectFailed
+	if !success(resp.StatusCode) || resp.ContentLength > contract.MaxAttachmentBytes {
+		return nil, contract.ErrAttachmentRedirectFailed
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, domain.MaxAttachmentBytes+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, contract.MaxAttachmentBytes+1))
 	if err != nil {
-		return nil, domain.ErrUnreachable
+		return nil, contract.ErrUnreachable
 	}
-	if int64(len(data)) > domain.MaxAttachmentBytes {
-		return nil, domain.ErrAttachmentRedirectFailed
+	if int64(len(data)) > contract.MaxAttachmentBytes {
+		return nil, contract.ErrAttachmentRedirectFailed
 	}
 	return data, nil
 }
@@ -117,18 +117,18 @@ func fileClientFor(seam *RedirectSeam, dial DialFunc, timeout time.Duration) *ht
 func (s *Store) checkedDial(ctx context.Context, network, address string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil || s.lookup == nil || s.dial == nil {
-		return nil, domain.ErrUnreachable
+		return nil, contract.ErrUnreachable
 	}
 	addrs, err := s.lookup(ctx, host)
 	if err != nil {
-		return nil, domain.ErrUnreachable
+		return nil, contract.ErrUnreachable
 	}
 	if len(addrs) == 0 {
-		return nil, domain.ErrAttachmentURLRefused
+		return nil, contract.ErrAttachmentURLRefused
 	}
 	for _, addr := range addrs {
 		if !s.addrAllowed(addr) {
-			return nil, domain.ErrAttachmentURLRefused
+			return nil, contract.ErrAttachmentURLRefused
 		}
 	}
 	return s.dial(ctx, network, net.JoinHostPort(addrs[0].String(), port))

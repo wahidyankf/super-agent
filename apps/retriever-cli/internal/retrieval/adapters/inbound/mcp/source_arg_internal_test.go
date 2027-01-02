@@ -7,7 +7,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -15,7 +15,7 @@ import (
 // once read as if the caller had left it out, so the call ran against the default source.
 func TestASourceOfAWrongTypeIsRefusedBeforeAnyRequest(t *testing.T) {
 	t.Parallel()
-	row, ok := operations.Lookup(domain.OpCollectionsList)
+	row, ok := operations.Lookup(contract.OpCollectionsList)
 	if !ok {
 		t.Fatal("collections.list is not in the catalog")
 	}

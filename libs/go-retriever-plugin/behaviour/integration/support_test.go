@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 )
@@ -121,17 +121,17 @@ func fileSHA(path string) (string, error) {
 }
 
 // checkedRef returns the reference to the plugin at path, pinned by its own bytes.
-func checkedRef(path string) (domain.PluginRef, error) {
+func checkedRef(path string) (contract.PluginRef, error) {
 	pin, err := fileSHA(path)
 	if err != nil {
-		return domain.PluginRef{}, err
+		return contract.PluginRef{}, err
 	}
-	return domain.NewPluginRef(path, pin)
+	return contract.NewPluginRef(path, pin)
 }
 
 // configFor returns the call configuration of the plugin ref under a ten second limit, with the credential sentinel and
 // no identity. The sentinel is not a real secret: it only has to show in the redacted output.
-func configFor(ref domain.PluginRef) plugin.Config {
+func configFor(ref contract.PluginRef) plugin.Config {
 	return plugin.Config{
 		Plugin:          ref,
 		CredentialEnv:   "EXAMPLE_WIKI_API_KEY",
@@ -149,33 +149,33 @@ type fixedCredentials struct {
 	identErr error
 }
 
-func (c *fixedCredentials) APIKey(ref domain.CredentialRef) (domain.ApiKey, error) {
+func (c *fixedCredentials) APIKey(ref contract.CredentialRef) (contract.ApiKey, error) {
 	c.apiReads++
 	if c.apiErr != nil {
-		return domain.ApiKey{}, c.apiErr
+		return contract.ApiKey{}, c.apiErr
 	}
-	return domain.NewApiKey(ref.Name(), sentinel)
+	return contract.NewApiKey(ref.Name(), sentinel)
 }
 
-func (c *fixedCredentials) Identity(ref domain.IdentityRef) (domain.Identity, error) {
+func (c *fixedCredentials) Identity(ref contract.IdentityRef) (contract.Identity, error) {
 	if c.identErr != nil {
-		return domain.Identity{}, c.identErr
+		return contract.Identity{}, c.identErr
 	}
-	return domain.NewIdentity(ref.Name(), "name@example.test")
+	return contract.NewIdentity(ref.Name(), "name@example.test")
 }
 
 // wikiSource returns the outline source "docs" served by the plugin ref, with the identity name when withIdentity is
 // set.
-func wikiSource(ref domain.PluginRef, withIdentity bool) (domain.Source, error) {
-	ident, identErr := domain.NewSourceID("docs")
-	endpoint, endpointErr := domain.NewEndpoint("https://docs.example.test")
-	credential, credentialErr := domain.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
-	tags, tagsErr := domain.NewTagSet()
-	identity, identityErr := domain.NewIdentityRef("EXAMPLE_WIKI_EMAIL")
+func wikiSource(ref contract.PluginRef, withIdentity bool) (contract.Source, error) {
+	ident, identErr := contract.NewSourceID("docs")
+	endpoint, endpointErr := contract.NewEndpoint("https://docs.example.test")
+	credential, credentialErr := contract.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
+	tags, tagsErr := contract.NewTagSet()
+	identity, identityErr := contract.NewIdentityRef("EXAMPLE_WIKI_EMAIL")
 	if err := errors.Join(identErr, endpointErr, credentialErr, tagsErr, identityErr); err != nil {
-		return domain.Source{}, err
+		return contract.Source{}, err
 	}
-	src := domain.NewSource(ident, domain.KindOutline, tags, endpoint, credential).WithPlugin(ref)
+	src := contract.NewSource(ident, contract.KindOutline, tags, endpoint, credential).WithPlugin(ref)
 	if withIdentity {
 		src = src.WithIdentity(identity)
 	}

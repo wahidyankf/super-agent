@@ -166,12 +166,12 @@ type commandState struct {
 	probed      int
 }
 
-// build builds one command package of the testkit module, which is two folders up from this package, into a directory of
-// the scenario. The scenario's other files go in the same directory.
+// build builds one command package under internal of the testkit module, whose root is two folders up from this
+// package, into a directory of the scenario. The scenario's other files go in the same directory.
 func (w *world) build(pkg string) error {
 	dir := w.t.TempDir()
 	bin := filepath.Join(dir, pkg)
-	cmd := exec.CommandContext(context.Background(), "go", "build", "-o", bin, "./"+pkg)
+	cmd := exec.CommandContext(context.Background(), "go", "build", "-o", bin, "./internal/"+pkg)
 	cmd.Dir = filepath.Join("..", "..")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("build %s: %w: %s", pkg, err, out)

@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 )
@@ -26,8 +26,8 @@ func TestS3_AWriteTimeoutAfterTheRequestLeftIsNeverSentAgainOnARealConnection(t 
 	t.Cleanup(func() { close(release) })
 	s := loadSpecFrom(t, replaceIn(t, wikiYAML, "timeout_seconds: 20", "timeout_seconds: 1"))
 	eng := realEngine(t, s, loopback, engine.AllowPrivateNetwork())
-	_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
-	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	_, err := eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs()))
+	if !errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatalf("err = %v, want ErrWriteOutcomeUnknown", err)
 	}
 	if got := engine.ExitStatus(err); got != engine.ExitFailed {
@@ -50,7 +50,7 @@ func TestWriteOverRealTLSIsSentOnceAndMapped(t *testing.T) {
 		_, _ = w.Write([]byte(`{"id":"doc-2"}`)) //nolint:errcheck // the client sees a failed write as its own error
 	})
 	eng := realEngine(t, loadSpec(t), loopback, engine.AllowPrivateNetwork())
-	rec, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
+	rec, err := eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs()))
 	if err != nil {
 		t.Fatalf("Write over TLS: %v", err)
 	}
@@ -79,11 +79,11 @@ func TestS5_AWriteHandshakeFailureOnARealConnectionIsKnown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	_, err = eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
-	if !errors.Is(err, domain.ErrUnreachable) {
+	_, err = eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs()))
+	if !errors.Is(err, contract.ErrUnreachable) {
 		t.Fatalf("err = %v, want ErrUnreachable", err)
 	}
-	if errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	if errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatal("a handshake failure reported an unknown outcome, but no request was sent")
 	}
 	if n := loopback.hits.Load(); n != 0 {

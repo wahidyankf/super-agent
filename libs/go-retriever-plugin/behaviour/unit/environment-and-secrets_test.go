@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
@@ -117,9 +117,9 @@ func (w *world) readsTheCredentialOncePerCall() error {
 
 // aFaultPreventsTheCall prepares a gateway call over one process, which must never be built.
 func (w *world) aFaultPreventsTheCall(fault string) error {
-	creds := &fakeCredentials{apiKey: sentinel, identErr: domain.InvalidIdentityError{Variable: "EXAMPLE_WIKI_EMAIL"}}
+	creds := &fakeCredentials{apiKey: sentinel, identErr: contract.InvalidIdentityError{Variable: "EXAMPLE_WIKI_EMAIL"}}
 	if fault == missingCredential {
-		creds = &fakeCredentials{apiErr: domain.MissingKeyError{Variable: "EXAMPLE_WIKI_API_KEY"}}
+		creds = &fakeCredentials{apiErr: contract.MissingKeyError{Variable: "EXAMPLE_WIKI_API_KEY"}}
 	}
 	source, err := wikiSource(true, fault == badIdentity)
 	if err != nil {
@@ -138,8 +138,8 @@ func (w *world) aFaultPreventsTheCall(fault string) error {
 
 func (w *world) failsWithItsOwnError(fault string) error {
 	return w.each(func(att *attempt) error {
-		_, missing := errors.AsType[domain.MissingKeyError](att.err)
-		_, bad := errors.AsType[domain.InvalidIdentityError](att.err)
+		_, missing := errors.AsType[contract.MissingKeyError](att.err)
+		_, bad := errors.AsType[contract.InvalidIdentityError](att.err)
 		if (fault == missingCredential && !missing) || (fault == badIdentity && !bad) {
 			return fmt.Errorf("error = %s, want its own error for the %s", describe(att.err), fault)
 		}

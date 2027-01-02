@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/catalog"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/markdownfiles"
@@ -25,7 +25,7 @@ func OpenEnvFile(path string, getenv func(string) string) (*envfile.Credentials,
 }
 
 // OpenCatalog returns the loader of the sources catalog at path, over the real files, for the kinds the root registered.
-func OpenCatalog(path string, kinds domain.KindSet) (*catalog.Loader, error) {
+func OpenCatalog(path string, kinds contract.KindSet) (*catalog.Loader, error) {
 	return catalog.NewWithFiles(path, catalog.Files{FS: os.DirFS(filepath.Dir(path)), SameFile: os.SameFile}, kinds)
 }
 

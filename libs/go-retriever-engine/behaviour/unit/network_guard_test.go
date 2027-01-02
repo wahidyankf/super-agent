@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -178,7 +178,7 @@ type guardDial struct {
 }
 
 // netCall keeps a call of the operation over an engine that dials through the network double.
-func (w *world) netCall(network *wireNetwork, operation domain.OperationID, args map[string]any, opts ...engine.Option) error {
+func (w *world) netCall(network *wireNetwork, operation contract.OperationID, args map[string]any, opts ...engine.Option) error {
 	model, err := rebindSpec(wireNetOps)
 	if err != nil {
 		return err
@@ -392,7 +392,7 @@ func (w *world) theWriteIsRefusedWithAKnownOutcome() error {
 		return err
 	}
 	return w.each(func(c *call) error {
-		if errors.Is(c.err, domain.ErrWriteOutcomeUnknown) {
+		if errors.Is(c.err, contract.ErrWriteOutcomeUnknown) {
 			return errors.New("a refusal before the dialer was reported as an unknown outcome")
 		}
 		return nil
@@ -408,7 +408,7 @@ func (w *world) failsAsTimedOutWithItsStatus() error {
 		if got := engine.ExitStatus(c.err); got != engine.ExitTimedOut {
 			return fmt.Errorf("exit status = %d, want %d", got, engine.ExitTimedOut)
 		}
-		return failed(c, domain.ErrTimedOut)
+		return failed(c, contract.ErrTimedOut)
 	})
 }
 

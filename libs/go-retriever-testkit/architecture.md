@@ -9,20 +9,23 @@ suite is the one behaviour check that every gateway adapter of the contract, the
 
 ## Packages
 
-| Package          | Role                   | Holds                                                          |
-| ---------------- | ---------------------- | -------------------------------------------------------------- |
-| `jirastub`       | Jira fake server       | the REST routes, the faults, the request log, and loopback TLS |
-| `kiwistub`       | Kiwi fake server       | the JSON-RPC methods, the faults, the request log, and TLS     |
-| `outlinestub`    | Outline fake server    | the replay fixtures, the faults, the request log, and TLS      |
-| `memfs`          | in-memory file tree    | a file system double that reaches no disk                      |
-| `synthetic`      | embedded fixtures      | the synthetic Outline replies of the behaviour harness         |
-| `sourcecontract` | shared contract suite  | the gateway checks, the standard dataset, and a fake gateway   |
-| `bddsuite`       | behaviour suite runner | the strict godog run, its scenario count, and its step use     |
-| `stubcmd/*`      | stub composition roots | the flags, the host seams, and the run of one stub             |
-| `*stubcmd`       | stub mains             | the `main` that runs one stub command as a process             |
+| Package              | Role                   | Holds                                                          |
+| -------------------- | ---------------------- | -------------------------------------------------------------- |
+| `jirastub`           | Jira fake server       | the REST routes, the faults, the request log, and loopback TLS |
+| `kiwistub`           | Kiwi fake server       | the JSON-RPC methods, the faults, the request log, and TLS     |
+| `outlinestub`        | Outline fake server    | the replay fixtures, the faults, the request log, and TLS      |
+| `memfs`              | in-memory file tree    | a file system double that reaches no disk                      |
+| `synthetic`          | embedded fixtures      | the synthetic Outline replies of the behaviour harness         |
+| `sourcecontract`     | shared contract suite  | the gateway checks, the standard dataset, and a fake gateway   |
+| `bddsuite`           | behaviour suite runner | the strict godog run, its scenario count, and its step use     |
+| `internal/stubcmd/*` | stub composition roots | the flags, the host seams, and the run of one stub             |
+| `internal/*stubcmd`  | stub mains             | the `main` that runs one stub command as a process             |
 
 The `behaviour`, `scripts`, and `outlinestub/testdata` folders hold the behaviour tests, the coverage exclusions,
 and the replay fixtures. None of them is a Go package of the production code.
+
+The six stub command packages sit under [internal/](./internal/README.md), because only the testkit uses them. The other
+packages are the public API that the tests of other modules import.
 
 ## Dependency rule
 
@@ -30,7 +33,7 @@ and the replay fixtures. None of them is a Go package of the production code.
 flowchart TD
   accTitle: Testkit library components
   accDescr: Stub mains run three stubs. One suite uses the contract, another godog. File systems use io/fs.
-  mains["*stubcmd mains"] --> commands["stubcmd/jira, kiwi, outline"]
+  mains["internal/*stubcmd mains"] --> commands["internal/stubcmd/<br/>jira, kiwi, outline"]
   commands --> stubs["jirastub, kiwistub, outlinestub"]
   suite["sourcecontract"] --> contract["libs/go-retriever-contract"]
   runner["bddsuite"] --> godog["godog"]
@@ -57,6 +60,10 @@ flowchart TD
 - `architecture_test.go` parses every Go file of the module with `go/parser` and fails when a file breaks the rule of
   its package. It embeds the source, so it is a hermetic unit test that runs in `test:unit`. Its own fixtures plant
   each kind of violation and check that the rule catches it.
+- `layout_test.go` pins the public packages `bddsuite`, `jirastub`, `kiwistub`, `memfs`, `outlinestub`,
+  `sourcecontract`, and `synthetic`. It fails when any other production package sits outside `internal/`, when a
+  pinned package holds no production file, or when a folder or a package is named after a layer. Its fixtures plant
+  each violation, and it runs in `test:unit`.
 - `apps/retriever-cli/tests/architecture` checks the layering across the modules.
 - The `depguard` rules of `.golangci.yml` hold the third-party imports: godog in `bddsuite` alone.
 - The `lint` target runs the strict `.golangci.yml` of this module at zero findings, then NilAway over the module's

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
@@ -17,8 +17,8 @@ import (
 type staticKeys struct{}
 
 // APIKey returns the fixed test key.
-func (staticKeys) APIKey(domain.CredentialRef) (domain.ApiKey, error) {
-	return domain.NewApiKey("EXAMPLE_WIKI_API_KEY", "internal-key")
+func (staticKeys) APIKey(contract.CredentialRef) (contract.ApiKey, error) {
+	return contract.NewApiKey("EXAMPLE_WIKI_API_KEY", "internal-key")
 }
 
 // instantClock is a clock whose waits return at once and whose time limit is a plain cancel.
@@ -41,11 +41,11 @@ func TestUnsupportedRefusesAResolveAndAConverter(t *testing.T) {
 	t.Parallel()
 
 	resolve := spec.Operation{Params: []spec.Param{{Name: "name", Resolve: &spec.Resolve{Operation: "x.y.z", Field: "id"}}}}
-	if err := unsupported(resolve); !errors.Is(err, domain.ErrUnsupportedOperation) {
+	if err := unsupported(resolve); !errors.Is(err, contract.ErrUnsupportedOperation) {
 		t.Fatalf("a resolve = %v, want ErrUnsupportedOperation", err)
 	}
 	html := spec.Operation{Response: spec.Response{Fields: map[string]spec.Field{"body": {Pointer: "/body", Convert: "markdown-from-html"}}}}
-	if err := unsupported(html); !errors.Is(err, domain.ErrUnsupportedOperation) {
+	if err := unsupported(html); !errors.Is(err, contract.ErrUnsupportedOperation) {
 		t.Fatalf("an HTML converter = %v, want ErrUnsupportedOperation", err)
 	}
 	adf := spec.Operation{Response: spec.Response{Fields: map[string]spec.Field{"body": {Pointer: "/body", Convert: "markdown-from-adf"}}}}
@@ -88,11 +88,11 @@ func TestRenderRequestRefusesAMissingSlotAndAnUnsafeHeader(t *testing.T) {
 	t.Parallel()
 
 	missing := spec.Operation{Method: "GET", Path: "/docs/{id}"}
-	if _, err := renderRequest("/v1", missing, domain.NewArgs(nil), nil); !errors.Is(err, domain.ErrMissingArgument) {
+	if _, err := renderRequest("/v1", missing, contract.NewArgs(nil), nil); !errors.Is(err, contract.ErrMissingArgument) {
 		t.Fatalf("a missing slot = %v, want ErrMissingArgument", err)
 	}
 	unsafe := spec.Operation{Method: "GET", Path: "/docs", Headers: map[string]string{"X-Note": "{note}"}}
-	if _, err := renderRequest("/v1", unsafe, domain.NewArgs(map[string]any{"note": "a\nb"}), nil); !errors.Is(err, ErrInvalidHeader) {
+	if _, err := renderRequest("/v1", unsafe, contract.NewArgs(map[string]any{"note": "a\nb"}), nil); !errors.Is(err, ErrInvalidHeader) {
 		t.Fatalf("an unsafe header = %v, want ErrInvalidHeader", err)
 	}
 }
@@ -141,7 +141,7 @@ func TestExampleTargetChecksTheBoundsOfAnIntParameter(t *testing.T) {
 	if err != nil || method != "GET" || target != "/v1/docs?n=3" {
 		t.Fatalf("ExampleTarget inside the bounds = %q %q, %v", method, target, err)
 	}
-	if _, _, err := ExampleTarget(model, operation, map[string]any{"n": 9}); !errors.Is(err, domain.ErrInvalidInt) {
+	if _, _, err := ExampleTarget(model, operation, map[string]any{"n": 9}); !errors.Is(err, contract.ErrInvalidInt) {
 		t.Fatalf("ExampleTarget above the bound = %v, want ErrInvalidInt", err)
 	}
 }

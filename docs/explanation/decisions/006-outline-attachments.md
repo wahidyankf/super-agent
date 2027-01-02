@@ -54,7 +54,7 @@ answers the shapes that the implementation reads, so a live check is still neede
 - **D24. Dry run.** `--dry-run` on the upload checks the file with a stat, plans the change, and sends no request. The
   plan shows the document ID and the size, and never the local path, the name, or the content type. A dry run of the
   download is refused, because the download is a read that writes a local file only when it runs.
-- **D25. Size cap.** A file larger than 25 MiB (`domain.MaxAttachmentBytes`) is refused before any request. A download
+- **D25. Size cap.** A file larger than 25 MiB (`contract.MaxAttachmentBytes`) is refused before any request. A download
   whose declared length is larger is refused before the body is read, and the body is read no further than the cap
   plus one byte. A create reply is capped at 10 MiB.
 - **D26. No confirmation.** An upload adds an attachment. It is not destructive, so it takes no `--confirm`.

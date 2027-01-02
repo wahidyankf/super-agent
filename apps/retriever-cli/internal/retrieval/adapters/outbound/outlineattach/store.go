@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -60,7 +60,7 @@ type Options struct {
 
 // Store is the attachment store of one Outline source. It implements ports.AttachmentStore.
 type Store struct {
-	src         domain.Source
+	src         contract.Source
 	creds       ports.Credentials
 	base        *url.URL
 	trusted     string
@@ -77,7 +77,7 @@ var _ ports.AttachmentStore = (*Store)(nil)
 
 // New returns the store of one source. The trusted host is the host of the base, which is the source endpoint unless a seam
 // names another. Only that host receives the key.
-func New(src domain.Source, creds ports.Credentials, opts Options) (*Store, error) {
+func New(src contract.Source, creds ports.Credentials, opts Options) (*Store, error) {
 	base, err := trustedBase(src, opts.Base)
 	if err != nil {
 		return nil, err
@@ -97,7 +97,7 @@ func New(src domain.Source, creds ports.Credentials, opts Options) (*Store, erro
 
 // trustedBase returns the base URL of the API calls: the source endpoint, or the seam base. The base is HTTPS with a
 // host and no user information.
-func trustedBase(src domain.Source, seamBase string) (*url.URL, error) {
+func trustedBase(src contract.Source, seamBase string) (*url.URL, error) {
 	raw := "https://" + src.Endpoint().Host()
 	if seamBase != "" {
 		raw = seamBase
@@ -105,11 +105,11 @@ func trustedBase(src domain.Source, seamBase string) (*url.URL, error) {
 	base, err := url.Parse(raw)
 	switch {
 	case err != nil:
-		return nil, domain.ErrInvalidEndpoint
+		return nil, contract.ErrInvalidEndpoint
 	case base.Scheme != schemeHTTPS:
-		return nil, domain.ErrHTTPSRequired
+		return nil, contract.ErrHTTPSRequired
 	case base.Host == "" || base.User != nil:
-		return nil, domain.ErrInvalidEndpoint
+		return nil, contract.ErrInvalidEndpoint
 	}
 	return base, nil
 }
@@ -145,8 +145,8 @@ func (s *Store) CreateAttachment(ctx context.Context, req ports.AttachmentReques
 	body, _ := json.Marshal(createBody{DocumentID: req.DocumentID, Name: req.Name, ContentType: req.ContentType, Size: req.Size}) //nolint:errcheck,errchkjson // a struct of strings and a number always marshals.
 	resp, err := s.send(ctx, http.MethodPost, s.apiURL("attachments.create", nil), bytes.NewReader(body), "application/json")
 	if err != nil {
-		if errors.Is(err, domain.ErrTimedOut) || errors.Is(err, domain.ErrUnreachable) {
-			return ports.AttachmentTicket{}, domain.ErrWriteOutcomeUnknown
+		if errors.Is(err, contract.ErrTimedOut) || errors.Is(err, contract.ErrUnreachable) {
+			return ports.AttachmentTicket{}, contract.ErrWriteOutcomeUnknown
 		}
 		return ports.AttachmentTicket{}, err
 	}
@@ -155,11 +155,11 @@ func (s *Store) CreateAttachment(ctx context.Context, req ports.AttachmentReques
 		return ports.AttachmentTicket{}, statusError(resp.StatusCode)
 	}
 	raw, err := readCapped(resp.Body, maxReplyBytes)
-	if errors.Is(err, domain.ErrReplyTooLarge) {
+	if errors.Is(err, contract.ErrReplyTooLarge) {
 		return ports.AttachmentTicket{}, err
 	}
 	if err != nil {
-		return ports.AttachmentTicket{}, domain.ErrWriteOutcomeUnknown
+		return ports.AttachmentTicket{}, contract.ErrWriteOutcomeUnknown
 	}
 	return parseTicket(raw)
 }
@@ -188,10 +188,10 @@ type ticketReply struct {
 func parseTicket(raw []byte) (ports.AttachmentTicket, error) {
 	var reply ticketReply
 	if err := json.Unmarshal(raw, &reply); err != nil {
-		return ports.AttachmentTicket{}, domain.ErrUnexpectedResponse
+		return ports.AttachmentTicket{}, contract.ErrUnexpectedResponse
 	}
 	if reply.Data.Attachment.ID == "" || reply.Data.UploadURL == "" {
-		return ports.AttachmentTicket{}, domain.ErrUnexpectedResponse
+		return ports.AttachmentTicket{}, contract.ErrUnexpectedResponse
 	}
 	return ports.AttachmentTicket{ID: reply.Data.Attachment.ID, UploadURL: reply.Data.UploadURL, Form: reply.Data.Form}, nil
 }
@@ -203,31 +203,31 @@ func parseTicket(raw []byte) (ports.AttachmentTicket, error) {
 func (s *Store) UploadAttachment(ctx context.Context, ticket ports.AttachmentTicket, file ports.AttachmentFile) error {
 	target, err := url.Parse(ticket.UploadURL)
 	if err != nil {
-		return domain.ErrAttachmentURLRefused
+		return contract.ErrAttachmentURLRefused
 	}
 	if err = checkURL(target, s.trusted); err != nil {
 		return err
 	}
-	if file.Size > domain.MaxAttachmentBytes {
-		return domain.ErrAttachmentTooLarge
+	if file.Size > contract.MaxAttachmentBytes {
+		return contract.ErrAttachmentTooLarge
 	}
 	if file.Size < 0 {
-		return domain.ErrAttachmentUploadFailed
+		return contract.ErrAttachmentUploadFailed
 	}
 	payload, contentType, err := multipartBody(ticket.Form, file)
 	if err != nil {
-		return domain.ErrAttachmentUploadFailed
+		return contract.ErrAttachmentUploadFailed
 	}
 	resp, err := s.send(ctx, http.MethodPost, target, bytes.NewReader(payload), contentType)
 	if err != nil {
-		if errors.Is(err, domain.ErrTimedOut) || errors.Is(err, domain.ErrUnreachable) {
-			return domain.ErrAttachmentUploadFailed
+		if errors.Is(err, contract.ErrTimedOut) || errors.Is(err, contract.ErrUnreachable) {
+			return contract.ErrAttachmentUploadFailed
 		}
 		return err
 	}
 	defer resp.Body.Close() //nolint:errcheck // the body is closed once the reply is read
 	if !success(resp.StatusCode) {
-		return domain.ErrAttachmentUploadFailed
+		return contract.ErrAttachmentUploadFailed
 	}
 	return nil
 }
@@ -245,14 +245,14 @@ func multipartBody(form map[string]string, file ports.AttachmentFile) ([]byte, s
 	header.Set("Content-Type", file.ContentType)
 	part, err := writer.CreatePart(header)
 	if err != nil {
-		return nil, "", domain.ErrAttachmentUploadFailed
+		return nil, "", contract.ErrAttachmentUploadFailed
 	}
 	data, err := io.ReadAll(io.LimitReader(file.Body, file.Size+1))
 	if err != nil {
-		return nil, "", domain.ErrLocalFileUnavailable
+		return nil, "", contract.ErrLocalFileUnavailable
 	}
 	if int64(len(data)) != file.Size {
-		return nil, "", domain.ErrAttachmentUploadFailed
+		return nil, "", contract.ErrAttachmentUploadFailed
 	}
 	_, _ = part.Write(data) //nolint:errcheck // a write to a bytes.Buffer does not fail.
 	_ = writer.Close()      //nolint:errcheck // a close of a bytes.Buffer writer does not fail.
@@ -266,7 +266,7 @@ func quoteField(s string) string {
 
 // DownloadAttachment fetches the bytes of one attachment. The API answers with a redirect to the file. A redirect to the
 // source's own origin is followed to the file with the key. A redirect to another host is followed once, anonymously.
-func (s *Store) DownloadAttachment(ctx context.Context, id domain.AttachmentID) ([]byte, error) {
+func (s *Store) DownloadAttachment(ctx context.Context, id contract.AttachmentID) ([]byte, error) {
 	target := s.apiURL("attachments.redirect", url.Values{"id": {id.String()}})
 	resp, err := s.send(ctx, http.MethodGet, target, nil, "")
 	if err != nil {
@@ -278,7 +278,7 @@ func (s *Store) DownloadAttachment(ctx context.Context, id domain.AttachmentID) 
 	}
 	location := resp.Header.Get("Location")
 	if location == "" {
-		return nil, domain.ErrUnexpectedResponse
+		return nil, contract.ErrUnexpectedResponse
 	}
 	next, err := s.redirectTarget(target, location)
 	if err != nil {
@@ -295,7 +295,7 @@ func (s *Store) DownloadAttachment(ctx context.Context, id domain.AttachmentID) 
 func (s *Store) redirectTarget(from *url.URL, location string) (*url.URL, error) {
 	ref, err := url.Parse(location)
 	if err != nil {
-		return nil, domain.ErrAttachmentURLRefused
+		return nil, contract.ErrAttachmentURLRefused
 	}
 	next := from.ResolveReference(ref)
 	if s.isOwn(next) {
@@ -319,20 +319,20 @@ func (s *Store) fetchFile(ctx context.Context, target *url.URL) ([]byte, error) 
 	}
 	defer resp.Body.Close() //nolint:errcheck // the body is closed once the reply is read
 	if resp.StatusCode >= http.StatusMultipleChoices && resp.StatusCode < http.StatusBadRequest {
-		return nil, domain.ErrAttachmentRedirectRefused
+		return nil, contract.ErrAttachmentRedirectRefused
 	}
 	if !success(resp.StatusCode) {
 		return nil, statusError(resp.StatusCode)
 	}
-	if resp.ContentLength > domain.MaxAttachmentBytes {
-		return nil, domain.ErrAttachmentTooLarge
+	if resp.ContentLength > contract.MaxAttachmentBytes {
+		return nil, contract.ErrAttachmentTooLarge
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, domain.MaxAttachmentBytes+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, contract.MaxAttachmentBytes+1))
 	if err != nil {
-		return nil, domain.ErrUnreachable
+		return nil, contract.ErrUnreachable
 	}
-	if int64(len(data)) > domain.MaxAttachmentBytes {
-		return nil, domain.ErrAttachmentTooLarge
+	if int64(len(data)) > contract.MaxAttachmentBytes {
+		return nil, contract.ErrAttachmentTooLarge
 	}
 	return data, nil
 }
@@ -342,7 +342,7 @@ func (s *Store) fetchFile(ctx context.Context, target *url.URL) ([]byte, error) 
 func (s *Store) send(ctx context.Context, method string, target *url.URL, body io.Reader, contentType string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, target.String(), body)
 	if err != nil {
-		return nil, domain.ErrAttachmentURLRefused
+		return nil, contract.ErrAttachmentURLRefused
 	}
 	req.Header.Set("Accept", "application/json")
 	if contentType != "" {
@@ -367,12 +367,12 @@ func (s *Store) send(ctx context.Context, method string, target *url.URL, body i
 func transportError(err error) error {
 	var netErr net.Error
 	switch {
-	case errors.Is(err, domain.ErrAttachmentURLRefused):
-		return domain.ErrAttachmentURLRefused
+	case errors.Is(err, contract.ErrAttachmentURLRefused):
+		return contract.ErrAttachmentURLRefused
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
-		return domain.ErrTimedOut
+		return contract.ErrTimedOut
 	}
-	return domain.ErrUnreachable
+	return contract.ErrUnreachable
 }
 
 // apiURL returns the URL of one API method on the trusted base, with the query.
@@ -388,7 +388,7 @@ func (s *Store) apiURL(method string, query url.Values) *url.URL {
 func (s *Store) guardedDial(ctx context.Context, network, address string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
-		return nil, domain.ErrUnreachable
+		return nil, contract.ErrUnreachable
 	}
 	if net.JoinHostPort(hostKey(host), port) == s.trustedAddr {
 		return s.dial(ctx, network, address)
@@ -401,14 +401,14 @@ func (s *Store) guardedDial(ctx context.Context, network, address string) (net.C
 // checked again when it is dialled.
 func checkURL(target *url.URL, trusted string) error {
 	if target.Scheme != schemeHTTPS || target.User != nil || target.Host == "" {
-		return domain.ErrAttachmentURLRefused
+		return contract.ErrAttachmentURLRefused
 	}
 	host := hostKey(target.Hostname())
 	if host == trusted {
 		return nil
 	}
 	if addr, err := netip.ParseAddr(host); err == nil && !allowedAddr(addr) {
-		return domain.ErrAttachmentURLRefused
+		return contract.ErrAttachmentURLRefused
 	}
 	return nil
 }
@@ -420,7 +420,7 @@ func readCapped(r io.Reader, limit int64) ([]byte, error) {
 		return nil, err //nolint:wrapcheck // the caller classifies a failed read; the text is the reader's own
 	}
 	if int64(len(data)) > limit {
-		return nil, domain.ErrReplyTooLarge
+		return nil, contract.ErrReplyTooLarge
 	}
 	return data, nil
 }
@@ -435,19 +435,19 @@ func success(status int) bool {
 func statusError(status int) error {
 	switch {
 	case status == http.StatusBadRequest:
-		return domain.ErrBadRequest
+		return contract.ErrBadRequest
 	case status == http.StatusUnauthorized:
-		return domain.ErrKeyRejected
+		return contract.ErrKeyRejected
 	case status == http.StatusForbidden:
-		return domain.ErrAccessDenied
+		return contract.ErrAccessDenied
 	case status == http.StatusNotFound:
-		return domain.ErrNotFound
+		return contract.ErrNotFound
 	case status == http.StatusTooManyRequests:
-		return domain.ErrSourceRateLimited
+		return contract.ErrSourceRateLimited
 	case status >= http.StatusMultipleChoices && status < http.StatusBadRequest:
-		return domain.ErrRedirected
+		return contract.ErrRedirected
 	case status >= http.StatusInternalServerError:
-		return domain.ErrUpstreamFailure
+		return contract.ErrUpstreamFailure
 	}
-	return domain.ErrUnexpectedResponse
+	return contract.ErrUnexpectedResponse
 }

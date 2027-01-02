@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
@@ -17,7 +17,7 @@ func TestS9_ADepthAboveTheCapIsUnexpectedAndTheCapItselfPasses(t *testing.T) {
 	if _, err := decodeReplyWith([]byte(`[[[1]]]`), 3, 1000); err != nil {
 		t.Fatalf("a depth of 3 at a cap of 3 was refused: %v", err)
 	}
-	if _, err := decodeReplyWith([]byte(`[[[[1]]]]`), 3, 1000); !errors.Is(err, domain.ErrUnexpectedResponse) {
+	if _, err := decodeReplyWith([]byte(`[[[[1]]]]`), 3, 1000); !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("a depth of 4 at a cap of 3 = %v, want ErrUnexpectedResponse", err)
 	}
 }
@@ -30,7 +30,7 @@ func TestS9_ANodeAboveTheCapIsUnexpected(t *testing.T) {
 	if _, err := decodeReplyWith([]byte(`[1]`), 64, 3); err != nil {
 		t.Fatalf("three tokens at a cap of 3 were refused: %v", err)
 	}
-	if _, err := decodeReplyWith([]byte(`[1,2]`), 64, 3); !errors.Is(err, domain.ErrUnexpectedResponse) {
+	if _, err := decodeReplyWith([]byte(`[1,2]`), 64, 3); !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("four tokens at a cap of 3 = %v, want ErrUnexpectedResponse", err)
 	}
 }
@@ -40,7 +40,7 @@ func TestS9_OnlyOneWholeJSONValueIsAReply(t *testing.T) {
 	t.Parallel()
 
 	for _, bad := range []string{``, `{"a":1} {"b":2}`, `[1`, `{"a":}`, `]`, `{"a":1}x`} {
-		if _, err := decodeReply([]byte(bad)); !errors.Is(err, domain.ErrUnexpectedResponse) {
+		if _, err := decodeReply([]byte(bad)); !errors.Is(err, contract.ErrUnexpectedResponse) {
 			t.Fatalf("decodeReply(%q) = %v, want ErrUnexpectedResponse", bad, err)
 		}
 	}
@@ -117,7 +117,7 @@ func TestCleanTextFailsWhenTheOutputBudgetIsSpent(t *testing.T) {
 	t.Parallel()
 
 	budget := 2
-	if _, err := cleanText("abc", &budget); !errors.Is(err, domain.ErrReplyTooLarge) {
+	if _, err := cleanText("abc", &budget); !errors.Is(err, contract.ErrReplyTooLarge) {
 		t.Fatalf("cleanText over the budget = %v, want ErrReplyTooLarge", err)
 	}
 }
@@ -150,7 +150,7 @@ func TestScalarOfMapsEachJSONScalar(t *testing.T) {
 	}
 	budget := 1000
 	for _, bad := range []any{map[string]any{}, []any{}} {
-		if _, err := scalarOf(bad, &budget); !errors.Is(err, domain.ErrUnexpectedResponse) {
+		if _, err := scalarOf(bad, &budget); !errors.Is(err, contract.ErrUnexpectedResponse) {
 			t.Fatalf("scalarOf(%T) = %v, want ErrUnexpectedResponse", bad, err)
 		}
 	}
@@ -165,13 +165,13 @@ func TestListItemsNeedsAListOfObjects(t *testing.T) {
 		Fields: map[string]spec.Field{"id": {Pointer: "/id"}},
 	}}
 	budget := 1000
-	if _, err := listItems(operation, map[string]any{"items": "text"}, &budget, "https://docs.example.test"); !errors.Is(err, domain.ErrUnexpectedResponse) {
+	if _, err := listItems(operation, map[string]any{"items": "text"}, &budget, "https://docs.example.test"); !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("items that is text = %v, want ErrUnexpectedResponse", err)
 	}
-	if _, err := listItems(operation, map[string]any{"items": []any{"x"}}, &budget, "https://docs.example.test"); !errors.Is(err, domain.ErrUnexpectedResponse) {
+	if _, err := listItems(operation, map[string]any{"items": []any{"x"}}, &budget, "https://docs.example.test"); !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("an item that is text = %v, want ErrUnexpectedResponse", err)
 	}
-	if _, err := listItems(operation, map[string]any{}, &budget, "https://docs.example.test"); !errors.Is(err, domain.ErrUnexpectedResponse) {
+	if _, err := listItems(operation, map[string]any{}, &budget, "https://docs.example.test"); !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("a missing list = %v, want ErrUnexpectedResponse", err)
 	}
 	items, err := listItems(operation, map[string]any{"items": []any{map[string]any{"id": "doc-1"}}}, &budget, "https://docs.example.test")

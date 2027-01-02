@@ -14,7 +14,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // detReader is a deterministic io.Reader for test key material. Its bytes are the SHA-256 of a counter, so a test that
@@ -100,7 +100,7 @@ func TestCheckBaseURLRefusesABaseThatIsNotAnHTTPSOrigin(t *testing.T) {
 			}
 		})
 	}
-	if err := CheckBaseURL("http://127.0.0.1:8443"); !errors.Is(err, domain.ErrHTTPSRequired) {
+	if err := CheckBaseURL("http://127.0.0.1:8443"); !errors.Is(err, contract.ErrHTTPSRequired) {
 		t.Fatalf("CheckBaseURL(http) = %v, want ErrHTTPSRequired", err)
 	}
 }

@@ -9,7 +9,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -23,8 +23,8 @@ var outlineReadToolsGolden []byte
 // outlineReadToolNames returns the MCP names of the built-in Outline read rows that expose a tool, in catalog order.
 func outlineReadToolNames() []string {
 	var names []string
-	for _, row := range operations.RowsOf(domain.KindOutline) {
-		if row.Effect == domain.EffectRead && row.Tool != "" {
+	for _, row := range operations.RowsOf(contract.KindOutline) {
+		if row.Effect == contract.EffectRead && row.Tool != "" {
 			names = append(names, row.Tool)
 		}
 	}

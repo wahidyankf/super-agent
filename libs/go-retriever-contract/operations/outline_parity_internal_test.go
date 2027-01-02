@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 const (
@@ -18,7 +18,7 @@ const (
 func TestDocumentsListFiltersAreTheCatalogParams(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpDocumentsList)
+	row := rowOf(t, contract.OpDocumentsList)
 	for name, kind := range map[string]Kind{"backlinkDocumentId": KindUUID, "sort": KindEnum, "direction": KindDirection} {
 		param, ok := row.Param(name)
 		if !ok {
@@ -39,7 +39,7 @@ func TestDocumentsListFiltersAreTheCatalogParams(t *testing.T) {
 func TestDirectionIsSentAsOutlineSpells(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpDocumentsList)
+	row := rowOf(t, contract.OpDocumentsList)
 	cases := map[string]string{"asc": "ASC", "desc": "DESC", "ASC": "ASC", "Desc": "DESC"}
 	for typed, want := range cases {
 		args, err := Bind(row, map[string]any{"direction": typed})
@@ -50,7 +50,7 @@ func TestDirectionIsSentAsOutlineSpells(t *testing.T) {
 			t.Errorf("direction %q sent as %v, want %s", typed, got, want)
 		}
 	}
-	if _, err := Bind(row, map[string]any{"direction": "sideways"}); !errors.Is(err, domain.ErrInvalidEnum) {
+	if _, err := Bind(row, map[string]any{"direction": "sideways"}); !errors.Is(err, contract.ErrInvalidEnum) {
 		t.Fatalf("direction sideways = %v, want ErrInvalidEnum", err)
 	}
 }
@@ -59,12 +59,12 @@ func TestDirectionIsSentAsOutlineSpells(t *testing.T) {
 func TestBacklinkIsALocalUUID(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpDocumentsList)
+	row := rowOf(t, contract.OpDocumentsList)
 	if _, err := Bind(row, map[string]any{"backlinkDocumentId": parityDocUUID}); err != nil {
 		t.Fatalf("Bind backlink UUID: %v", err)
 	}
 	for _, bad := range []string{"", "a-url-id", "11111111-1111-4111-8111-11111111111"} {
-		if _, err := Bind(row, map[string]any{"backlinkDocumentId": bad}); !errors.Is(err, domain.ErrInvalidUUID) {
+		if _, err := Bind(row, map[string]any{"backlinkDocumentId": bad}); !errors.Is(err, contract.ErrInvalidUUID) {
 			t.Errorf("Bind backlink %q = %v, want ErrInvalidUUID", bad, err)
 		}
 	}
@@ -75,9 +75,9 @@ func TestBacklinkIsALocalUUID(t *testing.T) {
 func TestDocumentsListFieldsCarryTheTimes(t *testing.T) {
 	t.Parallel()
 
-	for _, opID := range []domain.OperationID{
-		domain.OpDocumentsList, domain.OpDocumentsGet, domain.OpDocumentsSearch,
-		domain.OpDocumentsCreate, domain.OpDocumentsUpdate,
+	for _, opID := range []contract.OperationID{
+		contract.OpDocumentsList, contract.OpDocumentsGet, contract.OpDocumentsSearch,
+		contract.OpDocumentsCreate, contract.OpDocumentsUpdate,
 	} {
 		fields := rowOf(t, opID).Fields
 		for _, want := range []string{"createdAt", "updatedAt", "publishedAt"} {
@@ -92,7 +92,7 @@ func TestDocumentsListFieldsCarryTheTimes(t *testing.T) {
 func TestCollectionsInfoAnswersTheDescription(t *testing.T) {
 	t.Parallel()
 
-	if fields := rowOf(t, domain.OpCollectionsInfo).Fields; !slices.Contains(fields, "description") {
+	if fields := rowOf(t, contract.OpCollectionsInfo).Fields; !slices.Contains(fields, "description") {
 		t.Fatalf("collections.info fields = %v, want description", fields)
 	}
 }
@@ -101,7 +101,7 @@ func TestCollectionsInfoAnswersTheDescription(t *testing.T) {
 func TestDocumentsCreateTakesFullWidth(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpDocumentsCreate)
+	row := rowOf(t, contract.OpDocumentsCreate)
 	param, ok := row.Param("fullWidth")
 	if !ok || param.Kind != KindBool {
 		t.Fatalf("documents.create fullWidth = %+v, %v; want a Bool", param, ok)
@@ -124,16 +124,16 @@ func TestDocumentsCreateTakesFullWidth(t *testing.T) {
 func TestDocumentsUpdateDisplayOptionsNeedOneField(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpDocumentsUpdate)
+	row := rowOf(t, contract.OpDocumentsUpdate)
 	for _, name := range []string{"fullWidth", "insights"} {
 		if _, ok := row.Param(name); !ok {
 			t.Fatalf("documents.update has no %s parameter", name)
 		}
 	}
-	if _, err := Bind(row, map[string]any{"documentId": "d1"}); !errors.Is(err, domain.ErrMissingArgument) {
+	if _, err := Bind(row, map[string]any{"documentId": "d1"}); !errors.Is(err, contract.ErrMissingArgument) {
 		t.Fatalf("empty update = %v, want ErrMissingArgument", err)
 	}
-	if _, err := Bind(row, map[string]any{"documentId": "d1", "lastRevision": 3}); !errors.Is(err, domain.ErrMissingArgument) {
+	if _, err := Bind(row, map[string]any{"documentId": "d1", "lastRevision": 3}); !errors.Is(err, contract.ErrMissingArgument) {
 		t.Fatalf("update with only lastRevision = %v, want ErrMissingArgument", err)
 	}
 	args, err := Bind(row, map[string]any{"documentId": "d1", "insights": false})
@@ -155,7 +155,7 @@ func TestDocumentsUpdateDisplayOptionsNeedOneField(t *testing.T) {
 func TestDocumentsMoveToTheTopAndNotIntoItself(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpDocumentsMove)
+	row := rowOf(t, contract.OpDocumentsMove)
 	args, err := Bind(row, map[string]any{"documentId": "d1", "parentDocumentId": ""})
 	if err != nil {
 		t.Fatalf("move to the top: %v", err)
@@ -173,10 +173,10 @@ func TestDocumentsMoveToTheTopAndNotIntoItself(t *testing.T) {
 	if _, err := Bind(row, map[string]any{"documentId": parityDocUUID, "parentDocumentId": parityParentUUID}); err != nil {
 		t.Fatalf("move under another document: %v", err)
 	}
-	if _, err := Bind(row, map[string]any{"documentId": parityDocUUID, "parentDocumentId": parityDocUUID}); !errors.Is(err, domain.ErrSameDocument) {
+	if _, err := Bind(row, map[string]any{"documentId": parityDocUUID, "parentDocumentId": parityDocUUID}); !errors.Is(err, contract.ErrSameDocument) {
 		t.Fatalf("move a document under itself = %v, want ErrSameDocument", err)
 	}
-	if _, err := Bind(row, map[string]any{"documentId": "d1", "parentDocumentId": "not-a-uuid"}); !errors.Is(err, domain.ErrInvalidUUID) {
+	if _, err := Bind(row, map[string]any{"documentId": "d1", "parentDocumentId": "not-a-uuid"}); !errors.Is(err, contract.ErrInvalidUUID) {
 		t.Fatalf("bad parent = %v, want ErrInvalidUUID", err)
 	}
 }
@@ -186,8 +186,8 @@ func TestDocumentsMoveToTheTopAndNotIntoItself(t *testing.T) {
 func TestCollectionsUpdateNeedsOneField(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpCollectionsUpdate)
-	if _, err := Bind(row, map[string]any{"collectionId": "c1"}); !errors.Is(err, domain.ErrMissingArgument) {
+	row := rowOf(t, contract.OpCollectionsUpdate)
+	if _, err := Bind(row, map[string]any{"collectionId": "c1"}); !errors.Is(err, contract.ErrMissingArgument) {
 		t.Fatalf("empty collection update = %v, want ErrMissingArgument", err)
 	}
 	args, err := Bind(row, map[string]any{"collectionId": "c1", "description": ""})
@@ -214,10 +214,10 @@ func TestTopLevelMarshalsAsNull(t *testing.T) {
 func TestSelfParentMatchesTheSameIDInAnyUUIDCase(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpDocumentsMove)
+	row := rowOf(t, contract.OpDocumentsMove)
 	upper := "AAAAAAAA-1111-4111-8111-111111111111"
 	lower := "aaaaaaaa-1111-4111-8111-111111111111"
-	if _, err := Bind(row, map[string]any{"documentId": upper, "parentDocumentId": lower}); !errors.Is(err, domain.ErrSameDocument) {
+	if _, err := Bind(row, map[string]any{"documentId": upper, "parentDocumentId": lower}); !errors.Is(err, contract.ErrSameDocument) {
 		t.Fatalf("the same UUID in two letter cases = %v, want ErrSameDocument", err)
 	}
 	if _, err := Bind(row, map[string]any{"documentId": "doc-one", "parentDocumentId": lower}); err != nil {

@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -30,7 +30,7 @@ type world struct {
 	written func() []string
 
 	// What the When got back.
-	record domain.Record
+	record contract.Record
 	err    error
 	dials  []dialAttempt
 

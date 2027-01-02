@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
@@ -48,8 +48,8 @@ type attempt struct {
 	elapsed     time.Duration
 	reply       plugin.Reply
 	err         error
-	collections []domain.Collection
-	records     []domain.Record
+	collections []contract.Collection
+	records     []contract.Record
 	requests    [][]byte
 	methodErrs  map[string]error
 }
@@ -183,7 +183,7 @@ func (w *world) prepareScript(name, body string) (*attempt, error) {
 }
 
 // prepareGateway adds an attempt that goes through a gateway over the plugin ref of source "docs".
-func (w *world) prepareGateway(name string, ref domain.PluginRef, withIdentity bool, creds *fixedCredentials) (*attempt, error) {
+func (w *world) prepareGateway(name string, ref contract.PluginRef, withIdentity bool, creds *fixedCredentials) (*attempt, error) {
 	source, err := wikiSource(ref, withIdentity)
 	if err != nil {
 		return nil, err
@@ -282,8 +282,8 @@ func hasCode(err error, code string) error {
 
 // isTimeout reports whether err is the timeout error that unwraps to the sentinel the run maps to exit status 124.
 func isTimeout(err error) error {
-	if _, ok := errors.AsType[plugin.TimeoutError](err); !ok || !errors.Is(err, domain.ErrTimedOut) {
-		return fmt.Errorf("error = %s, want the timeout that unwraps to domain.ErrTimedOut", describe(err))
+	if _, ok := errors.AsType[plugin.TimeoutError](err); !ok || !errors.Is(err, contract.ErrTimedOut) {
+		return fmt.Errorf("error = %s, want the timeout that unwraps to contract.ErrTimedOut", describe(err))
 	}
 	return nil
 }

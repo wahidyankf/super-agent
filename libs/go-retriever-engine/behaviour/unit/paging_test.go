@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"slices"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
@@ -351,7 +351,7 @@ func pagingOffsets(offsets ...string) []map[string]string {
 }
 
 // pagedCall keeps a read of the operations over the transport.
-func (w *world) pagedCall(operations string, op domain.OperationID, args map[string]any, transport *rebindTransport) (*call, error) {
+func (w *world) pagedCall(operations string, op contract.OperationID, args map[string]any, transport *rebindTransport) (*call, error) {
 	model, err := rebindSpec(operations)
 	if err != nil {
 		return nil, err
@@ -550,7 +550,7 @@ func (w *world) noContinuation() error {
 }
 
 // pagedOp returns the operation, its ID, and the arguments of a read by the style.
-func pagedOp(style string) (string, domain.OperationID, map[string]any) {
+func pagedOp(style string) (string, contract.OperationID, map[string]any) {
 	if style == "cursor" {
 		return pagingCursorOp, pagingByCursor, nil
 	}
@@ -577,7 +577,7 @@ func (w *world) aPagedReadWithAFailingPage(style, page string) error {
 }
 
 func (w *world) theErrorOfTheFailedPage() error {
-	return w.failsWith(domain.ErrUpstreamFailure)
+	return w.failsWith(contract.ErrUpstreamFailure)
 }
 
 func (w *world) noLaterPageIsRequested() error {
@@ -599,7 +599,7 @@ func (w *world) anOffsetReadWithoutAPageSize() error {
 	if err != nil {
 		return err
 	}
-	c.wantErr = domain.ErrInvalidLimit
+	c.wantErr = contract.ErrInvalidLimit
 	return nil
 }
 
@@ -676,7 +676,7 @@ func (w *world) aPageAllReadPastItsCap() error {
 }
 
 func (w *world) failsAtThePageCap() error {
-	if err := w.failsWith(domain.ErrPageCapReached); err != nil {
+	if err := w.failsWith(contract.ErrPageCapReached); err != nil {
 		return err
 	}
 	return w.sends(3)
@@ -693,7 +693,7 @@ func (w *world) unexpectedWithoutItems() error {
 		if n := len(c.record.Items()); n != 0 {
 			return fmt.Errorf("%d items are returned, want none", n)
 		}
-		return failed(c, domain.ErrUnexpectedResponse)
+		return failed(c, contract.ErrUnexpectedResponse)
 	})
 }
 
@@ -774,7 +774,7 @@ func (w *world) aPageAllModelWithoutAPageSize() error {
 	if err != nil {
 		return err
 	}
-	c.wantErr = domain.ErrInvalidLimit
+	c.wantErr = contract.ErrInvalidLimit
 	return nil
 }
 
@@ -851,7 +851,7 @@ func (w *world) aBodyOffsetAtTheIntegerCap() error {
 	if err != nil {
 		return err
 	}
-	c.wantErr = domain.ErrInvalidOffset
+	c.wantErr = contract.ErrInvalidOffset
 	return nil
 }
 

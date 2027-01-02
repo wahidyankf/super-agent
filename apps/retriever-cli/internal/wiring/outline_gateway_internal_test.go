@@ -13,7 +13,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -110,8 +110,8 @@ func TestGatewayServesAReadOnTheEngine(t *testing.T) {
 		"collections.info": {status: 200, body: `{"data":{"id":"c1","name":"General"}}`},
 	}}
 	gw := gatewayFixture(t, transport)
-	rec, err := gw.Read(context.Background(), domain.OpCollectionsInfo,
-		domain.NewArgs(map[string]any{"collectionId": "c1"}))
+	rec, err := gw.Read(context.Background(), contract.OpCollectionsInfo,
+		contract.NewArgs(map[string]any{"collectionId": "c1"}))
 	if err != nil {
 		t.Fatalf("Read = %v, want nil", err)
 	}
@@ -134,7 +134,7 @@ func TestGatewayServesDocumentsGetOnTheEngine(t *testing.T) {
 		"documents.info": {status: 200, body: `{"data":{"document":{"id":"d1","title":"Setup","text":"Hello"}}}`},
 	}}
 	gw := gatewayFixture(t, transport)
-	rec, err := gw.Read(context.Background(), domain.OpDocumentsGet, domain.NewArgs(map[string]any{"documentId": "d1"}))
+	rec, err := gw.Read(context.Background(), contract.OpDocumentsGet, contract.NewArgs(map[string]any{"documentId": "d1"}))
 	if err != nil {
 		t.Fatalf("Read(documents.get) wrapped = %v, want nil", err)
 	}
@@ -154,7 +154,7 @@ func TestGatewayServesTheUnwrappedDocumentShape(t *testing.T) {
 		"documents.info": {status: 200, body: `{"data":{"id":"d1","title":"Setup","text":"Hello"}}`},
 	}}
 	gw := gatewayFixture(t, transport)
-	rec, err := gw.Read(context.Background(), domain.OpDocumentsGet, domain.NewArgs(map[string]any{"documentId": "d1"}))
+	rec, err := gw.Read(context.Background(), contract.OpDocumentsGet, contract.NewArgs(map[string]any{"documentId": "d1"}))
 	if err != nil {
 		t.Fatalf("Read(documents.get) unwrapped = %v, want nil", err)
 	}
@@ -174,13 +174,13 @@ func TestGatewayTellsAMissingDocumentFromAMissingMethod(t *testing.T) {
 		"documents.info": {status: 404, body: `{"ok":false,"message":"No document with this ID"}`},
 	}}
 	gateway := gatewayFixture(t, transport)
-	_, err := gateway.Read(context.Background(), domain.OpDocumentsGet, domain.NewArgs(map[string]any{"documentId": "d9"}))
-	if !errors.Is(err, domain.ErrDocumentNotFound) {
+	_, err := gateway.Read(context.Background(), contract.OpDocumentsGet, contract.NewArgs(map[string]any{"documentId": "d9"}))
+	if !errors.Is(err, contract.ErrDocumentNotFound) {
 		t.Fatalf("err = %v, want ErrDocumentNotFound", err)
 	}
 	transport.methods["documents.info"] = cannedReply{status: 404, body: `{"ok":false,"message":"Endpoint not found"}`}
-	_, err = gateway.Read(context.Background(), domain.OpDocumentsGet, domain.NewArgs(map[string]any{"documentId": "d9"}))
-	if _, ok := errors.AsType[domain.OperationUnavailableError](err); !ok {
+	_, err = gateway.Read(context.Background(), contract.OpDocumentsGet, contract.NewArgs(map[string]any{"documentId": "d9"}))
+	if _, ok := errors.AsType[contract.OperationUnavailableError](err); !ok {
 		t.Fatalf("err = %v, want OperationUnavailableError", err)
 	}
 }
@@ -194,21 +194,21 @@ func TestGatewayRestoresTheNotFoundSentinel(t *testing.T) {
 		"shares.info": {status: 200, body: `{"data":{"shares":[]}}`},
 	}}
 	gateway := gatewayFixture(t, transport)
-	if _, err := gateway.Read(context.Background(), domain.OpDocumentsSearch,
-		domain.NewArgs(map[string]any{"query": "setup"})); engine.Code("outline", err) != "retriever.outline.operation_unavailable" {
+	if _, err := gateway.Read(context.Background(), contract.OpDocumentsSearch,
+		contract.NewArgs(map[string]any{"query": "setup"})); engine.Code("outline", err) != "retriever.outline.operation_unavailable" {
 		t.Fatalf("documents.search 404 = %v, want operation_unavailable untouched", err)
 	}
-	if _, err := gateway.Read(context.Background(), domain.OpCollectionsInfo,
-		domain.NewArgs(map[string]any{"collectionId": "c1"})); !errors.Is(err, domain.ErrCollectionNotFound) {
+	if _, err := gateway.Read(context.Background(), contract.OpCollectionsInfo,
+		contract.NewArgs(map[string]any{"collectionId": "c1"})); !errors.Is(err, contract.ErrCollectionNotFound) {
 		t.Fatalf("collections.info 404 = %v, want collection_not_found", err)
 	}
-	if _, err := gateway.Read(context.Background(), domain.OpDocumentsChildren,
-		domain.NewArgs(map[string]any{"documentId": "d1"})); !errors.Is(err, domain.ErrDocumentNotFound) {
+	if _, err := gateway.Read(context.Background(), contract.OpDocumentsChildren,
+		contract.NewArgs(map[string]any{"documentId": "d1"})); !errors.Is(err, contract.ErrDocumentNotFound) {
 		t.Fatalf("documents.children 404 = %v, want document_not_found", err)
 	}
-	if _, err := gateway.Read(context.Background(), domain.OpSharesGet,
-		domain.NewArgs(map[string]any{"shareId": "s1"})); !errors.Is(err, domain.ErrNotFound) ||
-		errors.Is(err, domain.ErrCollectionNotFound) || errors.Is(err, domain.ErrDocumentNotFound) {
+	if _, err := gateway.Read(context.Background(), contract.OpSharesGet,
+		contract.NewArgs(map[string]any{"shareId": "s1"})); !errors.Is(err, contract.ErrNotFound) ||
+		errors.Is(err, contract.ErrCollectionNotFound) || errors.Is(err, contract.ErrDocumentNotFound) {
 		t.Fatalf("shares.get empty list = %v, want the plain not found", err)
 	}
 }
@@ -274,7 +274,7 @@ func TestGatewayBoundsEngineRequestsByTheSeamTimeout(t *testing.T) {
 	if !ok {
 		t.Fatalf("built %T, want the Outline gateway", gateway)
 	}
-	if _, err := outline.Read(context.Background(), domain.OpCollectionsList, domain.NewArgs(nil)); err != nil {
+	if _, err := outline.Read(context.Background(), contract.OpCollectionsList, contract.NewArgs(nil)); err != nil {
 		t.Fatalf("Read(collections.list) = %v, want nil", err)
 	}
 }
@@ -295,7 +295,7 @@ func TestGatewaySendsWritesToTheEngine(t *testing.T) {
 			`"text":"Hello","collectionId":"c1"}}}`},
 	}}
 	gateway := gatewayFixture(t, transport)
-	rec, err := gateway.Write(context.Background(), domain.OpDocumentsCreate, domain.NewArgs(nil))
+	rec, err := gateway.Write(context.Background(), contract.OpDocumentsCreate, contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Write = %v, want nil", err)
 	}
@@ -315,7 +315,7 @@ func TestGatewaySendsWritesToTheEngine(t *testing.T) {
 	if !transport.called("collections.list") {
 		t.Fatal("the engine sent no request to collections.list")
 	}
-	collID, err := domain.NewCollectionID("c1")
+	collID, err := contract.NewCollectionID("c1")
 	if err != nil {
 		t.Fatalf("NewCollectionID: %v", err)
 	}
@@ -332,7 +332,7 @@ func TestGatewaySendsWritesToTheEngine(t *testing.T) {
 	if nodes[1].ParentID == nil || *nodes[1].ParentID != "d1" {
 		t.Fatalf("nodes = %+v, want the child under d1", nodes)
 	}
-	docID, err := domain.NewDocumentID("d1")
+	docID, err := contract.NewDocumentID("d1")
 	if err != nil {
 		t.Fatalf("NewDocumentID: %v", err)
 	}
@@ -353,11 +353,11 @@ func TestGatewayCollectionTreeKeepsTheCollectionSentinel(t *testing.T) {
 		"collections.documents": {status: 404, body: `{"ok":false,"message":"No collection"}`},
 	}}
 	gw := gatewayFixture(t, transport)
-	collID, err := domain.NewCollectionID("c9")
+	collID, err := contract.NewCollectionID("c9")
 	if err != nil {
 		t.Fatalf("NewCollectionID: %v", err)
 	}
-	if _, err := gw.CollectionTree(context.Background(), collID); !errors.Is(err, domain.ErrCollectionNotFound) {
+	if _, err := gw.CollectionTree(context.Background(), collID); !errors.Is(err, contract.ErrCollectionNotFound) {
 		t.Fatalf("CollectionTree = %v, want ErrCollectionNotFound", err)
 	}
 }
@@ -370,11 +370,11 @@ func TestGatewayDocumentKeepsTheDocumentSentinel(t *testing.T) {
 		"documents.info": {status: 404, body: `{"ok":false,"message":"No document with this ID"}`},
 	}}
 	gw := gatewayFixture(t, transport)
-	docID, err := domain.NewDocumentID("d9")
+	docID, err := contract.NewDocumentID("d9")
 	if err != nil {
 		t.Fatalf("NewDocumentID: %v", err)
 	}
-	if _, err := gw.Document(context.Background(), docID); !errors.Is(err, domain.ErrDocumentNotFound) {
+	if _, err := gw.Document(context.Background(), docID); !errors.Is(err, contract.ErrDocumentNotFound) {
 		t.Fatalf("Document = %v, want ErrDocumentNotFound", err)
 	}
 }
@@ -394,11 +394,11 @@ func TestGatewayServesNotificationWritesOnTheEngine(t *testing.T) {
 			`"name":"Ann","role":"member","isSuspended":false,"notificationSettings":{"documents.update":false}}}`},
 	}}
 	gateway := gatewayFixture(t, transport)
-	for _, opID := range []domain.OperationID{
-		domain.OpUsersNotificationsSubscribe,
-		domain.OpUsersNotificationsUnsubscribe,
+	for _, opID := range []contract.OperationID{
+		contract.OpUsersNotificationsSubscribe,
+		contract.OpUsersNotificationsUnsubscribe,
 	} {
-		rec, err := gateway.Write(context.Background(), opID, domain.NewArgs(nil))
+		rec, err := gateway.Write(context.Background(), opID, contract.NewArgs(nil))
 		if err != nil {
 			t.Fatalf("Write(%s) = %v, want nil", opID, err)
 		}
@@ -412,7 +412,7 @@ func TestGatewayServesNotificationWritesOnTheEngine(t *testing.T) {
 			}
 		}
 	}
-	rec, err := gateway.Write(context.Background(), domain.OpUsersNotificationsSubscribe, domain.NewArgs(nil))
+	rec, err := gateway.Write(context.Background(), contract.OpUsersNotificationsSubscribe, contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Write(subscribe) = %v, want nil", err)
 	}
@@ -449,20 +449,20 @@ func TestGatewayServesTheParamKindWritesOnTheEngine(t *testing.T) {
 	}}
 	gateway := gatewayFixture(t, transport)
 	calls := []struct {
-		op   domain.OperationID
+		op   contract.OperationID
 		args map[string]any
 		want string
 	}{
-		{domain.OpTemplatesCreate, map[string]any{"title": "Weekly", "icon": "star"}, "t1"},
-		{domain.OpTemplatesUpdate, map[string]any{"templateId": "t1", "title": "Weekly"}, "t1"},
-		{domain.OpGroupsCreate, map[string]any{"name": "Editors"}, "223e4567-e89b-12d3-a456-426614174000"},
-		{domain.OpGroupsUpdate, map[string]any{"groupId": "123e4567-e89b-12d3-a456-426614174000", "name": "Editors"}, "223e4567-e89b-12d3-a456-426614174000"},
-		{domain.OpOAuthClientsCreate, map[string]any{"name": "App", "redirectUris": []any{"https://app.example.test/callback"}}, "323e4567-e89b-12d3-a456-426614174000"},
-		{domain.OpWebhookSubscriptionsCreate, map[string]any{"url": "https://hooks.example.test/synthetic", "name": "Hook", "events": []any{"documents.create"}}, "423e4567-e89b-12d3-a456-426614174000"},
-		{domain.OpWebhookSubscriptionsUpdate, map[string]any{"webhookSubscriptionId": "123e4567-e89b-12d3-a456-426614174000", "url": "https://hooks.example.test/synthetic", "name": "Hook", "events": []any{"*"}}, "423e4567-e89b-12d3-a456-426614174000"},
+		{contract.OpTemplatesCreate, map[string]any{"title": "Weekly", "icon": "star"}, "t1"},
+		{contract.OpTemplatesUpdate, map[string]any{"templateId": "t1", "title": "Weekly"}, "t1"},
+		{contract.OpGroupsCreate, map[string]any{"name": "Editors"}, "223e4567-e89b-12d3-a456-426614174000"},
+		{contract.OpGroupsUpdate, map[string]any{"groupId": "123e4567-e89b-12d3-a456-426614174000", "name": "Editors"}, "223e4567-e89b-12d3-a456-426614174000"},
+		{contract.OpOAuthClientsCreate, map[string]any{"name": "App", "redirectUris": []any{"https://app.example.test/callback"}}, "323e4567-e89b-12d3-a456-426614174000"},
+		{contract.OpWebhookSubscriptionsCreate, map[string]any{"url": "https://hooks.example.test/synthetic", "name": "Hook", "events": []any{"documents.create"}}, "423e4567-e89b-12d3-a456-426614174000"},
+		{contract.OpWebhookSubscriptionsUpdate, map[string]any{"webhookSubscriptionId": "123e4567-e89b-12d3-a456-426614174000", "url": "https://hooks.example.test/synthetic", "name": "Hook", "events": []any{"*"}}, "423e4567-e89b-12d3-a456-426614174000"},
 	}
 	for _, tcase := range calls {
-		rec, err := gateway.Write(context.Background(), tcase.op, domain.NewArgs(tcase.args))
+		rec, err := gateway.Write(context.Background(), tcase.op, contract.NewArgs(tcase.args))
 		if err != nil {
 			t.Fatalf("Write(%s) = %v, want nil", tcase.op, err)
 		}
@@ -470,8 +470,8 @@ func TestGatewayServesTheParamKindWritesOnTheEngine(t *testing.T) {
 			t.Fatalf("Write(%s) id = %q, want %q", tcase.op, got, tcase.want)
 		}
 	}
-	if _, err := gateway.Write(context.Background(), domain.OpGroupsCreate,
-		domain.NewArgs(map[string]any{"name": "Editors", "icon": "   "})); !errors.Is(err, domain.ErrInvalidIcon) {
+	if _, err := gateway.Write(context.Background(), contract.OpGroupsCreate,
+		contract.NewArgs(map[string]any{"name": "Editors", "icon": "   "})); !errors.Is(err, contract.ErrInvalidIcon) {
 		t.Fatalf("Write(groups.create) with a blank icon = %v, want ErrInvalidIcon", err)
 	}
 }
@@ -480,7 +480,7 @@ func TestGatewayServesTheParamKindWritesOnTheEngine(t *testing.T) {
 // the bundled spec serves it under the kind prefix.
 func TestSpecOperationIDPrefixesTheCatalogKind(t *testing.T) {
 	t.Parallel()
-	if got := specOperationID(domain.OpDocumentsList); got != "outline.documents.list" {
+	if got := specOperationID(contract.OpDocumentsList); got != "outline.documents.list" {
 		t.Fatalf("specOperationID = %q, want outline.documents.list", got)
 	}
 }
@@ -497,7 +497,7 @@ func TestBundledOutlineFindsTheBundledModel(t *testing.T) {
 	if model == nil || model.Kind != "outline" {
 		t.Fatalf("bundledOutline = %+v, want the outline model", model)
 	}
-	if bundledOutline(connectorspec.Set{Specs: nil, Kinds: domain.KindSet{}, Operations: operations.Catalog{}, CLIRows: nil, Digests: nil}) != nil {
+	if bundledOutline(connectorspec.Set{Specs: nil, Kinds: contract.KindSet{}, Operations: operations.Catalog{}, CLIRows: nil, Digests: nil}) != nil {
 		t.Fatal("bundledOutline of an empty set is not nil")
 	}
 }

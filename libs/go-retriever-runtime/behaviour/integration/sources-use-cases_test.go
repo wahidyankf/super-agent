@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
@@ -31,14 +31,14 @@ func (w *world) serveDocument(id string, gateway docsGateway) error {
 	if err != nil {
 		return err
 	}
-	catalog, err := domain.NewCatalog([]domain.Source{source})
+	catalog, err := contract.NewCatalog([]contract.Source{source})
 	if err != nil {
 		return fmt.Errorf("NewCatalog: %w", err)
 	}
 	w.sources.service = sources.Service{
 		Catalog: catalog,
-		Gateways: registry.New(map[domain.SourceKind]registry.Builder{
-			domain.KindOutline: func(domain.Source) (ports.SourceGateway, error) { return gateway, nil },
+		Gateways: registry.New(map[contract.SourceKind]registry.Builder{
+			contract.KindOutline: func(contract.Source) (ports.SourceGateway, error) { return gateway, nil },
 		}),
 	}
 	return nil
@@ -53,7 +53,7 @@ func (w *world) registerSourceSteps(bind *bddsuite.Binder) {
 	bind.Given(`^the outline source "([^"]*)" with the document "([^"]*)" and a sink that cannot write$`, w.cannotWrite)
 	bind.When(`^the caller exports the document "([^"]*)"$`, func(ctx context.Context, document string) {
 		w.sources.location, w.err = sources.ExportDocument(ctx, w.sources.service, realSink(w.sources.dir),
-			domain.KindOutline, nil, document)
+			contract.KindOutline, nil, document)
 	})
 	bind.Then(`^the file "([^"]*)" holds the body "([^"]*)"$`, func(name, body string) error {
 		if err := w.succeeded(); err != nil {
@@ -79,7 +79,7 @@ func (w *world) cannotWrite(sourceID, document string) error {
 
 // exportWriteFailure reports whether err is the export write error, whose text starts with message.
 func exportWriteFailure(err error, message string) error {
-	if !errors.Is(err, domain.ErrExportWriteFailed) {
+	if !errors.Is(err, contract.ErrExportWriteFailed) {
 		return fmt.Errorf("error = %w, want the export write error", err)
 	}
 	if !strings.HasPrefix(err.Error(), message) {

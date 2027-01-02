@@ -5,16 +5,16 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // exampleWikiRow is a read row of a registered kind. Its command path starts with the kind name.
 func exampleWikiRow() Row {
 	return Row{
-		ID:      domain.OperationID("example-wiki.pages"),
+		ID:      contract.OperationID("example-wiki.pages"),
 		CLI:     "example-wiki pages list",
 		Summary: "list the pages of the example wiki",
-		Effect:  domain.EffectRead,
+		Effect:  contract.EffectRead,
 		Fields:  []string{"id", "title"},
 		ListKey: "pages",
 		Noun:    "pages",
@@ -23,13 +23,13 @@ func exampleWikiRow() Row {
 }
 
 // exampleWikiKinds registers the example wiki kind beside the three built-in kinds.
-func exampleWikiKinds(t *testing.T) domain.KindSet {
+func exampleWikiKinds(t *testing.T) contract.KindSet {
 	t.Helper()
-	set, err := domain.NewKindSet(
-		domain.KindDefinition{Name: "outline", Display: "Outline", UsesIdentity: false},
-		domain.KindDefinition{Name: "kiwi", Display: "Kiwi", UsesIdentity: false},
-		domain.KindDefinition{Name: "jira", Display: "Jira", UsesIdentity: true},
-		domain.KindDefinition{Name: "example-wiki", Display: "Example Wiki", UsesIdentity: false},
+	set, err := contract.NewKindSet(
+		contract.KindDefinition{Name: "outline", Display: "Outline", UsesIdentity: false},
+		contract.KindDefinition{Name: "kiwi", Display: "Kiwi", UsesIdentity: false},
+		contract.KindDefinition{Name: "jira", Display: "Jira", UsesIdentity: true},
+		contract.KindDefinition{Name: "example-wiki", Display: "Example Wiki", UsesIdentity: false},
 	)
 	if err != nil {
 		t.Fatalf("NewKindSet: %v", err)
@@ -38,8 +38,8 @@ func exampleWikiKinds(t *testing.T) domain.KindSet {
 }
 
 // idsOf returns the operation IDs of rows, in order.
-func idsOf(rows []Row) []domain.OperationID {
-	ids := make([]domain.OperationID, 0, len(rows))
+func idsOf(rows []Row) []contract.OperationID {
+	ids := make([]contract.OperationID, 0, len(rows))
 	for _, row := range rows {
 		ids = append(ids, row.ID)
 	}
@@ -51,7 +51,7 @@ func idsOf(rows []Row) []domain.OperationID {
 func TestBuiltinRowsAreAcceptedByTheBuiltInKinds(t *testing.T) {
 	t.Parallel()
 
-	if _, err := NewCatalog(domain.BuiltinKinds(), builtinRows()); err != nil {
+	if _, err := NewCatalog(contract.BuiltinKinds(), builtinRows()); err != nil {
 		t.Fatalf("NewCatalog(built-in kinds, built-in rows) error = %v, want nil", err)
 	}
 }
@@ -66,8 +66,8 @@ func TestBuiltinCatalogKeepsTheCatalogOrder(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("BuiltinCatalog().Rows() order differs from builtinRows()")
 	}
-	if len(got) == 0 || got[0] != domain.OpCollectionsList {
-		t.Fatalf("first built-in row = %v, want %v", got[:1], domain.OpCollectionsList)
+	if len(got) == 0 || got[0] != contract.OpCollectionsList {
+		t.Fatalf("first built-in row = %v, want %v", got[:1], contract.OpCollectionsList)
 	}
 }
 
@@ -76,7 +76,7 @@ func TestBuiltinCatalogKeepsTheCatalogOrder(t *testing.T) {
 func TestNewCatalogRefusesARowOfAnUnregisteredKind(t *testing.T) {
 	t.Parallel()
 
-	_, err := NewCatalog(domain.BuiltinKinds(), []Row{exampleWikiRow()})
+	_, err := NewCatalog(contract.BuiltinKinds(), []Row{exampleWikiRow()})
 	if !errors.Is(err, ErrUnregisteredRowKind) {
 		t.Fatalf("NewCatalog error = %v, want ErrUnregisteredRowKind", err)
 	}
@@ -125,7 +125,7 @@ func TestRegisteredRowIsFoundByLookupAndRowsOf(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewCatalog: %v", err)
 	}
-	row, ok := cat.Lookup(domain.OperationID("example-wiki.pages"))
+	row, ok := cat.Lookup(contract.OperationID("example-wiki.pages"))
 	if !ok || row.CLI != "example-wiki pages list" {
 		t.Fatalf("Lookup = %v, %v; want the registered row", row.CLI, ok)
 	}
@@ -196,16 +196,16 @@ func TestRegisteredRowIsSupportedByItsKindOnly(t *testing.T) {
 func TestBuiltinKiwiSupportsOnlyItsClosedList(t *testing.T) {
 	t.Parallel()
 
-	extra := Row{ID: domain.OperationID("kiwi.extra"), CLI: "kiwi extra", Effect: domain.EffectRead}
-	cat, err := NewCatalog(domain.BuiltinKinds(), []Row{extra})
+	extra := Row{ID: contract.OperationID("kiwi.extra"), CLI: "kiwi extra", Effect: contract.EffectRead}
+	cat, err := NewCatalog(contract.BuiltinKinds(), []Row{extra})
 	if err != nil {
 		t.Fatalf("NewCatalog: %v", err)
 	}
-	if cat.Supports(domain.KindKiwi, extra) {
+	if cat.Supports(contract.KindKiwi, extra) {
 		t.Fatal("Supports(kiwi, a Kiwi row outside the closed list) = true, want false")
 	}
-	listed, ok := BuiltinCatalog().Lookup(domain.OpKiwiProductsList)
-	if !ok || !BuiltinCatalog().Supports(domain.KindKiwi, listed) {
+	listed, ok := BuiltinCatalog().Lookup(contract.OpKiwiProductsList)
+	if !ok || !BuiltinCatalog().Supports(contract.KindKiwi, listed) {
 		t.Fatal("the built-in Kiwi row is not supported by the Kiwi kind")
 	}
 }

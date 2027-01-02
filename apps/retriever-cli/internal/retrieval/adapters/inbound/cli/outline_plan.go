@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
@@ -50,7 +50,7 @@ type planDoc struct {
 // runPlan prints the plan of one write without sending it. It exits 0, whether the change would be allowed or not, as
 // long as its arguments and its source are valid: a plan that is read-only and a plan with the wrong source are both
 // reported by the same checks a real change runs.
-func runPlan(inv *invocation, row operations.Row, kind domain.SourceKind) error {
+func runPlan(inv *invocation, row operations.Row, kind contract.SourceKind) error {
 	rtm := inv.rt
 	service, err := rtm.outlineWiring()
 	if err != nil {
@@ -61,7 +61,7 @@ func runPlan(inv *invocation, row operations.Row, kind domain.SourceKind) error 
 		return withKind(kind, err)
 	}
 	doc := planDocument(row, plan)
-	if rtm.format == domain.FormatJSON {
+	if rtm.format == contract.FormatJSON {
 		return writeJSON(rtm.stdout, doc)
 	}
 	writePlanText(rtm.stdout, doc)
@@ -79,7 +79,7 @@ func planDocument(row operations.Row, plan sources.WritePlan) planDoc {
 		Source:        plan.Source,
 		Arguments:     planArgs(row, plan.Args),
 	}
-	if row.Effect == domain.EffectDestructive {
+	if row.Effect == contract.EffectDestructive {
 		doc.ConfirmationRequired = true
 		doc.ConfirmTarget = confirmTargetName(row)
 	}
@@ -117,7 +117,7 @@ func writePlanText(out io.Writer, doc planDoc) {
 }
 
 // planArgs returns the arguments of a plan in the order the row declares them, leaving out the ones that were not set.
-func planArgs(row operations.Row, args domain.Args) []planArg {
+func planArgs(row operations.Row, args contract.Args) []planArg {
 	values := args.Values()
 	out := make([]planArg, 0, len(row.Params))
 	for _, param := range row.Params {

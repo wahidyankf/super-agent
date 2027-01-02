@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
 
@@ -126,7 +126,7 @@ func (w *world) aBaseAddress(description string) error {
 	// A refused base builds no gateway, so the trial holds only what the construction returned.
 	subject := w.add(&trial{name: description, server: &scripted{}})
 	if strings.HasPrefix(base, "http://") {
-		subject.want = domain.ErrHTTPSRequired
+		subject.want = contract.ErrHTTPSRequired
 	}
 	return nil
 }
@@ -168,7 +168,7 @@ func (w *world) aCallThatFails(want error, call func(context.Context, *kiwi.Gate
 }
 
 func (w *world) answersWithARedirect() error {
-	return w.aCallThatFails(domain.ErrRedirected, listProducts, func(stub *kiwistub.Stub) {
+	return w.aCallThatFails(contract.ErrRedirected, listProducts, func(stub *kiwistub.Stub) {
 		stub.SetFault(kiwistub.Fault{Redirect: true})
 	})
 }
@@ -218,7 +218,7 @@ func (w *world) runsAReadAndThenAWrite(ctx context.Context) error {
 
 func (w *world) readReportsATimeout() error {
 	return w.each(func(subject *trial) error {
-		if !errors.Is(subject.readErr, domain.ErrTimedOut) {
+		if !errors.Is(subject.readErr, contract.ErrTimedOut) {
 			return fmt.Errorf("the read failed with %s, want the timed-out error", describe(subject.readErr))
 		}
 		return nil
@@ -243,14 +243,14 @@ func (w *world) theReadReplyIsTooLarge() error {
 	return err
 }
 
-func (w *world) failsAsTooLarge() error { return w.fails(domain.ErrReplyTooLarge) }
+func (w *world) failsAsTooLarge() error { return w.fails(contract.ErrReplyTooLarge) }
 
 func (w *world) theWriteReplyIsTooLarge() error {
 	subject, err := w.aHugeReply(addCase)
 	if err != nil {
 		return err
 	}
-	subject.want = domain.ErrWriteOutcomeUnknown
+	subject.want = contract.ErrWriteOutcomeUnknown
 	return nil
 }
 
@@ -352,7 +352,7 @@ func (w *world) rateLimited(want error, retryAfter string) error {
 }
 
 func (w *world) keepsRateLimiting() error {
-	return w.rateLimited(domain.ErrSourceRateLimited, "1")
+	return w.rateLimited(contract.ErrSourceRateLimited, "1")
 }
 
 func (w *world) fourRequestsAreSent() error {
@@ -365,7 +365,7 @@ func (w *world) fourRequestsAreSent() error {
 }
 
 func (w *world) asksForATooLongWait() error {
-	return w.rateLimited(domain.ErrRetryAfterTooLong, "61")
+	return w.rateLimited(contract.ErrRetryAfterTooLong, "61")
 }
 
 func (w *world) rateLimitsWithoutAUsableWait(retryAfter string) error {
@@ -373,7 +373,7 @@ func (w *world) rateLimitsWithoutAUsableWait(retryAfter string) error {
 	if retryAfter == "an unusable value" {
 		value = "soon"
 	}
-	return w.rateLimited(domain.ErrSourceRateLimited, value)
+	return w.rateLimited(contract.ErrSourceRateLimited, value)
 }
 
 // rateLimitsAWriteOnce also keeps a second gateway whose write is answered 503, which is not retried: the scenario
@@ -386,7 +386,7 @@ func (w *world) rateLimitsAWriteOnce() error {
 		return err
 	}
 	other := &world{}
-	err = other.aCallThatFails(domain.ErrWriteOutcomeUnknown, addCase, func(stub *kiwistub.Stub) {
+	err = other.aCallThatFails(contract.ErrWriteOutcomeUnknown, addCase, func(stub *kiwistub.Stub) {
 		stub.SetMethodFault("TestPlan.add_case", kiwistub.Fault{Status: http.StatusServiceUnavailable})
 	})
 	if err != nil {

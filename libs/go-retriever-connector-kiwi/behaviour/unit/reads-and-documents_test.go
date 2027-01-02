@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
 )
@@ -169,7 +169,7 @@ func (w *world) noSuchProduct() error {
 	if err != nil {
 		return err
 	}
-	subject.want = domain.ErrCollectionNotFound
+	subject.want = contract.ErrCollectionNotFound
 	return nil
 }
 
@@ -244,7 +244,7 @@ func (w *world) casesAreInIDOrder() error {
 
 func (w *world) failsAtThePageCap() error {
 	return w.each(func(subject *trial) error {
-		if !errors.Is(subject.err, domain.ErrPageCapReached) {
+		if !errors.Is(subject.err, contract.ErrPageCapReached) {
 			return fmt.Errorf("the read failed with %s, want the page-cap error", describe(subject.err))
 		}
 		if n := subject.calls("TestCase.filter") + subject.calls("TestCase.sortkeys"); n != 0 {
@@ -269,18 +269,18 @@ func (w *world) idsOutsideTheRange() error {
 	return nil
 }
 
-func (w *world) failsAsUnexpected() error { return w.fails(domain.ErrUnexpectedResponse) }
+func (w *world) failsAsUnexpected() error { return w.fails(contract.ErrUnexpectedResponse) }
 
 func (w *world) readsThatAreRefused() error {
 	refused := []struct {
 		name string
-		op   domain.OperationID
+		op   contract.OperationID
 		args map[string]any
 	}{
 		{"an unknown operation", "kiwi.unknown", map[string]any{}},
-		{"a write", domain.OpKiwiTestCasesCreate, map[string]any{}},
-		{"a read of another kind", domain.OpDocumentsGet, map[string]any{"documentId": "x"}},
-		{"a read with a bad argument", domain.OpKiwiProductsTree, map[string]any{"collectionId": "product-0"}},
+		{"a write", contract.OpKiwiTestCasesCreate, map[string]any{}},
+		{"a read of another kind", contract.OpDocumentsGet, map[string]any{"documentId": "x"}},
+		{"a read with a bad argument", contract.OpKiwiProductsTree, map[string]any{"collectionId": "product-0"}},
 	}
 	for _, refusal := range refused {
 		subject, err := w.stubbed(refusal.name, sampleDataset())
@@ -288,7 +288,7 @@ func (w *world) readsThatAreRefused() error {
 			return err
 		}
 		subject.run = func(ctx context.Context) error {
-			_, err := subject.gw.Read(ctx, refusal.op, domain.NewArgs(refusal.args))
+			_, err := subject.gw.Read(ctx, refusal.op, contract.NewArgs(refusal.args))
 			return err
 		}
 	}
@@ -301,7 +301,7 @@ func (w *world) theSecondReplyFails() error {
 		return err
 	}
 	subject.stub.SetMethodFault("TestPlan.filter", kiwistub.Fault{Status: 500})
-	subject.want = domain.ErrUpstreamFailure
+	subject.want = contract.ErrUpstreamFailure
 	subject.run = func(ctx context.Context) error {
 		_, err := treeOf(ctx, subject.gw, "product-1")
 		return err

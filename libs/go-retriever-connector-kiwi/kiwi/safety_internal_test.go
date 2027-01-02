@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
 )
 
 // addCaseArgs are the arguments of one write that a safety test can repeat.
-func addCaseArgs() domain.Args {
-	return domain.NewArgs(map[string]any{"planId": "plan-2", "caseId": "case-13"})
+func addCaseArgs() contract.Args {
+	return contract.NewArgs(map[string]any{"planId": "plan-2", "caseId": "case-13"})
 }
 
 // TestEveryRequestIsAPostToTheEndpointWithTheBearerKey checks the transport rules on the wire: one POST path, the endpoint
@@ -50,7 +50,7 @@ func TestRedirectIsNotFollowed(t *testing.T) {
 	rig := newRig(t, sampleDataset())
 	rig.stub.SetFault(kiwistub.Fault{Redirect: true})
 	_, err := rig.gw.ListCollections(context.Background())
-	if !errors.Is(err, domain.ErrRedirected) {
+	if !errors.Is(err, contract.ErrRedirected) {
 		t.Fatalf("error = %v, want ErrRedirected", err)
 	}
 	if rig.stub.Calls("Product.filter") != 1 {
@@ -63,7 +63,7 @@ func TestBaseMustBeHTTPSAndHaveNoUserInformation(t *testing.T) {
 	t.Parallel()
 
 	src := testSourceAt(t)
-	if _, err := NewWithBase(src, "http://127.0.0.1:9", &http.Client{}, &staticCreds{}); !errors.Is(err, domain.ErrHTTPSRequired) {
+	if _, err := NewWithBase(src, "http://127.0.0.1:9", &http.Client{}, &staticCreds{}); !errors.Is(err, contract.ErrHTTPSRequired) {
 		t.Fatalf("plain HTTP base = %v, want ErrHTTPSRequired", err)
 	}
 	if _, err := NewWithBase(src, "https://reader@127.0.0.1:9", &http.Client{}, &staticCreds{}); err == nil {
@@ -180,10 +180,10 @@ func TestTimeoutIsATimedOutReadAndAnUnknownWrite(t *testing.T) {
 	rig := newRig(t, sampleDataset(), WithTimeout(20*time.Millisecond), WithLimit(limit.start))
 	rig.stub.SetHoldHook(limit.expire)
 	rig.stub.SetFault(kiwistub.Fault{Never: true})
-	if _, err := rig.gw.ListCollections(context.Background()); !errors.Is(err, domain.ErrTimedOut) {
+	if _, err := rig.gw.ListCollections(context.Background()); !errors.Is(err, contract.ErrTimedOut) {
 		t.Fatalf("read timeout = %v, want ErrTimedOut", err)
 	}
-	if _, err := rig.gw.Write(context.Background(), domain.OpKiwiPlansAddCase, addCaseArgs()); !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	if _, err := rig.gw.Write(context.Background(), contract.OpKiwiPlansAddCase, addCaseArgs()); !errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatalf("write timeout = %v, want ErrWriteOutcomeUnknown", err)
 	}
 	if rig.stub.Calls("TestPlan.add_case") != 1 {
@@ -197,7 +197,7 @@ func TestOversizeReplyIsRefusedForARead(t *testing.T) {
 
 	r := newRig(t, sampleDataset())
 	r.stub.SetFault(kiwistub.Fault{Oversize: true})
-	if _, err := r.gw.ListCollections(context.Background()); !errors.Is(err, domain.ErrReplyTooLarge) {
+	if _, err := r.gw.ListCollections(context.Background()); !errors.Is(err, contract.ErrReplyTooLarge) {
 		t.Fatalf("oversize read = %v, want ErrReplyTooLarge", err)
 	}
 }
@@ -208,7 +208,7 @@ func TestOversizeReplyIsUnknownForAWrite(t *testing.T) {
 
 	r := newRig(t, sampleDataset())
 	r.stub.SetFault(kiwistub.Fault{Oversize: true})
-	if _, err := r.gw.Write(context.Background(), domain.OpKiwiPlansAddCase, addCaseArgs()); !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	if _, err := r.gw.Write(context.Background(), contract.OpKiwiPlansAddCase, addCaseArgs()); !errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatalf("oversize write = %v, want ErrWriteOutcomeUnknown", err)
 	}
 	if r.stub.Calls("TestPlan.add_case") != 1 {
@@ -280,7 +280,7 @@ func TestRateLimitGivesUpAfterThreeRetries(t *testing.T) {
 
 	rig := newRig(t, sampleDataset())
 	rig.stub.SetFault(kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "1"})
-	if _, err := rig.gw.ListCollections(context.Background()); !errors.Is(err, domain.ErrSourceRateLimited) {
+	if _, err := rig.gw.ListCollections(context.Background()); !errors.Is(err, contract.ErrSourceRateLimited) {
 		t.Fatalf("error = %v, want ErrSourceRateLimited", err)
 	}
 	if rig.stub.Calls("Product.filter") != 4 {
@@ -294,7 +294,7 @@ func TestRetryAfterOverSixtySecondsIsNotWaited(t *testing.T) {
 
 	r := newRig(t, sampleDataset())
 	r.stub.SetFault(kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "61"})
-	if _, err := r.gw.ListCollections(context.Background()); !errors.Is(err, domain.ErrRetryAfterTooLong) {
+	if _, err := r.gw.ListCollections(context.Background()); !errors.Is(err, contract.ErrRetryAfterTooLong) {
 		t.Fatalf("error = %v, want ErrRetryAfterTooLong", err)
 	}
 	if r.stub.Calls("Product.filter") != 1 || len(r.clock.recordedSleeps()) != 0 {
@@ -308,14 +308,14 @@ func TestAWriteIsRetriedOnlyForA429(t *testing.T) {
 
 	rig := newRig(t, sampleDataset())
 	rig.stub.SetFaultFirst(kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "1"})
-	if _, err := rig.gw.Write(context.Background(), domain.OpKiwiPlansAddCase, addCaseArgs()); err != nil {
+	if _, err := rig.gw.Write(context.Background(), contract.OpKiwiPlansAddCase, addCaseArgs()); err != nil {
 		t.Fatalf("write after one 429: %v", err)
 	}
 	if rig.stub.Calls("TestPlan.add_case") != 2 {
 		t.Fatalf("a 429 write was sent %d times, want 2", rig.stub.Calls("TestPlan.add_case"))
 	}
 	rig.stub.SetFault(kiwistub.Fault{Status: http.StatusInternalServerError})
-	if _, err := rig.gw.Write(context.Background(), domain.OpKiwiPlansAddCase, addCaseArgs()); !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	if _, err := rig.gw.Write(context.Background(), contract.OpKiwiPlansAddCase, addCaseArgs()); !errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatalf("write after 500 = %v, want ErrWriteOutcomeUnknown", err)
 	}
 	if rig.stub.Calls("TestPlan.add_case") != 3 {
@@ -333,15 +333,15 @@ func TestStatusFaultsMapToTheirSentinels(t *testing.T) {
 		fault kiwistub.Fault
 		want  error
 	}{
-		{"401", kiwistub.Fault{Status: http.StatusUnauthorized, EchoKey: true}, domain.ErrKeyRejected},
-		{"403", kiwistub.Fault{Status: http.StatusForbidden, EchoKey: true}, domain.ErrAccessDenied},
-		{"404", kiwistub.Fault{Status: http.StatusNotFound, EchoKey: true}, domain.ErrUnexpectedResponse},
-		{"405", kiwistub.Fault{Status: http.StatusMethodNotAllowed}, domain.ErrUnexpectedResponse},
-		{"500", kiwistub.Fault{Status: http.StatusInternalServerError, EchoKey: true}, domain.ErrUpstreamFailure},
-		{"503", kiwistub.Fault{Status: http.StatusServiceUnavailable}, domain.ErrUpstreamFailure},
-		{"not JSON", kiwistub.Fault{NotJSON: true, EchoKey: true}, domain.ErrUnexpectedResponse},
-		{"wrong id", kiwistub.Fault{WrongID: true}, domain.ErrUnexpectedResponse},
-		{"neither result nor error", kiwistub.Fault{NoResultError: true}, domain.ErrUnexpectedResponse},
+		{"401", kiwistub.Fault{Status: http.StatusUnauthorized, EchoKey: true}, contract.ErrKeyRejected},
+		{"403", kiwistub.Fault{Status: http.StatusForbidden, EchoKey: true}, contract.ErrAccessDenied},
+		{"404", kiwistub.Fault{Status: http.StatusNotFound, EchoKey: true}, contract.ErrUnexpectedResponse},
+		{"405", kiwistub.Fault{Status: http.StatusMethodNotAllowed}, contract.ErrUnexpectedResponse},
+		{"500", kiwistub.Fault{Status: http.StatusInternalServerError, EchoKey: true}, contract.ErrUpstreamFailure},
+		{"503", kiwistub.Fault{Status: http.StatusServiceUnavailable}, contract.ErrUpstreamFailure},
+		{"not JSON", kiwistub.Fault{NotJSON: true, EchoKey: true}, contract.ErrUnexpectedResponse},
+		{"wrong id", kiwistub.Fault{WrongID: true}, contract.ErrUnexpectedResponse},
+		{"neither result nor error", kiwistub.Fault{NoResultError: true}, contract.ErrUnexpectedResponse},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -370,7 +370,7 @@ func TestMissingKeyIsNamedBeforeAnyRequest(t *testing.T) {
 		t.Fatalf("NewWithBase: %v", err)
 	}
 	_, err = gw.ListCollections(context.Background())
-	var missing domain.MissingKeyError
+	var missing contract.MissingKeyError
 	if !errors.As(err, &missing) || missing.Variable != keyVariable {
 		t.Fatalf("error = %v, want a MissingKeyError naming %s", err, keyVariable)
 	}
@@ -401,8 +401,8 @@ func TestEveryFailureNamesKiwi(t *testing.T) {
 	r := newRig(t, sampleDataset())
 	r.stub.SetFault(kiwistub.Fault{Status: http.StatusUnauthorized})
 	_, err := r.gw.ListCollections(context.Background())
-	var kindErr domain.KindError
-	if !errors.As(err, &kindErr) || kindErr.Kind != domain.KindKiwi {
+	var kindErr contract.KindError
+	if !errors.As(err, &kindErr) || kindErr.Kind != contract.KindKiwi {
 		t.Fatalf("error = %#v, want a KindError of kiwi", err)
 	}
 	if strings.Contains(err.Error(), "Outline") {

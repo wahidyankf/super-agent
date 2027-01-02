@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
@@ -30,17 +30,17 @@ func (w *world) aPluginThatAnswersWithFields() error {
 
 // runsTheReadAndTheWrite keeps the two records, the read first.
 func (w *world) runsTheReadAndTheWrite(ctx context.Context) error {
-	args := domain.NewArgs(map[string]any{"documentId": "doc-1"})
+	args := contract.NewArgs(map[string]any{"documentId": "doc-1"})
 	return w.each(func(att *attempt) error {
-		read, err := att.gateway.Read(ctx, domain.OpDocumentsGet, args)
+		read, err := att.gateway.Read(ctx, contract.OpDocumentsGet, args)
 		if err != nil {
 			return fmt.Errorf("read error = %w", err)
 		}
-		written, err := att.gateway.Write(ctx, domain.OpDocumentsGet, args)
+		written, err := att.gateway.Write(ctx, contract.OpDocumentsGet, args)
 		if err != nil {
 			return fmt.Errorf("write error = %w", err)
 		}
-		att.records = []domain.Record{read, written}
+		att.records = []contract.Record{read, written}
 		return nil
 	})
 }
@@ -85,7 +85,7 @@ func (w *world) eachRecordIsInNameOrder() error {
 }
 
 // fieldNames returns the names of the record's fields, in their order.
-func fieldNames(rec domain.Record) []string {
+func fieldNames(rec contract.Record) []string {
 	fields := rec.Fields()
 	names := make([]string, 0, len(fields))
 	for _, field := range fields {
@@ -99,7 +99,7 @@ func (w *world) aReplyWithAListOfItems() error {
 	if err != nil {
 		return err
 	}
-	att.operation = domain.OpDocumentsList
+	att.operation = contract.OpDocumentsList
 	return nil
 }
 
@@ -115,8 +115,8 @@ func (w *world) aReadOrWriteReplyOfTheWrongShape(shape string) error {
 // runsTheRead runs the read operation of each attempt.
 func (w *world) runsTheRead(ctx context.Context) error {
 	return w.each(func(att *attempt) error {
-		record, err := att.gateway.Read(ctx, att.operation, domain.NewArgs(nil))
-		att.records, att.err = []domain.Record{record}, err
+		record, err := att.gateway.Read(ctx, att.operation, contract.NewArgs(nil))
+		att.records, att.err = []contract.Record{record}, err
 		return nil
 	})
 }

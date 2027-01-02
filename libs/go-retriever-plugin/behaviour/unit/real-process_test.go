@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
@@ -66,7 +66,7 @@ func (w *world) aFixturePluginThatServesCollections() error {
 
 func (w *world) theServedCollectionsMap() error {
 	return w.succeeded(func(att *attempt) error {
-		want := []domain.Collection{{ID: "c1", Name: "One"}}
+		want := []contract.Collection{{ID: "c1", Name: "One"}}
 		if !reflect.DeepEqual(att.collections, want) {
 			return fmt.Errorf("collections = %+v, want %+v", att.collections, want)
 		}

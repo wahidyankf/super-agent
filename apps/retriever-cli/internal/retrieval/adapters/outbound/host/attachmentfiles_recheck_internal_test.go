@@ -6,7 +6,7 @@ import (
 	"io/fs"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestWriteTargetRefusesATargetThatBecameALinkBeforeTheRename checks that a target swapped for a link after the command
@@ -19,7 +19,7 @@ func TestWriteTargetRefusesATargetThatBecameALinkBeforeTheRename(t *testing.T) {
 	files := disk.files()
 
 	_, err := files.WriteTarget(context.Background(), "out/notes.md", []byte("x"))
-	if !errors.Is(err, domain.ErrLocalPathRefused) || disk.renamed != "" || disk.removed != disk.temp.name {
+	if !errors.Is(err, contract.ErrLocalPathRefused) || disk.renamed != "" || disk.removed != disk.temp.name {
 		t.Fatalf("error = %v, renamed = %q, removed = %q; want a refusal, no rename, and the temporary file removed",
 			err, disk.renamed, disk.removed)
 	}

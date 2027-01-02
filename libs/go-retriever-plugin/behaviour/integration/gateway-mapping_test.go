@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
@@ -37,12 +37,12 @@ func (w *world) aPluginThatAnswersWithFields() error {
 
 // runsTheReadAndTheWrite keeps the two records and the two requests, the read first.
 func (w *world) runsTheReadAndTheWrite(ctx context.Context) error {
-	args := domain.NewArgs(map[string]any{"documentId": "doc-1"})
+	args := contract.NewArgs(map[string]any{"documentId": "doc-1"})
 	return w.each(func(att *attempt) error {
-		for _, call := range []func(context.Context, domain.OperationID, domain.Args) (domain.Record, error){
+		for _, call := range []func(context.Context, contract.OperationID, contract.Args) (contract.Record, error){
 			att.gateway.Read, att.gateway.Write,
 		} {
-			record, err := call(ctx, domain.OpDocumentsGet, args)
+			record, err := call(ctx, contract.OpDocumentsGet, args)
 			if err != nil {
 				return err
 			}
@@ -95,7 +95,7 @@ func (w *world) eachRecordIsInNameOrder() error {
 }
 
 // fieldNames returns the names of the record's fields, in their order.
-func fieldNames(rec domain.Record) []string {
+func fieldNames(rec contract.Record) []string {
 	fields := rec.Fields()
 	names := make([]string, 0, len(fields))
 	for _, field := range fields {

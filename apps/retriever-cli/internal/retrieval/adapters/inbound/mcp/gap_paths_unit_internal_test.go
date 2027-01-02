@@ -12,7 +12,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
@@ -30,13 +30,13 @@ const (
 type adminFake struct {
 	*fakeGateway
 
-	adminReply domain.Record
+	adminReply contract.Record
 	adminErr   error
-	admins     []domain.OperationID
+	admins     []contract.OperationID
 }
 
 // Write records the call and answers with the configured reply or error.
-func (g *adminFake) Write(_ context.Context, op domain.OperationID, _ domain.Args) (domain.Record, error) {
+func (g *adminFake) Write(_ context.Context, op contract.OperationID, _ contract.Args) (contract.Record, error) {
 	g.admins = append(g.admins, op)
 	return g.adminReply, g.adminErr
 }
@@ -46,7 +46,7 @@ func (g *adminFake) Write(_ context.Context, op domain.OperationID, _ domain.Arg
 type panicGateway struct{ *fakeGateway }
 
 // Read panics with a value that must never reach the model.
-func (panicGateway) Read(context.Context, domain.OperationID, domain.Args) (domain.Record, error) {
+func (panicGateway) Read(context.Context, contract.OperationID, contract.Args) (contract.Record, error) {
 	panic("internal detail")
 }
 
@@ -102,14 +102,14 @@ func TestAnAmbiguousSourceNamesTheChoice(t *testing.T) {
 // own public text.
 func TestTheTypedGatewayErrorsKeepTheirPublicText(t *testing.T) {
 	t.Parallel()
-	unavailable := domain.OperationUnavailableError{Method: "collections.list"}
+	unavailable := contract.OperationUnavailableError{Method: "collections.list"}
 	cases := []struct {
 		name string
 		err  error
 		want string
 	}{
 		{"operation unavailable", unavailable, unavailable.Error()},
-		{"no source of the kind", domain.ErrNoSourceOfKind, "no outline source is configured"},
+		{"no source of the kind", contract.ErrNoSourceOfKind, "no outline source is configured"},
 	}
 	for _, c := range cases {
 		svc := serviceWith(t, &fakeGateway{err: c.err}, mustSource(t, "outline"))
@@ -205,7 +205,7 @@ func TestAnAppendNeedsNoRevision(t *testing.T) {
 // adminFakeService returns a service with one outline source, served by gw.
 func adminFakeService(t *testing.T, gw *adminFake) sources.Service {
 	t.Helper()
-	gw.doc = domain.SourceDocument{ID: gapDocumentID, Title: "Synthetic", URL: "https://docs.example.test/doc", CollectionID: gapCollectionID, Markdown: ""}
+	gw.doc = contract.SourceDocument{ID: gapDocumentID, Title: "Synthetic", URL: "https://docs.example.test/doc", CollectionID: gapCollectionID, Markdown: ""}
 	return serviceWith(t, gw, mustSource(t, "outline"))
 }
 
@@ -213,7 +213,7 @@ func adminFakeService(t *testing.T, gw *adminFake) sources.Service {
 // call.
 func TestADestructiveCallAnswersWithItsReply(t *testing.T) {
 	t.Parallel()
-	gw := &adminFake{fakeGateway: &fakeGateway{}, adminReply: domain.NewRecord(domain.Field{Name: "ok", Value: true})}
+	gw := &adminFake{fakeGateway: &fakeGateway{}, adminReply: contract.NewRecord(contract.Field{Name: "ok", Value: true})}
 	var logs bytes.Buffer
 	text, isErr := call(t, connect(t, adminFakeService(t, gw), &logs), "delete_document", map[string]any{"document_id": gapDocumentID, "source": "outline"})
 	if isErr || !strings.Contains(text, `"ok":true`) || len(gw.admins) != 1 {
@@ -235,7 +235,7 @@ func TestADestructiveCallWhoseWikiFailsIsAFailure(t *testing.T) {
 // TestAGetDocumentPastTheEndIsRefused checks that an offset beyond the body is refused with its public text.
 func TestAGetDocumentPastTheEndIsRefused(t *testing.T) {
 	t.Parallel()
-	gw := &fakeGateway{doc: domain.SourceDocument{ID: gapDocumentID, Title: "Synthetic", Markdown: "Synthetic body", URL: "", CollectionID: ""}}
+	gw := &fakeGateway{doc: contract.SourceDocument{ID: gapDocumentID, Title: "Synthetic", Markdown: "Synthetic body", URL: "", CollectionID: ""}}
 	var logs bytes.Buffer
 	text, isErr := call(t, connect(t, serviceWith(t, gw, mustSource(t, "outline")), &logs), "get_document",
 		map[string]any{"document_id": gapDocumentID, "source": "outline", "offset": 9999})
@@ -247,7 +247,7 @@ func TestAGetDocumentPastTheEndIsRefused(t *testing.T) {
 // TestALongBodyIsPagedWithANextOffset checks that a body over the page cap is cut, and names the offset to read on from.
 func TestALongBodyIsPagedWithANextOffset(t *testing.T) {
 	t.Parallel()
-	gw := &fakeGateway{doc: domain.SourceDocument{ID: gapDocumentID, Title: "Synthetic", Markdown: strings.Repeat("x", 40000), URL: "", CollectionID: ""}}
+	gw := &fakeGateway{doc: contract.SourceDocument{ID: gapDocumentID, Title: "Synthetic", Markdown: strings.Repeat("x", 40000), URL: "", CollectionID: ""}}
 	var logs bytes.Buffer
 	text, isErr := call(t, connect(t, serviceWith(t, gw, mustSource(t, "outline")), &logs), "get_document",
 		map[string]any{"document_id": gapDocumentID, "source": "outline"})
@@ -304,7 +304,7 @@ func TestBrokenArgumentsAreAUsageFailure(t *testing.T) {
 func TestAURLListHasItsBounds(t *testing.T) {
 	t.Parallel()
 	schema := propertySchema(operations.Param{Kind: operations.KindURLList, Help: "links"})
-	if schema["type"] != "array" || schema["minItems"] != 1 || schema["maxItems"] != domain.MaxURLList {
+	if schema["type"] != "array" || schema["minItems"] != 1 || schema["maxItems"] != contract.MaxURLList {
 		t.Fatalf("URL list schema = %v", schema)
 	}
 }
@@ -312,7 +312,7 @@ func TestAURLListHasItsBounds(t *testing.T) {
 // TestSnakeRecordConvertsNestedRecords checks that a nested record keeps its fields, with snake_case names.
 func TestSnakeRecordConvertsNestedRecords(t *testing.T) {
 	t.Parallel()
-	rec := domain.NewRecord(domain.Field{Name: "authorName", Value: domain.NewRecord(domain.Field{Name: "firstName", Value: "Synthetic"})})
+	rec := contract.NewRecord(contract.Field{Name: "authorName", Value: contract.NewRecord(contract.Field{Name: "firstName", Value: "Synthetic"})})
 	nested, ok := snakeRecord(rec)["author_name"].(map[string]any)
 	if !ok || nested["first_name"] != "Synthetic" {
 		t.Fatalf("a nested record must keep its fields in snake_case, got %v", snakeRecord(rec))
@@ -331,7 +331,7 @@ func TestAnAnswerThatCannotBeEncodedIsAnError(t *testing.T) {
 // TestAListThatCannotBeEncodedIsAnError checks that a list whose rows cannot be encoded is refused, not sent.
 func TestAListThatCannotBeEncodedIsAnError(t *testing.T) {
 	t.Parallel()
-	rows := domain.NewList([]domain.Record{domain.NewRecord(domain.Field{Name: "bad", Value: make(chan int)})})
+	rows := contract.NewList([]contract.Record{contract.NewRecord(contract.Field{Name: "bad", Value: make(chan int)})})
 	if _, err := renderList(operations.Row{ListKey: "items"}, "outline", rows); err == nil {
 		t.Fatal("a list that cannot be encoded must be an error")
 	}
@@ -357,7 +357,7 @@ func TestListSourcesRefusesAnUnknownKindAndShowsAnUntaggedSource(t *testing.T) {
 // built and when a session is served, and that the tool listing refuses it too.
 func TestAServerWithADuplicateToolIsNotBuilt(t *testing.T) {
 	t.Parallel()
-	row := tool{name: "list_sources", effect: domain.EffectRead, bind: bind(listSources), description: "", opensWorld: false}
+	row := tool{name: "list_sources", effect: contract.EffectRead, bind: bind(listSources), description: "", opensWorld: false}
 	dup := []tool{row, row}
 	svc := serviceWith(t, &fakeGateway{}, mustSource(t, "outline"))
 	if _, err := newServer(svc, Options{Logger: slog.New(slog.DiscardHandler)}, dup); err == nil {
@@ -372,9 +372,9 @@ func TestAServerWithADuplicateToolIsNotBuilt(t *testing.T) {
 }
 
 // docReply returns a document record in the shape a write answers with: the fields the write tool's row projects.
-func docReply() domain.Record {
-	return domain.NewRecord(
-		domain.Field{Name: "id", Value: gapDocumentID}, domain.Field{Name: "title", Value: "Synthetic"},
-		domain.Field{Name: "url", Value: "https://docs.example.test/doc"}, domain.Field{Name: "collectionId", Value: gapCollectionID},
-		domain.Field{Name: "revision", Value: 2}, domain.Field{Name: "createdAt", Value: "2026-01-01T00:00:00Z"}, domain.Field{Name: "updatedAt", Value: "2026-01-02T00:00:00Z"}, domain.Field{Name: "publishedAt", Value: nil})
+func docReply() contract.Record {
+	return contract.NewRecord(
+		contract.Field{Name: "id", Value: gapDocumentID}, contract.Field{Name: "title", Value: "Synthetic"},
+		contract.Field{Name: "url", Value: "https://docs.example.test/doc"}, contract.Field{Name: "collectionId", Value: gapCollectionID},
+		contract.Field{Name: "revision", Value: 2}, contract.Field{Name: "createdAt", Value: "2026-01-01T00:00:00Z"}, contract.Field{Name: "updatedAt", Value: "2026-01-02T00:00:00Z"}, contract.Field{Name: "publishedAt", Value: nil})
 }

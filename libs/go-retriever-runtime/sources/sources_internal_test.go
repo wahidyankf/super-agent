@@ -5,16 +5,16 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
 func TestListCollectionsUsesTheSelectedSource(t *testing.T) {
 	t.Parallel()
 
-	gw := &fakeGateway{collections: []domain.Collection{{ID: "col-1", Name: "Team"}}}
+	gw := &fakeGateway{collections: []contract.Collection{{ID: "col-1", Name: "Team"}}}
 	svc, resolver := outlineService(t, gw)
-	got, err := ListCollections(context.Background(), svc, domain.KindOutline, new("outline"))
+	got, err := ListCollections(context.Background(), svc, contract.KindOutline, new("outline"))
 	if err != nil || len(got) != 1 || got[0].ID != "col-1" {
 		t.Fatalf("ListCollections = %v, %v", got, err)
 	}
@@ -26,9 +26,9 @@ func TestListCollectionsUsesTheSelectedSource(t *testing.T) {
 func TestListCollectionsWithNoSourceUsesTheOnlyOutlineSource(t *testing.T) {
 	t.Parallel()
 
-	gw := &fakeGateway{collections: []domain.Collection{{ID: "col-1", Name: "Team"}}}
+	gw := &fakeGateway{collections: []contract.Collection{{ID: "col-1", Name: "Team"}}}
 	svc, _ := outlineService(t, gw)
-	if got, err := ListCollections(context.Background(), svc, domain.KindOutline, nil); err != nil || len(got) != 1 {
+	if got, err := ListCollections(context.Background(), svc, contract.KindOutline, nil); err != nil || len(got) != 1 {
 		t.Fatalf("ListCollections(nil) = %v, %v", got, err)
 	}
 }
@@ -42,8 +42,8 @@ func TestSourceErrorsStopBeforeAnyGatewayCall(t *testing.T) {
 		ids     []string
 		wantErr error
 	}{
-		{name: "an invalid source ID", source: new("Outline"), ids: []string{"outline"}, wantErr: domain.ErrInvalidSourceID},
-		{name: "an unknown source ID", source: new("rnd"), ids: []string{"outline"}, wantErr: domain.ErrUnknownSource},
+		{name: "an invalid source ID", source: new("Outline"), ids: []string{"outline"}, wantErr: contract.ErrInvalidSourceID},
+		{name: "an unknown source ID", source: new("rnd"), ids: []string{"outline"}, wantErr: contract.ErrUnknownSource},
 		{name: "an omitted source with two outline sources", source: nil, ids: []string{"outline", "outline-engineering"}, wantErr: nil},
 	}
 	for _, testCase := range cases {
@@ -56,11 +56,11 @@ func TestSourceErrorsStopBeforeAnyGatewayCall(t *testing.T) {
 				gws[id] = gateway
 			}
 			svc, resolver := serviceOf(t, gws)
-			_, err := ListCollections(context.Background(), svc, domain.KindOutline, testCase.source)
+			_, err := ListCollections(context.Background(), svc, contract.KindOutline, testCase.source)
 			if err == nil || (testCase.wantErr != nil && !errors.Is(err, testCase.wantErr)) {
 				t.Fatalf("ListCollections error = %v, want %v", err, testCase.wantErr)
 			}
-			var amb domain.AmbiguousSourceError
+			var amb contract.AmbiguousSourceError
 			if testCase.source == nil && !errors.As(err, &amb) {
 				t.Fatalf("omitted source error = %v, want AmbiguousSourceError", err)
 			}
@@ -80,17 +80,17 @@ func TestListCollectionTreeValidatesTheCollectionBeforeTheGateway(t *testing.T) 
 		wantErr   error
 		wantCalls []string
 	}{
-		{name: "a dotted collection ID is invalid and sends no request", id: "col.1", wantErr: domain.ErrInvalidCollectionID},
-		{name: "an empty collection ID is invalid and sends no request", id: "", wantErr: domain.ErrInvalidCollectionID},
+		{name: "a dotted collection ID is invalid and sends no request", id: "col.1", wantErr: contract.ErrInvalidCollectionID},
+		{name: "an empty collection ID is invalid and sends no request", id: "", wantErr: contract.ErrInvalidCollectionID},
 		{name: "a valid collection ID reaches the gateway once", id: "col-1", wantCalls: []string{"tree:col-1"}},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			gateway := &fakeGateway{tree: []domain.TreeNode{{ID: "doc-1", Title: "Root", URL: "", ParentID: nil, Depth: 0}}}
+			gateway := &fakeGateway{tree: []contract.TreeNode{{ID: "doc-1", Title: "Root", URL: "", ParentID: nil, Depth: 0}}}
 			svc, resolver := outlineService(t, gateway)
-			got, err := ListCollectionTree(context.Background(), svc, domain.KindOutline, new("outline"), testCase.id)
+			got, err := ListCollectionTree(context.Background(), svc, contract.KindOutline, new("outline"), testCase.id)
 			if testCase.wantErr != nil {
 				if !errors.Is(err, testCase.wantErr) || len(gateway.calls) != 0 || len(resolver.asked) != 0 {
 					t.Fatalf("error = %v, calls = %v, asked = %v", err, gateway.calls, resolver.asked)
@@ -107,8 +107,8 @@ func TestListCollectionTreeValidatesTheCollectionBeforeTheGateway(t *testing.T) 
 func TestListCollectionTreePassesGatewayErrors(t *testing.T) {
 	t.Parallel()
 
-	svc, _ := outlineService(t, &fakeGateway{err: domain.ErrCollectionNotFound})
-	if _, err := ListCollectionTree(context.Background(), svc, domain.KindOutline, new("outline"), "col-missing"); !errors.Is(err, domain.ErrCollectionNotFound) {
+	svc, _ := outlineService(t, &fakeGateway{err: contract.ErrCollectionNotFound})
+	if _, err := ListCollectionTree(context.Background(), svc, contract.KindOutline, new("outline"), "col-missing"); !errors.Is(err, contract.ErrCollectionNotFound) {
 		t.Fatalf("error = %v, want ErrCollectionNotFound", err)
 	}
 }
@@ -122,17 +122,17 @@ func TestGetDocumentValidatesTheDocumentBeforeTheGateway(t *testing.T) {
 		wantErr   error
 		wantCalls []string
 	}{
-		{name: "a dotted document ID is invalid and sends no request", id: "doc.1", wantErr: domain.ErrInvalidDocumentID},
-		{name: "a semicolon in the document ID is invalid", id: "doc;ls", wantErr: domain.ErrInvalidDocumentID},
+		{name: "a dotted document ID is invalid and sends no request", id: "doc.1", wantErr: contract.ErrInvalidDocumentID},
+		{name: "a semicolon in the document ID is invalid", id: "doc;ls", wantErr: contract.ErrInvalidDocumentID},
 		{name: "a valid document ID reaches the gateway once", id: "doc-1", wantCalls: []string{"doc:doc-1"}},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			gateway := &fakeGateway{doc: domain.SourceDocument{ID: "doc-1", Title: "Getting Started", URL: "", Markdown: "", CollectionID: ""}}
+			gateway := &fakeGateway{doc: contract.SourceDocument{ID: "doc-1", Title: "Getting Started", URL: "", Markdown: "", CollectionID: ""}}
 			svc, _ := outlineService(t, gateway)
-			doc, err := GetDocument(context.Background(), svc, domain.KindOutline, new("outline"), testCase.id)
+			doc, err := GetDocument(context.Background(), svc, contract.KindOutline, new("outline"), testCase.id)
 			if testCase.wantErr != nil {
 				if !errors.Is(err, testCase.wantErr) || len(gateway.calls) != 0 {
 					t.Fatalf("error = %v, calls = %v", err, gateway.calls)
@@ -149,8 +149,8 @@ func TestGetDocumentValidatesTheDocumentBeforeTheGateway(t *testing.T) {
 func TestGetDocumentMissingReturnsNotFound(t *testing.T) {
 	t.Parallel()
 
-	svc, _ := outlineService(t, &fakeGateway{err: domain.ErrDocumentNotFound})
-	if _, err := GetDocument(context.Background(), svc, domain.KindOutline, new("outline"), "doc-missing"); !errors.Is(err, domain.ErrDocumentNotFound) {
+	svc, _ := outlineService(t, &fakeGateway{err: contract.ErrDocumentNotFound})
+	if _, err := GetDocument(context.Background(), svc, contract.KindOutline, new("outline"), "doc-missing"); !errors.Is(err, contract.ErrDocumentNotFound) {
 		t.Fatalf("error = %v, want ErrDocumentNotFound", err)
 	}
 }
@@ -168,8 +168,8 @@ type badSourceCase struct {
 // an unknown ID, and an omitted source when two outline sources exist.
 func badSourceCases() []badSourceCase {
 	return []badSourceCase{
-		{name: "an invalid source ID", source: new("Outline"), ids: []string{"outline"}, wantErr: domain.ErrInvalidSourceID},
-		{name: "an unknown source ID", source: new("rnd"), ids: []string{"outline"}, wantErr: domain.ErrUnknownSource},
+		{name: "an invalid source ID", source: new("Outline"), ids: []string{"outline"}, wantErr: contract.ErrInvalidSourceID},
+		{name: "an unknown source ID", source: new("rnd"), ids: []string{"outline"}, wantErr: contract.ErrUnknownSource},
 		{name: "an omitted source with two outline sources", source: nil, ids: []string{"outline", "outline-engineering"}, wantAmbiguous: true},
 	}
 }
@@ -187,7 +187,7 @@ func gatewaysFor(gw ports.SourceGateway, ids []string) map[string]ports.SourceGa
 func checkBadSourceError(t *testing.T, testCase badSourceCase, err error) {
 	t.Helper()
 	if testCase.wantAmbiguous {
-		if _, ok := errors.AsType[domain.AmbiguousSourceError](err); !ok {
+		if _, ok := errors.AsType[contract.AmbiguousSourceError](err); !ok {
 			t.Fatalf("error = %v, want AmbiguousSourceError", err)
 		}
 		return
@@ -204,9 +204,9 @@ func TestListCollectionTreeStopsOnABadSourceBeforeTheGateway(t *testing.T) {
 		t.Run(badSourceCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			gw := &fakeGateway{tree: []domain.TreeNode{{ID: "doc-1", Title: "Root", URL: "", ParentID: nil, Depth: 0}}}
+			gw := &fakeGateway{tree: []contract.TreeNode{{ID: "doc-1", Title: "Root", URL: "", ParentID: nil, Depth: 0}}}
 			svc, resolver := serviceOf(t, gatewaysFor(gw, badSourceCase.ids))
-			_, err := ListCollectionTree(context.Background(), svc, domain.KindOutline, badSourceCase.source, "col-1")
+			_, err := ListCollectionTree(context.Background(), svc, contract.KindOutline, badSourceCase.source, "col-1")
 			checkBadSourceError(t, badSourceCase, err)
 			if len(resolver.asked) != 0 || len(gw.calls) != 0 {
 				t.Fatalf("a bad source reached the resolver %v or the gateway %v", resolver.asked, gw.calls)
@@ -222,9 +222,9 @@ func TestGetDocumentStopsOnABadSourceBeforeTheGateway(t *testing.T) {
 		t.Run(badSourceCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			gw := &fakeGateway{doc: domain.SourceDocument{ID: "doc-1", Title: "Getting Started", URL: "", Markdown: "", CollectionID: ""}}
+			gw := &fakeGateway{doc: contract.SourceDocument{ID: "doc-1", Title: "Getting Started", URL: "", Markdown: "", CollectionID: ""}}
 			svc, resolver := serviceOf(t, gatewaysFor(gw, badSourceCase.ids))
-			_, err := GetDocument(context.Background(), svc, domain.KindOutline, badSourceCase.source, "doc-1")
+			_, err := GetDocument(context.Background(), svc, contract.KindOutline, badSourceCase.source, "doc-1")
 			checkBadSourceError(t, badSourceCase, err)
 			if len(resolver.asked) != 0 || len(gw.calls) != 0 {
 				t.Fatalf("a bad source reached the resolver %v or the gateway %v", resolver.asked, gw.calls)
@@ -237,7 +237,7 @@ func TestNilGatewayIsUnsupported(t *testing.T) {
 	t.Parallel()
 
 	svc, _ := serviceOf(t, map[string]ports.SourceGateway{"outline": nil})
-	if _, err := ListCollections(context.Background(), svc, domain.KindOutline, new("outline")); !errors.Is(err, domain.ErrUnsupportedSource) {
+	if _, err := ListCollections(context.Background(), svc, contract.KindOutline, new("outline")); !errors.Is(err, contract.ErrUnsupportedSource) {
 		t.Fatalf("error = %v, want ErrUnsupportedSource", err)
 	}
 }
@@ -251,13 +251,13 @@ func TestEveryUseCaseStopsWhenTheResolverHasNoGateway(t *testing.T) {
 	svc, _ := serviceOf(t, map[string]ports.SourceGateway{"outline": nil})
 	sink := newFakeSink()
 
-	if _, err := ListCollectionTree(ctx, svc, domain.KindOutline, new("outline"), "col-1"); !errors.Is(err, domain.ErrUnsupportedSource) {
+	if _, err := ListCollectionTree(ctx, svc, contract.KindOutline, new("outline"), "col-1"); !errors.Is(err, contract.ErrUnsupportedSource) {
 		t.Fatalf("ListCollectionTree error = %v, want ErrUnsupportedSource", err)
 	}
-	if _, err := GetDocument(ctx, svc, domain.KindOutline, new("outline"), "doc-1"); !errors.Is(err, domain.ErrUnsupportedSource) {
+	if _, err := GetDocument(ctx, svc, contract.KindOutline, new("outline"), "doc-1"); !errors.Is(err, contract.ErrUnsupportedSource) {
 		t.Fatalf("GetDocument error = %v, want ErrUnsupportedSource", err)
 	}
-	if _, err := ExportDocument(ctx, svc, sink, domain.KindOutline, new("outline"), "doc-1"); !errors.Is(err, domain.ErrUnsupportedSource) {
+	if _, err := ExportDocument(ctx, svc, sink, contract.KindOutline, new("outline"), "doc-1"); !errors.Is(err, contract.ErrUnsupportedSource) {
 		t.Fatalf("ExportDocument error = %v, want ErrUnsupportedSource", err)
 	}
 	if len(sink.names) != 0 {

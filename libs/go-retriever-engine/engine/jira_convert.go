@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // jiraTimeLayout parses the timestamps of Jira, such as 2026-11-10T10:00:00.000+0700. The layout is fixed, so a value
@@ -68,7 +68,7 @@ func jiraTime(raw any, budget *int) (any, error) {
 	}
 	out := timestampText(s)
 	if len(out) > *budget {
-		return nil, domain.ErrReplyTooLarge
+		return nil, contract.ErrReplyTooLarge
 	}
 	*budget -= len(out)
 	return out, nil
@@ -84,7 +84,7 @@ func jiraDate(raw any, budget *int) (any, error) {
 	}
 	out := dueText(s)
 	if len(out) > *budget {
-		return nil, domain.ErrReplyTooLarge
+		return nil, contract.ErrReplyTooLarge
 	}
 	*budget -= len(out)
 	return out, nil
@@ -100,7 +100,7 @@ func jiraTitle(raw any, budget *int) (any, error) {
 	}
 	out := titleText(s)
 	if len(out) > *budget {
-		return nil, domain.ErrReplyTooLarge
+		return nil, contract.ErrReplyTooLarge
 	}
 	*budget -= len(out)
 	return out, nil

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -84,7 +84,7 @@ func (s *attachStoreFake) UploadAttachment(_ context.Context, _ ports.Attachment
 	return s.uploadErr
 }
 
-func (s *attachStoreFake) DownloadAttachment(_ context.Context, _ domain.AttachmentID) ([]byte, error) {
+func (s *attachStoreFake) DownloadAttachment(_ context.Context, _ contract.AttachmentID) ([]byte, error) {
 	s.calls = append(s.calls, "download")
 	if s.downErr != nil {
 		return nil, s.downErr
@@ -97,7 +97,7 @@ type attachResolverFake struct {
 	store *attachStoreFake
 }
 
-func (r attachResolverFake) Store(domain.Source) (ports.AttachmentStore, error) {
+func (r attachResolverFake) Store(contract.Source) (ports.AttachmentStore, error) {
 	return r.store, nil
 }
 
@@ -172,7 +172,7 @@ func TestOutlineAttachmentsGetUsageErrorsStopBeforeAnyRequest(t *testing.T) {
 func TestOutlineAttachmentsGetReportsARefusedPath(t *testing.T) {
 	t.Parallel()
 	setup, store, files := attachSetup(t)
-	files.checkErr = domain.ErrLocalPathRefused
+	files.checkErr = contract.ErrLocalPathRefused
 
 	code, _, errOut := runRetriever(t, []string{"--output", "json", "outline", "attachments", "get", cliAttachmentID, "--out", "out"}, setup)
 
@@ -185,7 +185,7 @@ func TestOutlineAttachmentsGetReportsARefusedPath(t *testing.T) {
 func TestOutlineAttachmentsGetReportsAFailedDownload(t *testing.T) {
 	t.Parallel()
 	setup, _, files := attachSetup(t)
-	setup.service.Attachments = attachResolverFake{store: &attachStoreFake{downErr: domain.ErrAttachmentRedirectRefused}}
+	setup.service.Attachments = attachResolverFake{store: &attachStoreFake{downErr: contract.ErrAttachmentRedirectRefused}}
 
 	code, _, errOut := runRetriever(t, []string{"outline", "attachments", "get", cliAttachmentID, "--out", "out/x.bin"}, setup)
 
@@ -199,7 +199,7 @@ func TestOutlineAttachmentsGetReportsAFailedDownload(t *testing.T) {
 func TestOutlineAttachmentsGetReportsAFailedStorageDownload(t *testing.T) {
 	t.Parallel()
 	setup, _, files := attachSetup(t)
-	setup.service.Attachments = attachResolverFake{store: &attachStoreFake{downErr: domain.ErrAttachmentRedirectFailed}}
+	setup.service.Attachments = attachResolverFake{store: &attachStoreFake{downErr: contract.ErrAttachmentRedirectFailed}}
 
 	code, _, errOut := runRetriever(t, []string{"outline", "attachments", "get", cliAttachmentID, "--out", "out/x.bin"}, setup)
 
@@ -327,7 +327,7 @@ func TestOutlineAttachmentsUploadDryRunPrintsJSON(t *testing.T) {
 func TestOutlineAttachmentsUploadRefusesAnOversizeFileBeforeAnyRequest(t *testing.T) {
 	t.Parallel()
 	setup, store, files := attachSetup(t)
-	files.size = domain.MaxAttachmentBytes + 1
+	files.size = contract.MaxAttachmentBytes + 1
 
 	code, _, errOut := runRetriever(t, append([]string{"--output", "json"}, uploadArgs()...), setup)
 
@@ -341,7 +341,7 @@ func TestOutlineAttachmentsUploadRefusesAnOversizeFileBeforeAnyRequest(t *testin
 func TestOutlineAttachmentsUploadReportsAFailedSend(t *testing.T) {
 	t.Parallel()
 	setup, store, _ := attachSetup(t)
-	store.uploadErr = domain.ErrAttachmentUploadFailed
+	store.uploadErr = contract.ErrAttachmentUploadFailed
 
 	code, _, errOut := runRetriever(t, uploadArgs(), setup)
 

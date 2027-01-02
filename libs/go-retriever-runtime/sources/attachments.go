@@ -3,7 +3,7 @@ package sources
 import (
 	"context"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -38,11 +38,11 @@ func DownloadAttachment(
 	if err := files.CheckTarget(out); err != nil {
 		return "", err
 	}
-	parsed, err := domain.NewAttachmentID(attachmentID)
+	parsed, err := contract.NewAttachmentID(attachmentID)
 	if err != nil {
 		return "", err
 	}
-	src, err := selectSource(svc, domain.KindOutline, source)
+	src, err := selectSource(svc, contract.KindOutline, source)
 	if err != nil {
 		return "", err
 	}
@@ -69,7 +69,7 @@ func UploadFile(
 	upload UploadInput,
 ) (ports.AttachmentTicket, error) {
 	if svc.ReadOnly {
-		return ports.AttachmentTicket{}, domain.ErrReadOnly
+		return ports.AttachmentTicket{}, contract.ErrReadOnly
 	}
 	prep, err := prepareUpload(svc, files, source, upload)
 	if err != nil {
@@ -106,7 +106,7 @@ func PlanUpload(svc Service, files ports.AttachmentFiles, source *string, upload
 // its size.
 type uploadPrep struct {
 	store ports.AttachmentStore
-	src   domain.Source
+	src   contract.Source
 	size  int64
 }
 
@@ -119,19 +119,19 @@ func (p uploadPrep) request(upload UploadInput) ports.AttachmentRequest {
 // content type; the source, which a change must name; the file's size, which must be a regular file of at most the
 // attachment limit; and the store of the source.
 func prepareUpload(svc Service, files ports.AttachmentFiles, source *string, upload UploadInput) (uploadPrep, error) {
-	if err := domain.ValidateUUID(upload.DocumentID); err != nil {
-		return uploadPrep{}, domain.ErrInvalidDocumentID
+	if err := contract.ValidateUUID(upload.DocumentID); err != nil {
+		return uploadPrep{}, contract.ErrInvalidDocumentID
 	}
-	if err := domain.ValidateName(upload.Name); err != nil {
+	if err := contract.ValidateName(upload.Name); err != nil {
 		return uploadPrep{}, err
 	}
-	if err := domain.ValidateContentType(upload.ContentType); err != nil {
+	if err := contract.ValidateContentType(upload.ContentType); err != nil {
 		return uploadPrep{}, err
 	}
 	if source == nil {
-		return uploadPrep{}, domain.ErrSourceRequired
+		return uploadPrep{}, contract.ErrSourceRequired
 	}
-	src, err := selectSource(svc, domain.KindOutline, source)
+	src, err := selectSource(svc, contract.KindOutline, source)
 	if err != nil {
 		return uploadPrep{}, err
 	}
@@ -139,8 +139,8 @@ func prepareUpload(svc Service, files ports.AttachmentFiles, source *string, upl
 	if err != nil {
 		return uploadPrep{}, err
 	}
-	if size > domain.MaxAttachmentBytes {
-		return uploadPrep{}, domain.ErrAttachmentTooLarge
+	if size > contract.MaxAttachmentBytes {
+		return uploadPrep{}, contract.ErrAttachmentTooLarge
 	}
 	store, err := attachmentStoreOf(svc, src)
 	if err != nil {
@@ -151,9 +151,9 @@ func prepareUpload(svc Service, files ports.AttachmentFiles, source *string, upl
 
 // attachmentStoreOf returns the attachment store of a selected source. A service with no resolver, or a source with no
 // store, is ErrUnsupportedSource.
-func attachmentStoreOf(svc Service, src domain.Source) (ports.AttachmentStore, error) {
+func attachmentStoreOf(svc Service, src contract.Source) (ports.AttachmentStore, error) {
 	if svc.Attachments == nil {
-		return nil, domain.ErrUnsupportedSource
+		return nil, contract.ErrUnsupportedSource
 	}
 	return svc.Attachments.Store(src)
 }

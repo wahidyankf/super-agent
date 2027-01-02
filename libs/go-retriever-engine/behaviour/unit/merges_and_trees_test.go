@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
@@ -389,7 +389,7 @@ func (w *world) registerTreeSteps(bind *bddsuite.Binder) {
 }
 
 // records checks the items of every call that succeeded against the wanted values, which read extracts.
-func (w *world) records(read func(domain.Record) wireNode, want []wireNode) error {
+func (w *world) records(read func(contract.Record) wireNode, want []wireNode) error {
 	return w.succeeded(func(c *call) error {
 		items := c.record.Items()
 		got := make([]wireNode, 0, len(items))
@@ -404,23 +404,23 @@ func (w *world) records(read func(domain.Record) wireNode, want []wireNode) erro
 }
 
 // idOf reads the ID of a record.
-func idOf(rec domain.Record) wireNode {
+func idOf(rec contract.Record) wireNode {
 	return wireNode{id: rec.Str("id"), kind: "", parent: nil, depth: nil}
 }
 
 // kindOf reads the ID and the label of a record.
-func kindOf(rec domain.Record) wireNode {
+func kindOf(rec contract.Record) wireNode {
 	return wireNode{id: rec.Str("id"), kind: rec.Str("kind"), parent: nil, depth: nil}
 }
 
 // depthOf reads the ID and the depth of a record.
-func depthOf(rec domain.Record) wireNode {
+func depthOf(rec contract.Record) wireNode {
 	depth, _ := rec.Get("depth")
 	return wireNode{id: rec.Str("id"), kind: "", parent: nil, depth: depth}
 }
 
 // nodeOf reads the ID, the parent, and the depth of a record.
-func nodeOf(rec domain.Record) wireNode {
+func nodeOf(rec contract.Record) wireNode {
 	node := depthOf(rec)
 	node.parent, _ = rec.Get("parent_id")
 	return node
@@ -478,7 +478,7 @@ func (w *world) aMergeWithAnUnservedConverter() error {
 }
 
 // pagedRead keeps a read over the operations whose transport answers each query with its page.
-func (w *world) pagedRead(operations string, op domain.OperationID, pages map[string]string, rest string) error {
+func (w *world) pagedRead(operations string, op contract.OperationID, pages map[string]string, rest string) error {
 	model, err := rebindDoc(rebindHeader + operations)
 	if err != nil {
 		return err
@@ -593,7 +593,7 @@ func (w *world) theOtherReplyFails() error {
 	if len(w.calls) != 2 {
 		return fmt.Errorf("%d reads ran, want 2", len(w.calls))
 	}
-	return failed(w.calls[1], domain.ErrUnexpectedResponse)
+	return failed(w.calls[1], contract.ErrUnexpectedResponse)
 }
 
 func (w *world) aTreeModelWithoutItsID() error {

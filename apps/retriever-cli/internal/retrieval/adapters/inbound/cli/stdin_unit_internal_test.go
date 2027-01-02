@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -139,14 +139,14 @@ func TestOnlyWriteRowsTakeStandardInput(t *testing.T) {
 	t.Parallel()
 
 	param := operations.Param{Name: "text", Kind: operations.KindText, Help: "the text"}
-	probe := func(effect domain.Effect) *leaf {
-		return readLeaf(domain.KindOutline, operations.Row{CLI: "outline probe", Effect: effect, Params: []operations.Param{param}}, "outline probe")
+	probe := func(effect contract.Effect) *leaf {
+		return readLeaf(contract.KindOutline, operations.Row{CLI: "outline probe", Effect: effect, Params: []operations.Param{param}}, "outline probe")
 	}
-	read := probe(domain.EffectRead)
+	read := probe(contract.EffectRead)
 	if len(read.textFlags) != 0 || strings.Contains(read.flags[0].help, "standard input") {
 		t.Fatalf("a read row takes standard input: textFlags %v, help %q", read.textFlags, read.flags[0].help)
 	}
-	write := probe(domain.EffectUpdate)
+	write := probe(contract.EffectUpdate)
 	if len(write.textFlags) != 1 || !strings.Contains(write.flags[0].help, "standard input") {
 		t.Fatalf("a write row does not take standard input: textFlags %v, help %q", write.textFlags, write.flags[0].help)
 	}

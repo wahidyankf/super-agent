@@ -22,7 +22,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -39,7 +39,7 @@ var (
 // process. Build it with the source, the credentials and identities that resolve its secret values, the seams of
 // the call, and the bound of each call (zero reads as DefaultTimeout).
 type Gateway struct {
-	Source      domain.Source
+	Source      contract.Source
 	Credentials ports.Credentials
 	Identities  ports.Identities
 	Seams       Seams
@@ -64,7 +64,7 @@ func (g *Gateway) call(ctx context.Context, method string, params map[string]any
 		IdentityEnv:     "",
 		IdentityValue:   "",
 	}
-	if identity := g.Source.Identity(); identity != (domain.IdentityRef{}) {
+	if identity := g.Source.Identity(); identity != (contract.IdentityRef{}) {
 		address, identityErr := g.Identities.Identity(identity)
 		if identityErr != nil {
 			return nil, identityErr
@@ -80,7 +80,7 @@ func (g *Gateway) call(ctx context.Context, method string, params map[string]any
 }
 
 // ListCollections returns the collections of the source, through the list_collections method of its plugin.
-func (g *Gateway) ListCollections(ctx context.Context) ([]domain.Collection, error) {
+func (g *Gateway) ListCollections(ctx context.Context) ([]contract.Collection, error) {
 	raw, err := g.call(ctx, "list_collections", map[string]any{sourceParam: g.Source.ID().String()})
 	if err != nil {
 		return nil, err
@@ -93,7 +93,7 @@ func (g *Gateway) ListCollections(ctx context.Context) ([]domain.Collection, err
 	if !ok {
 		return nil, ProtocolError{Rule: "the plugin reply has no collections list"}
 	}
-	out := make([]domain.Collection, 0, len(list))
+	out := make([]contract.Collection, 0, len(list))
 	for _, item := range list {
 		entry, ok := item.(map[string]any)
 		id, hasID := entry["id"].(string)
@@ -101,14 +101,14 @@ func (g *Gateway) ListCollections(ctx context.Context) ([]domain.Collection, err
 		if !ok || !hasID || !hasName {
 			return nil, ProtocolError{Rule: "the plugin collection has no id and name"}
 		}
-		out = append(out, domain.Collection{ID: id, Name: name})
+		out = append(out, contract.Collection{ID: id, Name: name})
 	}
 	return out, nil
 }
 
 // CollectionTree returns the flat document tree of one collection, through the collection_tree method of the
 // plugin. A null parent_id reads as a root node.
-func (g *Gateway) CollectionTree(ctx context.Context, id domain.CollectionID) ([]domain.TreeNode, error) {
+func (g *Gateway) CollectionTree(ctx context.Context, id contract.CollectionID) ([]contract.TreeNode, error) {
 	raw, err := g.call(ctx, "collection_tree", map[string]any{
 		sourceParam:     g.Source.ID().String(),
 		"collection_id": id.String(),
@@ -124,7 +124,7 @@ func (g *Gateway) CollectionTree(ctx context.Context, id domain.CollectionID) ([
 	if !ok {
 		return nil, ProtocolError{Rule: "the plugin reply has no nodes list"}
 	}
-	out := make([]domain.TreeNode, 0, len(list))
+	out := make([]contract.TreeNode, 0, len(list))
 	for _, item := range list {
 		node, err := asTreeNode(item)
 		if err != nil {
@@ -135,19 +135,19 @@ func (g *Gateway) CollectionTree(ctx context.Context, id domain.CollectionID) ([
 	return out, nil
 }
 
-// asTreeNode maps one plugin node onto a domain.TreeNode: the id, title, and url are text, the parent_id is text
+// asTreeNode maps one plugin node onto a contract.TreeNode: the id, title, and url are text, the parent_id is text
 // or null, and the depth is a whole number at or above zero.
-func asTreeNode(item any) (domain.TreeNode, error) {
+func asTreeNode(item any) (contract.TreeNode, error) {
 	entry, ok := item.(map[string]any)
 	ident, hasID := entry["id"].(string)
 	title, hasTitle := entry["title"].(string)
 	url, hasURL := entry["url"].(string)
 	if !ok || !hasID || !hasTitle || !hasURL {
-		return domain.TreeNode{}, ProtocolError{Rule: "the plugin node has no id, title, and url"}
+		return contract.TreeNode{}, ProtocolError{Rule: "the plugin node has no id, title, and url"}
 	}
 	parentID, hasParent, err := nodeParent(entry)
 	if err != nil {
-		return domain.TreeNode{}, err
+		return contract.TreeNode{}, err
 	}
 	var parent *string
 	if hasParent {
@@ -155,9 +155,9 @@ func asTreeNode(item any) (domain.TreeNode, error) {
 	}
 	depth, err := nodeDepth(entry)
 	if err != nil {
-		return domain.TreeNode{}, err
+		return contract.TreeNode{}, err
 	}
-	return domain.TreeNode{ID: ident, Title: title, URL: url, ParentID: parent, Depth: depth}, nil
+	return contract.TreeNode{ID: ident, Title: title, URL: url, ParentID: parent, Depth: depth}, nil
 }
 
 // nodeParent returns the parent_id of a plugin node and whether it has one: text, or none when it is null or absent.
@@ -183,17 +183,17 @@ func nodeDepth(entry map[string]any) (int, error) {
 }
 
 // Document returns one document with its Markdown body, through the document method of the plugin.
-func (g *Gateway) Document(ctx context.Context, id domain.DocumentID) (domain.SourceDocument, error) {
+func (g *Gateway) Document(ctx context.Context, id contract.DocumentID) (contract.SourceDocument, error) {
 	raw, err := g.call(ctx, "document", map[string]any{
 		sourceParam:   g.Source.ID().String(),
 		"document_id": id.String(),
 	})
 	if err != nil {
-		return domain.SourceDocument{}, err
+		return contract.SourceDocument{}, err
 	}
 	obj, err := asObject(raw)
 	if err != nil {
-		return domain.SourceDocument{}, err
+		return contract.SourceDocument{}, err
 	}
 	docID, hasID := obj["id"].(string)
 	title, hasTitle := obj["title"].(string)
@@ -201,74 +201,74 @@ func (g *Gateway) Document(ctx context.Context, id domain.DocumentID) (domain.So
 	body, hasBody := obj["markdown"].(string)
 	collection, hasCollection := obj["collection_id"].(string)
 	if !hasID || !hasTitle || !hasURL || !hasBody || !hasCollection {
-		return domain.SourceDocument{}, ProtocolError{Rule: "the plugin document has no id, title, url, markdown, and collection"}
+		return contract.SourceDocument{}, ProtocolError{Rule: "the plugin document has no id, title, url, markdown, and collection"}
 	}
-	return domain.SourceDocument{ID: docID, Title: title, URL: url, Markdown: body, CollectionID: collection}, nil
+	return contract.SourceDocument{ID: docID, Title: title, URL: url, Markdown: body, CollectionID: collection}, nil
 }
 
 // Read runs one read operation of the catalog against the plugin, through its read method with the operation and
 // the bound arguments. The mapped record holds the fields of the reply, in name order.
-func (g *Gateway) Read(ctx context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
+func (g *Gateway) Read(ctx context.Context, op contract.OperationID, args contract.Args) (contract.Record, error) {
 	raw, err := g.call(ctx, "read", map[string]any{
 		sourceParam: g.Source.ID().String(),
 		"operation": string(op),
 		"args":      args.Values(),
 	})
 	if err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
 	return asRecord(raw)
 }
 
 // Write runs one change operation of the catalog against the plugin, through its write method with the operation
 // and the bound arguments. The mapped record holds the fields of the reply, in name order.
-func (g *Gateway) Write(ctx context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
+func (g *Gateway) Write(ctx context.Context, op contract.OperationID, args contract.Args) (contract.Record, error) {
 	raw, err := g.call(ctx, "write", map[string]any{
 		sourceParam: g.Source.ID().String(),
 		"operation": string(op),
 		"args":      args.Values(),
 	})
 	if err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
 	return asRecord(raw)
 }
 
-// asRecord maps a read or write reply onto a domain.Record: a fields object maps onto an object record, and an
+// asRecord maps a read or write reply onto a contract.Record: a fields object maps onto an object record, and an
 // items list maps onto a list record of one object record per item. Every object reads its fields in name order, so
 // the record reads the same way on every run. A missing or mistyped shape fails with ProtocolError.
-func asRecord(raw json.RawMessage) (domain.Record, error) {
+func asRecord(raw json.RawMessage) (contract.Record, error) {
 	obj, err := asObject(raw)
 	if err != nil {
-		return domain.Record{}, err
+		return contract.Record{}, err
 	}
 	if items, present := obj["items"]; present {
 		list, ok := items.([]any)
 		if !ok {
-			return domain.Record{}, ProtocolError{Rule: "the plugin reply has no items list"}
+			return contract.Record{}, ProtocolError{Rule: "the plugin reply has no items list"}
 		}
-		out := make([]domain.Record, 0, len(list))
+		out := make([]contract.Record, 0, len(list))
 		for _, item := range list {
 			fields, ok := item.(map[string]any)
 			if !ok {
-				return domain.Record{}, ProtocolError{Rule: "the plugin list item is not an object"}
+				return contract.Record{}, ProtocolError{Rule: "the plugin list item is not an object"}
 			}
-			out = append(out, domain.NewRecord(recordFields(fields)...))
+			out = append(out, contract.NewRecord(recordFields(fields)...))
 		}
-		return domain.NewList(out), nil
+		return contract.NewList(out), nil
 	}
 	fields, ok := obj["fields"].(map[string]any)
 	if !ok {
-		return domain.Record{}, ProtocolError{Rule: "the plugin reply has no fields object"}
+		return contract.Record{}, ProtocolError{Rule: "the plugin reply has no fields object"}
 	}
-	return domain.NewRecord(recordFields(fields)...), nil
+	return contract.NewRecord(recordFields(fields)...), nil
 }
 
 // recordFields returns the fields of one mapped object in name order.
-func recordFields(fields map[string]any) []domain.Field {
-	list := make([]domain.Field, 0, len(fields))
+func recordFields(fields map[string]any) []contract.Field {
+	list := make([]contract.Field, 0, len(fields))
 	for _, name := range sortedKeys(fields) {
-		list = append(list, domain.Field{Name: name, Value: fields[name]})
+		list = append(list, contract.Field{Name: name, Value: fields[name]})
 	}
 	return list
 }

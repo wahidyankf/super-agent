@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -110,12 +110,12 @@ func (w *world) bind() error {
 }
 
 func (w *world) argumentsAreBound() error {
-	_, err := returned[domain.Args](w, "arguments")
+	_, err := returned[contract.Args](w, "arguments")
 	return err
 }
 
 func (w *world) documentIsBound(want string) error {
-	args, err := returned[domain.Args](w, "arguments")
+	args, err := returned[contract.Args](w, "arguments")
 	if err != nil {
 		return err
 	}
@@ -123,7 +123,7 @@ func (w *world) documentIsBound(want string) error {
 }
 
 func (w *world) boundLimitIs(want int) error {
-	args, err := returned[domain.Args](w, "arguments")
+	args, err := returned[contract.Args](w, "arguments")
 	if err != nil {
 		return err
 	}
@@ -134,7 +134,7 @@ func (w *world) boundLimitAndOffsetAre(limit, offset int) error {
 	if err := w.boundLimitIs(limit); err != nil {
 		return err
 	}
-	args, err := returned[domain.Args](w, "arguments")
+	args, err := returned[contract.Args](w, "arguments")
 	if err != nil {
 		return err
 	}
@@ -142,7 +142,7 @@ func (w *world) boundLimitAndOffsetAre(limit, offset int) error {
 }
 
 func (w *world) boundStatusFilterIs(want string) error {
-	args, err := returned[domain.Args](w, "arguments")
+	args, err := returned[contract.Args](w, "arguments")
 	if err != nil {
 		return err
 	}
@@ -150,7 +150,7 @@ func (w *world) boundStatusFilterIs(want string) error {
 }
 
 func (w *world) boundPublishIs(want string) error {
-	args, err := returned[domain.Args](w, "arguments")
+	args, err := returned[contract.Args](w, "arguments")
 	if err != nil {
 		return err
 	}

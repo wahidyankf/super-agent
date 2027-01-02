@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 )
@@ -129,11 +129,11 @@ func TestS5_AWriteToAPrivateAddressIsRefusedBeforeAnyDial(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	_, err = eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
+	_, err = eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs()))
 	if !errors.Is(err, engine.ErrNetworkRefused) {
 		t.Fatalf("err = %v, want ErrNetworkRefused", err)
 	}
-	if errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	if errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatal("a refused address reported an unknown outcome, but no request was sent")
 	}
 	if got := engine.Code("example-wiki", err); got != "retriever.connector.network_refused" {
@@ -152,11 +152,11 @@ func TestAWriteWhoseDialFailsIsKnownAndSendsNothing(t *testing.T) {
 	pipe := newPipeNetwork(t, func(*tls.Conn, *atomic.Int32) {})
 	pipe.dialErr = errors.New("the test dialer refuses the connection")
 	eng := guardedWriteEngine(t, pipe)
-	_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
-	if !errors.Is(err, domain.ErrUnreachable) {
+	_, err := eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs()))
+	if !errors.Is(err, contract.ErrUnreachable) {
 		t.Fatalf("err = %v, want ErrUnreachable", err)
 	}
-	if errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	if errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatal("a dial that failed reported an unknown outcome, but no request was sent")
 	}
 	if pipe.hits.Load() != 0 {
@@ -172,11 +172,11 @@ func TestAWriteWhoseHandshakeFailsIsKnownAndSendsNothing(t *testing.T) {
 
 	pipe := newPipeNetwork(t, func(*tls.Conn, *atomic.Int32) {})
 	eng := guardedWriteEngine(t, pipe)
-	_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
-	if !errors.Is(err, domain.ErrUnreachable) {
+	_, err := eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs()))
+	if !errors.Is(err, contract.ErrUnreachable) {
 		t.Fatalf("err = %v, want ErrUnreachable", err)
 	}
-	if errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	if errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatal("a handshake that failed reported an unknown outcome, but no request was sent")
 	}
 	if pipe.dials.Load() != 1 || pipe.hits.Load() != 0 {
@@ -199,8 +199,8 @@ func TestAWriteCutAfterTheRequestLeftIsAnUnknownOutcomeOverTheGuardedTransport(t
 		}
 	})
 	eng := guardedWriteEngine(t, pipe)
-	_, err := eng.Write(context.Background(), "example-wiki.docs.create", domain.NewArgs(createArgs()))
-	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	_, err := eng.Write(context.Background(), "example-wiki.docs.create", contract.NewArgs(createArgs()))
+	if !errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatalf("err = %v, want ErrWriteOutcomeUnknown", err)
 	}
 	if pipe.hits.Load() != 1 || pipe.dials.Load() != 1 {

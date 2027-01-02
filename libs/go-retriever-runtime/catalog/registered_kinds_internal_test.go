@@ -5,17 +5,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // wikiKinds registers the example wiki kind beside the three built-in kinds, as a composition root does.
-func wikiKinds(t *testing.T) domain.KindSet {
+func wikiKinds(t *testing.T) contract.KindSet {
 	t.Helper()
-	set, err := domain.NewKindSet(
-		domain.KindDefinition{Name: "outline", Display: "Outline", UsesIdentity: false},
-		domain.KindDefinition{Name: "kiwi", Display: "Kiwi", UsesIdentity: false},
-		domain.KindDefinition{Name: "jira", Display: "Jira", UsesIdentity: true},
-		domain.KindDefinition{Name: "example-wiki", Display: "Example Wiki", UsesIdentity: false},
+	set, err := contract.NewKindSet(
+		contract.KindDefinition{Name: "outline", Display: "Outline", UsesIdentity: false},
+		contract.KindDefinition{Name: "kiwi", Display: "Kiwi", UsesIdentity: false},
+		contract.KindDefinition{Name: "jira", Display: "Jira", UsesIdentity: true},
+		contract.KindDefinition{Name: "example-wiki", Display: "Example Wiki", UsesIdentity: false},
 	)
 	if err != nil {
 		t.Fatalf("NewKindSet: %v", err)
@@ -24,7 +24,7 @@ func wikiKinds(t *testing.T) domain.KindSet {
 }
 
 // loadWithKinds loads the catalog that content describes, through fake file calls, with the registered kinds given.
-func loadWithKinds(content string, kinds domain.KindSet) (domain.Catalog, error) {
+func loadWithKinds(content string, kinds contract.KindSet) (contract.Catalog, error) {
 	l := &Loader{path: "/work/project/sources.yml", files: contentFiles(content), kinds: kinds, digests: nil, pinned: nil, profile: ""}
 	return l.Load()
 }
@@ -94,7 +94,7 @@ func TestCatalogRefusesAKindNoRegistrationNames(t *testing.T) {
 func TestBuiltInSetRefusesARegisteredKindThatWasNotRegistered(t *testing.T) {
 	t.Parallel()
 
-	_, err := loadWithKinds(withField("kind", "example-wiki"), domain.BuiltinKinds())
+	_, err := loadWithKinds(withField("kind", "example-wiki"), contract.BuiltinKinds())
 	want := catalogPrefix + "source 1 kind: unknown kind (known: jira, kiwi, outline)"
 	if err == nil || err.Error() != want {
 		t.Fatalf("Load() error = %v, want %q", err, want)
@@ -107,13 +107,13 @@ func TestUnknownKindFailureKeepsItsStableCause(t *testing.T) {
 	t.Parallel()
 
 	_, err := loadWithKinds(withField("kind", "notion"), wikiKinds(t))
-	if !errors.Is(err, domain.ErrUnknownSourceKind) {
+	if !errors.Is(err, contract.ErrUnknownSourceKind) {
 		t.Fatalf("error = %v, want it to match ErrUnknownSourceKind", err)
 	}
-	if _, ok := errors.AsType[domain.CatalogError](err); !ok {
-		t.Fatalf("error = %T, want domain.CatalogError", err)
+	if _, ok := errors.AsType[contract.CatalogError](err); !ok {
+		t.Fatalf("error = %T, want contract.CatalogError", err)
 	}
-	var unknown domain.UnknownKindError
+	var unknown contract.UnknownKindError
 	if !errors.As(err, &unknown) || len(unknown.Known) != 4 {
 		t.Fatalf("typed cause = %v, want the four registered kinds", unknown.Known)
 	}

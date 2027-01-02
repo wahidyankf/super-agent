@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestKindErrorCodesCarryTheKindName checks that the JSON error code of a non-Outline kind names that kind, and that the
@@ -17,7 +17,7 @@ func TestKindErrorCodesCarryTheKindName(t *testing.T) {
 			continue
 		}
 		outline := errorCode(tcase.err, "outline")
-		kiwi := errorCode(domain.KindError{Kind: domain.KindKiwi, Err: tcase.err}, "outline")
+		kiwi := errorCode(contract.KindError{Kind: contract.KindKiwi, Err: tcase.err}, "outline")
 		want := strings.Replace(outline, "retriever.outline.", "retriever.kiwi.", 1)
 		if kiwi != want {
 			t.Errorf("errorCode(KindError kiwi %q) = %q, want %q", tcase.err, kiwi, want)
@@ -28,11 +28,11 @@ func TestKindErrorCodesCarryTheKindName(t *testing.T) {
 // TestKindErrorCodeForAMissingKeyNamesTheKind checks that a missing key on a kiwi source carries the kiwi prefix.
 func TestKindErrorCodeForAMissingKeyNamesTheKind(t *testing.T) {
 	t.Parallel()
-	err := domain.KindError{Kind: domain.KindKiwi, Err: domain.MissingKeyError{Variable: "EXAMPLE_KIWI_API_KEY"}}
+	err := contract.KindError{Kind: contract.KindKiwi, Err: contract.MissingKeyError{Variable: "EXAMPLE_KIWI_API_KEY"}}
 	if got := errorCode(err, "outline"); got != "retriever.kiwi.key_missing" {
 		t.Fatalf("errorCode = %q, want retriever.kiwi.key_missing", got)
 	}
-	if got := errorCode(domain.MissingKeyError{Variable: "EXAMPLE_OUTLINE_API_KEY"}, "outline"); got != "retriever.outline.key_missing" {
+	if got := errorCode(contract.MissingKeyError{Variable: "EXAMPLE_OUTLINE_API_KEY"}, "outline"); got != "retriever.outline.key_missing" {
 		t.Fatalf("Outline errorCode = %q, want retriever.outline.key_missing", got)
 	}
 }
@@ -41,8 +41,8 @@ func TestKindErrorCodeForAMissingKeyNamesTheKind(t *testing.T) {
 // own name, and never the word Outline.
 func TestEveryPublicErrorIsShownWithTheKindNameInTheCLI(t *testing.T) {
 	t.Parallel()
-	for _, sentinel := range domain.PublicErrors() {
-		err := domain.KindError{Kind: domain.KindKiwi, Err: sentinel}
+	for _, sentinel := range contract.PublicErrors() {
+		err := contract.KindError{Kind: contract.KindKiwi, Err: sentinel}
 		got := publicMessage(err)
 		if got != err.Error() {
 			t.Errorf("publicMessage(kiwi %q) = %q, want %q", sentinel, got, err.Error())
@@ -56,7 +56,7 @@ func TestEveryPublicErrorIsShownWithTheKindNameInTheCLI(t *testing.T) {
 // TestKindErrorKeepsTheKeyRejectedText checks the owner's case: a rejected Kiwi key is reported for Kiwi.
 func TestKindErrorKeepsTheKeyRejectedText(t *testing.T) {
 	t.Parallel()
-	err := domain.KindError{Kind: domain.KindKiwi, Err: domain.ErrKeyRejected}
+	err := contract.KindError{Kind: contract.KindKiwi, Err: contract.ErrKeyRejected}
 	if got := publicMessage(err); got != "Kiwi rejected the API key" {
 		t.Fatalf("publicMessage = %q, want %q", got, "Kiwi rejected the API key")
 	}
@@ -66,14 +66,14 @@ func TestKindErrorKeepsTheKeyRejectedText(t *testing.T) {
 // "no outline source".
 func TestNoSourceOfKindNamesItsKind(t *testing.T) {
 	t.Parallel()
-	err := domain.NoSourceOfKindError{Kind: domain.KindKiwi}
+	err := contract.NoSourceOfKindError{Kind: contract.KindKiwi}
 	if got := publicMessage(err); got != "no kiwi source is configured" {
 		t.Fatalf("publicMessage = %q, want %q", got, "no kiwi source is configured")
 	}
-	if !errors.Is(err, domain.ErrNoSourceOfKind) {
+	if !errors.Is(err, contract.ErrNoSourceOfKind) {
 		t.Fatalf("NoSourceOfKindError does not match ErrNoSourceOfKind")
 	}
-	outline := domain.NoSourceOfKindError{Kind: domain.KindOutline}
+	outline := contract.NoSourceOfKindError{Kind: contract.KindOutline}
 	if got := publicMessage(outline); got != "no outline source is configured" {
 		t.Fatalf("Outline publicMessage = %q, want %q", got, "no outline source is configured")
 	}

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
@@ -58,7 +58,7 @@ func (w *world) pinnedElsewhere(pin string) error {
 	if err != nil {
 		return err
 	}
-	ref, err := domain.NewPluginRef(script, pin)
+	ref, err := contract.NewPluginRef(script, pin)
 	if err != nil {
 		return err
 	}
@@ -237,7 +237,7 @@ func (w *world) unwire(setup, pipe string) error {
 func (w *world) aSetupThatFails(setup string) error {
 	switch setup {
 	case "copying the plugin":
-		ref, err := domain.NewPluginRef(filepath.Join(w.tempDir(), "missing"), strings.Repeat("a", 64))
+		ref, err := contract.NewPluginRef(filepath.Join(w.tempDir(), "missing"), strings.Repeat("a", 64))
 		if err != nil {
 			return err
 		}
@@ -299,7 +299,7 @@ func (w *world) carriesTheProtocolCode() error {
 func (w *world) aCallThatFails(failure string) error {
 	switch failure {
 	case "pin":
-		ref, err := domain.NewPluginRef(helperPath, strings.Repeat("0", 64))
+		ref, err := contract.NewPluginRef(helperPath, strings.Repeat("0", 64))
 		if err != nil {
 			return err
 		}

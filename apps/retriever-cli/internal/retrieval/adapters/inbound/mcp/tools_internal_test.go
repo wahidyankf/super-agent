@@ -11,7 +11,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
@@ -137,7 +137,7 @@ func TestToolListHasExplicitHintsAndTheUntrustedSentence(t *testing.T) {
 // TestRegisterRefusesATableThatNamesOneToolTwice checks the table's own guard.
 func TestRegisterRefusesATableThatNamesOneToolTwice(t *testing.T) {
 	t.Parallel()
-	row := tool{name: "list_sources", effect: domain.EffectRead, bind: bind(listSources), description: "", opensWorld: false}
+	row := tool{name: "list_sources", effect: contract.EffectRead, bind: bind(listSources), description: "", opensWorld: false}
 	server := sdk.NewServer(&sdk.Implementation{Name: "t", Version: "0"}, nil)
 	_, err := register(server, emptyService(t), slog.New(slog.DiscardHandler), frozenClock, []tool{row, row})
 	if err == nil {
@@ -188,14 +188,14 @@ func TestHostileGatewayErrorNeverReachesTheResultOrTheLog(t *testing.T) {
 func TestPublicSentinelKeepsItsFixedTextAndTheKeyNameIsDropped(t *testing.T) {
 	t.Parallel()
 	var logs bytes.Buffer
-	upstream := &fakeGateway{err: fmt.Errorf("wrapped: %w", domain.ErrKeyRejected)}
+	upstream := &fakeGateway{err: fmt.Errorf("wrapped: %w", contract.ErrKeyRejected)}
 	cs := connect(t, serviceWith(t, upstream, mustSource(t, "outline")), &logs)
 	text, isErr := call(t, cs, "list_collections", nil)
 	if !isErr || text != "Outline rejected the API key" {
 		t.Fatalf("answer is (%v, %q), want the key-rejected text", isErr, text)
 	}
 
-	missing := &fakeGateway{err: domain.MissingKeyError{Variable: "EXAMPLE_OUTLINE_API_KEY"}}
+	missing := &fakeGateway{err: contract.MissingKeyError{Variable: "EXAMPLE_OUTLINE_API_KEY"}}
 	cs2 := connect(t, serviceWith(t, missing, mustSource(t, "outline")), &logs)
 	text2, _ := call(t, cs2, "list_collections", nil)
 	if strings.Contains(text2, "EXAMPLE") || text2 != missingKeyText {
@@ -210,7 +210,7 @@ func TestLogLineHoldsNoContent(t *testing.T) {
 	t.Parallel()
 	const docID, title, body = "doc-distinct-7741", "Title distinct 7741", "Body distinct 7741 text"
 	var logs bytes.Buffer
-	gw := &fakeGateway{doc: domain.SourceDocument{ID: docID, Title: title, URL: "/doc/distinct", Markdown: body, CollectionID: ""}}
+	gw := &fakeGateway{doc: contract.SourceDocument{ID: docID, Title: title, URL: "/doc/distinct", Markdown: body, CollectionID: ""}}
 	cs := connect(t, serviceWith(t, gw, mustSource(t, "outline")), &logs)
 	if _, isErr := call(t, cs, "get_document", map[string]any{"document_id": docID}); isErr {
 		t.Fatal("get_document failed")
@@ -257,7 +257,7 @@ func TestGetDocumentRefusesAnOffsetBeforeAnyRequest(t *testing.T) {
 	for _, tcase := range cases {
 		t.Run(tcase.name, func(t *testing.T) {
 			t.Parallel()
-			gateway := &fakeGateway{doc: domain.SourceDocument{ID: "doc-1", Title: "Doc", URL: "/doc/doc-1", Markdown: "Welcome.", CollectionID: ""}}
+			gateway := &fakeGateway{doc: contract.SourceDocument{ID: "doc-1", Title: "Doc", URL: "/doc/doc-1", Markdown: "Welcome.", CollectionID: ""}}
 			var logs bytes.Buffer
 			cs := connect(t, serviceWith(t, gateway, mustSource(t, "outline")), &logs)
 			text, isErr := call(t, cs, "get_document", map[string]any{"document_id": "doc-1", "offset": tcase.offset})
@@ -292,7 +292,7 @@ func panickingUse(context.Context, sources.Service, listSourcesIn) (listSourcesO
 func TestPanickingUseCaseAnswersTheFixedTextAndLogsTheTypeOnly(t *testing.T) {
 	t.Parallel()
 	var logs bytes.Buffer
-	probe := tool{name: "panic_probe", description: "probe", effect: domain.EffectRead, bind: bind(panickingUse), opensWorld: false}
+	probe := tool{name: "panic_probe", description: "probe", effect: contract.EffectRead, bind: bind(panickingUse), opensWorld: false}
 	server := sdk.NewServer(&sdk.Implementation{Name: "t", Version: "0"}, nil)
 	if _, err := register(server, emptyService(t), slog.New(slog.NewTextHandler(&logs, nil)), frozenClock, []tool{probe}); err != nil {
 		t.Fatal(err)
@@ -312,7 +312,7 @@ func TestPanickingUseCaseAnswersTheFixedTextAndLogsTheTypeOnly(t *testing.T) {
 // the most cautious hints, so a new effect is never announced as read-only by accident.
 func TestAnnotationsOfAnEffectWithNoRowAreCautious(t *testing.T) {
 	t.Parallel()
-	a := annotationsOf(domain.Effect("bogus"), false)
+	a := annotationsOf(contract.Effect("bogus"), false)
 	if a.ReadOnlyHint || a.DestructiveHint == nil || !*a.DestructiveHint {
 		t.Fatalf("annotations of an effect with no row are %+v, want the cautious hints", a)
 	}

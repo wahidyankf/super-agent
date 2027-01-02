@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
-	outlinecmd "github.com/wahidyankf/super-agent/libs/go-retriever-testkit/stubcmd/outline"
+	outlinecmd "github.com/wahidyankf/super-agent/libs/go-retriever-testkit/internal/stubcmd/outline"
 )
 
 // ocmdHost is the host of one unit run of the Outline command. Its input files are a map, its writes are recorded, its TLS

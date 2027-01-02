@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestBindRefusesTheStandardInputMarkerAsText covers finding B1: the help of a text parameter once said that "-" read
@@ -14,11 +14,11 @@ import (
 func TestBindRefusesTheStandardInputMarkerAsText(t *testing.T) {
 	t.Parallel()
 
-	row, ok := Lookup(domain.OpDocumentsCreate)
+	row, ok := Lookup(contract.OpDocumentsCreate)
 	if !ok {
 		t.Fatal("documents.create is not in the catalog")
 	}
-	if _, err := Bind(row, map[string]any{"title": "Plan", "text": "-"}); !errors.Is(err, domain.ErrStandardInputUnsupported) {
+	if _, err := Bind(row, map[string]any{"title": "Plan", "text": "-"}); !errors.Is(err, contract.ErrStandardInputUnsupported) {
 		t.Fatalf("Bind with text \"-\" = %v, want ErrStandardInputUnsupported", err)
 	}
 	for _, text := range []string{"- ", " -", "--", "a-", "-a"} {
@@ -40,7 +40,7 @@ func TestEveryTextParameterRefusesTheStandardInputMarker(t *testing.T) {
 				continue
 			}
 			found++
-			if _, err := convert(param, "-"); !errors.Is(err, domain.ErrStandardInputUnsupported) {
+			if _, err := convert(param, "-"); !errors.Is(err, contract.ErrStandardInputUnsupported) {
 				t.Errorf("%s %s: convert(\"-\") = %v, want ErrStandardInputUnsupported", row.ID, param.Name, err)
 			}
 		}

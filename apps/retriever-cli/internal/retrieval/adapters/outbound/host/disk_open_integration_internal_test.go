@@ -5,7 +5,7 @@ package host
 import (
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestOpenersBuildTheReadersWithoutReadingTheDisk checks the real openers on absolute paths. Building a reader or a loader
@@ -13,7 +13,7 @@ import (
 // package os, so the test carries the integration tag.
 func TestOpenersBuildTheReadersWithoutReadingTheDisk(t *testing.T) {
 	t.Parallel()
-	if _, err := OpenCatalog("/work/project/sources.yml", domain.BuiltinKinds()); err != nil {
+	if _, err := OpenCatalog("/work/project/sources.yml", contract.BuiltinKinds()); err != nil {
 		t.Fatalf("OpenCatalog error = %v, want nil", err)
 	}
 	if _, err := OpenEnvFile("/work/project/.env.local", func(string) string { return "" }); err != nil {

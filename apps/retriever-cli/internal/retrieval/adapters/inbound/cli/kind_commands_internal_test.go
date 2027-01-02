@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
@@ -16,20 +16,20 @@ import (
 // kiwiWiki is a Kiwi gateway for the CLI tests. It answers every read with a fixed record, records each read and write
 // by operation ID, and never reaches a host. A test that expects no request checks the counts.
 type kiwiWiki struct {
-	reads  []domain.OperationID
-	writes []domain.OperationID
+	reads  []contract.OperationID
+	writes []contract.OperationID
 }
 
-func (k *kiwiWiki) ListCollections(context.Context) ([]domain.Collection, error) {
-	return nil, domain.ErrUnsupportedOperation
+func (k *kiwiWiki) ListCollections(context.Context) ([]contract.Collection, error) {
+	return nil, contract.ErrUnsupportedOperation
 }
 
-func (k *kiwiWiki) CollectionTree(context.Context, domain.CollectionID) ([]domain.TreeNode, error) {
-	return nil, domain.ErrUnsupportedOperation
+func (k *kiwiWiki) CollectionTree(context.Context, contract.CollectionID) ([]contract.TreeNode, error) {
+	return nil, contract.ErrUnsupportedOperation
 }
 
-func (k *kiwiWiki) Document(_ context.Context, id domain.DocumentID) (domain.SourceDocument, error) {
-	return domain.SourceDocument{
+func (k *kiwiWiki) Document(_ context.Context, id contract.DocumentID) (contract.SourceDocument, error) {
+	return contract.SourceDocument{
 		ID:           id.String(),
 		Title:        "Login works",
 		URL:          "https://kiwi.example.test/case/40/",
@@ -38,58 +38,58 @@ func (k *kiwiWiki) Document(_ context.Context, id domain.DocumentID) (domain.Sou
 	}, nil
 }
 
-func (k *kiwiWiki) Read(_ context.Context, op domain.OperationID, _ domain.Args) (domain.Record, error) {
+func (k *kiwiWiki) Read(_ context.Context, op contract.OperationID, _ contract.Args) (contract.Record, error) {
 	k.reads = append(k.reads, op)
 	switch op {
-	case domain.OpKiwiProductsList:
-		return domain.NewList([]domain.Record{
-			domain.NewRecord(domain.Field{Name: "id", Value: "product-3"}, domain.Field{Name: "name", Value: "Web"}),
+	case contract.OpKiwiProductsList:
+		return contract.NewList([]contract.Record{
+			contract.NewRecord(contract.Field{Name: "id", Value: "product-3"}, contract.Field{Name: "name", Value: "Web"}),
 		}), nil
-	case domain.OpKiwiDocumentsGet:
-		return domain.NewRecord(
-			domain.Field{Name: "id", Value: "case-40"},
-			domain.Field{Name: "title", Value: "Login works"},
-			domain.Field{Name: "url", Value: "https://kiwi.example.test/case/40/"},
-			domain.Field{Name: "markdown", Value: "Steps to log in.\n"},
-			domain.Field{Name: "collectionId", Value: "product-3"},
+	case contract.OpKiwiDocumentsGet:
+		return contract.NewRecord(
+			contract.Field{Name: "id", Value: "case-40"},
+			contract.Field{Name: "title", Value: "Login works"},
+			contract.Field{Name: "url", Value: "https://kiwi.example.test/case/40/"},
+			contract.Field{Name: "markdown", Value: "Steps to log in.\n"},
+			contract.Field{Name: "collectionId", Value: "product-3"},
 		), nil
 	}
-	return domain.Record{}, domain.ErrUnsupportedOperation
+	return contract.Record{}, contract.ErrUnsupportedOperation
 }
 
 // Write answers each write with the fields its catalog row names, as the wiki does, so the reply passes the row check.
-func (k *kiwiWiki) Write(_ context.Context, op domain.OperationID, _ domain.Args) (domain.Record, error) {
+func (k *kiwiWiki) Write(_ context.Context, op contract.OperationID, _ contract.Args) (contract.Record, error) {
 	k.writes = append(k.writes, op)
-	if op == domain.OpKiwiPlansAddCase {
-		return domain.NewRecord(domain.Field{Name: "planId", Value: "plan-12"}, domain.Field{Name: "caseId", Value: "case-40"}), nil
+	if op == contract.OpKiwiPlansAddCase {
+		return contract.NewRecord(contract.Field{Name: "planId", Value: "plan-12"}, contract.Field{Name: "caseId", Value: "case-40"}), nil
 	}
-	return domain.NewRecord(
-		domain.Field{Name: "id", Value: "case-41"},
-		domain.Field{Name: "title", Value: "New case"},
-		domain.Field{Name: "url", Value: "https://kiwi.example.test/case/41/"},
+	return contract.NewRecord(
+		contract.Field{Name: "id", Value: "case-41"},
+		contract.Field{Name: "title", Value: "New case"},
+		contract.Field{Name: "url", Value: "https://kiwi.example.test/case/41/"},
 	), nil
 }
 
 // kiwiService returns a service whose only source is a Kiwi source, served by gw.
 func kiwiService(gateway ports.SourceGateway) sources.Service {
-	srcID, err := domain.NewSourceID("kiwi")
+	srcID, err := contract.NewSourceID("kiwi")
 	if err != nil {
 		panic(err)
 	}
-	endpoint, err := domain.NewEndpoint("https://kiwi.example.test")
+	endpoint, err := contract.NewEndpoint("https://kiwi.example.test")
 	if err != nil {
 		panic(err)
 	}
-	ref, err := domain.NewCredentialRef("EXAMPLE_KIWI_API_KEY")
+	ref, err := contract.NewCredentialRef("EXAMPLE_KIWI_API_KEY")
 	if err != nil {
 		panic(err)
 	}
-	tags, err := domain.NewTagSet()
+	tags, err := contract.NewTagSet()
 	if err != nil {
 		panic(err)
 	}
-	cat, err := domain.NewCatalog([]domain.Source{
-		domain.NewSource(srcID, domain.KindKiwi, tags, endpoint, ref),
+	cat, err := contract.NewCatalog([]contract.Source{
+		contract.NewSource(srcID, contract.KindKiwi, tags, endpoint, ref),
 	})
 	if err != nil {
 		panic(err)
@@ -172,7 +172,7 @@ func TestKiwiProductsListReadsTheKiwiSource(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
-	if len(gateway.reads) != 1 || gateway.reads[0] != domain.OpKiwiProductsList {
+	if len(gateway.reads) != 1 || gateway.reads[0] != contract.OpKiwiProductsList {
 		t.Fatalf("reads = %v, want one kiwi.products.list", gateway.reads)
 	}
 	if !strings.Contains(stdout, "product-3") {
@@ -205,7 +205,7 @@ func TestKiwiTestCaseCreateWritesOnce(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
-	if len(gateway.writes) != 1 || gateway.writes[0] != domain.OpKiwiTestCasesCreate {
+	if len(gateway.writes) != 1 || gateway.writes[0] != contract.OpKiwiTestCasesCreate {
 		t.Fatalf("writes = %v, want one kiwi.test-cases.create", gateway.writes)
 	}
 	if !strings.HasPrefix(stdout, "changed: kiwi test-cases create\n") {
@@ -250,7 +250,7 @@ func TestKiwiPlansAddCaseWrites(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
-	if len(gateway.writes) != 1 || gateway.writes[0] != domain.OpKiwiPlansAddCase {
+	if len(gateway.writes) != 1 || gateway.writes[0] != contract.OpKiwiPlansAddCase {
 		t.Fatalf("writes = %v, want one kiwi.plans.add-case", gateway.writes)
 	}
 	if !strings.HasPrefix(stdout, "changed: kiwi plans add-case\n") {
@@ -281,7 +281,7 @@ func TestKiwiExportWritesTheDocumentUnderTheOutFolder(t *testing.T) {
 func TestKiwiExportFailureCarriesTheKiwiCode(t *testing.T) {
 	t.Parallel()
 	setup := kiwiSetup(&kiwiWiki{})
-	setup.sink.err = fmt.Errorf("%w: %w", domain.ErrExportWriteFailed,
+	setup.sink.err = fmt.Errorf("%w: %w", contract.ErrExportWriteFailed,
 		errors.New("open /private/store/case-40.md: permission denied"))
 	code, stdout, stderr := runRetriever(t, []string{"kiwi", "export", "case-40", "--out", "notes/kiwi", "--output", "json"}, setup)
 	if code == 0 {
@@ -338,24 +338,24 @@ func TestSourcesListFiltersByTheKiwiKind(t *testing.T) {
 
 // outlineAndKiwiCatalog returns a service with the Outline source and the Kiwi source, both served by gw.
 func outlineAndKiwiCatalog(gateway ports.SourceGateway) sources.Service {
-	outlineID, err := domain.NewSourceID("outline")
+	outlineID, err := contract.NewSourceID("outline")
 	if err != nil {
 		panic(err)
 	}
-	outlineEP, err := domain.NewEndpoint("https://docs.example.test")
+	outlineEP, err := contract.NewEndpoint("https://docs.example.test")
 	if err != nil {
 		panic(err)
 	}
-	outlineRef, err := domain.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
+	outlineRef, err := contract.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
 	if err != nil {
 		panic(err)
 	}
-	tags, err := domain.NewTagSet()
+	tags, err := contract.NewTagSet()
 	if err != nil {
 		panic(err)
 	}
-	cat, err := domain.NewCatalog([]domain.Source{
-		domain.NewSource(outlineID, domain.KindOutline, tags, outlineEP, outlineRef),
+	cat, err := contract.NewCatalog([]contract.Source{
+		contract.NewSource(outlineID, contract.KindOutline, tags, outlineEP, outlineRef),
 		kiwiService(gateway).Catalog.All()[0],
 	})
 	if err != nil {

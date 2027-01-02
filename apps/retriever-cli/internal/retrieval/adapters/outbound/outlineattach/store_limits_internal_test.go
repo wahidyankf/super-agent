@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -20,10 +20,10 @@ func TestUploadRefusesAFileOverTheLimitBeforeReadingIt(t *testing.T) {
 	t.Parallel()
 	transport := &fakeTransport{handle: func(int, *http.Request) (*http.Response, error) { return reply(http.StatusNoContent, nil, ""), nil }}
 	file := ports.AttachmentFile{
-		Name: "big.bin", ContentType: "application/octet-stream", Size: domain.MaxAttachmentBytes + 1, Body: failingReader{},
+		Name: "big.bin", ContentType: "application/octet-stream", Size: contract.MaxAttachmentBytes + 1, Body: failingReader{},
 	}
 	err := newStore(t, transport, fakeCreds{}).UploadAttachment(context.Background(), uploadTicket("https://"+thirdPartyHost+"/bucket"), file)
-	if !errors.Is(err, domain.ErrAttachmentTooLarge) || len(transport.seen) != 0 {
+	if !errors.Is(err, contract.ErrAttachmentTooLarge) || len(transport.seen) != 0 {
 		t.Fatalf("error = %v, requests = %d; want ErrAttachmentTooLarge and no request", err, len(transport.seen))
 	}
 }

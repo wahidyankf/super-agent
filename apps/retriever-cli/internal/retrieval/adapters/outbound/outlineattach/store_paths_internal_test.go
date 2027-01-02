@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestNewRefusesABaseWithUserInfoOrNoHost checks that a seam base with user information, or with no host, is refused before
@@ -16,7 +16,7 @@ func TestNewRefusesABaseWithUserInfoOrNoHost(t *testing.T) {
 	t.Parallel()
 	for _, base := range []string{withUserInfo(v4(127, 0, 0, 1).String(), ""), "https:///files"} {
 		_, err := New(testSource(t), fakeCreds{}, Options{Base: base, Client: &http.Client{}})
-		if !errors.Is(err, domain.ErrInvalidEndpoint) {
+		if !errors.Is(err, contract.ErrInvalidEndpoint) {
 			t.Fatalf("New(%q) error = %v; want ErrInvalidEndpoint", base, err)
 		}
 	}
@@ -27,12 +27,12 @@ func TestNewRefusesABaseWithUserInfoOrNoHost(t *testing.T) {
 func TestCreatePassesARefusedURLOfTheTransportThrough(t *testing.T) {
 	t.Parallel()
 	ft := &fakeTransport{handle: func(int, *http.Request) (*http.Response, error) {
-		return nil, domain.ErrAttachmentURLRefused
+		return nil, contract.ErrAttachmentURLRefused
 	}}
 	store := newStore(t, ft, fakeCreds{})
 
 	_, err := store.CreateAttachment(context.Background(), createRequest())
-	if !errors.Is(err, domain.ErrAttachmentURLRefused) {
+	if !errors.Is(err, contract.ErrAttachmentURLRefused) {
 		t.Fatalf("error = %v; want ErrAttachmentURLRefused", err)
 	}
 }
@@ -47,7 +47,7 @@ func TestCreateReportsAReplyThatCannotBeReadAsAnUnknownOutcome(t *testing.T) {
 	store := newStore(t, ft, fakeCreds{})
 
 	_, err := store.CreateAttachment(context.Background(), createRequest())
-	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
+	if !errors.Is(err, contract.ErrWriteOutcomeUnknown) {
 		t.Fatalf("error = %v; want ErrWriteOutcomeUnknown", err)
 	}
 }
@@ -56,12 +56,12 @@ func TestCreateReportsAReplyThatCannotBeReadAsAnUnknownOutcome(t *testing.T) {
 func TestUploadPassesARefusedURLOfTheTransportThrough(t *testing.T) {
 	t.Parallel()
 	ft := &fakeTransport{handle: func(int, *http.Request) (*http.Response, error) {
-		return nil, domain.ErrAttachmentURLRefused
+		return nil, contract.ErrAttachmentURLRefused
 	}}
 	store := newStore(t, ft, fakeCreds{})
 
 	err := store.UploadAttachment(context.Background(), uploadTicket("https://docs.example.test/up"), uploadFile("x"))
-	if !errors.Is(err, domain.ErrAttachmentURLRefused) {
+	if !errors.Is(err, contract.ErrAttachmentURLRefused) {
 		t.Fatalf("error = %v; want ErrAttachmentURLRefused", err)
 	}
 }
@@ -79,7 +79,7 @@ func TestDownloadReportsAFailedFileRequest(t *testing.T) {
 	store := newStore(t, transport, fakeCreds{})
 
 	data, err := store.DownloadAttachment(context.Background(), mustAttachmentID(t))
-	if !errors.Is(err, domain.ErrUnreachable) || data != nil {
+	if !errors.Is(err, contract.ErrUnreachable) || data != nil {
 		t.Fatalf("data %q, error %v; want no data and ErrUnreachable", data, err)
 	}
 }
@@ -95,7 +95,7 @@ func TestDownloadMapsAServerErrorOfTheFile(t *testing.T) {
 	}}
 	store := newStore(t, transport, fakeCreds{})
 
-	if _, err := store.DownloadAttachment(context.Background(), mustAttachmentID(t)); !errors.Is(err, domain.ErrUpstreamFailure) {
+	if _, err := store.DownloadAttachment(context.Background(), mustAttachmentID(t)); !errors.Is(err, contract.ErrUpstreamFailure) {
 		t.Fatalf("error = %v; want ErrUpstreamFailure", err)
 	}
 }
@@ -112,7 +112,7 @@ func TestReadCappedReportsAFailedRead(t *testing.T) {
 // TestTransportErrorPassesARefusedURLThrough checks the refusal of an address, which no network failure replaces.
 func TestTransportErrorPassesARefusedURLThrough(t *testing.T) {
 	t.Parallel()
-	if err := transportError(domain.ErrAttachmentURLRefused); !errors.Is(err, domain.ErrAttachmentURLRefused) {
+	if err := transportError(contract.ErrAttachmentURLRefused); !errors.Is(err, contract.ErrAttachmentURLRefused) {
 		t.Fatalf("transportError = %v; want ErrAttachmentURLRefused", err)
 	}
 }

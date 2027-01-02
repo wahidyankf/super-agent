@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 )
@@ -70,7 +70,7 @@ func TestBrowseUrlIgnoresReplyUrl(t *testing.T) {
 	const planted = "https://attacker.example/evil"
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, builtIDsYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"key":"EXAMPLE-12","self":"`+planted+`"}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
 	if err != nil {
 		t.Fatalf("Read() error = %v, want nil", err)
 	}
@@ -90,8 +90,8 @@ func TestBuiltIdRefusesBadKey(t *testing.T) {
 	const planted = "not-a-key"
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, builtIDsYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"key":"`+planted+`","self":"https://docs.example.test/rest/api/3/issue/x"}`))
-	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
+	_, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
+	if !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 	if got := engine.Code("example-wiki", err); got != "retriever.example-wiki.unexpected_response" {
@@ -113,7 +113,7 @@ func TestProjectKeyTakesPrefix(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, builtIDsYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"key":"EXAMPLE-12","self":"https://docs.example.test/rest/api/3/issue/EXAMPLE-12"}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
 	if err != nil {
 		t.Fatalf("Read() error = %v, want nil", err)
 	}
@@ -134,8 +134,8 @@ func TestBuiltIdMissingKeyIsUnexpected(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, builtIDsYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"self":"https://docs.example.test/rest/api/3/issue/EXAMPLE-12"}`))
-	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
+	_, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
+	if !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 	// Fields map in name order, so collectionId is the first built field the read checks.
@@ -151,8 +151,8 @@ func TestBuiltIdNonTextKeyIsUnexpected(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, builtIDsYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"key":12,"self":"https://docs.example.test/rest/api/3/issue/EXAMPLE-12"}`))
-	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
+	_, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
+	if !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 }
@@ -202,7 +202,7 @@ func TestBuiltIdsMapInListItems(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, builtListYAML))
 	stub.Script("GET", "/v1/search", page(`{"issues":[{"key":"EXAMPLE-1"},{"key":"EXAMPLE-2"}]}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.issues.search", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.issues.search", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read() error = %v, want nil", err)
 	}
@@ -265,8 +265,8 @@ func TestBuiltIdOverBudgetIsTooLarge(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, smallBudgetYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(`{"key":"EXAMPLE-12"}`))
-	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
-	if !errors.Is(err, domain.ErrReplyTooLarge) {
+	_, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
+	if !errors.Is(err, contract.ErrReplyTooLarge) {
 		t.Fatalf("err = %v, want ErrReplyTooLarge", err)
 	}
 }

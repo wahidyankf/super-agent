@@ -12,7 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
@@ -35,7 +35,7 @@ type request struct {
 // renderRequest builds the request of one operation from its validated arguments. The path slots and the query are
 // encoded, a header value is checked, and extra replaces the query values of the same name, which is how the paging
 // reads set their offset and cursor.
-func renderRequest(basePath string, operation spec.Operation, args domain.Args, extra url.Values) (request, error) {
+func renderRequest(basePath string, operation spec.Operation, args contract.Args, extra url.Values) (request, error) {
 	vals := args.Values()
 	path, err := renderPath(operation.Path, vals)
 	if err != nil {
@@ -76,7 +76,7 @@ func renderPath(template string, vals map[string]any) (string, error) {
 		if m := slotPattern.FindStringSubmatch(seg); m != nil {
 			v, ok := vals[m[1]]
 			if !ok {
-				return "", domain.ErrMissingArgument
+				return "", contract.ErrMissingArgument
 			}
 			text := textOf(v)
 			if err := checkSegment(text); err != nil {
@@ -96,14 +96,14 @@ func renderPath(template string, vals map[string]any) (string, error) {
 // character, a control character, or text that is not UTF-8.
 func checkSegment(segment string) error {
 	if segment == "" || segment == "." || segment == ".." {
-		return domain.ErrInvalidID
+		return contract.ErrInvalidID
 	}
 	if strings.ContainsAny(segment, `/\%`) || !utf8.ValidString(segment) {
-		return domain.ErrInvalidID
+		return contract.ErrInvalidID
 	}
 	for _, r := range segment {
 		if unicode.IsControl(r) {
-			return domain.ErrInvalidID
+			return contract.ErrInvalidID
 		}
 	}
 	return nil
@@ -273,7 +273,7 @@ func ExampleTarget(model *spec.Spec, operation spec.Operation, values map[string
 // rowOf returns the catalog row that the binder checks an operation of the spec with. A parameter with no minimum or
 // maximum takes the widest range, which only an Int parameter reads.
 func rowOf(o spec.Operation) operations.Row {
-	row := operations.Row{ID: domain.OperationID(o.ID), Summary: o.Summary}
+	row := operations.Row{ID: contract.OperationID(o.ID), Summary: o.Summary}
 	for _, specParam := range o.Params {
 		param := operations.Param{
 			Name:     specParam.Name,

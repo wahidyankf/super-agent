@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/sourcecontract"
 )
 
@@ -170,7 +170,7 @@ func TestOutlineExportReportsAnUnknownDocument(t *testing.T) {
 func TestOutlineExportWriteFailureNeverPrintsTheRawError(t *testing.T) {
 	t.Parallel()
 	setup, _ := wikiWith(treeDataset)
-	setup.sink.err = fmt.Errorf("%w: %w", domain.ErrExportWriteFailed,
+	setup.sink.err = fmt.Errorf("%w: %w", contract.ErrExportWriteFailed,
 		errors.New("open /private/store/getting-started.md: permission denied"))
 
 	code, _, errOut := runRetriever(t, []string{"outline", "export", "doc-1", "--out", "notes/outline"}, setup)
@@ -190,19 +190,19 @@ func TestOutlineFailureMessagesAreTheFixedTexts(t *testing.T) {
 		err  error
 		want string
 	}{
-		{"missing key", domain.MissingKeyError{Variable: "EXAMPLE_OUTLINE_API_KEY"}, "EXAMPLE_OUTLINE_API_KEY is not set"},
-		{"wrapped missing key", fmt.Errorf("outline credentials: %w", domain.MissingKeyError{Variable: "EXAMPLE_OUTLINE_API_KEY"}), "EXAMPLE_OUTLINE_API_KEY is not set"},
-		{"key rejected", domain.ErrKeyRejected, "Outline rejected the API key"},
-		{"access denied", domain.ErrAccessDenied, "Outline denied access"},
-		{"rate limited", domain.ErrSourceRateLimited, "rate limited"},
-		{"retry after too long", domain.ErrRetryAfterTooLong, "longer than 60 seconds"},
-		{"redirected", domain.ErrRedirected, "redirect"},
-		{"timed out", domain.ErrTimedOut, "timed out"},
-		{"https required", domain.ErrHTTPSRequired, "HTTPS is required"},
-		{"unreachable", domain.ErrUnreachable, "Outline could not be reached"},
-		{"upstream failure", domain.ErrUpstreamFailure, "Outline returned an error"},
-		{"unexpected response", domain.ErrUnexpectedResponse, "unexpected response from Outline"},
-		{"page cap", domain.ErrPageCapReached, "page cap of 20"},
+		{"missing key", contract.MissingKeyError{Variable: "EXAMPLE_OUTLINE_API_KEY"}, "EXAMPLE_OUTLINE_API_KEY is not set"},
+		{"wrapped missing key", fmt.Errorf("outline credentials: %w", contract.MissingKeyError{Variable: "EXAMPLE_OUTLINE_API_KEY"}), "EXAMPLE_OUTLINE_API_KEY is not set"},
+		{"key rejected", contract.ErrKeyRejected, "Outline rejected the API key"},
+		{"access denied", contract.ErrAccessDenied, "Outline denied access"},
+		{"rate limited", contract.ErrSourceRateLimited, "rate limited"},
+		{"retry after too long", contract.ErrRetryAfterTooLong, "longer than 60 seconds"},
+		{"redirected", contract.ErrRedirected, "redirect"},
+		{"timed out", contract.ErrTimedOut, "timed out"},
+		{"https required", contract.ErrHTTPSRequired, "HTTPS is required"},
+		{"unreachable", contract.ErrUnreachable, "Outline could not be reached"},
+		{"upstream failure", contract.ErrUpstreamFailure, "Outline returned an error"},
+		{"unexpected response", contract.ErrUnexpectedResponse, "unexpected response from Outline"},
+		{"page cap", contract.ErrPageCapReached, "page cap of 20"},
 	}
 	for _, tcase := range cases {
 		t.Run(tcase.name, func(t *testing.T) {
@@ -213,7 +213,7 @@ func TestOutlineFailureMessagesAreTheFixedTexts(t *testing.T) {
 			code, _, errOut := runRetriever(t, []string{"outline", "collections"}, setup)
 
 			wantCode := 2
-			if errors.Is(tcase.err, domain.ErrTimedOut) || errors.Is(tcase.err, domain.ErrSourceRateLimited) {
+			if errors.Is(tcase.err, contract.ErrTimedOut) || errors.Is(tcase.err, contract.ErrSourceRateLimited) {
 				wantCode = 124
 			}
 			if code != wantCode || !strings.Contains(errOut, tcase.want) {

@@ -8,14 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // loadRealFile loads the catalog file at path from the real file system, through the folder FS the composition root
 // passes: os.DirFS of the file's folder and os.SameFile.
-func loadRealFile(t *testing.T, path string) (domain.Catalog, error) {
+func loadRealFile(t *testing.T, path string) (contract.Catalog, error) {
 	t.Helper()
-	l, err := NewWithFiles(path, Files{FS: os.DirFS(filepath.Dir(path)), SameFile: os.SameFile}, domain.BuiltinKinds())
+	l, err := NewWithFiles(path, Files{FS: os.DirFS(filepath.Dir(path)), SameFile: os.SameFile}, contract.BuiltinKinds())
 	if err != nil {
 		t.Fatalf("NewWithFiles(%q): %v", path, err)
 	}

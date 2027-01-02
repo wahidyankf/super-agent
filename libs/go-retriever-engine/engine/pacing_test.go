@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay"
 )
@@ -23,7 +23,7 @@ func TestPacing_ASingleReadRetryWaitsTheMinDelay(t *testing.T) {
 		replay.Reply{Status: http.StatusTooManyRequests, Header: map[string][]string{"Retry-After": {"0"}}, Body: nil},
 		replay.Reply{Status: http.StatusTooManyRequests, Header: map[string][]string{"Retry-After": {"0"}}, Body: nil},
 		page(`{"id":"doc-1"}`))
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.search", domain.NewArgs(nil)); err != nil {
+	if _, err := eng.Read(context.Background(), "example-wiki.docs.search", contract.NewArgs(nil)); err != nil {
 		t.Fatalf("Read: %v", err)
 	}
 	if got := len(stub.Requests()); got != 3 {
@@ -44,7 +44,7 @@ func TestPacing_ASingleReadKeepsALongerRetryWait(t *testing.T) {
 	stub.Script("GET", "/v1/docs/search",
 		replay.Reply{Status: http.StatusTooManyRequests, Header: map[string][]string{"Retry-After": {"1"}}, Body: nil},
 		page(`{"id":"doc-1"}`))
-	if _, err := eng.Read(context.Background(), "example-wiki.docs.search", domain.NewArgs(nil)); err != nil {
+	if _, err := eng.Read(context.Background(), "example-wiki.docs.search", contract.NewArgs(nil)); err != nil {
 		t.Fatalf("Read: %v", err)
 	}
 	want := []time.Duration{time.Second}
@@ -62,7 +62,7 @@ func TestPacing_OffsetPagesAreSpacedToTheMinDelay(t *testing.T) {
 	stub.Script("GET", "/v1/docs/page?limit=2&offset=0", page(`{"items":[{"id":"doc-1"},{"id":"doc-2"}]}`))
 	stub.Script("GET", "/v1/docs/page?limit=2&offset=2", page(`{"items":[{"id":"doc-3"},{"id":"doc-4"}]}`))
 	stub.Script("GET", "/v1/docs/page?limit=2&offset=4", page(`{"items":[{"id":"doc-5"}]}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.page", domain.NewArgs(map[string]any{"limit": 2}))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.page", contract.NewArgs(map[string]any{"limit": 2}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestPacing_CursorPagesAreSpacedToTheMinDelay(t *testing.T) {
 	eng, stub, clock := newStubEngine(t, loadSpec(t))
 	stub.Script("GET", "/v1/docs?limit=20", page(`{"items":[{"id":"doc-1"}],"next_cursor":"c2"}`))
 	stub.Script("GET", "/v1/docs?cursor=c2&limit=20", page(`{"items":[{"id":"doc-2"}],"next_cursor":null}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.docs.list", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.docs.list", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}

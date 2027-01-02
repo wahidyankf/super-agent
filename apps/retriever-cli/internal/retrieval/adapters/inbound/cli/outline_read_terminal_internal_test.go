@@ -6,7 +6,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -33,50 +33,50 @@ func hasTerminalControl(s string) bool {
 //nolint:funlen // a table of cases, one row per form; a split would scatter the table.
 func TestWriteTextNeverPrintsATerminalControlFromWikiText(t *testing.T) {
 	t.Parallel()
-	collections, _ := operations.Lookup(domain.OpCollectionsList)
-	info, _ := operations.Lookup(domain.OpCollectionsInfo)
-	tree, _ := operations.Lookup(domain.OpCollectionsDocuments)
-	body, _ := operations.Lookup(domain.OpDocumentsGet)
+	collections, _ := operations.Lookup(contract.OpCollectionsList)
+	info, _ := operations.Lookup(contract.OpCollectionsInfo)
+	tree, _ := operations.Lookup(contract.OpCollectionsDocuments)
+	body, _ := operations.Lookup(contract.OpDocumentsGet)
 
 	cases := []struct {
 		name string
 		row  operations.Row
-		rec  domain.Record
+		rec  contract.Record
 	}{
 		{
 			name: "an object prints each field with the controls removed",
 			row:  info,
-			rec:  domain.NewRecord(domain.Field{Name: "id", Value: "col-1"}, domain.Field{Name: "name", Value: hostileTitle}),
+			rec:  contract.NewRecord(contract.Field{Name: "id", Value: "col-1"}, contract.Field{Name: "name", Value: hostileTitle}),
 		},
 		{
 			name: "a list prints each row with the controls removed",
 			row:  collections,
-			rec: domain.NewList([]domain.Record{
-				domain.NewRecord(domain.Field{Name: "id", Value: "col-1"}, domain.Field{Name: "name", Value: hostileTitle}),
+			rec: contract.NewList([]contract.Record{
+				contract.NewRecord(contract.Field{Name: "id", Value: "col-1"}, contract.Field{Name: "name", Value: hostileTitle}),
 			}),
 		},
 		{
 			name: "a tree prints each node with the controls removed",
 			row:  tree,
-			rec: domain.NewList([]domain.Record{
-				domain.NewRecord(
-					domain.Field{Name: "id", Value: "doc-1"},
-					domain.Field{Name: "title", Value: hostileTitle},
-					domain.Field{Name: "url", Value: "/doc/plan"},
-					domain.Field{Name: "parentId", Value: nil},
-					domain.Field{Name: "depth", Value: 0},
+			rec: contract.NewList([]contract.Record{
+				contract.NewRecord(
+					contract.Field{Name: "id", Value: "doc-1"},
+					contract.Field{Name: "title", Value: hostileTitle},
+					contract.Field{Name: "url", Value: "/doc/plan"},
+					contract.Field{Name: "parentId", Value: nil},
+					contract.Field{Name: "depth", Value: 0},
 				),
 			}),
 		},
 		{
 			name: "a body prints its Markdown with the controls removed",
 			row:  body,
-			rec: domain.NewRecord(
-				domain.Field{Name: "id", Value: "doc-1"},
-				domain.Field{Name: "title", Value: "Plan"},
-				domain.Field{Name: "url", Value: "/doc/plan"},
-				domain.Field{Name: "collectionId", Value: "col-1"},
-				domain.Field{Name: "markdown", Value: "# Plan\n\tindented " + hostileTitle + "\n"},
+			rec: contract.NewRecord(
+				contract.Field{Name: "id", Value: "doc-1"},
+				contract.Field{Name: "title", Value: "Plan"},
+				contract.Field{Name: "url", Value: "/doc/plan"},
+				contract.Field{Name: "collectionId", Value: "col-1"},
+				contract.Field{Name: "markdown", Value: "# Plan\n\tindented " + hostileTitle + "\n"},
 			),
 		},
 	}
@@ -106,14 +106,14 @@ func TestWriteTextNeverPrintsATerminalControlFromWikiText(t *testing.T) {
 // so a hostile depth never makes a line of unbounded width (finding a4).
 func TestWriteTreeCapsTheIndentOfADeepNode(t *testing.T) {
 	t.Parallel()
-	tree, _ := operations.Lookup(domain.OpCollectionsDocuments)
-	deep := domain.NewList([]domain.Record{
-		domain.NewRecord(
-			domain.Field{Name: "id", Value: "doc-1"},
-			domain.Field{Name: "title", Value: "Deep"},
-			domain.Field{Name: "url", Value: "/doc/deep"},
-			domain.Field{Name: "parentId", Value: nil},
-			domain.Field{Name: "depth", Value: 100000},
+	tree, _ := operations.Lookup(contract.OpCollectionsDocuments)
+	deep := contract.NewList([]contract.Record{
+		contract.NewRecord(
+			contract.Field{Name: "id", Value: "doc-1"},
+			contract.Field{Name: "title", Value: "Deep"},
+			contract.Field{Name: "url", Value: "/doc/deep"},
+			contract.Field{Name: "parentId", Value: nil},
+			contract.Field{Name: "depth", Value: 100000},
 		),
 	})
 	var buf bytes.Buffer
@@ -129,8 +129,8 @@ func TestWriteTreeCapsTheIndentOfADeepNode(t *testing.T) {
 // controls for this purpose, so the Markdown still reads as Markdown.
 func TestWriteTextKeepsTabsAndNewlinesOfABody(t *testing.T) {
 	t.Parallel()
-	body, _ := operations.Lookup(domain.OpDocumentsGet)
-	rec := domain.NewRecord(domain.Field{Name: "markdown", Value: "a\tb\nc\n"})
+	body, _ := operations.Lookup(contract.OpDocumentsGet)
+	rec := contract.NewRecord(contract.Field{Name: "markdown", Value: "a\tb\nc\n"})
 	var buf bytes.Buffer
 	writeText(&buf, body, rec)
 	if got := buf.String(); got != "a\tb\nc\n" {
@@ -142,8 +142,8 @@ func TestWriteTextKeepsTabsAndNewlinesOfABody(t *testing.T) {
 // escapes its controls, so the raw value stays the value a client decodes.
 func TestJSONOutputKeepsTheWikiTextAsItIs(t *testing.T) {
 	t.Parallel()
-	info, _ := operations.Lookup(domain.OpCollectionsInfo)
-	rec := domain.NewRecord(domain.Field{Name: "id", Value: "col-1"}, domain.Field{Name: "name", Value: hostileTitle})
+	info, _ := operations.Lookup(contract.OpCollectionsInfo)
+	rec := contract.NewRecord(contract.Field{Name: "id", Value: "col-1"}, contract.Field{Name: "name", Value: hostileTitle})
 	doc := jsonDocument(info, rec)
 	if got := doc["name"]; got != hostileTitle {
 		t.Fatalf("JSON name = %q, want the raw wiki text", got)

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/sourcecontract"
@@ -31,8 +31,8 @@ func standardFake() sourcecontract.Gateway { //nolint:ireturn // the tests use t
 func TestFakeReadRefusesAnOperationItDoesNotServe(t *testing.T) {
 	t.Parallel()
 
-	_, err := standardFake().Read(context.Background(), domain.OpAuthWhoami, domain.NewArgs(nil))
-	if !errors.Is(err, domain.ErrUnsupportedOperation) {
+	_, err := standardFake().Read(context.Background(), contract.OpAuthWhoami, contract.NewArgs(nil))
+	if !errors.Is(err, contract.ErrUnsupportedOperation) {
 		t.Fatalf("Read(auth.whoami) error = %v, want ErrUnsupportedOperation", err)
 	}
 }
@@ -42,9 +42,9 @@ func TestFakeReadRefusesAnOperationItDoesNotServe(t *testing.T) {
 func TestFakeReadReportsAnUnknownCollectionForItsDocuments(t *testing.T) {
 	t.Parallel()
 
-	_, err := standardFake().Read(context.Background(), domain.OpCollectionsDocuments,
-		domain.NewArgs(map[string]any{"collectionId": "col-missing"}))
-	if !errors.Is(err, domain.ErrCollectionNotFound) {
+	_, err := standardFake().Read(context.Background(), contract.OpCollectionsDocuments,
+		contract.NewArgs(map[string]any{"collectionId": "col-missing"}))
+	if !errors.Is(err, contract.ErrCollectionNotFound) {
 		t.Fatalf("Read(collections.documents) error = %v, want ErrCollectionNotFound", err)
 	}
 }
@@ -67,8 +67,8 @@ func TestFakeReadFiltersDocumentsByCollection(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			rec, err := standardFake().Read(context.Background(), domain.OpDocumentsList,
-				domain.NewArgs(map[string]any{"collectionId": testCase.collection, "offset": 0, "limit": 25}))
+			rec, err := standardFake().Read(context.Background(), contract.OpDocumentsList,
+				contract.NewArgs(map[string]any{"collectionId": testCase.collection, "offset": 0, "limit": 25}))
 			if err != nil {
 				t.Fatalf("Read(documents.list): %v", err)
 			}

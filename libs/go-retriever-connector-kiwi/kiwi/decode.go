@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strconv"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // The reply shapes of the Kiwi methods the adapter reads. They are the one place that names Kiwi's result fields, so a
@@ -73,7 +73,7 @@ type wireWrite struct {
 func decodeList[T any](raw json.RawMessage) ([]T, error) {
 	var rows []T
 	if err := json.Unmarshal(raw, &rows); err != nil {
-		return nil, domain.ErrUnexpectedResponse
+		return nil, contract.ErrUnexpectedResponse
 	}
 	return rows, nil
 }
@@ -82,7 +82,7 @@ func decodeList[T any](raw json.RawMessage) ([]T, error) {
 func decodeOne[T any](raw json.RawMessage) (T, error) {
 	var row T
 	if err := json.Unmarshal(raw, &row); err != nil {
-		return row, domain.ErrUnexpectedResponse
+		return row, contract.ErrUnexpectedResponse
 	}
 	return row, nil
 }
@@ -93,13 +93,13 @@ func decodeOne[T any](raw json.RawMessage) (T, error) {
 func decodeSortkeys(raw json.RawMessage) (map[int]int, error) {
 	var byCase map[string]int
 	if err := json.Unmarshal(raw, &byCase); err != nil || byCase == nil {
-		return nil, domain.ErrUnexpectedResponse
+		return nil, contract.ErrUnexpectedResponse
 	}
 	out := make(map[int]int, len(byCase))
 	for key, sortkey := range byCase {
 		n, err := strconv.Atoi(key)
 		if err != nil {
-			return nil, domain.ErrUnexpectedResponse
+			return nil, contract.ErrUnexpectedResponse
 		}
 		out[n] = sortkey
 	}
@@ -107,8 +107,8 @@ func decodeSortkeys(raw json.RawMessage) (map[int]int, error) {
 }
 
 // field returns one named field of a Record.
-func field(name string, value any) domain.Field {
-	return domain.Field{Name: name, Value: value}
+func field(name string, value any) contract.Field {
+	return contract.Field{Name: name, Value: value}
 }
 
 // validNumber reports whether n can be an ID number: positive, and at most nine digits, the same bound as the ID form.

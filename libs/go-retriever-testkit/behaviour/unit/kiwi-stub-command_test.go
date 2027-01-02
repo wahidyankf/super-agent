@@ -13,7 +13,7 @@ import (
 	"sync"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
-	kiwicmd "github.com/wahidyankf/super-agent/libs/go-retriever-testkit/stubcmd/kiwi"
+	kiwicmd "github.com/wahidyankf/super-agent/libs/go-retriever-testkit/internal/stubcmd/kiwi"
 )
 
 // kcmdListener is a listening socket that opens no connection. Its Close is recorded, so a test sees that the stub stopped.

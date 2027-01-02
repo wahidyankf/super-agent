@@ -5,13 +5,13 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // enumListRow is a row with one list-of-enum parameter, for the bounds of that kind.
 func enumListRow() Row {
 	return Row{
-		ID:     domain.OpGroupsList,
+		ID:     contract.OpGroupsList,
 		Params: []Param{{Name: "permission", Kind: KindEnumList, Values: []string{"member", "admin"}}},
 	}
 }
@@ -23,7 +23,7 @@ func TestEnumListLengthIsAtMostTheNumberOfValues(t *testing.T) {
 
 	row := enumListRow()
 	long := []string{"member", "member", "admin", "member", "admin"}
-	if _, err := Bind(row, map[string]any{"permission": long}); !errors.Is(err, domain.ErrInvalidEnum) {
+	if _, err := Bind(row, map[string]any{"permission": long}); !errors.Is(err, contract.ErrInvalidEnum) {
 		t.Fatalf("Bind(five enum items, two values) error = %v, want ErrInvalidEnum", err)
 	}
 }
@@ -52,7 +52,7 @@ func TestEnumListDropsRepeatedValuesKeepingTheFirst(t *testing.T) {
 func TestValuesReturnsACopyThatCannotChangeTheArgs(t *testing.T) {
 	t.Parallel()
 
-	args := domain.NewArgs(map[string]any{"ids": []string{"a", "b"}})
+	args := contract.NewArgs(map[string]any{"ids": []string{"a", "b"}})
 	values := args.Values()
 	mustStrings(t, values["ids"])[0] = "changed"
 	if got := args.Strings("ids"); len(got) == 0 || got[0] != "a" {
@@ -66,7 +66,7 @@ func TestEnumListStillRefusesAnUnknownValue(t *testing.T) {
 	t.Parallel()
 
 	row := enumListRow()
-	if _, err := Bind(row, map[string]any{"permission": []any{"member", "owner"}}); !errors.Is(err, domain.ErrInvalidEnum) {
+	if _, err := Bind(row, map[string]any{"permission": []any{"member", "owner"}}); !errors.Is(err, contract.ErrInvalidEnum) {
 		t.Fatalf("Bind(unknown value) error = %v, want ErrInvalidEnum", err)
 	}
 	args, err := Bind(row, map[string]any{"permission": "member, admin"})

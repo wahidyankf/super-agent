@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay"
@@ -138,7 +138,7 @@ func (c engineClock) Sleep(ctx context.Context, d time.Duration) error {
 func userSpecsOf(set connectorspec.Set) []connectorspec.Spec {
 	out := make([]connectorspec.Spec, 0, len(set.Specs))
 	for _, s := range set.Specs {
-		if _, err := domain.BuiltinKinds().Kind(s.Model.Kind); err != nil {
+		if _, err := contract.BuiltinKinds().Kind(s.Model.Kind); err != nil {
 			out = append(out, s)
 		}
 	}
@@ -192,7 +192,7 @@ func (w *world) buildSpecRuntime(set connectorspec.Set) (specRuntime, error) {
 // specBuilder returns the gateway builder of one spec kind: the generic engine over the validated model, with the ports of
 // the scenario. It is the in-process twin of buildSpec in the composition root.
 func (w *world) specBuilder(specRT specRuntime, model *spec.Spec, creds *envfile.Credentials) registry.Builder {
-	return func(src domain.Source) (ports.SourceGateway, error) {
+	return func(src contract.Source) (ports.SourceGateway, error) {
 		eng, err := engine.New(model, src, engine.Ports{
 			Credentials: creds,
 			Identities:  creds,

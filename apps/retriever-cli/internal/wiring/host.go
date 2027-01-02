@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
@@ -37,7 +37,7 @@ type host struct {
 	openEnvFile func(path string, getenv func(string) string) (*envfile.Credentials, error)
 	// environment is the lookup of the run. attachSourcesFrom sets it, and the credential reader reads through it.
 	environment    func(string) string
-	openCatalog    func(path string, kinds domain.KindSet) (*catalog.Loader, error)
+	openCatalog    func(path string, kinds contract.KindSet) (*catalog.Loader, error)
 	openConnectors func(dir string) fs.FS
 	exportSink     func(dir string) ports.ExportSink
 	// attachments is the local disk of the Outline attachment commands. Nil means the commands are not configured.

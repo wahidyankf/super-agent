@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // mergePagedDoc is a mention search that merges users and documents with
@@ -77,7 +77,7 @@ func TestPagedMergeMergesEachPage(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, mergePagedDoc))
 	stub.Script("GET", "/v1/mention?limit=20&offset=0", page(`{"data":{"users":[{"id":"u-1"}],"documents":[{"id":"d-1"}]}}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.mention.search", domain.NewArgs(nil))
+	rec, err := eng.Read(context.Background(), "example-wiki.mention.search", contract.NewArgs(nil))
 	if err != nil {
 		t.Fatalf("a paged merge was refused: %v", err)
 	}

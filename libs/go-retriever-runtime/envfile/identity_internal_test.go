@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // The fixtures below are synthetic. The addresses use the reserved example.com domain, and the key is a sentinel.
@@ -22,9 +22,9 @@ const (
 )
 
 // jiraEmailRef returns the identity reference of the Jira address, failing the test when it is invalid.
-func jiraEmailRef(t *testing.T) domain.IdentityRef {
+func jiraEmailRef(t *testing.T) contract.IdentityRef {
 	t.Helper()
-	ref, err := domain.NewIdentityRef(jiraEmailVariable)
+	ref, err := contract.NewIdentityRef(jiraEmailVariable)
 	if err != nil {
 		t.Fatalf("NewIdentityRef: %v", err)
 	}
@@ -32,9 +32,9 @@ func jiraEmailRef(t *testing.T) domain.IdentityRef {
 }
 
 // jiraKeyRef returns the credential reference of the Jira token, failing the test when it is invalid.
-func jiraKeyRef(t *testing.T) domain.CredentialRef {
+func jiraKeyRef(t *testing.T) contract.CredentialRef {
 	t.Helper()
-	ref, err := domain.NewCredentialRef(jiraKeyVariable)
+	ref, err := contract.NewCredentialRef(jiraKeyVariable)
 	if err != nil {
 		t.Fatalf("NewCredentialRef: %v", err)
 	}
@@ -53,7 +53,7 @@ func identityValue(t *testing.T, c *Credentials) string {
 
 // missingIdentity reports whether err is the MissingKeyError that names the Jira e-mail variable.
 func missingIdentity(err error) bool {
-	var missing domain.MissingKeyError
+	var missing contract.MissingKeyError
 	return errors.As(err, &missing) && missing.Variable == jiraEmailVariable
 }
 
@@ -111,7 +111,7 @@ func TestIdentityRefusesAMalformedAddressWithoutItsValue(t *testing.T) {
 
 	root := newRoot(t, "")
 	_, err := newCredentials(t, root, map[string]string{jiraEmailVariable: mailMalformed}).Identity(jiraEmailRef(t))
-	var invalid domain.InvalidIdentityError
+	var invalid contract.InvalidIdentityError
 	if !errors.As(err, &invalid) || invalid.Variable != jiraEmailVariable {
 		t.Fatalf("Identity error = %v, want an InvalidIdentityError naming %s", err, jiraEmailVariable)
 	}
@@ -125,7 +125,7 @@ func TestIdentityRefusesAMalformedAddressFromTheFileWithoutItsValue(t *testing.T
 
 	root := newRoot(t, jiraEmailVariable+"="+mailMalformed+"\n")
 	_, err := newCredentials(t, root, nil).Identity(jiraEmailRef(t))
-	if _, ok := errors.AsType[domain.InvalidIdentityError](err); !ok {
+	if _, ok := errors.AsType[contract.InvalidIdentityError](err); !ok {
 		t.Fatalf("Identity error = %v, want an InvalidIdentityError", err)
 	}
 	if strings.Contains(err.Error(), mailMalformed) {
@@ -137,7 +137,7 @@ func TestIdentityRefusesTheZeroReference(t *testing.T) {
 	t.Parallel()
 
 	root := newRoot(t, "")
-	if _, err := newCredentials(t, root, nil).Identity(domain.IdentityRef{}); !errors.Is(err, domain.ErrInvalidIdentityRef) {
+	if _, err := newCredentials(t, root, nil).Identity(contract.IdentityRef{}); !errors.Is(err, contract.ErrInvalidIdentityRef) {
 		t.Fatalf("Identity(zero) error = %v, want ErrInvalidIdentityRef", err)
 	}
 }
@@ -145,12 +145,12 @@ func TestIdentityRefusesTheZeroReference(t *testing.T) {
 func TestIdentityReadsOnlyTheNamedVariable(t *testing.T) {
 	t.Parallel()
 
-	ref, err := domain.NewIdentityRef("NAMED_EMAIL")
+	ref, err := contract.NewIdentityRef("NAMED_EMAIL")
 	if err != nil {
 		t.Fatalf("NewIdentityRef: %v", err)
 	}
 	_, err = newCredentials(t, newRoot(t, ""), map[string]string{"OTHER_EMAIL": mailSentinel}).Identity(ref)
-	var missing domain.MissingKeyError
+	var missing contract.MissingKeyError
 	if !errors.As(err, &missing) || missing.Variable != "NAMED_EMAIL" {
 		t.Fatalf("Identity error = %v, want the named variable reported missing", err)
 	}

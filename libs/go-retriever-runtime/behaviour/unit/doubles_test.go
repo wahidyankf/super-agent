@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing/fstest"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
@@ -49,60 +49,60 @@ func credentialFor(id string) string {
 }
 
 // outlineSource returns an outline source with the ID and tags given.
-func outlineSource(id string, tags ...string) (domain.Source, error) {
-	return source(id, domain.KindOutline, credentialFor(id), tags...)
+func outlineSource(id string, tags ...string) (contract.Source, error) {
+	return source(id, contract.KindOutline, credentialFor(id), tags...)
 }
 
 // kiwiSource returns a Kiwi source with the ID and tags given.
-func kiwiSource(id string, tags ...string) (domain.Source, error) {
-	return source(id, domain.KindKiwi, credentialFor(id), tags...)
+func kiwiSource(id string, tags ...string) (contract.Source, error) {
+	return source(id, contract.KindKiwi, credentialFor(id), tags...)
 }
 
 // source builds one source of the kind, on the example host of its ID.
-func source(ident string, kind domain.SourceKind, credential string, tags ...string) (domain.Source, error) {
-	sid, err := domain.NewSourceID(ident)
+func source(ident string, kind contract.SourceKind, credential string, tags ...string) (contract.Source, error) {
+	sid, err := contract.NewSourceID(ident)
 	if err != nil {
-		return domain.Source{}, fmt.Errorf("NewSourceID(%q): %w", ident, err)
+		return contract.Source{}, fmt.Errorf("NewSourceID(%q): %w", ident, err)
 	}
-	endpoint, err := domain.NewEndpoint("https://" + ident + ".example.test")
+	endpoint, err := contract.NewEndpoint("https://" + ident + ".example.test")
 	if err != nil {
-		return domain.Source{}, fmt.Errorf("NewEndpoint: %w", err)
+		return contract.Source{}, fmt.Errorf("NewEndpoint: %w", err)
 	}
-	ref, err := domain.NewCredentialRef(credential)
+	ref, err := contract.NewCredentialRef(credential)
 	if err != nil {
-		return domain.Source{}, fmt.Errorf("NewCredentialRef: %w", err)
+		return contract.Source{}, fmt.Errorf("NewCredentialRef: %w", err)
 	}
-	set, err := domain.NewTagSet(tags...)
+	set, err := contract.NewTagSet(tags...)
 	if err != nil {
-		return domain.Source{}, fmt.Errorf("NewTagSet: %w", err)
+		return contract.Source{}, fmt.Errorf("NewTagSet: %w", err)
 	}
-	return domain.NewSource(sid, kind, set, endpoint, ref), nil
+	return contract.NewSource(sid, kind, set, endpoint, ref), nil
 }
 
 // objectReply returns one object reply that holds every field the operation's row declares, each with the value given.
-func objectReply(op domain.OperationID, value any) (domain.Record, error) {
+func objectReply(op contract.OperationID, value any) (contract.Record, error) {
 	row, ok := operations.BuiltinCatalog().Lookup(op)
 	if !ok {
-		return domain.Record{}, fmt.Errorf("the built-in catalog has no operation %q", op)
+		return contract.Record{}, fmt.Errorf("the built-in catalog has no operation %q", op)
 	}
-	fields := make([]domain.Field, 0, len(row.Fields))
+	fields := make([]contract.Field, 0, len(row.Fields))
 	for _, name := range row.Fields {
-		fields = append(fields, domain.Field{Name: name, Value: value})
+		fields = append(fields, contract.Field{Name: name, Value: value})
 	}
-	return domain.NewRecord(fields...), nil
+	return contract.NewRecord(fields...), nil
 }
 
 // listReply returns one list reply of count items, each holding every field the operation's row declares.
-func listReply(op domain.OperationID, count int) (domain.Record, error) {
-	items := make([]domain.Record, 0, count)
+func listReply(op contract.OperationID, count int) (contract.Record, error) {
+	items := make([]contract.Record, 0, count)
 	for range count {
 		item, err := objectReply(op, "value")
 		if err != nil {
-			return domain.Record{}, err
+			return contract.Record{}, err
 		}
 		items = append(items, item)
 	}
-	return domain.NewList(items), nil
+	return contract.NewList(items), nil
 }
 
 // wiki is a source gateway that counts each call in asked, under its own ID. Each function it is given answers the calls of
@@ -110,39 +110,39 @@ func listReply(op domain.OperationID, count int) (domain.Record, error) {
 type wiki struct {
 	id    string
 	asked *[]string
-	read  func(domain.OperationID, domain.Args) (domain.Record, error)
-	write func(domain.OperationID, domain.Args) (domain.Record, error)
-	fetch func(domain.DocumentID) (domain.SourceDocument, error)
+	read  func(contract.OperationID, contract.Args) (contract.Record, error)
+	write func(contract.OperationID, contract.Args) (contract.Record, error)
+	fetch func(contract.DocumentID) (contract.SourceDocument, error)
 }
 
 func (w *wiki) ask() { *w.asked = append(*w.asked, w.id) }
 
 // ListCollections returns no collections, and counts the call.
-func (w *wiki) ListCollections(context.Context) ([]domain.Collection, error) {
+func (w *wiki) ListCollections(context.Context) ([]contract.Collection, error) {
 	w.ask()
 	return nil, nil
 }
 
 // CollectionTree returns no nodes, and counts the call.
-func (w *wiki) CollectionTree(context.Context, domain.CollectionID) ([]domain.TreeNode, error) {
+func (w *wiki) CollectionTree(context.Context, contract.CollectionID) ([]contract.TreeNode, error) {
 	w.ask()
 	return nil, nil
 }
 
 // Document answers with the fetch function, and counts the call.
-func (w *wiki) Document(_ context.Context, id domain.DocumentID) (domain.SourceDocument, error) {
+func (w *wiki) Document(_ context.Context, id contract.DocumentID) (contract.SourceDocument, error) {
 	w.ask()
 	return w.fetch(id)
 }
 
 // Read answers with the read function, and counts the call.
-func (w *wiki) Read(_ context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
+func (w *wiki) Read(_ context.Context, op contract.OperationID, args contract.Args) (contract.Record, error) {
 	w.ask()
 	return w.read(op, args)
 }
 
 // Write answers with the write function, and counts the call.
-func (w *wiki) Write(_ context.Context, op domain.OperationID, args domain.Args) (domain.Record, error) {
+func (w *wiki) Write(_ context.Context, op contract.OperationID, args contract.Args) (contract.Record, error) {
 	w.ask()
 	return w.write(op, args)
 }
@@ -151,17 +151,17 @@ func (w *wiki) Write(_ context.Context, op domain.OperationID, args domain.Args)
 type plainGateway struct{ w *wiki }
 
 // ListCollections forwards to the wiki.
-func (p plainGateway) ListCollections(ctx context.Context) ([]domain.Collection, error) {
+func (p plainGateway) ListCollections(ctx context.Context) ([]contract.Collection, error) {
 	return p.w.ListCollections(ctx)
 }
 
 // CollectionTree forwards to the wiki.
-func (p plainGateway) CollectionTree(ctx context.Context, id domain.CollectionID) ([]domain.TreeNode, error) {
+func (p plainGateway) CollectionTree(ctx context.Context, id contract.CollectionID) ([]contract.TreeNode, error) {
 	return p.w.CollectionTree(ctx, id)
 }
 
 // Document forwards to the wiki.
-func (p plainGateway) Document(ctx context.Context, id domain.DocumentID) (domain.SourceDocument, error) {
+func (p plainGateway) Document(ctx context.Context, id contract.DocumentID) (contract.SourceDocument, error) {
 	return p.w.Document(ctx, id)
 }
 
@@ -186,6 +186,6 @@ func (s *sinkRecorder) Write(_ context.Context, name string, data []byte) (strin
 }
 
 // builderFor returns a registry builder that hands out the gateway for every source of its kind.
-func builderFor(gw ports.SourceGateway) func(domain.Source) (ports.SourceGateway, error) {
-	return func(domain.Source) (ports.SourceGateway, error) { return gw, nil }
+func builderFor(gw ports.SourceGateway) func(contract.Source) (ports.SourceGateway, error) {
+	return func(contract.Source) (ports.SourceGateway, error) { return gw, nil }
 }

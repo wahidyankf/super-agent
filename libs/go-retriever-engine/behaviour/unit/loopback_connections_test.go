@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -53,7 +53,7 @@ func wireTitleArgs() map[string]any {
 }
 
 // loopbackCall keeps a call of wireNetOps over a scripted transport that gets the reply.
-func (w *world) loopbackCall(operation domain.OperationID, reply rebindReply, opts ...engine.Option) error {
+func (w *world) loopbackCall(operation contract.OperationID, reply rebindReply, opts ...engine.Option) error {
 	model, err := rebindSpec(wireNetOps)
 	if err != nil {
 		return err
@@ -67,7 +67,7 @@ func (w *world) loopbackCall(operation domain.OperationID, reply rebindReply, op
 }
 
 // slowCall keeps a call over a one second time limit that has already passed, which gets the reply.
-func (w *world) slowCall(op domain.OperationID, args map[string]any, reply rebindReply) error {
+func (w *world) slowCall(op contract.OperationID, args map[string]any, reply rebindReply) error {
 	header, err := wireReplace(rebindHeader, "timeout_seconds: 20", "timeout_seconds: 1")
 	if err != nil {
 		return err
@@ -143,7 +143,7 @@ func (w *world) aReadThatIsRedirected() error {
 	if err := w.loopbackCall(wireNetGet, reply); err != nil {
 		return err
 	}
-	w.calls[0].wantErr = domain.ErrRedirected
+	w.calls[0].wantErr = contract.ErrRedirected
 	return nil
 }
 
@@ -165,7 +165,7 @@ func (w *world) aWriteThatNeverAnswers() error {
 }
 
 func (w *world) theWriteOutcomeIsUnknown() error {
-	return w.failsWith(domain.ErrWriteOutcomeUnknown)
+	return w.failsWith(contract.ErrWriteOutcomeUnknown)
 }
 
 func (w *world) anAcceptedWrite() error {
@@ -183,10 +183,10 @@ func (w *world) anUntrustedWrite() error {
 
 func (w *world) theWriteFailsAsUnreachable() error {
 	return w.each(func(c *call) error {
-		if errors.Is(c.err, domain.ErrWriteOutcomeUnknown) {
+		if errors.Is(c.err, contract.ErrWriteOutcomeUnknown) {
 			return errors.New("a failed handshake was reported as an unknown outcome")
 		}
-		return failed(c, domain.ErrUnreachable)
+		return failed(c, contract.ErrUnreachable)
 	})
 }
 

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // adfDoc wraps block JSON in a document node, the shape Jira sends for a description.
@@ -423,7 +423,7 @@ func TestRenderADFRefusesMalformedJSON(t *testing.T) {
 
 	for _, bad := range []string{`{"type":`, `[1,2]`, `{"type":"paragraph","content":"text"}`, `true`} {
 		_, err := RenderADF(json.RawMessage(bad))
-		if !errors.Is(err, domain.ErrUnexpectedResponse) {
+		if !errors.Is(err, contract.ErrUnexpectedResponse) {
 			t.Errorf("RenderADF(%s) = %v, want ErrUnexpectedResponse", bad, err)
 		}
 	}

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 	oshost "github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/outbound/host"
 )
@@ -47,7 +47,7 @@ func TestStartupFailureWritesOneLineAndExitsTwo(t *testing.T) {
 func TestSourceKindsHaveAStableOrder(t *testing.T) {
 	t.Parallel()
 	results := oshost.EnvironmentOf(emptyEnv).Seams()
-	got := make([]domain.SourceKind, 0, len(results))
+	got := make([]contract.SourceKind, 0, len(results))
 	for _, result := range results {
 		got = append(got, result.Kind)
 	}

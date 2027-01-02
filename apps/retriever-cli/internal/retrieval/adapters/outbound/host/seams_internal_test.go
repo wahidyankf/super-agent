@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // seamWording is the text that one kind's seam refuses with. Each kind keeps its own wording, so the test pins all three.
 type seamWording struct {
-	kind     domain.SourceKind
+	kind     contract.SourceKind
 	base     string
 	ca       string
 	timeout  string
@@ -23,20 +23,20 @@ type seamWording struct {
 
 func outlineWording() seamWording {
 	return seamWording{
-		kind:     domain.KindOutline,
+		kind:     contract.KindOutline,
 		base:     "RETRIEVER_OUTLINE_TEST_BASE_URL",
 		ca:       "RETRIEVER_OUTLINE_TEST_CA_FILE",
 		timeout:  "RETRIEVER_OUTLINE_TEST_TIMEOUT",
 		loopback: "must name a loopback host",
-		https:    "RETRIEVER_OUTLINE_TEST_BASE_URL must be an https URL: " + domain.ErrHTTPSRequired.Error(),
+		https:    "RETRIEVER_OUTLINE_TEST_BASE_URL must be an https URL: " + contract.ErrHTTPSRequired.Error(),
 		read:     "RETRIEVER_OUTLINE_TEST_CA_FILE names a file that cannot be read",
 	}
 }
 
 func jiraWording() seamWording {
-	wrapped := domain.KindError{Kind: domain.KindJira, Err: domain.ErrHTTPSRequired}
+	wrapped := contract.KindError{Kind: contract.KindJira, Err: contract.ErrHTTPSRequired}
 	return seamWording{
-		kind:     domain.KindJira,
+		kind:     contract.KindJira,
 		base:     "RETRIEVER_JIRA_TEST_BASE_URL",
 		ca:       "RETRIEVER_JIRA_TEST_CA_FILE",
 		timeout:  "RETRIEVER_JIRA_TEST_TIMEOUT",
@@ -48,12 +48,12 @@ func jiraWording() seamWording {
 
 func kiwiWording() seamWording {
 	return seamWording{
-		kind:     domain.KindKiwi,
+		kind:     contract.KindKiwi,
 		base:     "RETRIEVER_KIWI_TEST_BASE_URL",
 		ca:       "RETRIEVER_KIWI_TEST_CA_FILE",
 		timeout:  "RETRIEVER_KIWI_TEST_TIMEOUT",
 		loopback: "must name a loopback host",
-		https:    "RETRIEVER_KIWI_TEST_BASE_URL must be an https URL: " + domain.ErrHTTPSRequired.Error(),
+		https:    "RETRIEVER_KIWI_TEST_BASE_URL must be an https URL: " + contract.ErrHTTPSRequired.Error(),
 		read:     "RETRIEVER_KIWI_TEST_CA_FILE names a file that cannot be read",
 	}
 }
@@ -225,10 +225,10 @@ func TestEnvironmentChecksSeamsInOrderAndStopsAtTheFirstRefusal(t *testing.T) {
 	if len(seams) != 2 {
 		t.Fatalf("got %d seam results, want 2: outline, then the Kiwi refusal", len(seams))
 	}
-	if seams[0].Kind != domain.KindOutline || seams[0].Err != nil || !seams[0].Settings.Enabled {
+	if seams[0].Kind != contract.KindOutline || seams[0].Err != nil || !seams[0].Settings.Enabled {
 		t.Fatalf("first seam = %+v, want a valid Outline seam", seams[0])
 	}
-	if seams[1].Kind != domain.KindKiwi || seams[1].Err == nil {
+	if seams[1].Kind != contract.KindKiwi || seams[1].Err == nil {
 		t.Fatalf("second seam = %+v, want the Kiwi refusal", seams[1])
 	}
 	if files.calls != 1 {
@@ -240,7 +240,7 @@ func TestEnvironmentChecksSeamsInOrderAndStopsAtTheFirstRefusal(t *testing.T) {
 // as a seam that is off. The refusal names the kind and never a value or a path, and no CA file is read.
 func TestCheckSeamRefusesAKindWithNoSeamWithItsNameOnly(t *testing.T) {
 	t.Parallel()
-	set, err := domain.NewKindSet(domain.KindDefinition{Name: "extra-wiki", Display: "", UsesIdentity: false})
+	set, err := contract.NewKindSet(contract.KindDefinition{Name: "extra-wiki", Display: "", UsesIdentity: false})
 	if err != nil {
 		t.Fatalf("NewKindSet: %v", err)
 	}

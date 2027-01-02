@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 
 	"github.com/wahidyankf/super-agent/apps/retriever-cli/internal/retrieval/adapters/inbound/cli"
@@ -82,7 +82,7 @@ type world struct {
 	clock *fakeClock
 	// kinds is the set of kinds the in-process levels register. A step may replace it with a registration, and it starts as
 	// the built-in set, which the composition root registers.
-	kinds domain.KindSet
+	kinds contract.KindSet
 	// spec is the outbound side of the connector spec sources of the in-process levels, built on the first run that loads
 	// a spec. It is nil until then, and the end-to-end level never sets it.
 	spec *specRuntime
@@ -104,7 +104,7 @@ func newWorld(t *testing.T, lvl level, store backend) *world {
 		envFileVars: map[string]string{},
 		stubs:       stubSet{seamed: map[string]bool{}},
 		clock:       clk,
-		kinds:       domain.BuiltinKinds(),
+		kinds:       contract.BuiltinKinds(),
 	}
 }
 

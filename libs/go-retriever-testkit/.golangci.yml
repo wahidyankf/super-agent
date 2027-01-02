@@ -74,10 +74,10 @@ linters:
       # A kind, an endpoint, and the credential and identity references keep the empty literal as their unset value,
       # which the catalog rules compare a source against, so that literal stays allowed.
       allow-empty-patterns:
-        - 'github\.com/wahidyankf/super-agent/libs/go-retriever-contract/domain\.(SourceKind|Endpoint|CredentialRef|IdentityRef)'
+        - 'github\.com/wahidyankf/super-agent/libs/go-retriever-contract\.(SourceKind|Endpoint|CredentialRef|IdentityRef)'
       enforce-patterns:
         - 'github\.com/wahidyankf/super-agent/libs/go-retriever-testkit/(jirastub\.(Issue|Comment|Request)|kiwistub\.(Case|Plan|Request)|outlinestub\.(Document|Request)|sourcecontract\.(Document|Dataset|Wiring)|memfs\.node)'
-        - 'github\.com/wahidyankf/super-agent/libs/go-retriever-contract/domain\.(Field|TreeNode|SourceDocument|KindDefinition|SourceSummary|Collection|Page|CatalogError|SourceKind|IdentityRef|Endpoint|CredentialRef)'
+        - 'github\.com/wahidyankf/super-agent/libs/go-retriever-contract\.(Field|TreeNode|SourceDocument|KindDefinition|SourceSummary|Collection|Page|CatalogError|SourceKind|IdentityRef|Endpoint|CredentialRef)'
     forbidigo:
       analyze-types: true
       forbid:

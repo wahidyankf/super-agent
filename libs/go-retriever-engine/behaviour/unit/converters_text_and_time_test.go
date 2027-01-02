@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
@@ -19,7 +19,7 @@ func wireCapped(capBytes int, operations string) (string, error) {
 }
 
 // addCapped keeps a call over the operations with a reply cap, which answers with the body.
-func (w *world) addCapped(capBytes int, operations string, op domain.OperationID, args map[string]any, body string) error {
+func (w *world) addCapped(capBytes int, operations string, op contract.OperationID, args map[string]any, body string) error {
 	doc, err := wireCapped(capBytes, operations)
 	if err != nil {
 		return err

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
@@ -14,18 +14,18 @@ import (
 // row that names a tool becomes a tool after the built-in tools, and a spec row with no tool does not.
 func TestTheToolsComeFromTheComposedCatalog(t *testing.T) {
 	t.Parallel()
-	kinds, err := domain.NewKindSet(
-		domain.KindDefinition{Name: "outline", Display: "Outline", UsesIdentity: false},
-		domain.KindDefinition{Name: "kiwi", Display: "Kiwi", UsesIdentity: false},
-		domain.KindDefinition{Name: "jira", Display: "Jira", UsesIdentity: true},
-		domain.KindDefinition{Name: "example-wiki", Display: "Example wiki", UsesIdentity: false},
+	kinds, err := contract.NewKindSet(
+		contract.KindDefinition{Name: "outline", Display: "Outline", UsesIdentity: false},
+		contract.KindDefinition{Name: "kiwi", Display: "Kiwi", UsesIdentity: false},
+		contract.KindDefinition{Name: "jira", Display: "Jira", UsesIdentity: true},
+		contract.KindDefinition{Name: "example-wiki", Display: "Example wiki", UsesIdentity: false},
 	)
 	if err != nil {
 		t.Fatalf("NewKindSet: %v", err)
 	}
 	specRows := []operations.Row{
-		{ID: "example-wiki.docs.list", CLI: "example-wiki docs list", Tool: "example_wiki_docs_list", Effect: domain.EffectRead, ListKey: "items", Fields: []string{"id"}},
-		{ID: "example-wiki.docs.delete", CLI: "example-wiki docs delete", Effect: domain.EffectDestructive},
+		{ID: "example-wiki.docs.list", CLI: "example-wiki docs list", Tool: "example_wiki_docs_list", Effect: contract.EffectRead, ListKey: "items", Fields: []string{"id"}},
+		{ID: "example-wiki.docs.delete", CLI: "example-wiki docs delete", Effect: contract.EffectDestructive},
 	}
 	cat, err := operations.NewCatalog(kinds, append(operations.Rows(), specRows...))
 	if err != nil {
@@ -58,8 +58,8 @@ func TestTheToolsComeFromTheComposedCatalog(t *testing.T) {
 func TestToolsJSONRendersTheNamedToolsInOrder(t *testing.T) {
 	t.Parallel()
 	rows := []operations.Row{
-		{ID: "example-wiki.docs.list", CLI: "example-wiki docs list", Tool: "example_wiki_docs_list", Summary: "List documents.", Effect: domain.EffectRead, ListKey: "items", Fields: []string{"id"}},
-		{ID: "example-wiki.docs.get", CLI: "example-wiki docs get", Tool: "example_wiki_docs_get", Summary: "Get one document.", Effect: domain.EffectRead, Fields: []string{"id", "title"}},
+		{ID: "example-wiki.docs.list", CLI: "example-wiki docs list", Tool: "example_wiki_docs_list", Summary: "List documents.", Effect: contract.EffectRead, ListKey: "items", Fields: []string{"id"}},
+		{ID: "example-wiki.docs.get", CLI: "example-wiki docs get", Tool: "example_wiki_docs_get", Summary: "Get one document.", Effect: contract.EffectRead, Fields: []string{"id", "title"}},
 	}
 	text := string(ToolsJSON(rows))
 	if !strings.HasSuffix(text, "]\n") || strings.HasSuffix(text, "\n\n") {

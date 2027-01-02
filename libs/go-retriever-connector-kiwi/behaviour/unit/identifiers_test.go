@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
 )
@@ -52,7 +52,7 @@ func (w *world) parsesTheProductID(ctx context.Context) error {
 
 func (w *world) productIDIsAccepted() error {
 	return w.each(func(subject *trial) error {
-		if errors.Is(subject.err, domain.ErrInvalidCollectionID) {
+		if errors.Is(subject.err, contract.ErrInvalidCollectionID) {
 			return fmt.Errorf("the canonical product ID %q was refused: %w", w.id, subject.err)
 		}
 		if subject.calls("Product.filter") != 1 {
@@ -64,7 +64,7 @@ func (w *world) productIDIsAccepted() error {
 
 func (w *world) productIDIsRefused() error {
 	return w.each(func(subject *trial) error {
-		if !errors.Is(subject.err, domain.ErrInvalidCollectionID) {
+		if !errors.Is(subject.err, contract.ErrInvalidCollectionID) {
 			return fmt.Errorf("the product ID %q was not refused as invalid: %s", w.id, describe(subject.err))
 		}
 		if n := subject.sent(); n != 0 {
@@ -112,7 +112,7 @@ func (w *world) anIDInAPosition(raw, position string) error {
 		return err
 	}
 	subject.run = func(ctx context.Context) error {
-		_, err := subject.gw.Write(ctx, domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{"planId": planID, "caseId": caseID}))
+		_, err := subject.gw.Write(ctx, contract.OpKiwiPlansAddCase, contract.NewArgs(map[string]any{"planId": planID, "caseId": caseID}))
 		return err
 	}
 	return nil
@@ -120,7 +120,7 @@ func (w *world) anIDInAPosition(raw, position string) error {
 
 func (w *world) isAnInvalidDocumentID() error {
 	return w.each(func(subject *trial) error {
-		if !errors.Is(subject.err, domain.ErrInvalidDocumentID) {
+		if !errors.Is(subject.err, contract.ErrInvalidDocumentID) {
 			return fmt.Errorf("the ID was not refused as an invalid document ID: %s", describe(subject.err))
 		}
 		if n := subject.calls("TestPlan.add_case"); n != 0 {
@@ -180,9 +180,9 @@ func (w *world) aCreateWithAMisshapenProduct() error {
 	if err != nil {
 		return err
 	}
-	subject.want = domain.ErrInvalidCollectionID
+	subject.want = contract.ErrInvalidCollectionID
 	subject.run = func(ctx context.Context) error {
-		_, err := subject.gw.Write(ctx, domain.OpKiwiTestCasesCreate, domain.NewArgs(map[string]any{
+		_, err := subject.gw.Write(ctx, contract.OpKiwiTestCasesCreate, contract.NewArgs(map[string]any{
 			"summary": "New case", "product": "product-01", "category": "Functional", "priority": "P1",
 		}))
 		return err

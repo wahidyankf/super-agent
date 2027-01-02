@@ -1,7 +1,7 @@
 package operations
 
 import (
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // adminRows are the destructive and admin operations of stage c that this slice builds: the document and collection
@@ -9,12 +9,12 @@ import (
 // adapter (endpoints_c.go).
 var adminRows = []Row{
 	{
-		ID:          domain.OpDocumentsAddGroup,
+		ID:          contract.OpDocumentsAddGroup,
 		CLI:         "outline documents add-group",
 		Tool:        "add_document_group",
 		Summary:     "give one group access to one Outline document, at a permission",
 		Description: "Gives one group access to one document at the permission given, read_write by default. It changes the document's sharing. This tool changes data in the wiki.",
-		Effect:      domain.EffectUpdate,
+		Effect:      contract.EffectUpdate,
 		OpensWorld:  true,
 		Params: []Param{
 			documentIDParam(),
@@ -27,12 +27,12 @@ var adminRows = []Row{
 		Columns: []string{"id", "groupId", "permission"},
 	},
 	{
-		ID:          domain.OpDocumentsAddUser,
+		ID:          contract.OpDocumentsAddUser,
 		CLI:         "outline documents add-user",
 		Tool:        "add_document_user",
 		Summary:     "give one user access to one Outline document, at a permission",
 		Description: "Gives one user access to one document at the permission given, read_write by default. It changes the document's sharing. This tool changes data in the wiki.",
-		Effect:      domain.EffectUpdate,
+		Effect:      contract.EffectUpdate,
 		OpensWorld:  true,
 		Params: []Param{
 			documentIDParam(),
@@ -45,12 +45,12 @@ var adminRows = []Row{
 		Columns: []string{"id", "userId", "permission"},
 	},
 	{
-		ID:          domain.OpDocumentsArchive,
+		ID:          contract.OpDocumentsArchive,
 		CLI:         "outline documents archive",
 		Tool:        "archive_document",
 		Summary:     "archive one Outline document",
 		Description: "Archives one document, which moves it out of the live list. The reason is optional and at most 2000 characters. This tool changes data in the wiki.",
-		Effect:      domain.EffectDestructive,
+		Effect:      contract.EffectDestructive,
 		OpensWorld:  true,
 		Params: []Param{
 			documentIDParam(),
@@ -59,12 +59,12 @@ var adminRows = []Row{
 		Fields: docListFields,
 	},
 	{
-		ID:          domain.OpDocumentsDelete,
+		ID:          contract.OpDocumentsDelete,
 		CLI:         "outline documents delete",
 		Tool:        "delete_document",
 		Summary:     "move one Outline document to the trash; --permanent deletes it for good",
 		Description: "Moves one document to the trash, from which it can be restored. The permanent deletion is not offered here. This tool changes data in the wiki.",
-		Effect:      domain.EffectDestructive,
+		Effect:      contract.EffectDestructive,
 		OpensWorld:  true,
 		Params: []Param{
 			documentIDParam(),
@@ -74,22 +74,22 @@ var adminRows = []Row{
 		Fields: ackFields,
 	},
 	{
-		ID:          domain.OpDocumentsEmptyTrash,
+		ID:          contract.OpDocumentsEmptyTrash,
 		CLI:         "outline documents empty-trash",
 		Tool:        "empty_trash",
 		Summary:     "delete every document in the trash of the source for good",
 		Description: "Deletes every document in the trash of the source for good.",
-		Effect:      domain.EffectDestructive,
+		Effect:      contract.EffectDestructive,
 		OpensWorld:  true,
 		Fields:      ackFields,
 	},
 	{
-		ID:          domain.OpDocumentsRemoveGroup,
+		ID:          contract.OpDocumentsRemoveGroup,
 		CLI:         "outline documents remove-group",
 		Tool:        "remove_document_group",
 		Summary:     "remove one group's access to one Outline document",
 		Description: "Removes one group's access to one document. The group keeps its other access. This tool changes data in the wiki.",
-		Effect:      domain.EffectDestructive,
+		Effect:      contract.EffectDestructive,
 		OpensWorld:  true,
 		Params: []Param{
 			documentIDParam(),
@@ -98,12 +98,12 @@ var adminRows = []Row{
 		Fields: ackFields,
 	},
 	{
-		ID:          domain.OpDocumentsRemoveUser,
+		ID:          contract.OpDocumentsRemoveUser,
 		CLI:         "outline documents remove-user",
 		Tool:        "remove_document_user",
 		Summary:     "remove one user's access to one Outline document",
 		Description: "Removes one user's access to one document. The user keeps the access that the collection gives. This tool changes data in the wiki.",
-		Effect:      domain.EffectDestructive,
+		Effect:      contract.EffectDestructive,
 		OpensWorld:  true,
 		Params: []Param{
 			documentIDParam(),
@@ -112,12 +112,12 @@ var adminRows = []Row{
 		Fields: ackFields,
 	},
 	{
-		ID:          domain.OpCollectionsAddGroup,
+		ID:          contract.OpCollectionsAddGroup,
 		CLI:         "outline collections add-group",
 		Tool:        "add_collection_group",
 		Summary:     "give one group access to one Outline collection, at a permission",
 		Description: "Gives one group access to one collection at the permission given, read_write by default. It changes the collection's sharing. This tool changes data in the wiki.",
-		Effect:      domain.EffectUpdate,
+		Effect:      contract.EffectUpdate,
 		OpensWorld:  true,
 		Params: []Param{
 			collectionIDParam(),
@@ -130,12 +130,12 @@ var adminRows = []Row{
 		Columns: []string{"id", "groupId", "permission"},
 	},
 	{
-		ID:          domain.OpCollectionsAddUser,
+		ID:          contract.OpCollectionsAddUser,
 		CLI:         "outline collections add-user",
 		Tool:        "add_collection_user",
 		Summary:     "give one user access to one Outline collection, at a permission",
 		Description: "Gives one user access to one collection at the permission given, read_write by default. It changes the collection's sharing. This tool changes data in the wiki.",
-		Effect:      domain.EffectUpdate,
+		Effect:      contract.EffectUpdate,
 		OpensWorld:  true,
 		Params: []Param{
 			collectionIDParam(),
@@ -148,12 +148,12 @@ var adminRows = []Row{
 		Columns: []string{"id", "userId", "permission"},
 	},
 	{
-		ID:          domain.OpCollectionsArchive,
+		ID:          contract.OpCollectionsArchive,
 		CLI:         "outline collections archive",
 		Tool:        "archive_collection",
 		Summary:     "archive one Outline collection",
 		Description: "Archives one collection, which moves it out of the live list. The reason is optional and at most 2000 characters. This tool changes data in the wiki.",
-		Effect:      domain.EffectDestructive,
+		Effect:      contract.EffectDestructive,
 		OpensWorld:  true,
 		Params: []Param{
 			collectionIDParam(),
@@ -162,12 +162,12 @@ var adminRows = []Row{
 		Fields: colRecordFields,
 	},
 	{
-		ID:          domain.OpCollectionsDelete,
+		ID:          contract.OpCollectionsDelete,
 		CLI:         "outline collections delete",
 		Tool:        "delete_collection",
 		Summary:     "delete one Outline collection and its documents",
 		Description: "Deletes one collection and the documents in it. This tool changes data in the wiki.",
-		Effect:      domain.EffectDestructive,
+		Effect:      contract.EffectDestructive,
 		OpensWorld:  true,
 		Params: []Param{
 			collectionIDParam(),
@@ -176,12 +176,12 @@ var adminRows = []Row{
 		Fields: ackFields,
 	},
 	{
-		ID:          domain.OpCollectionsExportAll,
+		ID:          contract.OpCollectionsExportAll,
 		CLI:         "outline collections export-all",
 		Tool:        "export_collection_all",
 		Summary:     "start an export of every collection of the wiki, as a file operation",
 		Description: "Starts one export of every collection in the wiki and answers the file operation it created, with no download link. This tool changes data in the wiki.",
-		Effect:      domain.EffectAdditive,
+		Effect:      contract.EffectAdditive,
 		OpensWorld:  true,
 		Params: []Param{
 			{Name: "format", Kind: KindEnum, Values: exportFormats, Help: "the export format; outline-markdown when omitted"},
@@ -191,12 +191,12 @@ var adminRows = []Row{
 		Fields: fileOperationFields,
 	},
 	{
-		ID:          domain.OpCollectionsRemoveGroup,
+		ID:          contract.OpCollectionsRemoveGroup,
 		CLI:         "outline collections remove-group",
 		Tool:        "remove_collection_group",
 		Summary:     "remove one group's access to one Outline collection",
 		Description: "Removes one group's access to one collection. This tool changes data in the wiki.",
-		Effect:      domain.EffectDestructive,
+		Effect:      contract.EffectDestructive,
 		OpensWorld:  true,
 		Params: []Param{
 			collectionIDParam(),
@@ -205,12 +205,12 @@ var adminRows = []Row{
 		Fields: ackFields,
 	},
 	{
-		ID:          domain.OpCollectionsRemoveUser,
+		ID:          contract.OpCollectionsRemoveUser,
 		CLI:         "outline collections remove-user",
 		Tool:        "remove_collection_user",
 		Summary:     "remove one user's access to one Outline collection",
 		Description: "Removes one user's access to one collection. This tool changes data in the wiki.",
-		Effect:      domain.EffectDestructive,
+		Effect:      contract.EffectDestructive,
 		OpensWorld:  true,
 		Params: []Param{
 			collectionIDParam(),

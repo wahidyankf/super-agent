@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 const catalogPrefix = "sources catalog: "
@@ -34,13 +34,13 @@ func contentFiles(content string) Files {
 }
 
 // loadFrom loads the catalog that content describes, through fake file calls.
-func loadFrom(t *testing.T, content string) (domain.Catalog, error) {
+func loadFrom(t *testing.T, content string) (contract.Catalog, error) {
 	t.Helper()
-	l := &Loader{path: "/work/project/sources.yml", files: contentFiles(content), kinds: domain.BuiltinKinds(), digests: nil, pinned: nil, profile: ""}
+	l := &Loader{path: "/work/project/sources.yml", files: contentFiles(content), kinds: contract.BuiltinKinds(), digests: nil, pinned: nil, profile: ""}
 	return l.Load()
 }
 
-func mustLoad(t *testing.T, content string) domain.Catalog {
+func mustLoad(t *testing.T, content string) contract.Catalog {
 	t.Helper()
 	cat, err := loadFrom(t, content)
 	if err != nil {
@@ -62,8 +62,8 @@ func mustFailWith(t *testing.T, content, rule string) {
 	if strings.Contains(err.Error(), sentinel) {
 		t.Fatalf("Load() error echoes a catalog value: %q", err.Error())
 	}
-	if _, ok := errors.AsType[domain.CatalogError](err); !ok {
-		t.Fatalf("Load() error = %T, want domain.CatalogError", err)
+	if _, ok := errors.AsType[contract.CatalogError](err); !ok {
+		t.Fatalf("Load() error = %T, want contract.CatalogError", err)
 	}
 }
 
@@ -84,7 +84,7 @@ func TestAbsentFileIsAConfigurationError(t *testing.T) {
 	t.Parallel()
 
 	_, err := loadFrom(t, "")
-	var cat domain.CatalogError
+	var cat contract.CatalogError
 	if !errors.As(err, &cat) || !strings.Contains(err.Error(), "not found") {
 		t.Fatalf("absent catalog error = %v; want a CatalogError that says the file is not found", err)
 	}
@@ -239,7 +239,7 @@ func TestFileAtExactlyTheLimitIsAccepted(t *testing.T) {
 func TestNewRequiresAnAbsolutePath(t *testing.T) {
 	t.Parallel()
 
-	if _, err := NewWithFiles("relative/sources.yml", Files{FS: fakeFS{}, SameFile: sameFake}, domain.BuiltinKinds()); err == nil {
+	if _, err := NewWithFiles("relative/sources.yml", Files{FS: fakeFS{}, SameFile: sameFake}, contract.BuiltinKinds()); err == nil {
 		t.Fatalf("NewWithFiles accepted a relative path")
 	}
 }
@@ -307,7 +307,7 @@ func TestIdentityEnvIsReadAndCheckedWithItsRule(t *testing.T) {
 		t.Fatalf("sources = %d, want the one jira source", len(all))
 	}
 	src := all[0]
-	if src.Kind() != domain.KindJira || src.Identity().Name() != "EXAMPLE_JIRA_EMAIL" {
+	if src.Kind() != contract.KindJira || src.Identity().Name() != "EXAMPLE_JIRA_EMAIL" {
 		t.Fatalf("jira source = kind %v, identity %q", src.Kind(), src.Identity().Name())
 	}
 

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -58,13 +58,13 @@ func mustPanic(t *testing.T, callback func()) {
 // TestKindSetFailsLoudlyOnARepeatedKind checks the kind set the start-up builds, which never repeats a kind on input.
 func TestKindSetFailsLoudlyOnARepeatedKind(t *testing.T) {
 	t.Parallel()
-	mustPanic(t, func() { kindSet([]domain.KindDefinition{{Name: "outline", Display: "", UsesIdentity: false}}) })
+	mustPanic(t, func() { kindSet([]contract.KindDefinition{{Name: "outline", Display: "", UsesIdentity: false}}) })
 }
 
 // TestBuildCatalogFailsLoudlyOnTwoRowsWithOneOperationID checks the catalog build, which never repeats an ID on input.
 func TestBuildCatalogFailsLoudlyOnTwoRowsWithOneOperationID(t *testing.T) {
 	t.Parallel()
-	kinds := kindSet([]domain.KindDefinition{{Name: "example-wiki", Display: "", UsesIdentity: false}})
+	kinds := kindSet([]contract.KindDefinition{{Name: "example-wiki", Display: "", UsesIdentity: false}})
 	row := operations.Row{ID: "example-wiki.docs.get", CLI: "example-wiki docs get"}
 	mustPanic(t, func() { buildCatalog(kinds, []operations.Row{row, row}) })
 }

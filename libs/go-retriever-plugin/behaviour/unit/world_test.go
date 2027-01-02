@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
@@ -21,7 +21,7 @@ type attempt struct {
 
 	// The call as prepared: through the gateway when gateway is set, else through plugin.Call.
 	method    string
-	operation domain.OperationID
+	operation contract.OperationID
 	cfg       plugin.Config
 	seams     plugin.Seams
 	gateway   *plugin.Gateway
@@ -41,10 +41,10 @@ type attempt struct {
 	// What the When got back.
 	reply       plugin.Reply
 	err         error
-	collections []domain.Collection
-	nodes       []domain.TreeNode
-	document    domain.SourceDocument
-	records     []domain.Record
+	collections []contract.Collection
+	nodes       []contract.TreeNode
+	document    contract.SourceDocument
+	records     []contract.Record
 	methodErrs  map[string]error
 }
 
@@ -129,7 +129,7 @@ func (w *world) prepareGateway(name string, withIdentity bool, build func() *fak
 	}
 	att := &attempt{
 		name:      name,
-		operation: domain.OpDocumentsGet,
+		operation: contract.OpDocumentsGet,
 		files:     newMemFiles(pluginBody()),
 		started:   &[]*fakeCommand{},
 		creds:     &fakeCredentials{apiKey: sentinel, address: "name@example.test"},
@@ -217,8 +217,8 @@ func hasCode(err error, code string) error {
 
 // isTimeout reports whether err is the timeout error that unwraps to the sentinel the run maps to exit status 124.
 func isTimeout(err error) error {
-	if _, ok := errors.AsType[plugin.TimeoutError](err); !ok || !errors.Is(err, domain.ErrTimedOut) {
-		return fmt.Errorf("error = %s, want the timeout that unwraps to domain.ErrTimedOut", describe(err))
+	if _, ok := errors.AsType[plugin.TimeoutError](err); !ok || !errors.Is(err, contract.ErrTimedOut) {
+		return fmt.Errorf("error = %s, want the timeout that unwraps to contract.ErrTimedOut", describe(err))
 	}
 	return nil
 }

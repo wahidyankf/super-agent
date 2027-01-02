@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/specfolder"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
@@ -72,11 +72,11 @@ func loadBundled(files []specfolder.File) (Set, error) {
 	set := Set{
 		Digests:    map[string]string{},
 		Specs:      nil,
-		Kinds:      domain.KindSet{},
+		Kinds:      contract.KindSet{},
 		Operations: operations.Catalog{},
 		CLIRows:    nil,
 	}
-	var defs []domain.KindDefinition
+	var defs []contract.KindDefinition
 	var models []*spec.Spec
 	names := make([]string, 0, len(files))
 	for _, file := range files {
@@ -89,8 +89,8 @@ func loadBundled(files []specfolder.File) (Set, error) {
 		if _, taken := set.Digests[model.Kind]; taken {
 			return Set{}, &Error{File: file.Name, Path: kindPath, Rule: ruleKindDuplicate}
 		}
-		if _, err := domain.BuiltinKinds().Kind(model.Kind); err != nil {
-			defs = append(defs, domain.KindDefinition{
+		if _, err := contract.BuiltinKinds().Kind(model.Kind); err != nil {
+			defs = append(defs, contract.KindDefinition{
 				Name:         model.Kind,
 				UsesIdentity: model.Auth.Type == "basic",
 				Display:      "",
@@ -100,7 +100,7 @@ func loadBundled(files []specfolder.File) (Set, error) {
 			File:   file.Name,
 			Digest: file.Digest,
 			Model:  model,
-			Kind:   domain.SourceKind{},
+			Kind:   contract.SourceKind{},
 		})
 		set.Digests[model.Kind] = file.Digest
 		models = append(models, model)
@@ -129,7 +129,7 @@ var unclaimedChangeRows = map[string]bool{}
 // the documented unclaimed change rows. The rows come from the built-in catalog in catalog order, and the first file
 // of the kind answers for the gap, so the text names no value and stays put while rows move. Pull request 17 claims
 // every Outline row, so the unclaimed set is empty.
-func checkBundledCoverage(names []string, models []*spec.Spec, kinds domain.KindSet) *Error {
+func checkBundledCoverage(names []string, models []*spec.Spec, kinds contract.KindSet) *Error {
 	claimed := map[string]map[string]bool{}
 	first := map[string]string{}
 	for f, model := range models {

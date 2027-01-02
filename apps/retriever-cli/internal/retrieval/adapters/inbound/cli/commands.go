@@ -3,7 +3,7 @@ package cli
 import (
 	"context"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
@@ -55,17 +55,17 @@ func baseCommandTree() *command {
 			{
 				name:     "outline",
 				summary:  "Outline wiki commands",
-				children: []*command{exportCommand(domain.KindOutline), attachmentsGroup()},
+				children: []*command{exportCommand(contract.KindOutline), attachmentsGroup()},
 			},
 			{
 				name:     "kiwi",
 				summary:  "Kiwi TCMS commands",
-				children: []*command{exportCommand(domain.KindKiwi)},
+				children: []*command{exportCommand(contract.KindKiwi)},
 			},
 			{
 				name:     "jira",
 				summary:  "Jira Cloud commands",
-				children: []*command{exportCommand(domain.KindJira)},
+				children: []*command{exportCommand(contract.KindJira)},
 			},
 			{
 				name:    "serve",
@@ -103,7 +103,7 @@ func sourceFlag() flag {
 }
 
 // sourceFlagFor is the --source option of the commands of one kind.
-func sourceFlagFor(kind domain.SourceKind) flag {
+func sourceFlagFor(kind contract.SourceKind) flag {
 	return flag{name: sourceName, meta: idMeta, help: "configured source ID; required when more than one " + kind.String() + " source exists"}
 }
 
@@ -123,7 +123,7 @@ func documentGet(inv *invocation) error {
 	if err != nil {
 		return withKind(kind, err)
 	}
-	if rtm.format == domain.FormatJSON {
+	if rtm.format == contract.FormatJSON {
 		return writeJSON(rtm.out, documentJSON{
 			SchemaVersion: schemaVersion,
 			ID:            doc.ID,
@@ -148,16 +148,16 @@ type documentJSON struct {
 
 // kindOf returns the source kind a --kind value names. An empty value is outline, the default of every command that
 // predates the kind option.
-func kindOf(raw string) (domain.SourceKind, error) {
+func kindOf(raw string) (contract.SourceKind, error) {
 	if raw == "" {
-		return domain.KindOutline, nil
+		return contract.KindOutline, nil
 	}
-	return domain.NewSourceKind(raw)
+	return contract.NewSourceKind(raw)
 }
 
 // exportCommand returns the export command of one kind's group. It writes local files, so it is hand-written rather than
 // generated from the catalog, and it has no MCP tool.
-func exportCommand(kind domain.SourceKind) *command {
+func exportCommand(kind contract.SourceKind) *command {
 	return &command{
 		name:    "export",
 		summary: "export one " + kind.Display() + " document as a Markdown file in the --out folder",

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay"
 )
@@ -91,8 +91,8 @@ const (
 )
 
 // fallbackArgs are the arguments of the metadata read.
-func fallbackArgs() domain.Args {
-	return domain.NewArgs(map[string]any{"id": "doc-1"})
+func fallbackArgs() contract.Args {
+	return contract.NewArgs(map[string]any{"id": "doc-1"})
 }
 
 // scriptFallbackMeta scripts the first reply of the metadata read.
@@ -194,7 +194,7 @@ func TestFallbackFollowsNoRedirect(t *testing.T) {
 	})
 
 	_, err := eng.Read(context.Background(), "example-wiki.docs.meta", fallbackArgs())
-	if !errors.Is(err, domain.ErrRedirected) {
+	if !errors.Is(err, contract.ErrRedirected) {
 		t.Fatalf("err = %v, want ErrRedirected", err)
 	}
 	if n := len(stub.Requests()); n != 2 {
@@ -270,11 +270,11 @@ func TestFallbackFailureFailsTheRead(t *testing.T) {
 		export replay.Reply
 		want   error
 	}{
-		{"an error status", replay.Reply{Status: 404, Header: nil, Body: nil}, domain.ErrNotFound},
+		{"an error status", replay.Reply{Status: 404, Header: nil, Body: nil}, contract.ErrNotFound},
 		{
 			"an unmappable reply",
 			replay.Reply{Status: 200, Body: []byte(`{"markdown":[1]}`), Header: nil},
-			domain.ErrUnexpectedResponse,
+			contract.ErrUnexpectedResponse,
 		},
 	}
 	for _, item := range cases {
@@ -308,7 +308,7 @@ func TestFallbackSkippedWhenARequiredFieldIsMissing(t *testing.T) {
 	scriptFallbackMeta(t, stub, `{"title":"First document"}`)
 
 	_, err := eng.Read(context.Background(), "example-wiki.docs.meta", fallbackArgs())
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
+	if !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 	if n := len(stub.Requests()); n != 1 {
@@ -328,7 +328,7 @@ func TestFallbackSharesOneReplyBudget(t *testing.T) {
 		replay.Reply{Status: 200, Body: []byte(`{"markdown":"0123456789012345678901234567890123456789"}`), Header: nil})
 
 	_, err := eng.Read(context.Background(), "example-wiki.docs.meta", fallbackArgs())
-	if !errors.Is(err, domain.ErrReplyTooLarge) {
+	if !errors.Is(err, contract.ErrReplyTooLarge) {
 		t.Fatalf("err = %v, want ErrReplyTooLarge", err)
 	}
 	if n := len(stub.Requests()); n != 2 {
@@ -345,7 +345,7 @@ func TestFallbackSkippedWhenTheFirstReadFails(t *testing.T) {
 	stub.Fail("GET", fallbackMetaTarget, errors.New("connection reset"))
 
 	_, err := eng.Read(context.Background(), "example-wiki.docs.meta", fallbackArgs())
-	if !errors.Is(err, domain.ErrUnreachable) {
+	if !errors.Is(err, contract.ErrUnreachable) {
 		t.Fatalf("err = %v, want the transport's ErrUnreachable", err)
 	}
 	if n := len(stub.Requests()); n != 1 {
@@ -362,7 +362,7 @@ func TestFallbackSkippedWhenTheFirstReplyCannotMap(t *testing.T) {
 	scriptFallbackMeta(t, stub, `{not json`)
 
 	_, err := eng.Read(context.Background(), "example-wiki.docs.meta", fallbackArgs())
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
+	if !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 	if n := len(stub.Requests()); n != 1 {
@@ -382,7 +382,7 @@ func TestFallbackTargetWithAConverterFailsClosed(t *testing.T) {
 	stub.Script("GET", fallbackExportTarget, replay.Reply{Status: 200, Body: []byte(`{"markdown":"<p>Body</p>"}`), Header: nil})
 
 	_, err := eng.Read(context.Background(), "example-wiki.docs.meta", fallbackArgs())
-	if !errors.Is(err, domain.ErrUnsupportedOperation) {
+	if !errors.Is(err, contract.ErrUnsupportedOperation) {
 		t.Fatalf("err = %v, want ErrUnsupportedOperation", err)
 	}
 }
@@ -404,7 +404,7 @@ func TestFallbackTargetWithAMissingValueFailsTheRead(t *testing.T) {
 	scriptFallbackMeta(t, stub, `{"title":"First document","markdown":""}`)
 
 	_, err := eng.Read(context.Background(), "example-wiki.docs.meta", fallbackArgs())
-	if !errors.Is(err, domain.ErrMissingArgument) {
+	if !errors.Is(err, contract.ErrMissingArgument) {
 		t.Fatalf("err = %v, want the fallback's ErrMissingArgument", err)
 	}
 	if n := len(stub.Requests()); n != 1 {

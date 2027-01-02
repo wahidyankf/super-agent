@@ -22,7 +22,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
@@ -111,13 +111,13 @@ const (
 )
 
 // loopDocArgs are the arguments of the read of loopOps.
-func loopDocArgs() domain.Args {
-	return domain.NewArgs(map[string]any{"id": "doc-1"})
+func loopDocArgs() contract.Args {
+	return contract.NewArgs(map[string]any{"id": "doc-1"})
 }
 
 // loopTitleArgs are the arguments of the write of loopOps.
-func loopTitleArgs() domain.Args {
-	return domain.NewArgs(map[string]any{"title": "First document"})
+func loopTitleArgs() contract.Args {
+	return contract.NewArgs(map[string]any{"title": "First document"})
 }
 
 // loopSpec validates the header with the operations, with the given time limit in seconds.
@@ -131,28 +131,28 @@ func loopSpec(timeoutSeconds string) (*spec.Spec, error) {
 }
 
 // loopSource returns a source of the example kind, on the documentation host, with the example credential name.
-func loopSource() (domain.Source, error) {
-	kinds, kindsErr := domain.NewKindSet(domain.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false})
+func loopSource() (contract.Source, error) {
+	kinds, kindsErr := contract.NewKindSet(contract.KindDefinition{Name: "example-wiki", Display: "", UsesIdentity: false})
 	if kindsErr != nil {
-		return domain.Source{}, kindsErr
+		return contract.Source{}, kindsErr
 	}
 	kind, kindErr := kinds.Kind("example-wiki")
-	sourceID, idErr := domain.NewSourceID("wiki-main")
-	endpoint, endpointErr := domain.NewEndpoint("https://" + loopHost)
-	cred, credErr := domain.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
-	tags, tagsErr := domain.NewTagSet()
+	sourceID, idErr := contract.NewSourceID("wiki-main")
+	endpoint, endpointErr := contract.NewEndpoint("https://" + loopHost)
+	cred, credErr := contract.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
+	tags, tagsErr := contract.NewTagSet()
 	if err := errors.Join(kindErr, idErr, endpointErr, credErr, tagsErr); err != nil {
-		return domain.Source{}, err
+		return contract.Source{}, err
 	}
-	return domain.NewSource(sourceID, kind, tags, endpoint, cred), nil
+	return contract.NewSource(sourceID, kind, tags, endpoint, cred), nil
 }
 
 // loopCredentials is the credentials port of the bindings. It returns the fake key.
 type loopCredentials struct{}
 
 // APIKey returns the fake key for the reference.
-func (loopCredentials) APIKey(ref domain.CredentialRef) (domain.ApiKey, error) {
-	return domain.NewApiKey(ref.Name(), loopKey)
+func (loopCredentials) APIKey(ref contract.CredentialRef) (contract.ApiKey, error) {
+	return contract.NewApiKey(ref.Name(), loopKey)
 }
 
 // loopClock is the real clock: its time limits and its waits run on real timers.

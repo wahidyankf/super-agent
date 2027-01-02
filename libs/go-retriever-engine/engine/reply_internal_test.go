@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestStringsValueChargingTheBudgetFailsWhenTheListOverflows checks the budget
@@ -14,7 +14,7 @@ func TestStringsValueChargingTheBudgetFailsWhenTheListOverflows(t *testing.T) {
 	t.Parallel()
 
 	budget := 3
-	if _, err := stringsValue([]any{"abcd"}, &budget); !errors.Is(err, domain.ErrReplyTooLarge) {
+	if _, err := stringsValue([]any{"abcd"}, &budget); !errors.Is(err, contract.ErrReplyTooLarge) {
 		t.Fatalf("err = %v, want ErrReplyTooLarge", err)
 	}
 }

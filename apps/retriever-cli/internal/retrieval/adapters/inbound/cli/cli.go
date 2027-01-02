@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/configpaths"
@@ -124,7 +124,7 @@ type runtime struct {
 	tree      *command
 	loadSpec  SpecLoader
 	toolsText ToolsTextFunc
-	format    domain.OutputFormat
+	format    contract.OutputFormat
 	service   sources.Service
 	serve     ServeFunc
 	mcp       MCPFunc
@@ -264,7 +264,7 @@ func checkGlobals(deps Deps, glob globals, command string) (int, bool) {
 		return reportUsage(deps.Stderr, glob.format(), command, toolName, "--color must be auto, always, or never", ""), true
 	}
 	if glob.output != "" && glob.output != "text" && glob.output != "json" {
-		return reportUsage(deps.Stderr, domain.FormatText, command, toolName, "--output must be text or json", ""), true
+		return reportUsage(deps.Stderr, contract.FormatText, command, toolName, "--output must be text or json", ""), true
 	}
 	if glob.version {
 		printf(deps.Stdout, "retriever %s\n%s\n", Version, alphaBanner)
@@ -284,7 +284,7 @@ func helpStream(deps Deps, cur *command) io.Writer {
 
 // runtimeFor builds what a leaf action reads from deps, the parsed output format, and the full command path. A nil
 // standard input reads as empty.
-func runtimeFor(deps Deps, format domain.OutputFormat, command string) *runtime {
+func runtimeFor(deps Deps, format contract.OutputFormat, command string) *runtime {
 	stdin := deps.Stdin
 	if stdin == nil {
 		stdin = strings.NewReader("")
@@ -315,7 +315,7 @@ func runtimeFor(deps Deps, format domain.OutputFormat, command string) *runtime 
 
 // finish returns the exit status of a leaf that returned err, and reports the failure on stderr. An exitStatusError sets
 // the status itself, and reports its error only when it carries one.
-func finish(stderr io.Writer, format domain.OutputFormat, command, area string, err error) int {
+func finish(stderr io.Writer, format contract.OutputFormat, command, area string, err error) int {
 	if err == nil {
 		return exitOK
 	}
@@ -372,7 +372,7 @@ func ParseGlobals(argv []string) (Globals, error) {
 
 // outputFormat returns the format named by --output in argv, text when it is absent or malformed. It chooses the stream
 // form of a failure that happens before the command line parses.
-func outputFormat(argv []string) domain.OutputFormat {
+func outputFormat(argv []string) contract.OutputFormat {
 	// A parse error is reported when Run parses the line again; here the partial parse still names the format.
 	g, _, _ := splitGlobals(argv) //nolint:errcheck // Run reports the parse error; this reads the format only.
 	return g.format()
@@ -394,7 +394,7 @@ func areaOf(path []string) string {
 func exitStatusOf(err error) int {
 	var refused refusedError
 	switch {
-	case errors.Is(err, domain.ErrTimedOut), errors.Is(err, context.DeadlineExceeded), errors.Is(err, domain.ErrSourceRateLimited):
+	case errors.Is(err, contract.ErrTimedOut), errors.Is(err, context.DeadlineExceeded), errors.Is(err, contract.ErrSourceRateLimited):
 		return exitTimedOut
 	case errors.As(err, &refused), errors.Is(err, configpaths.ErrRefused):
 		return exitRefused
@@ -414,9 +414,9 @@ func (e refusedError) Unwrap() error { return e.err }
 
 // report prints one failure and returns its exit status. In JSON mode the failure body goes to standard error. In text
 // mode the message goes to standard error as one "retriever: " line. Standard output stays empty either way.
-func report(stderr io.Writer, format domain.OutputFormat, command, area string, status int, err error) int {
+func report(stderr io.Writer, format contract.OutputFormat, command, area string, status int, err error) int {
 	message := publicMessage(err)
-	if format == domain.FormatJSON {
+	if format == contract.FormatJSON {
 		writeErrorBody(stderr, command, status, errorCode(err, area), message, retryable(err))
 		return status
 	}
@@ -426,8 +426,8 @@ func report(stderr io.Writer, format domain.OutputFormat, command, area string, 
 
 // reportUsage prints a usage mistake and returns status 2. A usage mistake is never a result, so standard output stays
 // empty. hint, when given, names the help command to run for the correct form.
-func reportUsage(stderr io.Writer, format domain.OutputFormat, command, area, message, hint string) int {
-	if format == domain.FormatJSON {
+func reportUsage(stderr io.Writer, format contract.OutputFormat, command, area, message, hint string) int {
+	if format == contract.FormatJSON {
 		writeErrorBody(stderr, command, exitFailed, usageCode(area, message), message, false)
 		return exitFailed
 	}
@@ -440,9 +440,9 @@ func reportUsage(stderr io.Writer, format domain.OutputFormat, command, area, me
 
 // reportPanic prints the internal failure of a recovered panic. It never prints a stack trace, because a trace is not part
 // of the interface (CLI convention 001). The caller exits with status 2.
-func reportPanic(stderr io.Writer, format domain.OutputFormat, command string) {
+func reportPanic(stderr io.Writer, format contract.OutputFormat, command string) {
 	const message = "an internal failure stopped the command"
-	if format == domain.FormatJSON {
+	if format == contract.FormatJSON {
 		writeErrorBody(stderr, command, exitFailed, "retriever.panic", message, false)
 		return
 	}

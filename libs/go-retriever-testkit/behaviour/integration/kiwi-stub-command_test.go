@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
+	kiwicmd "github.com/wahidyankf/super-agent/libs/go-retriever-testkit/internal/stubcmd/kiwi"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
-	kiwicmd "github.com/wahidyankf/super-agent/libs/go-retriever-testkit/stubcmd/kiwi"
 )
 
 const (

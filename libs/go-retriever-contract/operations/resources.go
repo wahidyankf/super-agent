@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // resourceWordIndex is the position of the resource word in a command path: the word after the kind.
@@ -35,7 +35,7 @@ func Resources() []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, row := range builtinRows() {
-		if k, ok := row.Kind(); !ok || k != domain.KindOutline {
+		if k, ok := row.Kind(); !ok || k != contract.KindOutline {
 			continue
 		}
 		if word := row.Resource(); word != "" && !seen[word] {

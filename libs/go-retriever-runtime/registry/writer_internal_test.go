@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -17,9 +17,9 @@ type writingGateway struct {
 }
 
 // Write counts the write and answers an empty record.
-func (g *writingGateway) Write(context.Context, domain.OperationID, domain.Args) (domain.Record, error) {
+func (g *writingGateway) Write(context.Context, contract.OperationID, contract.Args) (contract.Record, error) {
 	g.writes++
-	return domain.Record{}, nil
+	return contract.Record{}, nil
 }
 
 // readOnlyGateway is a gateway with no Write method, so it is not a ports.SourceWriter.
@@ -28,35 +28,35 @@ type readOnlyGateway struct {
 }
 
 // writeTestSource builds an outline source from valid literals. It makes no network call.
-func writeTestSource(t *testing.T) domain.Source {
+func writeTestSource(t *testing.T) contract.Source {
 	t.Helper()
-	sid, err := domain.NewSourceID("outline")
+	sid, err := contract.NewSourceID("outline")
 	if err != nil {
 		t.Fatal(err)
 	}
-	kind, err := domain.NewSourceKind("outline")
+	kind, err := contract.NewSourceKind("outline")
 	if err != nil {
 		t.Fatal(err)
 	}
-	set, err := domain.NewTagSet()
+	set, err := contract.NewTagSet()
 	if err != nil {
 		t.Fatal(err)
 	}
-	endpoint, err := domain.NewEndpoint("https://outline-stub.invalid")
+	endpoint, err := contract.NewEndpoint("https://outline-stub.invalid")
 	if err != nil {
 		t.Fatal(err)
 	}
-	credential, err := domain.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
+	credential, err := contract.NewCredentialRef("EXAMPLE_OUTLINE_API_KEY")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return domain.NewSource(sid, kind, set, endpoint, credential)
+	return contract.NewSource(sid, kind, set, endpoint, credential)
 }
 
 // writeTestKind returns the kind that writeTestSource names, so a test can key a builder map by it.
-func writeTestKind(t *testing.T) domain.SourceKind {
+func writeTestKind(t *testing.T) contract.SourceKind {
 	t.Helper()
-	kind, err := domain.NewSourceKind("outline")
+	kind, err := contract.NewSourceKind("outline")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,8 +69,8 @@ func TestWriterReturnsTheGatewayThatWrites(t *testing.T) {
 	t.Parallel()
 
 	gateway := &writingGateway{}
-	resolver := New(map[domain.SourceKind]Builder{
-		writeTestKind(t): func(domain.Source) (ports.SourceGateway, error) { return gateway, nil },
+	resolver := New(map[contract.SourceKind]Builder{
+		writeTestKind(t): func(contract.Source) (ports.SourceGateway, error) { return gateway, nil },
 	})
 	source := writeTestSource(t)
 
@@ -78,7 +78,7 @@ func TestWriterReturnsTheGatewayThatWrites(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Writer = error %v, want a writer", err)
 	}
-	if _, err = writer.Write(context.Background(), domain.OpDocumentsRestore, domain.Args{}); err != nil {
+	if _, err = writer.Write(context.Background(), contract.OpDocumentsRestore, contract.Args{}); err != nil {
 		t.Fatalf("Write = error %v, want none", err)
 	}
 	if gateway.writes != 1 {
@@ -97,11 +97,11 @@ func TestWriterReturnsTheGatewayThatWrites(t *testing.T) {
 func TestWriterRefusesAGatewayThatCannotWrite(t *testing.T) {
 	t.Parallel()
 
-	r := New(map[domain.SourceKind]Builder{
-		writeTestKind(t): func(domain.Source) (ports.SourceGateway, error) { return &readOnlyGateway{}, nil },
+	r := New(map[contract.SourceKind]Builder{
+		writeTestKind(t): func(contract.Source) (ports.SourceGateway, error) { return &readOnlyGateway{}, nil },
 	})
 	writer, err := r.Writer(writeTestSource(t))
-	if !errors.Is(err, domain.ErrUnsupportedSource) {
+	if !errors.Is(err, contract.ErrUnsupportedSource) {
 		t.Fatalf("Writer = (%v, %v), want ErrUnsupportedSource", writer, err)
 	}
 	if writer != nil {
@@ -114,9 +114,9 @@ func TestWriterRefusesAGatewayThatCannotWrite(t *testing.T) {
 func TestWriterReportsABuildFailure(t *testing.T) {
 	t.Parallel()
 
-	want := domain.ErrUnsupportedSource
-	r := New(map[domain.SourceKind]Builder{
-		writeTestKind(t): func(domain.Source) (ports.SourceGateway, error) { return nil, want },
+	want := contract.ErrUnsupportedSource
+	r := New(map[contract.SourceKind]Builder{
+		writeTestKind(t): func(contract.Source) (ports.SourceGateway, error) { return nil, want },
 	})
 	if _, err := r.Writer(writeTestSource(t)); !errors.Is(err, want) {
 		t.Fatalf("Writer = error %v, want %v", err, want)
@@ -127,8 +127,8 @@ func TestWriterReportsABuildFailure(t *testing.T) {
 func TestWriterIsUnsupportedForAKindWithoutABuilder(t *testing.T) {
 	t.Parallel()
 
-	r := New(map[domain.SourceKind]Builder{})
-	if _, err := r.Writer(writeTestSource(t)); !errors.Is(err, domain.ErrUnsupportedSource) {
+	r := New(map[contract.SourceKind]Builder{})
+	if _, err := r.Writer(writeTestSource(t)); !errors.Is(err, contract.ErrUnsupportedSource) {
 		t.Fatalf("Writer = error %v, want ErrUnsupportedSource", err)
 	}
 }

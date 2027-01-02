@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // genericCode is the code of an error that no entry names. A public error must never fall back to it (finding M1).
@@ -15,7 +15,7 @@ const genericCode = "retriever.outline.failed"
 func TestEveryPublicErrorHasItsOwnCode(t *testing.T) {
 	t.Parallel()
 	seen := map[string]error{}
-	for _, err := range domain.PublicErrors() {
+	for _, err := range contract.PublicErrors() {
 		code := errorCode(err, "outline")
 		if code == genericCode {
 			t.Errorf("%q has the generic code %s; add it to errorReasons", err, genericCode)
@@ -31,7 +31,7 @@ func TestEveryPublicErrorHasItsOwnCode(t *testing.T) {
 // never with the generic text.
 func TestEveryPublicErrorIsShownWithItsOwnText(t *testing.T) {
 	t.Parallel()
-	for _, err := range domain.PublicErrors() {
+	for _, err := range contract.PublicErrors() {
 		if got := publicMessage(err); got != err.Error() {
 			t.Errorf("publicMessage(%q) = %q, want the error's own text", err, got)
 		}
@@ -43,7 +43,7 @@ func TestEveryPublicErrorIsShownWithItsOwnText(t *testing.T) {
 func TestEveryReasonNamesAPublicError(t *testing.T) {
 	t.Parallel()
 	public := map[error]bool{}
-	for _, err := range domain.PublicErrors() {
+	for _, err := range contract.PublicErrors() {
 		public[err] = true
 	}
 	for _, entry := range errorReasons {
@@ -52,7 +52,7 @@ func TestEveryReasonNamesAPublicError(t *testing.T) {
 			continue
 		}
 		if !public[entry.err] {
-			t.Errorf("errorReasons names %q, which domain.PublicErrors does not list", entry.err)
+			t.Errorf("errorReasons names %q, which contract.PublicErrors does not list", entry.err)
 		}
 	}
 }

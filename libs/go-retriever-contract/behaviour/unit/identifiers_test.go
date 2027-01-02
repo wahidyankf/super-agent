@@ -3,17 +3,17 @@ package unit_test
 import (
 	"fmt"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // idSentinels returns the error of each identifier grammar, by the words the sentences use.
 func idSentinels() map[string]error {
 	return map[string]error{
-		"collection": domain.ErrInvalidCollectionID,
-		"document":   domain.ErrInvalidDocumentID,
-		"ID":         domain.ErrInvalidID,
-		"UUID":       domain.ErrInvalidUUID,
-		"share ID":   domain.ErrInvalidShareID,
+		"collection": contract.ErrInvalidCollectionID,
+		"document":   contract.ErrInvalidDocumentID,
+		"ID":         contract.ErrInvalidID,
+		"UUID":       contract.ErrInvalidUUID,
+		"share ID":   contract.ErrInvalidShareID,
 	}
 }
 
@@ -39,18 +39,18 @@ func (w *world) registerIdentifierSteps(steps *binder) {
 		if err != nil {
 			return err
 		}
-		w.checked(domain.ValidateID(id))
+		w.checked(contract.ValidateID(id))
 		return nil
 	})
 	steps.When(`^the caller builds a source ID from the text$`, w.withText(func(text string) {
-		id, err := domain.NewSourceID(text)
-		w.returns("source ID", id, err, id == (domain.SourceID{}))
+		id, err := contract.NewSourceID(text)
+		w.returns("source ID", id, err, id == (contract.SourceID{}))
 	}))
 	steps.When(`^the caller validates the text as a UUID$`, w.withText(func(text string) {
-		w.checked(domain.ValidateUUID(text))
+		w.checked(contract.ValidateUUID(text))
 	}))
 	steps.When(`^the caller validates the text as a share ID$`, w.withText(func(text string) {
-		w.checked(domain.ValidateShareID(text))
+		w.checked(contract.ValidateShareID(text))
 	}))
 	steps.Then(`^the ID is built and its text is "([^"]*)"$`, w.idTextIs)
 	steps.Then(`^the call returns an invalid (collection|document) ID error and no ID$`, w.idIsRefused)
@@ -60,7 +60,7 @@ func (w *world) registerIdentifierSteps(steps *binder) {
 		if err := w.refused("source ID"); err != nil {
 			return err
 		}
-		return matches(w.err, domain.ErrInvalidSourceID)
+		return matches(w.err, contract.ErrInvalidSourceID)
 	})
 }
 
@@ -70,12 +70,12 @@ func (w *world) buildID(kind string) error {
 		return err
 	}
 	if kind == "collection" {
-		collection, refusal := domain.NewCollectionID(text)
-		w.returns("ID", collection.String(), refusal, collection == (domain.CollectionID{}))
+		collection, refusal := contract.NewCollectionID(text)
+		w.returns("ID", collection.String(), refusal, collection == (contract.CollectionID{}))
 		return nil
 	}
-	document, refusal := domain.NewDocumentID(text)
-	w.returns("ID", document.String(), refusal, document == (domain.DocumentID{}))
+	document, refusal := contract.NewDocumentID(text)
+	w.returns("ID", document.String(), refusal, document == (contract.DocumentID{}))
 	return nil
 }
 
@@ -104,7 +104,7 @@ func matchesNamed(err error, sentinels map[string]error, name string) error {
 }
 
 func (w *world) sourceIDTextIs(want string) error {
-	id, err := returned[domain.SourceID](w, "source ID")
+	id, err := returned[contract.SourceID](w, "source ID")
 	if err != nil {
 		return err
 	}

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay"
@@ -99,7 +99,7 @@ func docMarkdownOf(t *testing.T, body string) string {
 	t.Helper()
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, docLayoutYAML))
 	stub.Script("GET", "/v1/issues/EXAMPLE-12", page(body))
-	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
 	if err != nil {
 		t.Fatalf("Read() error = %v, want nil", err)
 	}

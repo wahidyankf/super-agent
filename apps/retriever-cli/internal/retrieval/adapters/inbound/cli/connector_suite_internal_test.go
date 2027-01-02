@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 
@@ -146,7 +146,7 @@ func equalText(got string, stored []byte) bool {
 // bundledCLIText returns the help of the command-line surface of one bundled
 // kind: the help of its group, then the help of each of its commands in
 // catalog order. The text comes from the real command tree.
-func bundledCLIText(kind domain.SourceKind) string {
+func bundledCLIText(kind contract.SourceKind) string {
 	tree := commandTree()
 	group, path, _ := walk(tree, []string{kind.String()})
 	var buf bytes.Buffer
@@ -165,7 +165,7 @@ func bundledCLIText(kind domain.SourceKind) string {
 
 // bundledToolRows returns the catalog rows of one bundled kind that name an
 // MCP tool, in catalog order.
-func bundledToolRows(kind domain.SourceKind) []operations.Row {
+func bundledToolRows(kind contract.SourceKind) []operations.Row {
 	var rows []operations.Row
 	for _, row := range operations.RowsOf(kind) {
 		if row.Tool != "" {

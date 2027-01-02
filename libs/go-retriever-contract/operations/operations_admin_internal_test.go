@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestEveryNewReadHasItsFixedToolName pins the MCP names of the eighteen part 2b reads and the ten admin reads, so a
@@ -13,35 +13,35 @@ import (
 func TestEveryNewReadHasItsFixedToolName(t *testing.T) {
 	t.Parallel()
 
-	want := map[domain.OperationID]string{
-		domain.OpAccessRequestsGet:           "get_access_request",
-		domain.OpAttachmentsList:             "list_attachments",
-		domain.OpEmojisGet:                   "get_emoji",
-		domain.OpEmojisList:                  "list_emojis",
-		domain.OpEventsList:                  "list_events",
-		domain.OpFileOperationsGet:           "get_file_operation",
-		domain.OpFileOperationsList:          "list_file_operations",
-		domain.OpGroupMembershipsList:        "list_group_memberships",
-		domain.OpInstallationGet:             "get_installation",
-		domain.OpNotificationsList:           "list_notifications",
-		domain.OpOAuthAuthenticationsList:    "list_oauth_authentications",
-		domain.OpReactionsList:               "list_reactions",
-		domain.OpRelationshipsGet:            "get_relationship",
-		domain.OpRelationshipsList:           "list_relationships",
-		domain.OpSearchesList:                "list_searches",
-		domain.OpSuggestionsMention:          "suggest_mentions",
-		domain.OpUserMembershipsList:         "list_user_memberships",
-		domain.OpViewsList:                   "list_views",
-		domain.OpAPIKeysList:                 "list_api_keys",
-		domain.OpAuthenticationProvidersGet:  "get_authentication_provider",
-		domain.OpAuthenticationProvidersList: "list_authentication_providers",
-		domain.OpImportsGet:                  "get_import",
-		domain.OpImportsList:                 "list_imports",
-		domain.OpIntegrationsGet:             "get_integration",
-		domain.OpIntegrationsList:            "list_integrations",
-		domain.OpOAuthClientsGet:             "get_oauth_client",
-		domain.OpOAuthClientsList:            "list_oauth_clients",
-		domain.OpWebhookSubscriptionsList:    "list_webhook_subscriptions",
+	want := map[contract.OperationID]string{
+		contract.OpAccessRequestsGet:           "get_access_request",
+		contract.OpAttachmentsList:             "list_attachments",
+		contract.OpEmojisGet:                   "get_emoji",
+		contract.OpEmojisList:                  "list_emojis",
+		contract.OpEventsList:                  "list_events",
+		contract.OpFileOperationsGet:           "get_file_operation",
+		contract.OpFileOperationsList:          "list_file_operations",
+		contract.OpGroupMembershipsList:        "list_group_memberships",
+		contract.OpInstallationGet:             "get_installation",
+		contract.OpNotificationsList:           "list_notifications",
+		contract.OpOAuthAuthenticationsList:    "list_oauth_authentications",
+		contract.OpReactionsList:               "list_reactions",
+		contract.OpRelationshipsGet:            "get_relationship",
+		contract.OpRelationshipsList:           "list_relationships",
+		contract.OpSearchesList:                "list_searches",
+		contract.OpSuggestionsMention:          "suggest_mentions",
+		contract.OpUserMembershipsList:         "list_user_memberships",
+		contract.OpViewsList:                   "list_views",
+		contract.OpAPIKeysList:                 "list_api_keys",
+		contract.OpAuthenticationProvidersGet:  "get_authentication_provider",
+		contract.OpAuthenticationProvidersList: "list_authentication_providers",
+		contract.OpImportsGet:                  "get_import",
+		contract.OpImportsList:                 "list_imports",
+		contract.OpIntegrationsGet:             "get_integration",
+		contract.OpIntegrationsList:            "list_integrations",
+		contract.OpOAuthClientsGet:             "get_oauth_client",
+		contract.OpOAuthClientsList:            "list_oauth_clients",
+		contract.OpWebhookSubscriptionsList:    "list_webhook_subscriptions",
 	}
 	for id, tool := range want {
 		if got := rowOf(t, id).Tool; got != tool {
@@ -56,7 +56,7 @@ func TestEveryNewReadHasItsFixedToolName(t *testing.T) {
 func TestSearchSourceIsNotNamedSource(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpSearchesList)
+	row := rowOf(t, contract.OpSearchesList)
 	if _, clash := row.Param("source"); clash {
 		t.Fatal("searches.list must not declare a parameter named source")
 	}
@@ -70,7 +70,7 @@ func TestSearchSourceIsNotNamedSource(t *testing.T) {
 func TestRelationshipsListNeedsExactlyOneDocument(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpRelationshipsList)
+	row := rowOf(t, contract.OpRelationshipsList)
 	if !slices.Equal(row.OneOf, []string{"documentId", "reverseDocumentId"}) {
 		t.Fatalf("OneOf = %v, want documentId and reverseDocumentId", row.OneOf)
 	}
@@ -81,8 +81,8 @@ func TestRelationshipsListNeedsExactlyOneDocument(t *testing.T) {
 func TestFileOperationsListIsReadButNeedsTheAdminRole(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpFileOperationsList)
-	if row.Effect != domain.EffectRead {
+	row := rowOf(t, contract.OpFileOperationsList)
+	if row.Effect != contract.EffectRead {
 		t.Fatalf("file-operations.list effect = %v, want read", row.Effect)
 	}
 	if !strings.Contains(row.Description, "admin") {

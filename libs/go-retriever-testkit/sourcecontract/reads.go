@@ -4,7 +4,7 @@ import (
 	"context"
 	"reflect"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 )
 
@@ -34,24 +34,24 @@ func (s suite) readsCollections(open opener, r reporter) {
 	for _, c := range s.standard.Collections {
 		want = append(want, map[string]any{"id": c.ID, "name": c.Name})
 	}
-	expectRead(open, r, s.standardWiring(), domain.OpCollectionsList, nil, want)
+	expectRead(open, r, s.standardWiring(), contract.OpCollectionsList, nil, want)
 }
 
 // readsOneCollection checks that collections.info returns the id and name of col-tree.
 func (s suite) readsOneCollection(open opener, r reporter) {
-	expectRead(open, r, s.standardWiring(), domain.OpCollectionsInfo, map[string]any{"collectionId": "col-tree"},
+	expectRead(open, r, s.standardWiring(), contract.OpCollectionsInfo, map[string]any{"collectionId": "col-tree"},
 		map[string]any{"id": "col-tree", "name": "Tree Collection"})
 }
 
 // readsUnknownCollection checks that collections.info of a missing collection fails as not found.
 func (s suite) readsUnknownCollection(open opener, r reporter) {
-	expectReadFailure(open, r, s.standardWiring(), domain.OpCollectionsInfo, map[string]any{"collectionId": "col-missing"},
-		isError(domain.ErrCollectionNotFound), "ErrCollectionNotFound")
+	expectReadFailure(open, r, s.standardWiring(), contract.OpCollectionsInfo, map[string]any{"collectionId": "col-missing"},
+		isError(contract.ErrCollectionNotFound), "ErrCollectionNotFound")
 }
 
 // readsTree checks that collections.documents returns the tree of col-tree, depth first, with parent and depth.
 func (s suite) readsTree(open opener, r reporter) {
-	expectRead(open, r, s.standardWiring(), domain.OpCollectionsDocuments, map[string]any{"collectionId": "col-tree"}, []any{
+	expectRead(open, r, s.standardWiring(), contract.OpCollectionsDocuments, map[string]any{"collectionId": "col-tree"}, []any{
 		map[string]any{"id": "doc-1", "title": "Getting Started", "url": "/doc/getting-started", "parentId": nil, "depth": 0},
 		map[string]any{"id": "doc-2", "title": "Setup", "url": "/doc/setup", "parentId": "doc-1", "depth": 1},
 		map[string]any{"id": "doc-3", "title": "Install", "url": "/doc/install", "parentId": "doc-2", "depth": 2},
@@ -62,12 +62,12 @@ func (s suite) readsTree(open opener, r reporter) {
 
 // readsEmptyTree checks that collections.documents of col-empty returns an empty list.
 func (s suite) readsEmptyTree(open opener, r reporter) {
-	expectRead(open, r, s.standardWiring(), domain.OpCollectionsDocuments, map[string]any{"collectionId": "col-empty"}, []any{})
+	expectRead(open, r, s.standardWiring(), contract.OpCollectionsDocuments, map[string]any{"collectionId": "col-empty"}, []any{})
 }
 
 // readsDocument checks that documents.get returns doc-2 with its markdown.
 func (s suite) readsDocument(open opener, r reporter) {
-	expectRead(open, r, s.standardWiring(), domain.OpDocumentsGet, map[string]any{"documentId": "doc-2"}, map[string]any{
+	expectRead(open, r, s.standardWiring(), contract.OpDocumentsGet, map[string]any{"documentId": "doc-2"}, map[string]any{
 		"id":           "doc-2",
 		"title":        "Setup",
 		"url":          "/doc/setup",
@@ -79,13 +79,13 @@ func (s suite) readsDocument(open opener, r reporter) {
 
 // readsUnknownDocument checks that documents.get of a missing document fails as not found.
 func (s suite) readsUnknownDocument(open opener, r reporter) {
-	expectReadFailure(open, r, s.standardWiring(), domain.OpDocumentsGet, map[string]any{"documentId": "doc-missing"},
-		isError(domain.ErrDocumentNotFound), "ErrDocumentNotFound")
+	expectReadFailure(open, r, s.standardWiring(), contract.OpDocumentsGet, map[string]any{"documentId": "doc-missing"},
+		isError(contract.ErrDocumentNotFound), "ErrDocumentNotFound")
 }
 
 // readsPage checks that documents.list returns the second and third documents for offset 1 and limit 2.
 func (s suite) readsPage(open opener, r reporter) {
-	expectRead(open, r, s.standardWiring(), domain.OpDocumentsList, map[string]any{"offset": 1, "limit": 2}, []any{
+	expectRead(open, r, s.standardWiring(), contract.OpDocumentsList, map[string]any{"offset": 1, "limit": 2}, []any{
 		map[string]any{"id": "doc-2", "title": "Setup", "url": "/doc/setup", "collectionId": "col-tree"},
 		map[string]any{"id": "doc-3", "title": "Install", "url": "/doc/install", "collectionId": "col-tree"},
 	})
@@ -93,7 +93,7 @@ func (s suite) readsPage(open opener, r reporter) {
 
 // readsSearch checks that documents.search finds a title whatever the case of the query.
 func (s suite) readsSearch(open opener, r reporter) {
-	expectRead(open, r, s.standardWiring(), domain.OpDocumentsSearch, map[string]any{"query": "INSTALL", "offset": 0, "limit": 25}, []any{
+	expectRead(open, r, s.standardWiring(), contract.OpDocumentsSearch, map[string]any{"query": "INSTALL", "offset": 0, "limit": 25}, []any{
 		map[string]any{"id": "doc-3", "title": "Install", "url": "/doc/install", "collectionId": "col-tree"},
 	})
 }
@@ -105,12 +105,12 @@ func (s suite) readsFaults(open opener, report reporter) {
 		match func(error) bool
 		name  string
 	}{
-		{FaultKeyRejected, isError(domain.ErrKeyRejected), "ErrKeyRejected"},
-		{FaultAccessDenied, isError(domain.ErrAccessDenied), "ErrAccessDenied"},
-		{FaultUpstream, isError(domain.ErrUpstreamFailure), "ErrUpstreamFailure"},
+		{FaultKeyRejected, isError(contract.ErrKeyRejected), "ErrKeyRejected"},
+		{FaultAccessDenied, isError(contract.ErrAccessDenied), "ErrAccessDenied"},
+		{FaultUpstream, isError(contract.ErrUpstreamFailure), "ErrUpstreamFailure"},
 	}
 	for _, f := range faults {
-		expectReadFailure(open, report, Wiring{Dataset: s.standard, Fault: f.fault}, domain.OpCollectionsList, nil, f.match, f.name)
+		expectReadFailure(open, report, Wiring{Dataset: s.standard, Fault: f.fault}, contract.OpCollectionsList, nil, f.match, f.name)
 	}
 }
 
@@ -126,13 +126,13 @@ func readerOf(open opener, r reporter, w Wiring) (ports.SourceReader, bool) { //
 }
 
 // expectRead runs one catalog operation and checks that it returns want, with each Record shown as plain Go values.
-func expectRead(open opener, report reporter, w Wiring, operationID domain.OperationID, args map[string]any, want any) {
+func expectRead(open opener, report reporter, w Wiring, operationID contract.OperationID, args map[string]any, want any) {
 	report.Helper()
 	reader, ok := readerOf(open, report, w)
 	if !ok {
 		return
 	}
-	rec, err := reader.Read(context.Background(), operationID, domain.NewArgs(args))
+	rec, err := reader.Read(context.Background(), operationID, contract.NewArgs(args))
 	if err != nil {
 		report.Fatalf("Read(%s): %v", operationID, err)
 		return
@@ -143,13 +143,13 @@ func expectRead(open opener, report reporter, w Wiring, operationID domain.Opera
 }
 
 // expectReadFailure runs one catalog operation and checks that its error is one that match accepts.
-func expectReadFailure(open opener, report reporter, w Wiring, operationID domain.OperationID, args map[string]any, match func(error) bool, want string) {
+func expectReadFailure(open opener, report reporter, w Wiring, operationID contract.OperationID, args map[string]any, match func(error) bool, want string) {
 	report.Helper()
 	reader, ok := readerOf(open, report, w)
 	if !ok {
 		return
 	}
-	_, err := reader.Read(context.Background(), operationID, domain.NewArgs(args))
+	_, err := reader.Read(context.Background(), operationID, contract.NewArgs(args))
 	if !match(err) {
 		report.Fatalf("Read(%s) error = %v, want %s", operationID, err, want)
 	}
@@ -157,7 +157,7 @@ func expectReadFailure(open opener, report reporter, w Wiring, operationID domai
 
 // asValue returns a Record as plain Go values, so a test compares it with a literal: an object is a map, and a list is
 // a slice of those maps. A nested Record is converted too.
-func asValue(rec domain.Record) any {
+func asValue(rec contract.Record) any {
 	if rec.IsList() {
 		out := make([]any, 0, len(rec.Items()))
 		for _, item := range rec.Items() {
@@ -167,7 +167,7 @@ func asValue(rec domain.Record) any {
 	}
 	out := map[string]any{}
 	for _, f := range rec.Fields() {
-		if nested, ok := f.Value.(domain.Record); ok {
+		if nested, ok := f.Value.(contract.Record); ok {
 			out[f.Name] = asValue(nested)
 			continue
 		}

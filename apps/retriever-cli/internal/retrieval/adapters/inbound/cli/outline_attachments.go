@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
@@ -42,7 +42,7 @@ func attachmentGetCommand() *command {
 			positional: []string{"attachmentId"},
 			flags: []flag{
 				{name: flagOut, meta: "<path>", help: "file on this machine to write the attachment to; its folder is created when missing, and an existing regular file is replaced"},
-				sourceFlagFor(domain.KindOutline),
+				sourceFlagFor(contract.KindOutline),
 			},
 			required: []string{flagOut},
 			run:      attachmentGet,
@@ -87,7 +87,7 @@ func attachmentGet(inv *invocation) error {
 	if err != nil {
 		return err
 	}
-	if rtm.format == domain.FormatJSON {
+	if rtm.format == contract.FormatJSON {
 		return writeJSON(rtm.out, map[string]any{keySchemaVersion: schemaVersion, "location": location})
 	}
 	return writef(rtm.out, "Wrote %s\n", location)
@@ -117,7 +117,7 @@ func attachmentUpload(inv *invocation) error {
 	if err != nil {
 		return err
 	}
-	if rtm.format == domain.FormatJSON {
+	if rtm.format == contract.FormatJSON {
 		return writeJSON(rtm.stdout, map[string]any{keySchemaVersion: schemaVersion, "attachmentId": ticket.ID})
 	}
 	printf(rtm.stdout, "changed: outline attachments upload\nattachment: %s\n", ticket.ID)
@@ -147,7 +147,7 @@ func printUploadPlan(rtm *runtime, service sources.Service, upload sources.Uploa
 		},
 		ConfirmationRequired: false,
 	}
-	if rtm.format == domain.FormatJSON {
+	if rtm.format == contract.FormatJSON {
 		return writeJSON(rtm.stdout, doc)
 	}
 	writePlanText(rtm.stdout, doc)

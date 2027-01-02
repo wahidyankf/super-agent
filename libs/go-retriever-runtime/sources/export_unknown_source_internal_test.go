@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestExportDocumentRefusesAnUnknownSourceBeforeAnyFetch checks that a source ID the catalog does not hold stops the
@@ -12,12 +12,12 @@ import (
 func TestExportDocumentRefusesAnUnknownSourceBeforeAnyFetch(t *testing.T) {
 	t.Parallel()
 
-	cat := kindedCatalog(t, kindedSource{"outline", domain.KindOutline})
-	gateway := &fakeGateway{doc: domain.SourceDocument{ID: "doc-1", Title: "Doc", Markdown: "Body.\n", URL: "", CollectionID: ""}}
+	cat := kindedCatalog(t, kindedSource{"outline", contract.KindOutline})
+	gateway := &fakeGateway{doc: contract.SourceDocument{ID: "doc-1", Title: "Doc", Markdown: "Body.\n", URL: "", CollectionID: ""}}
 	svc, _ := kindedService(t, cat, gateway, nil)
 	sink := newFakeSink()
 
-	_, err := ExportDocument(context.Background(), svc, sink, domain.KindOutline, new("missing"), "doc-1")
+	_, err := ExportDocument(context.Background(), svc, sink, contract.KindOutline, new("missing"), "doc-1")
 	if err == nil {
 		t.Fatal("ExportDocument with an unknown source returned no error")
 	}

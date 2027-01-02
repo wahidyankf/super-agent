@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // TestSliceC3IntegrationsCreateTakesTheURLAsItsPositionalArgument checks that the URL is the positional argument of the
@@ -14,7 +14,7 @@ import (
 func TestSliceC3IntegrationsCreateTakesTheURLAsItsPositionalArgument(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpIntegrationsCreate)
+	row := rowOf(t, contract.OpIntegrationsCreate)
 	if got := row.Positional(); got != "url" {
 		t.Fatalf("positional = %q, want url", got)
 	}
@@ -25,7 +25,7 @@ func TestSliceC3IntegrationsCreateTakesTheURLAsItsPositionalArgument(t *testing.
 	if args.String("url") != "https://matomo.example.com/SYNTHETICPATHTOKEN" {
 		t.Fatalf("the bound url = %q", args.String("url"))
 	}
-	if _, err := Bind(row, map[string]any{"url": "http://matomo.example.com/x", "type": "analytics", "service": "matomo"}); !errors.Is(err, domain.ErrInvalidURL) {
+	if _, err := Bind(row, map[string]any{"url": "http://matomo.example.com/x", "type": "analytics", "service": "matomo"}); !errors.Is(err, contract.ErrInvalidURL) {
 		t.Fatalf("Bind a plain HTTP address = %v, want ErrInvalidURL", err)
 	}
 	if _, err := Bind(row, map[string]any{"url": "https://slack.example.com/x", "type": "post", "service": "slack"}); err == nil {
@@ -38,7 +38,7 @@ func TestSliceC3IntegrationsCreateTakesTheURLAsItsPositionalArgument(t *testing.
 func TestSliceC3StartGroupSyncNamesOnlyThatTheSyncStarted(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpAuthenticationProvidersStartGroupSync)
+	row := rowOf(t, contract.OpAuthenticationProvidersStartGroupSync)
 	if len(row.Fields) != 1 || row.Fields[0] != "started" {
 		t.Fatalf("fields = %v, want [started]", row.Fields)
 	}
@@ -51,7 +51,7 @@ func TestSliceC3StartGroupSyncNamesOnlyThatTheSyncStarted(t *testing.T) {
 func TestSliceC3IntegrationsCreateOffersOnlyTheServicesWithAURLSetting(t *testing.T) {
 	t.Parallel()
 
-	row := rowOf(t, domain.OpIntegrationsCreate)
+	row := rowOf(t, contract.OpIntegrationsCreate)
 	p, ok := row.Param("service")
 	if !ok {
 		t.Fatal("integrations.create has no service parameter")
@@ -61,7 +61,7 @@ func TestSliceC3IntegrationsCreateOffersOnlyTheServicesWithAURLSetting(t *testin
 	}
 	for _, service := range []string{"google-analytics", "diagrams", "gitlab", "grist"} {
 		_, err := Bind(row, map[string]any{"url": "https://hooks.example.test/x", "type": "post", "service": service})
-		if !errors.Is(err, domain.ErrInvalidEnum) {
+		if !errors.Is(err, contract.ErrInvalidEnum) {
 			t.Errorf("service %s: Bind error = %v, want ErrInvalidEnum", service, err)
 		}
 	}

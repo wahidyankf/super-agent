@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
@@ -36,7 +36,7 @@ type defectiveGateway struct {
 	sourcecontract.Gateway
 }
 
-func (g defectiveGateway) ListCollections(ctx context.Context) ([]domain.Collection, error) {
+func (g defectiveGateway) ListCollections(ctx context.Context) ([]contract.Collection, error) {
 	cs, err := g.Gateway.ListCollections(ctx)
 	if err != nil || len(cs) == 0 {
 		return cs, err
@@ -51,7 +51,7 @@ func defectiveReferenceGateway(w sourcecontract.Wiring) ports.SourceGateway { //
 // contractState is the gateway a scenario runs, and what its calls or its checks returned.
 type contractState struct {
 	gateway sourcecontract.Gateway
-	record  domain.Record
+	record  contract.Record
 	err     error
 	passed  bool
 	// built counts the gateways the whole suite asked for, so a suite that ran no check is seen.
@@ -60,7 +60,7 @@ type contractState struct {
 	reports    []string
 	checks     int
 	shown      any
-	nested     domain.Record
+	nested     contract.Record
 	collection string
 }
 
@@ -83,10 +83,10 @@ func (w *world) registerContractSteps(bind *bddsuite.Binder) {
 		return w.runsEachCheck(referenceGateway)
 	})
 	bind.When(`^the caller reads an operation that the fake does not serve$`, func() {
-		w.readsOperation("users.list", domain.NewArgs(nil))
+		w.readsOperation("users.list", contract.NewArgs(nil))
 	})
 	bind.When(`^the caller reads the documents of the collection "([^"]*)"$`, func(collection string) {
-		w.readsOperation(domain.OpCollectionsDocuments, domain.NewArgs(map[string]any{"collectionId": collection}))
+		w.readsOperation(contract.OpCollectionsDocuments, contract.NewArgs(map[string]any{"collectionId": collection}))
 	})
 	bind.When(`^the caller reads the documents of one collection$`, w.readsOneCollection)
 	bind.When(`^the caller shows the record as a value$`, func() { w.contract.shown = sourcecontract.PlainValue(w.contract.nested) })
@@ -134,22 +134,22 @@ func (w *world) runsEachCheck(gateway func(sourcecontract.Wiring) ports.SourceGa
 }
 
 // readsOperation reads one operation of the gateway.
-func (w *world) readsOperation(operation domain.OperationID, args domain.Args) {
+func (w *world) readsOperation(operation contract.OperationID, args contract.Args) {
 	w.contract.record, w.contract.err = w.contract.gateway.Read(context.Background(), operation, args)
 }
 
 func (w *world) readsOneCollection() {
 	w.contract.collection = "col-tree"
-	w.readsOperation(domain.OpDocumentsList, domain.NewArgs(map[string]any{
+	w.readsOperation(contract.OpDocumentsList, contract.NewArgs(map[string]any{
 		"collectionId": w.contract.collection, "offset": 0, "limit": 50,
 	}))
 }
 
 func (w *world) aNestedRecord() {
-	w.contract.nested = domain.NewRecord(
-		domain.Field{Name: "outer", Value: domain.NewRecord(domain.Field{Name: "inner", Value: "x"})},
-		domain.Field{Name: "list", Value: domain.NewList([]domain.Record{
-			domain.NewRecord(domain.Field{Name: "id", Value: "a"}),
+	w.contract.nested = contract.NewRecord(
+		contract.Field{Name: "outer", Value: contract.NewRecord(contract.Field{Name: "inner", Value: "x"})},
+		contract.Field{Name: "list", Value: contract.NewList([]contract.Record{
+			contract.NewRecord(contract.Field{Name: "id", Value: "a"}),
 		})},
 	)
 }
@@ -179,7 +179,7 @@ func (w *world) theDefectIsReportedOnce() error {
 }
 
 func (w *world) refusesWithNoReply() error {
-	if !errors.Is(w.contract.err, domain.ErrUnsupportedOperation) {
+	if !errors.Is(w.contract.err, contract.ErrUnsupportedOperation) {
 		return fmt.Errorf("error = %s, want unsupported operation", errorText(w.contract.err))
 	}
 	if w.contract.record.IsList() || len(w.contract.record.Fields()) > 0 {
@@ -189,7 +189,7 @@ func (w *world) refusesWithNoReply() error {
 }
 
 func (w *world) returnsCollectionNotFound(text string) error {
-	if !errors.Is(w.contract.err, domain.ErrCollectionNotFound) {
+	if !errors.Is(w.contract.err, contract.ErrCollectionNotFound) {
 		return fmt.Errorf("error = %s, want collection not found", errorText(w.contract.err))
 	}
 	if w.contract.err.Error() != text {

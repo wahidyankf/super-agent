@@ -40,7 +40,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 const (
@@ -124,7 +124,7 @@ func (StartError) Code() string { return StartFailedCode }
 func (StartError) ErrorCode() string { return StartFailedCode }
 
 // TimeoutError reports a plugin call that got no reply in time: the host killed the process group. Limit is the
-// bound the call ran under. Unwrap returns domain.ErrTimedOut, so the CLI exits 124 and marks the failure
+// bound the call ran under. Unwrap returns contract.ErrTimedOut, so the CLI exits 124 and marks the failure
 // retryable, like any other bounded wait.
 type TimeoutError struct {
 	Limit time.Duration
@@ -135,15 +135,15 @@ func (e TimeoutError) Error() string {
 	return fmt.Sprintf("the plugin call timed out after %s", e.Limit)
 }
 
-// Unwrap returns domain.ErrTimedOut, so errors.Is finds the bounded wait under it.
-func (e TimeoutError) Unwrap() error { return domain.ErrTimedOut }
+// Unwrap returns contract.ErrTimedOut, so errors.Is finds the bounded wait under it.
+func (e TimeoutError) Unwrap() error { return contract.ErrTimedOut }
 
 // Config is one pinned plugin invocation: the plugin the catalog names, the secret values the host resolved for
 // its source, and the bound of the call. CredentialValue is the secret the credential variable holds, and
 // IdentityValue the address the identity variable holds, when the source declares one. A zero Timeout reads as
 // DefaultTimeout. The values never reach an error or a log: replies and standard error are redacted with them.
 type Config struct {
-	Plugin          domain.PluginRef
+	Plugin          contract.PluginRef
 	CredentialEnv   string
 	CredentialValue string
 	IdentityEnv     string

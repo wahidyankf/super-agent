@@ -18,7 +18,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine/replay"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
@@ -296,12 +296,12 @@ func replayExample(eng *engine.Engine, i int, oper spec.Operation, jdx int, exam
 // values go through the number normalization the engine applies to an
 // example: a JSON number reads as a Go number, so the binder sees the value
 // the document means.
-func runExample(eng *engine.Engine, op spec.Operation, ex spec.Example) (domain.Record, error) {
-	args := domain.NewArgs(plainRequestMap(ex.Request))
+func runExample(eng *engine.Engine, op spec.Operation, ex spec.Example) (contract.Record, error) {
+	args := contract.NewArgs(plainRequestMap(ex.Request))
 	if op.Access == "read" {
-		return eng.Read(context.Background(), domain.OperationID(op.ID), args)
+		return eng.Read(context.Background(), contract.OperationID(op.ID), args)
 	}
-	return eng.Write(context.Background(), domain.OperationID(op.ID), args)
+	return eng.Write(context.Background(), contract.OperationID(op.ID), args)
 }
 
 // plainRequestMap returns the request values the engine binds: every JSON
@@ -347,7 +347,7 @@ func plainRequest(value any) any {
 // answers with its first item, because the examples pin one item each; an
 // empty list produces no field. A nested expectation descends into nested
 // records.
-func lookupField(rec domain.Record, key string) (any, bool) {
+func lookupField(rec contract.Record, key string) (any, bool) {
 	if rec.IsList() {
 		items := rec.Items()
 		if len(items) == 0 {
@@ -360,12 +360,12 @@ func lookupField(rec domain.Record, key string) (any, bool) {
 
 // lookupRecord reads one field of one record, descending into a nested record
 // when the value holds one.
-func lookupRecord(rec domain.Record, key string) (any, bool) {
+func lookupRecord(rec contract.Record, key string) (any, bool) {
 	value, ok := rec.Get(key)
 	if !ok {
 		return nil, false
 	}
-	if nested, isRecord := value.(domain.Record); isRecord {
+	if nested, isRecord := value.(contract.Record); isRecord {
 		return recordMap(nested), true
 	}
 	return value, true
@@ -373,10 +373,10 @@ func lookupRecord(rec domain.Record, key string) (any, bool) {
 
 // recordMap returns the fields of a record as a map, with nested records as
 // maps too.
-func recordMap(rec domain.Record) map[string]any {
+func recordMap(rec contract.Record) map[string]any {
 	out := map[string]any{}
 	for _, f := range rec.Fields() {
-		if nested, ok := f.Value.(domain.Record); ok {
+		if nested, ok := f.Value.(contract.Record); ok {
 			out[f.Name] = recordMap(nested)
 			continue
 		}

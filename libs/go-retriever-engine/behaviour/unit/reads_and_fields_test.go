@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
@@ -602,7 +602,7 @@ func (w *world) anAbsentOptionalFlagMap() error {
 func (w *world) theFlagMapIsEmpty() error {
 	return w.succeeded(func(c *call) error {
 		v, ok := c.record.Get("flags")
-		flags, isRecord := v.(domain.Record)
+		flags, isRecord := v.(contract.Record)
 		if !ok || !isRecord || len(flags.Fields()) != 0 {
 			return fmt.Errorf("the flag map is %v, want an empty record", v)
 		}
@@ -648,13 +648,13 @@ func (w *world) readsWithAnUndeclaredArgument(ctx context.Context) error {
 			c.args = map[string]any{}
 		}
 		c.args["extra"] = "x"
-		c.wantErr = domain.ErrUnknownArgument
+		c.wantErr = contract.ErrUnknownArgument
 	}
 	return w.runsTheRead(ctx)
 }
 
 // refusedRead keeps a call that the Then expects to be refused with the error.
-func (w *world) refusedRead(operations string, op domain.OperationID, args map[string]any, wantErr error) (*call, error) {
+func (w *world) refusedRead(operations string, op contract.OperationID, args map[string]any, wantErr error) (*call, error) {
 	c, err := w.prepare(operations, op, args, rebindJSON(http.StatusOK, `{"title":"First document","id":"page-1"}`))
 	if err != nil {
 		return nil, err
@@ -664,9 +664,9 @@ func (w *world) refusedRead(operations string, op domain.OperationID, args map[s
 }
 
 func (w *world) aBadPathArgument(problem string) error {
-	args, wantErr := map[string]any{}, domain.ErrMissingArgument
+	args, wantErr := map[string]any{}, contract.ErrMissingArgument
 	if problem == "a path argument of the wrong kind" {
-		args, wantErr = map[string]any{"id": 42}, domain.ErrInvalidID
+		args, wantErr = map[string]any{"id": 42}, contract.ErrInvalidID
 	}
 	_, err := w.refusedRead(readsObjectDoc(""), requestsOne, args, wantErr)
 	return err
@@ -674,7 +674,7 @@ func (w *world) aBadPathArgument(problem string) error {
 
 func (w *world) aKeyThatIsNotCanonical(kind string) error {
 	key := map[string]string{"a lower-case key": "proj-1", "a key with a separator": "PROJ/1"}[kind]
-	c, err := w.refusedRead(readsIssueDoc, readsIssue, map[string]any{"key": key}, domain.ErrInvalidDocumentID)
+	c, err := w.refusedRead(readsIssueDoc, readsIssue, map[string]any{"key": key}, contract.ErrInvalidDocumentID)
 	if err != nil {
 		return err
 	}
@@ -688,9 +688,9 @@ func (w *world) aRefusedParameterValue(kind, _ string) error {
 		value   any
 		wantErr error
 	}{
-		"icon":       {name: "icon", value: "   ", wantErr: domain.ErrInvalidIcon},
-		"URL list":   {name: "urls", value: []string{"http://docs.example.test/callback"}, wantErr: domain.ErrInvalidURL},
-		"event list": {name: "events", value: []string{"bogus"}, wantErr: domain.ErrInvalidName},
+		"icon":       {name: "icon", value: "   ", wantErr: contract.ErrInvalidIcon},
+		"URL list":   {name: "urls", value: []string{"http://docs.example.test/callback"}, wantErr: contract.ErrInvalidURL},
+		"event list": {name: "events", value: []string{"bogus"}, wantErr: contract.ErrInvalidName},
 	}
 	row := rows[kind]
 	_, err := w.refusedRead(readsValueDoc, readsFind, map[string]any{row.name: row.value}, row.wantErr)
@@ -698,7 +698,7 @@ func (w *world) aRefusedParameterValue(kind, _ string) error {
 }
 
 // replayRead keeps a read that the replay answers, and the field the reply of the example holds.
-func (w *world) replayRead(operations string, op domain.OperationID, args map[string]any, field, value string) error {
+func (w *world) replayRead(operations string, op contract.OperationID, args map[string]any, field, value string) error {
 	c, err := w.prepareStub(operations, op, args)
 	if err != nil {
 		return err

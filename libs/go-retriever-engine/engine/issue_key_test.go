@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-engine/engine"
 )
@@ -58,8 +58,8 @@ func TestIssueKeyLowercaseIsInvalid(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, issueKeyYAML))
-	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "example-12"}))
-	if !errors.Is(err, domain.ErrInvalidDocumentID) {
+	_, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"issueKey": "example-12"}))
+	if !errors.Is(err, contract.ErrInvalidDocumentID) {
 		t.Fatalf("err = %v, want ErrInvalidDocumentID", err)
 	}
 	if n := len(stub.Requests()); n != 0 {
@@ -73,8 +73,8 @@ func TestIssueKeyTraversalIsInvalid(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, issueKeyYAML))
-	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-1/x"}))
-	if !errors.Is(err, domain.ErrInvalidDocumentID) {
+	_, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"issueKey": "EXAMPLE-1/x"}))
+	if !errors.Is(err, contract.ErrInvalidDocumentID) {
 		t.Fatalf("err = %v, want ErrInvalidDocumentID", err)
 	}
 	if n := len(stub.Requests()); n != 0 {
@@ -90,8 +90,8 @@ func TestIssueKeyRefusalNamesPath(t *testing.T) {
 
 	const planted = "not-a-key SECRET-PLANTED-VALUE must not echo"
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, issueKeyYAML))
-	_, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": planted}))
-	if !errors.Is(err, domain.ErrInvalidDocumentID) {
+	_, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"issueKey": planted}))
+	if !errors.Is(err, contract.ErrInvalidDocumentID) {
 		t.Fatalf("err = %v, want ErrInvalidDocumentID", err)
 	}
 	if got := engine.Code("example-wiki", err); got != "retriever.example-wiki.invalid_document_id" {
@@ -111,7 +111,7 @@ func TestIssueKeyCanonicalAccepted(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, issueKeyYAML))
-	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", domain.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
+	rec, err := eng.Read(context.Background(), "example-wiki.issues.get", contract.NewArgs(map[string]any{"issueKey": "EXAMPLE-12"}))
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -65,7 +65,7 @@ const postReadDoc = wikiHeader + `  - id: example-wiki.docs.get
 // rowNamed returns the catalog row of an operation of the set, and fails the test when the set has none.
 func rowNamed(t *testing.T, set Set, id string) operations.Row {
 	t.Helper()
-	row, ok := set.Operations.Lookup(domain.OperationID(id))
+	row, ok := set.Operations.Lookup(contract.OperationID(id))
 	if !ok {
 		t.Fatalf("the catalog has no row %s", id)
 	}
@@ -81,7 +81,7 @@ func TestAPostReadKeepsItsRoutingAndTakesWriteHintsUntilItsSourcesPin(t *testing
 	t.Parallel()
 	set := mustLoad(t, specFile("example-wiki.yml", postReadDoc))
 	post := rowNamed(t, set, "example-wiki.docs.find")
-	if post.Effect != domain.EffectRead {
+	if post.Effect != contract.EffectRead {
 		t.Fatalf("the POST read routes as %v; want a read", post.Effect)
 	}
 	if !post.WriteHints {
@@ -95,7 +95,7 @@ func TestAPostReadKeepsItsRoutingAndTakesWriteHintsUntilItsSourcesPin(t *testing
 	if rowNamed(t, pinned, "example-wiki.docs.find").WriteHints {
 		t.Fatal("a POST read of a pinned spec still asks for write hints")
 	}
-	if got := rowNamed(t, pinned, "example-wiki.docs.find"); got.Effect != domain.EffectRead {
+	if got := rowNamed(t, pinned, "example-wiki.docs.find"); got.Effect != contract.EffectRead {
 		t.Fatalf("pinning changed the routing of the POST read to %v", got.Effect)
 	}
 	if got := rowNamed(t, pinned, "example-wiki.docs.find"); got.Tool != "example_wiki_docs_find" {
@@ -130,7 +130,7 @@ func TestBuiltInRowsNeverAskForWriteHints(t *testing.T) {
 			t.Fatalf("built-in row %s asks for write hints", row.ID)
 		}
 	}
-	if _, ok := set.Operations.Lookup(domain.OpCollectionsList); !ok {
+	if _, ok := set.Operations.Lookup(contract.OpCollectionsList); !ok {
 		t.Fatal("the built-in catalog lost its collections list")
 	}
 }
@@ -146,12 +146,12 @@ func TestPinningAKindThatNamesABuiltInPrefixKeepsTheBuiltInRows(t *testing.T) {
 	if rowNamed(t, pinned, "collections.docs.find").WriteHints {
 		t.Fatal("the pinned POST read of the spec kept its write hints")
 	}
-	if _, ok := pinned.Operations.Lookup(domain.OpCollectionsList); !ok {
+	if _, ok := pinned.Operations.Lookup(contract.OpCollectionsList); !ok {
 		t.Fatal("the built-in collections list is missing after the pin")
 	}
 	count := 0
 	for _, row := range pinned.Operations.Rows() {
-		if row.ID == domain.OpCollectionsList {
+		if row.ID == contract.OpCollectionsList {
 			count++
 		}
 	}

@@ -8,42 +8,42 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/sources"
 )
 
 // kindSource returns one source of the given kind, with the endpoint and key name of the catalog.
-func kindSource(t *testing.T, kind, id, host, credential string) domain.Source {
+func kindSource(t *testing.T, kind, id, host, credential string) contract.Source {
 	t.Helper()
-	sid, err := domain.NewSourceID(id)
+	sid, err := contract.NewSourceID(id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	knd, err := domain.NewSourceKind(kind)
+	knd, err := contract.NewSourceKind(kind)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tags, err := domain.NewTagSet("testing")
+	tags, err := contract.NewTagSet("testing")
 	if err != nil {
 		t.Fatal(err)
 	}
-	endpoint, err := domain.NewEndpoint("https://" + host)
+	endpoint, err := contract.NewEndpoint("https://" + host)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref, err := domain.NewCredentialRef(credential)
+	ref, err := contract.NewCredentialRef(credential)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return domain.NewSource(sid, knd, tags, endpoint, ref)
+	return contract.NewSource(sid, knd, tags, endpoint, ref)
 }
 
 // threeKindService returns a catalog with an Outline source, a Kiwi source, and a Jira source with its identity name.
 // Every gateway answers from gw.
 func threeKindService(t *testing.T, gateway *fakeGateway) sources.Service {
 	t.Helper()
-	identity, err := domain.NewIdentityRef("EXAMPLE_JIRA_EMAIL")
+	identity, err := contract.NewIdentityRef("EXAMPLE_JIRA_EMAIL")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestListSourcesShowsTheKiwiAndJiraSources(t *testing.T) {
 // before any request.
 func TestOutlineToolRefusesAKiwiSource(t *testing.T) {
 	t.Parallel()
-	row, ok := operations.Lookup(domain.OpCollectionsList)
+	row, ok := operations.Lookup(contract.OpCollectionsList)
 	if !ok {
 		t.Fatal("collections.list is not in the catalog")
 	}

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
 
@@ -103,14 +103,14 @@ func TestClassifyMapsEachStatusToItsSentinel(t *testing.T) {
 		status int
 		want   error
 	}{
-		{"a redirect", 302, domain.ErrRedirected},
-		{"an unauthorized reply", 401, domain.ErrKeyRejected},
-		{"a forbidden reply", 403, domain.ErrAccessDenied},
-		{"a bad request", 400, domain.ErrBadRequest},
-		{"a not found", 404, domain.ErrNotFound},
-		{"a server error", 503, domain.ErrUpstreamFailure},
-		{"an informational reply", 102, domain.ErrUnexpectedResponse},
-		{"a conflict", 409, domain.ErrUnexpectedResponse},
+		{"a redirect", 302, contract.ErrRedirected},
+		{"an unauthorized reply", 401, contract.ErrKeyRejected},
+		{"a forbidden reply", 403, contract.ErrAccessDenied},
+		{"a bad request", 400, contract.ErrBadRequest},
+		{"a not found", 404, contract.ErrNotFound},
+		{"a server error", 503, contract.ErrUpstreamFailure},
+		{"an informational reply", 102, contract.ErrUnexpectedResponse},
+		{"a conflict", 409, contract.ErrUnexpectedResponse},
 	}
 	for _, item := range cases {
 		t.Run(item.name, func(t *testing.T) {
@@ -143,27 +143,27 @@ func TestClassifyHonoursTheSpecErrorMap(t *testing.T) {
 		"418": "no_such_reason",
 	}}}
 	cases := map[int]error{
-		404: domain.ErrNotFound,
-		409: domain.ErrDocumentConflict,
-		302: domain.ErrRedirected,
-		418: domain.ErrUnexpectedResponse,
+		404: contract.ErrNotFound,
+		409: contract.ErrDocumentConflict,
+		302: contract.ErrRedirected,
+		418: contract.ErrUnexpectedResponse,
 	}
 	for status, want := range cases {
 		if _, _, err := classify(operation, status, ""); !errors.Is(err, want) {
 			t.Fatalf("classify(%d) with the spec = %v, want %v", status, err, want)
 		}
 	}
-	var unavailable domain.OperationUnavailableError
+	var unavailable contract.OperationUnavailableError
 	if _, _, err := classify(operation, 410, ""); !errors.As(err, &unavailable) || unavailable.Method != http.MethodGet {
 		t.Fatalf("classify(410) = %v, want OperationUnavailableError for GET", err)
 	}
 	for reason, want := range map[string]error{
-		"key_rejected":        domain.ErrKeyRejected,
-		"access_denied":       domain.ErrAccessDenied,
-		"rate_limited":        domain.ErrSourceRateLimited,
-		"unexpected_response": domain.ErrUnexpectedResponse,
-		"upstream_failure":    domain.ErrUpstreamFailure,
-		"unresolved_name":     domain.ErrUnresolvedName,
+		"key_rejected":        contract.ErrKeyRejected,
+		"access_denied":       contract.ErrAccessDenied,
+		"rate_limited":        contract.ErrSourceRateLimited,
+		"unexpected_response": contract.ErrUnexpectedResponse,
+		"upstream_failure":    contract.ErrUpstreamFailure,
+		"unresolved_name":     contract.ErrUnresolvedName,
 	} {
 		if err := reasonError(reason, "GET"); !errors.Is(err, want) {
 			t.Fatalf("reasonError(%s) = %v, want %v", reason, err, want)
@@ -176,7 +176,7 @@ func TestTransportErrorMapsTimeoutsAndRedactsTheText(t *testing.T) {
 	t.Parallel()
 
 	live := context.Background()
-	if err := transportError(live, context.DeadlineExceeded, "k"); !errors.Is(err, domain.ErrTimedOut) {
+	if err := transportError(live, context.DeadlineExceeded, "k"); !errors.Is(err, contract.ErrTimedOut) {
 		t.Fatalf("a deadline = %v, want ErrTimedOut", err)
 	}
 	if err := transportError(live, ErrNetworkRefused, "k"); !errors.Is(err, ErrNetworkRefused) {
@@ -188,10 +188,10 @@ func TestTransportErrorMapsTimeoutsAndRedactsTheText(t *testing.T) {
 		t.Fatalf("a cancelled caller = %v, want context.Canceled", err)
 	}
 	err := transportError(live, errors.New("failed with secret-value here"), "secret-value")
-	if !errors.Is(err, domain.ErrUnreachable) {
+	if !errors.Is(err, contract.ErrUnreachable) {
 		t.Fatalf("an unknown failure = %v, want ErrUnreachable", err)
 	}
-	if got := err.Error(); got != domain.ErrUnreachable.Error()+": failed with [REDACTED] here" {
+	if got := err.Error(); got != contract.ErrUnreachable.Error()+": failed with [REDACTED] here" {
 		t.Fatalf("the text = %q, want the redacted transport text", got)
 	}
 	if got := redact("no secret here", ""); got != "no secret here" {

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 )
 
@@ -86,7 +86,7 @@ func TestPluginTimeoutIsRetryable(t *testing.T) {
 // stable connector code instead of taking the kind's area.
 func TestPluginFailuresThroughAKindKeepTheirCode(t *testing.T) {
 	t.Parallel()
-	err := withKind(domain.KindKiwi, plugin.PinMismatchError{})
+	err := withKind(contract.KindKiwi, plugin.PinMismatchError{})
 	if got := errorCode(err, "kiwi"); got != "retriever.connector.plugin_pin_mismatch" {
 		t.Fatalf("errorCode = %q, want the connector code", got)
 	}

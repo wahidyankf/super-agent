@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // formattedText is the text that one standard formatting path writes for a secret value.
@@ -69,7 +69,7 @@ func (w *world) registerIdentitySteps(steps *binder) {
 		w.give("value", "")
 	})
 	steps.Given(`^an API key built from the value "([^"]*)"$`, func(value string) error {
-		key, err := domain.NewApiKey(outlineKey, value)
+		key, err := contract.NewApiKey(outlineKey, value)
 		if err != nil {
 			return fmt.Errorf("API key: %w", err)
 		}
@@ -83,15 +83,15 @@ func (w *world) registerIdentitySteps(steps *binder) {
 		})
 	steps.When(`^the caller builds an API key from the value$`, func() error {
 		return w.fromVariable(func(variable, value string) {
-			key, err := domain.NewApiKey(variable, value)
-			w.returns("API key", key, err, key == (domain.ApiKey{}))
+			key, err := contract.NewApiKey(variable, value)
+			w.returns("API key", key, err, key == (contract.ApiKey{}))
 		})
 	})
 	steps.When(`^the caller builds the identity$`, func() error {
 		return w.fromVariable(w.buildIdentity)
 	})
 	steps.When(`^the caller formats the key with the standard formats$`, func() error {
-		key, err := given[domain.ApiKey](w, "API key")
+		key, err := given[contract.ApiKey](w, "API key")
 		if err != nil {
 			return err
 		}
@@ -114,8 +114,8 @@ func (w *world) registerNameSteps(steps *binder) {
 		if err != nil {
 			return err
 		}
-		ref, err := domain.NewIdentityRef(name)
-		w.returns("identity name", ref, err, ref == (domain.IdentityRef{}))
+		ref, err := contract.NewIdentityRef(name)
+		w.returns("identity name", ref, err, ref == (contract.IdentityRef{}))
 		return nil
 	})
 	steps.When(`^the caller builds a credential name from the name$`, func() error {
@@ -123,19 +123,19 @@ func (w *world) registerNameSteps(steps *binder) {
 		if err != nil {
 			return err
 		}
-		ref, err := domain.NewCredentialRef(name)
-		w.returns("credential name", ref, err, ref == (domain.CredentialRef{}))
+		ref, err := contract.NewCredentialRef(name)
+		w.returns("credential name", ref, err, ref == (contract.CredentialRef{}))
 		return nil
 	})
 	steps.Then(`^the identity name is built and its name is "([^"]*)"$`, func(want string) error {
-		ref, err := returned[domain.IdentityRef](w, "identity name")
+		ref, err := returned[contract.IdentityRef](w, "identity name")
 		if err != nil {
 			return err
 		}
 		return isText("identity name", ref.Name(), want)
 	})
 	steps.Then(`^the credential name is built and its name is "([^"]*)"$`, func(want string) error {
-		ref, err := returned[domain.CredentialRef](w, "credential name")
+		ref, err := returned[contract.CredentialRef](w, "credential name")
 		if err != nil {
 			return err
 		}
@@ -158,15 +158,15 @@ func (w *world) fromVariable(build func(variable, value string)) error {
 }
 
 func (w *world) buildIdentity(variable, value string) {
-	identity, err := domain.NewIdentity(variable, value)
-	w.returns("identity", identity, err, identity == (domain.Identity{}))
+	identity, err := contract.NewIdentity(variable, value)
+	w.returns("identity", identity, err, identity == (contract.Identity{}))
 }
 
 func (w *world) formatIdentity() error {
 	if err := w.fromVariable(w.buildIdentity); err != nil {
 		return err
 	}
-	identity, err := returned[domain.Identity](w, "identity")
+	identity, err := returned[contract.Identity](w, "identity")
 	if err != nil {
 		return err
 	}

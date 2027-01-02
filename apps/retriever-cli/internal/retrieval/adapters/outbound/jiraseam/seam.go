@@ -12,7 +12,7 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // BaseURLEnv names the environment variable that overrides the Jira connection base for tests.
@@ -46,14 +46,14 @@ func ClientFromPEM(pemBytes []byte) (*http.Client, error) {
 }
 
 // CheckBaseURL reports whether baseURL can be a Jira connection base: an HTTPS URL with a host and no user information. Any
-// other scheme returns domain.ErrHTTPSRequired.
+// other scheme returns contract.ErrHTTPSRequired.
 func CheckBaseURL(baseURL string) error {
 	link, err := url.Parse(baseURL)
 	switch {
 	case err != nil:
 		return errInvalidBaseURL
 	case link.Scheme != "https":
-		return domain.ErrHTTPSRequired
+		return contract.ErrHTTPSRequired
 	case link.Host == "" || link.User != nil:
 		return errInvalidBaseURL
 	}
@@ -75,8 +75,8 @@ func kindError(err error) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
-	if _, ok := errors.AsType[domain.KindError](err); ok {
+	if _, ok := errors.AsType[contract.KindError](err); ok {
 		return err
 	}
-	return domain.KindError{Kind: domain.KindJira, Err: err}
+	return contract.KindError{Kind: contract.KindJira, Err: err}
 }

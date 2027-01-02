@@ -3,7 +3,7 @@ package behaviour
 import (
 	"errors"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-runtime/envfile"
 
@@ -20,10 +20,10 @@ type harnessAttachments struct {
 	seam  seamConfig
 }
 
-// Store returns the attachment store of one source. A source of another kind is domain.ErrUnsupportedSource.
-func (h harnessAttachments) Store(src domain.Source) (ports.AttachmentStore, error) {
-	if src.Kind() != domain.KindOutline {
-		return nil, domain.ErrUnsupportedSource
+// Store returns the attachment store of one source. A source of another kind is contract.ErrUnsupportedSource.
+func (h harnessAttachments) Store(src contract.Source) (ports.AttachmentStore, error) {
+	if src.Kind() != contract.KindOutline {
+		return nil, contract.ErrUnsupportedSource
 	}
 	if !h.seam.on || h.seam.client == nil {
 		return nil, errNoAttachmentNetwork

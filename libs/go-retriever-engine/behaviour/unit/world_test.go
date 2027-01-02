@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
@@ -19,7 +19,7 @@ type call struct {
 	name string
 
 	eng       *engine.Engine
-	op        domain.OperationID
+	op        contract.OperationID
 	args      map[string]any
 	transport *rebindTransport
 	clock     *rebindClock
@@ -45,8 +45,8 @@ type call struct {
 	wantWaits string
 
 	// What the When got back.
-	record      domain.Record
-	collections []domain.Collection
+	record      contract.Record
+	collections []contract.Collection
 	status      int
 	err         error
 	// again is the error of a second run of the same call.
@@ -152,11 +152,11 @@ func (w *world) theErrorHoldsNoKey() error {
 }
 
 func (w *world) failsAsRedirected() error {
-	return w.failsWith(domain.ErrRedirected)
+	return w.failsWith(contract.ErrRedirected)
 }
 
 // add keeps a call over the engine of the document, which answers with the replies, on a clock of its own.
-func (w *world) add(doc string, op domain.OperationID, args map[string]any, replies ...rebindReply) (*call, error) {
+func (w *world) add(doc string, op contract.OperationID, args map[string]any, replies ...rebindReply) (*call, error) {
 	model, err := rebindDoc(doc)
 	if err != nil {
 		return nil, err
@@ -165,7 +165,7 @@ func (w *world) add(doc string, op domain.OperationID, args map[string]any, repl
 }
 
 // addModel keeps a call over the engine of the model and the transport.
-func (w *world) addModel(model *spec.Spec, operation domain.OperationID, args map[string]any, transport *rebindTransport, opts ...engine.Option) (*call, error) {
+func (w *world) addModel(model *spec.Spec, operation contract.OperationID, args map[string]any, transport *rebindTransport, opts ...engine.Option) (*call, error) {
 	clock := &rebindClock{}
 	eng, err := rebindEngine(model, transport, clock, opts...)
 	if err != nil {
@@ -177,18 +177,18 @@ func (w *world) addModel(model *spec.Spec, operation domain.OperationID, args ma
 }
 
 // prepare keeps a call of the operation, over a spec of the shared header and the operations.
-func (w *world) prepare(operations string, op domain.OperationID, args map[string]any, replies ...rebindReply) (*call, error) {
+func (w *world) prepare(operations string, op contract.OperationID, args map[string]any, replies ...rebindReply) (*call, error) {
 	return w.add(rebindHeader+operations, op, args, replies...)
 }
 
 // preparing is prepare for a step that needs nothing more from the call.
-func (w *world) preparing(operations string, op domain.OperationID, args map[string]any, replies ...rebindReply) error {
+func (w *world) preparing(operations string, op contract.OperationID, args map[string]any, replies ...rebindReply) error {
 	_, err := w.prepare(operations, op, args, replies...)
 	return err
 }
 
 // prepareStub keeps a call of the operation that the replay stub of the operations answers.
-func (w *world) prepareStub(operations string, operation domain.OperationID, args map[string]any) (*call, error) {
+func (w *world) prepareStub(operations string, operation contract.OperationID, args map[string]any) (*call, error) {
 	model, err := rebindSpec(operations)
 	if err != nil {
 		return nil, err
@@ -216,14 +216,14 @@ func (w *world) run(act func(*call)) error {
 }
 
 func (w *world) runsTheRead(ctx context.Context) error {
-	return w.run(func(c *call) { c.record, c.err = c.eng.Read(ctx, c.op, domain.NewArgs(c.args)) })
+	return w.run(func(c *call) { c.record, c.err = c.eng.Read(ctx, c.op, contract.NewArgs(c.args)) })
 }
 
 func (w *world) runsTheWrite(ctx context.Context) error {
 	return w.run(func(c *call) {
 		// A write that the engine refused when it was built keeps that refusal: there is no engine to run it.
 		if c.eng != nil {
-			c.record, c.err = c.eng.Write(ctx, c.op, domain.NewArgs(c.args))
+			c.record, c.err = c.eng.Write(ctx, c.op, contract.NewArgs(c.args))
 		}
 		c.status = engine.ExitStatus(c.err)
 	})
@@ -296,7 +296,7 @@ func (w *world) failsWithoutARequest(target error) error {
 }
 
 func (w *world) unsupportedWithoutARequest() error {
-	return w.failsWithoutARequest(domain.ErrUnsupportedOperation)
+	return w.failsWithoutARequest(contract.ErrUnsupportedOperation)
 }
 
 // refusedWithoutARequest checks the error that the Given of each call expects, and that nothing was sent.
@@ -313,16 +313,16 @@ func (w *world) refusedWithoutARequest() error {
 }
 
 func (w *world) failsAsUnexpected() error {
-	return w.failsWith(domain.ErrUnexpectedResponse)
+	return w.failsWith(contract.ErrUnexpectedResponse)
 }
 
 func (w *world) failsAsTooLarge() error {
-	return w.failsWith(domain.ErrReplyTooLarge)
+	return w.failsWith(contract.ErrReplyTooLarge)
 }
 
 func (w *world) failsAsUnexpectedNamingTheField() error {
 	return w.each(func(c *call) error {
-		if err := failed(c, domain.ErrUnexpectedResponse); err != nil {
+		if err := failed(c, contract.ErrUnexpectedResponse); err != nil {
 			return err
 		}
 		return names(c.err, c.named)

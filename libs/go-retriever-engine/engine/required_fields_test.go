@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 )
 
 // requiredFieldsDoc is a read whose reply fields use the E3 keywords: an ID that is required and checked as an ID, a
@@ -98,7 +98,7 @@ func TestRequiredParamIsRefusedBeforeAnyRequest(t *testing.T) {
 	t.Parallel()
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, requiredFieldsDoc))
-	if _, err := eng.Read(context.Background(), "example-wiki.entries.get", domain.NewArgs(nil)); !errors.Is(err, domain.ErrMissingArgument) {
+	if _, err := eng.Read(context.Background(), "example-wiki.entries.get", contract.NewArgs(nil)); !errors.Is(err, contract.ErrMissingArgument) {
 		t.Fatalf("a missing argument = %v, want ErrMissingArgument", err)
 	}
 	if n := len(stub.Requests()); n != 0 {
@@ -125,8 +125,8 @@ func TestRequiredReplyFieldMissingIsUnexpected(t *testing.T) {
 
 			eng, stub, _ := newStubEngine(t, loadSpecFrom(t, requiredFieldsDoc))
 			stub.Script("GET", "/v1/entries/doc-1", page(c.body))
-			rec, err := eng.Read(context.Background(), "example-wiki.entries.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
-			if !errors.Is(err, domain.ErrUnexpectedResponse) {
+			rec, err := eng.Read(context.Background(), "example-wiki.entries.get", contract.NewArgs(map[string]any{"id": "doc-1"}))
+			if !errors.Is(err, contract.ErrUnexpectedResponse) {
 				t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 			}
 			if len(rec.Fields()) != 0 {
@@ -146,8 +146,8 @@ func TestRequiredReplyFieldMissingFailsTheList(t *testing.T) {
 
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, requiredListDoc))
 	stub.Script("GET", "/v1/entries", page(`{"items":[{"id":"doc-1"},{"title":"no id here"}]}`))
-	rec, err := eng.Read(context.Background(), "example-wiki.entries.list", domain.NewArgs(nil))
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
+	rec, err := eng.Read(context.Background(), "example-wiki.entries.list", contract.NewArgs(nil))
+	if !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 	if len(rec.Items()) != 0 {
@@ -176,7 +176,7 @@ func TestReplyFormatMismatchIsUnexpected(t *testing.T) {
 
 			eng, stub, _ := newStubEngine(t, loadSpecFrom(t, requiredFieldsDoc))
 			stub.Script("GET", "/v1/entries/doc-1", page(c.body))
-			if _, err := eng.Read(context.Background(), "example-wiki.entries.get", domain.NewArgs(map[string]any{"id": "doc-1"})); !errors.Is(err, domain.ErrUnexpectedResponse) {
+			if _, err := eng.Read(context.Background(), "example-wiki.entries.get", contract.NewArgs(map[string]any{"id": "doc-1"})); !errors.Is(err, contract.ErrUnexpectedResponse) {
 				t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 			}
 		})
@@ -192,7 +192,7 @@ func TestReplyFormatMatchMaps(t *testing.T) {
 		eng, stub, _ := newStubEngine(t, loadSpecFrom(t, requiredFieldsDoc))
 		body := `{"id":"doc-1","uid":"123e4567-e89b-12d3-a456-426614174000","slug":` + strconv.Quote(slug) + `}`
 		stub.Script("GET", "/v1/entries/doc-1", page(body))
-		rec, err := eng.Read(context.Background(), "example-wiki.entries.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
+		rec, err := eng.Read(context.Background(), "example-wiki.entries.get", contract.NewArgs(map[string]any{"id": "doc-1"}))
 		if err != nil {
 			t.Fatalf("a matching reply was refused: %v", err)
 		}
@@ -210,8 +210,8 @@ func TestRefusalNamesPathNotValue(t *testing.T) {
 	const planted = "not an id, and SECRET-PLANTED-VALUE must not echo"
 	eng, stub, _ := newStubEngine(t, loadSpecFrom(t, requiredFieldsDoc))
 	stub.Script("GET", "/v1/entries/doc-1", page(`{"id":"`+planted+`","uid":"123e4567-e89b-12d3-a456-426614174000","slug":"my-share-slug"}`))
-	_, err := eng.Read(context.Background(), "example-wiki.entries.get", domain.NewArgs(map[string]any{"id": "doc-1"}))
-	if !errors.Is(err, domain.ErrUnexpectedResponse) {
+	_, err := eng.Read(context.Background(), "example-wiki.entries.get", contract.NewArgs(map[string]any{"id": "doc-1"}))
+	if !errors.Is(err, contract.ErrUnexpectedResponse) {
 		t.Fatalf("err = %v, want ErrUnexpectedResponse", err)
 	}
 	if !strings.Contains(err.Error(), "id") {

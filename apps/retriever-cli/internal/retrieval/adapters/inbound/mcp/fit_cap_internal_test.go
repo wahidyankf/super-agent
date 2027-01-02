@@ -7,7 +7,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	contract "github.com/wahidyankf/super-agent/libs/go-retriever-contract"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/operations"
 )
 
@@ -125,16 +125,16 @@ func TestCutToCapKeepsOnlyScalarsWhenNothingElseFits(t *testing.T) {
 //nolint:cyclop // one flow checked step by step; each branch is one assertion on the result.
 func TestRenderOfAPagedListNamesTheNextPage(t *testing.T) {
 	t.Parallel()
-	row, ok := operations.Lookup(domain.OpDocumentsList)
+	row, ok := operations.Lookup(contract.OpDocumentsList)
 	if !ok {
 		t.Fatal("no documents.list row")
 	}
-	doc := func(id string) domain.Record {
-		return domain.NewRecord(domain.Field{Name: "id", Value: id}, domain.Field{Name: "title", Value: "t"})
+	doc := func(id string) contract.Record {
+		return contract.NewRecord(contract.Field{Name: "id", Value: id}, contract.Field{Name: "title", Value: "t"})
 	}
-	items := []domain.Record{doc("a"), doc("b")}
+	items := []contract.Record{doc("a"), doc("b")}
 
-	full, err := render(row, "outline", domain.NewList(items).WithPage(domain.NewPage(4, 2, 2)), 0)
+	full, err := render(row, "outline", contract.NewList(items).WithPage(contract.NewPage(4, 2, 2)), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestRenderOfAPagedListNamesTheNextPage(t *testing.T) {
 		t.Fatalf("full page = %v, want has_more true and next_offset 6", full)
 	}
 
-	short, err := render(row, "outline", domain.NewList(items[:1]).WithPage(domain.NewPage(4, 2, 1)), 0)
+	short, err := render(row, "outline", contract.NewList(items[:1]).WithPage(contract.NewPage(4, 2, 1)), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestRenderOfAPagedListNamesTheNextPage(t *testing.T) {
 		t.Fatalf("short page = %v, want no next_offset", short)
 	}
 
-	plain, err := render(row, "outline", domain.NewList(items), 0)
+	plain, err := render(row, "outline", contract.NewList(items), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,15 +166,15 @@ func TestRenderOfAPagedListNamesTheNextPage(t *testing.T) {
 // truncated, and the next offset moves past it, so the count is never 0 while a row exists.
 func TestRenderCutsASingleRowLargerThanTheCap(t *testing.T) {
 	t.Parallel()
-	row, ok := operations.Lookup(domain.OpDocumentsList)
+	row, ok := operations.Lookup(contract.OpDocumentsList)
 	if !ok {
 		t.Fatal("no documents.list row")
 	}
-	big := domain.NewRecord(
-		domain.Field{Name: "id", Value: "a"},
-		domain.Field{Name: "title", Value: strings.Repeat("t", 40000)},
+	big := contract.NewRecord(
+		contract.Field{Name: "id", Value: "a"},
+		contract.Field{Name: "title", Value: strings.Repeat("t", 40000)},
 	)
-	out, err := render(row, "outline", domain.NewList([]domain.Record{big}).WithPage(domain.NewPage(3, 25, 1)), 0)
+	out, err := render(row, "outline", contract.NewList([]contract.Record{big}).WithPage(contract.NewPage(3, 25, 1)), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,11 +194,11 @@ func TestRenderCutsASingleRowLargerThanTheCap(t *testing.T) {
 // object over the cap is cut and says so.
 func TestRenderOfAnObjectHasTheCapAndTheTruncatedFlag(t *testing.T) {
 	t.Parallel()
-	row, ok := operations.Lookup(domain.OpCommentsGet)
+	row, ok := operations.Lookup(contract.OpCommentsGet)
 	if !ok {
 		t.Fatal("no comments.get row")
 	}
-	small := domain.NewRecord(domain.Field{Name: "id", Value: "c1"}, domain.Field{Name: "text", Value: "short"})
+	small := contract.NewRecord(contract.Field{Name: "id", Value: "c1"}, contract.Field{Name: "text", Value: "short"})
 	out, err := render(row, "outline", small, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -207,7 +207,7 @@ func TestRenderOfAnObjectHasTheCapAndTheTruncatedFlag(t *testing.T) {
 		t.Fatalf("a small object = %v, want truncated false", out)
 	}
 
-	large := domain.NewRecord(domain.Field{Name: "id", Value: "c2"}, domain.Field{Name: "text", Value: strings.Repeat("c", 40000)})
+	large := contract.NewRecord(contract.Field{Name: "id", Value: "c2"}, contract.Field{Name: "text", Value: strings.Repeat("c", 40000)})
 	out, err = render(row, "outline", large, 0)
 	if err != nil {
 		t.Fatal(err)
