@@ -3,9 +3,9 @@ package unit_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
-	"testing"
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
@@ -13,188 +13,163 @@ import (
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 )
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/environment-and-secrets.feature: The plugin process receives exactly its own credential variable and nothing of the caller
-func TestThePluginReceivesOnlyItsOwnCredentialVariable(t *testing.T) {
-	t.Parallel()
+// The two faults of a credential that stop a call, as the Examples table names them.
+const (
+	missingCredential = "missing credential"
+	badIdentity       = "bad identity"
+)
 
-	files := newMemFiles(pluginBody())
-	cmd := newFakeCommand(okFrame(`{"ok":true}`))
-	if _, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(files, cmd, never)); err != nil {
-		t.Fatalf("Call error = %v, want nil", err)
-	}
-	want := []string{"EXAMPLE_WIKI_API_KEY=credential-sentinel-9f2a"}
-	if !reflect.DeepEqual(cmd.env, want) {
-		t.Fatalf("plugin environment = %q, want only its own credential variable", cmd.env)
-	}
+// registerEnvironmentSteps binds the steps about what the plugin process receives and when a secret is read.
+func (w *world) registerEnvironmentSteps(bind *binder) {
+	bind.given(`^a source whose credential is set and a caller environment with other variables$`, w.aCredentialIsSet)
+	bind.given(`^a source with an identity and a credential$`, w.anIdentityAndACredential)
+	bind.given(`^a source with a credential and no identity$`, w.aCredentialAndNoIdentity)
+	bind.given(`^a source with a credential$`, w.aCredential)
+	bind.when(`^the caller makes two calls through the plugin$`, w.makesTwoCalls)
+	bind.then(`^the plugin process receives only its own credential variable$`, w.receivesOnlyItsOwnVariable)
+	bind.then(`^the plugin process receives its identity variable and its credential variable$`, w.receivesBothVariables)
+	bind.then(`^the plugin process receives only its credential variable$`, w.receivesOnlyACredentialVariable)
+	bind.then(`^the host reads the credential once for each call$`, w.readsTheCredentialOncePerCall)
+	bind.given(`^a source whose (missing credential|bad identity) prevents the call$`, w.aFaultPreventsTheCall)
+	bind.then(`^the call fails with its own error for the (missing credential|bad identity)$`, w.failsWithItsOwnError)
+	bind.given(`^a source that names no plugin$`, w.aSourceWithNoPlugin)
+	bind.when(`^the caller makes a call through the gateway$`, w.call)
+	bind.then(`^the call is refused and no secret is read$`, w.isRefusedBeforeASecretIsRead)
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/environment-and-secrets.feature: A source with an identity passes its identity variable as well as its credential variable
-func TestASourceWithAnIdentityPassesBothVariables(t *testing.T) {
-	t.Parallel()
-
-	files := newMemFiles(pluginBody())
-	cmd := newFakeCommand(okFrame(`{"ok":true}`))
-	cfg := callConfig(t, time.Second)
-	cfg.IdentityEnv = "EXAMPLE_WIKI_EMAIL"
-	cfg.IdentityValue = "name@example.test"
-	if _, err := plugin.Call(context.Background(), cfg, "env", nil, seamsWith(files, cmd, never)); err != nil {
-		t.Fatalf("Call error = %v, want nil", err)
-	}
-	want := []string{"EXAMPLE_WIKI_API_KEY=credential-sentinel-9f2a", "EXAMPLE_WIKI_EMAIL=name@example.test"}
-	if !reflect.DeepEqual(cmd.env, want) {
-		t.Fatalf("plugin environment = %q, want the identity and the credential variables", cmd.env)
-	}
+func (w *world) aCredentialIsSet() error {
+	_, err := w.prepareCall("credential only", okFrame(`{"ok":true}`))
+	return err
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/environment-and-secrets.feature: A source with no identity passes only its credential variable
-func TestASourceWithNoIdentityPassesOnlyItsCredentialVariable(t *testing.T) {
-	t.Parallel()
-
-	files := newMemFiles(pluginBody())
-	cmd := newFakeCommand(okFrame(`{"ok":true}`))
-	cfg := callConfig(t, time.Second)
-	cfg.IdentityEnv = ""
-	cfg.IdentityValue = "ignored@example.test"
-	if _, err := plugin.Call(context.Background(), cfg, "env", nil, seamsWith(files, cmd, never)); err != nil {
-		t.Fatalf("Call error = %v, want nil", err)
+func (w *world) anIdentityAndACredential() error {
+	att, err := w.prepareCall("identity and credential", okFrame(`{"ok":true}`))
+	if err != nil {
+		return err
 	}
-	if len(cmd.env) != 1 || !strings.HasPrefix(cmd.env[0], "EXAMPLE_WIKI_API_KEY=") {
-		t.Fatalf("plugin environment = %q, want only the credential variable", cmd.env)
-	}
+	att.cfg.IdentityEnv = "EXAMPLE_WIKI_EMAIL"
+	att.cfg.IdentityValue = "name@example.test"
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/environment-and-secrets.feature: The host reads the source credential for each call
-func TestTheHostReadsTheCredentialForEachCall(t *testing.T) {
-	t.Parallel()
+// aCredentialAndNoIdentity leaves an identity value with no identity variable, which must not reach the plugin.
+func (w *world) aCredentialAndNoIdentity() error {
+	att, err := w.prepareCall("no identity", okFrame(`{"ok":true}`))
+	if err != nil {
+		return err
+	}
+	att.cfg.IdentityEnv = ""
+	att.cfg.IdentityValue = "ignored@example.test"
+	return nil
+}
 
-	creds := &fakeCredentials{apiKey: "credential-sentinel-9f2a"}
-	// Each call starts its own process, so the seam builds a fresh command for every call.
-	seams := plugin.Seams{
-		Files: newMemFiles(pluginBody()),
-		NewCommand: func(string, string, []string) plugin.Command {
-			return newFakeCommand(okFrame(`{"collections":[]}`))
-		},
-		After: never,
-	}
-	gateway := &plugin.Gateway{
-		Source:      wikiSource(t, true, false),
-		Credentials: creds,
-		Identities:  creds,
-		Seams:       seams,
-		Timeout:     time.Second,
-	}
-	for i := range 2 {
-		if _, err := gateway.ListCollections(context.Background()); err != nil {
-			t.Fatalf("call %d: ListCollections error = %v", i+1, err)
+func (w *world) aCredential() error {
+	_, err := w.prepareGateway("credential", false, answering(okFrame(`{"collections":[]}`)))
+	return err
+}
+
+func (w *world) makesTwoCalls(ctx context.Context) error {
+	return w.each(func(att *attempt) error {
+		for i := range 2 {
+			if _, err := att.gateway.ListCollections(ctx); err != nil {
+				return fmt.Errorf("call %d: ListCollections error = %w", i+1, err)
+			}
 		}
-	}
-	if creds.apiReads != 2 {
-		t.Fatalf("credential reads = %d, want one for each of the two calls", creds.apiReads)
-	}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/environment-and-secrets.feature: A missing credential or a bad identity fails the call before any process starts
-func TestAMissingCredentialOrABadIdentityFailsBeforeAnyProcessStarts(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name  string
-		creds *fakeCredentials
-		check func(error) bool
-	}{
-		{"missing credential", &fakeCredentials{apiErr: domain.MissingKeyError{Variable: "EXAMPLE_WIKI_API_KEY"}}, func(err error) bool {
-			var missing domain.MissingKeyError
-			return errors.As(err, &missing)
-		}},
-		{"bad identity", &fakeCredentials{apiKey: "credential-sentinel-9f2a", identErr: domain.InvalidIdentityError{Variable: "EXAMPLE_WIKI_EMAIL"}}, func(err error) bool {
-			var bad domain.InvalidIdentityError
-			return errors.As(err, &bad)
-		}},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			cmd := newFakeCommand(okFrame(`{"collections":[]}`))
-			gateway := &plugin.Gateway{
-				Source:      wikiSource(t, true, testCase.name == "bad identity"),
-				Credentials: testCase.creds,
-				Identities:  testCase.creds,
-				Seams:       seamsWith(newMemFiles(pluginBody()), cmd, never),
-				Timeout:     time.Second,
-			}
-			_, err := gateway.ListCollections(context.Background())
-			if !testCase.check(err) {
-				t.Fatalf("error = %#v, want its own error for the %s", err, testCase.name)
-			}
-			if cmd.builds != 0 {
-				t.Fatalf("a process was built %d time(s) after the %s", cmd.builds, testCase.name)
-			}
-		})
-	}
+func (w *world) receivesEnvironment(want ...string) error {
+	return w.succeeded(func(att *attempt) error {
+		if !reflect.DeepEqual(att.cmd.env, want) {
+			return fmt.Errorf("plugin environment = %q, want %q", att.cmd.env, want)
+		}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/environment-and-secrets.feature: A gateway for a source with no plugin is refused before any secret is read
-func TestAGatewayForASourceWithNoPluginIsRefusedBeforeASecretIsRead(t *testing.T) {
-	t.Parallel()
-
-	creds := &fakeCredentials{apiKey: "credential-sentinel-9f2a"}
-	cmd := newFakeCommand(okFrame(`{"collections":[]}`))
-	gateway := &plugin.Gateway{
-		Source:      wikiSource(t, false, false),
-		Credentials: creds,
-		Identities:  creds,
-		Seams:       seamsWith(newMemFiles(pluginBody()), cmd, never),
-		Timeout:     time.Second,
-	}
-	_, err := gateway.ListCollections(context.Background())
-	if _, ok := errors.AsType[plugin.StartError](err); !ok {
-		t.Fatalf("error = %#v, want the refusal of a source with no plugin", err)
-	}
-	if creds.apiReads != 0 || cmd.builds != 0 {
-		t.Fatalf("a secret was read %d time(s) or a process built %d time(s)", creds.apiReads, cmd.builds)
-	}
+func (w *world) receivesOnlyItsOwnVariable() error {
+	return w.receivesEnvironment("EXAMPLE_WIKI_API_KEY=" + sentinel)
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/environment-and-secrets.feature: Every occurrence of a secret in a plugin reply or error reads as the redaction marker
-func TestEveryOccurrenceOfASecretReadsAsTheRedactionMarker(t *testing.T) {
-	t.Parallel()
+func (w *world) receivesBothVariables() error {
+	return w.receivesEnvironment("EXAMPLE_WIKI_API_KEY="+sentinel, "EXAMPLE_WIKI_EMAIL=name@example.test")
+}
 
-	const secret = "credential-sentinel-9f2a"
-	reply := okFrame(`{"note":"` + secret + " and " + secret + `","other":"keep me"}`)
-	cmd := newFakeCommand(reply)
-	cmd.stderr = strings.NewReader("error: " + secret + " failed twice with " + secret + "\n")
-	got, err := plugin.Call(context.Background(), callConfig(t, time.Second), "env", nil, seamsWith(newMemFiles(pluginBody()), cmd, never))
+func (w *world) receivesOnlyACredentialVariable() error {
+	return w.succeeded(func(att *attempt) error {
+		if len(att.cmd.env) != 1 || !strings.HasPrefix(att.cmd.env[0], "EXAMPLE_WIKI_API_KEY=") {
+			return fmt.Errorf("plugin environment = %q, want only the credential variable", att.cmd.env)
+		}
+		return nil
+	})
+}
+
+func (w *world) readsTheCredentialOncePerCall() error {
+	return w.each(func(att *attempt) error {
+		if att.creds.apiReads != 2 {
+			return fmt.Errorf("credential reads = %d, want one for each of the two calls", att.creds.apiReads)
+		}
+		return nil
+	})
+}
+
+// aFaultPreventsTheCall prepares a gateway call over one process, which must never be built.
+func (w *world) aFaultPreventsTheCall(fault string) error {
+	creds := &fakeCredentials{apiKey: sentinel, identErr: domain.InvalidIdentityError{Variable: "EXAMPLE_WIKI_EMAIL"}}
+	if fault == missingCredential {
+		creds = &fakeCredentials{apiErr: domain.MissingKeyError{Variable: "EXAMPLE_WIKI_API_KEY"}}
+	}
+	source, err := wikiSource(true, fault == badIdentity)
 	if err != nil {
-		t.Fatalf("Call error = %v, want the reply", err)
+		return err
 	}
-	want := `{"note":"[REDACTED] and [REDACTED]","other":"keep me"}`
-	if string(got.Result) != want {
-		t.Fatalf("result = %s, want %s", got.Result, want)
+	att, err := w.prepareCall(fault, okFrame(`{"collections":[]}`))
+	if err != nil {
+		return err
 	}
-	if got.Stderr != "error: [REDACTED] failed twice with [REDACTED]\n" {
-		t.Fatalf("stderr = %q, want every occurrence redacted", got.Stderr)
+	att.creds = creds
+	att.gateway = &plugin.Gateway{
+		Source: source, Credentials: creds, Identities: creds, Seams: att.seams, Timeout: time.Second,
 	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/environment-and-secrets.feature: An empty secret changes no text when redacted
-func TestAnEmptySecretChangesNoText(t *testing.T) {
-	t.Parallel()
+func (w *world) failsWithItsOwnError(fault string) error {
+	return w.each(func(att *attempt) error {
+		_, missing := errors.AsType[domain.MissingKeyError](att.err)
+		_, bad := errors.AsType[domain.InvalidIdentityError](att.err)
+		if (fault == missingCredential && !missing) || (fault == badIdentity && !bad) {
+			return fmt.Errorf("error = %s, want its own error for the %s", describe(att.err), fault)
+		}
+		return nil
+	})
+}
 
-	const body = `{"note":"unchanged text"}`
-	cfg := plugin.Config{
-		Plugin:          checkedRef(t),
-		CredentialEnv:   "EXAMPLE_WIKI_API_KEY",
-		CredentialValue: "",
-		Timeout:         time.Second,
-		IdentityEnv:     "",
-		IdentityValue:   "",
-	}
-	got, err := plugin.Call(context.Background(), cfg, "env", nil, seamsWith(newMemFiles(pluginBody()), newFakeCommand(okFrame(body)), never))
+func (w *world) aSourceWithNoPlugin() error {
+	source, err := wikiSource(false, false)
 	if err != nil {
-		t.Fatalf("Call error = %v, want the reply", err)
+		return err
 	}
-	if string(got.Result) != body {
-		t.Fatalf("result = %s, want the text unchanged", got.Result)
+	att, err := w.prepareCall("no plugin", okFrame(`{"collections":[]}`))
+	if err != nil {
+		return err
 	}
+	att.creds = &fakeCredentials{apiKey: sentinel}
+	att.gateway = &plugin.Gateway{
+		Source: source, Credentials: att.creds, Identities: att.creds, Seams: att.seams, Timeout: time.Second,
+	}
+	return nil
+}
+
+func (w *world) isRefusedBeforeASecretIsRead() error {
+	return w.each(func(att *attempt) error {
+		if _, ok := errors.AsType[plugin.StartError](att.err); !ok {
+			return fmt.Errorf("error = %s, want the refusal of a source with no plugin", describe(att.err))
+		}
+		if att.creds.apiReads != 0 || att.cmd.builds != 0 {
+			return fmt.Errorf("a secret was read %d time(s) or a process built %d time(s)", att.creds.apiReads, att.cmd.builds)
+		}
+		return nil
+	})
 }

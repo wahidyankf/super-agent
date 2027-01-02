@@ -5,278 +5,318 @@ package integration_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
-	"testing"
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-plugin/internal/process"
 )
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/pinning-and-start.feature: A plugin whose bytes differ from the pin fails the call with the pin-mismatch error before any process starts
-func TestARealPluginWithOtherBytesFailsBeforeAnyProcessStarts(t *testing.T) {
-	t.Parallel()
+// The replies and the grace period that the end of a process is judged by. The host waits the grace period, five
+// seconds, before it kills a plugin that has answered and not exited.
+const (
+	okReply              = "printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"ok\":true}}'\n"
+	nearlyTheGracePeriod = 4 * time.Second
+)
 
-	assertAMismatchedPinStartsNoProcess(t, strings.Repeat("0", 64))
+// registerPinningSteps binds the steps about the pin check, the private copy, and the end of the process.
+func (w *world) registerPinningSteps(bind *binder) {
+	bind.given(`^a source whose plugin bytes differ from the pinned digest$`, w.bytesThatDifferFromThePin)
+	bind.given(`^a source whose plugin file is checked and then replaced on disk before the run$`, w.aFileReplacedAfterTheCheck)
+	bind.then(`^the process that runs is the checked copy$`, w.theCheckedCopyRuns)
+	bind.given(`^a plugin that writes its reply and then does not exit$`, w.aPluginThatNeverExits)
+	bind.given(`^a plugin that writes its reply and exits at once$`, w.aPluginThatExitsAtOnceAfterItsReply)
+	bind.when(`^the call finishes$`, w.theCallFinishes)
+	bind.then(`^the plugin process is not killed$`, w.theProcessIsNotKilled)
+	bind.given(`^a plugin that has started child processes of its own$`, w.aPluginWithChildren)
+	bind.when(`^the host kills the plugin$`, w.theHostKillsThePlugin)
+	bind.then(`^the kill reaches the whole process group and cannot be caught or ignored$`, w.processIsKilled)
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/pinning-and-start.feature: Replacing the original plugin file after the check does not change what runs
-//
-//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
-func TestReplacingTheOriginalPluginFileDoesNotChangeWhatRuns(t *testing.T) {
-	dir := t.TempDir()
-	original := filepath.Join(dir, "plugin")
+// registerStartSteps binds the steps about a plugin that does not start or does not answer, and the stable codes.
+func (w *world) registerStartSteps(bind *binder) {
+	bind.given(`^a call whose (.+) fails before the process starts$`, w.aSetupThatFails)
+	bind.then(`^the call fails with the start error$`, w.failsWithTheStartError)
+	bind.then(`^the exit status is 2$`, w.carriesTheStartCode)
+	bind.given(`^a plugin that exits with status 127 at once$`, w.aPluginThatExitsAtOnce)
+	bind.then(`^the exit status is 2 and never 127$`, w.carriesTheProtocolCode)
+	bind.given(`^a call that fails with a (pin|protocol|start) failure$`, w.aCallThatFails)
+	bind.when(`^each command that reports the failure runs$`, w.call)
+	bind.then(`^each command reports the stable code of the (pin|protocol|start) failure$`, w.reportsTheStableCode)
+}
+
+// pinnedElsewhere prepares a marker script under a pin that its bytes do not match.
+func (w *world) pinnedElsewhere(pin string) error {
+	script, marker, err := w.markerScript()
+	if err != nil {
+		return err
+	}
+	ref, err := domain.NewPluginRef(script, pin)
+	if err != nil {
+		return err
+	}
+	w.prepareConfig("other bytes", "env", configFor(ref)).marker = marker
+	return nil
+}
+
+func (w *world) bytesThatDifferFromThePin() error { return w.pinnedElsewhere(strings.Repeat("0", 64)) }
+
+// aFileReplacedAfterTheCheck pins a copy of the fixture plugin, and replaces that copy after the host copied it. The
+// shared fixture is never changed.
+func (w *world) aFileReplacedAfterTheCheck() error {
+	original := filepath.Join(w.tempDir(), "plugin")
 	helper, err := os.ReadFile(helperPath)
 	if err != nil {
-		t.Fatalf("read the fixture plugin: %v", err)
+		return fmt.Errorf("read the fixture plugin: %w", err)
 	}
-	// The test copies the fixture before it swaps the original, so the shared fixture is never changed.
 	if writeErr := os.WriteFile(original, helper, 0o700); writeErr != nil {
-		t.Fatalf("write the original plugin: %v", writeErr)
+		return fmt.Errorf("write the original plugin: %w", writeErr)
 	}
-	swapped := []byte("#!/bin/sh\necho swapped\n")
-	files := &realFiles{afterCopy: func(src string) {
-		if swapErr := os.WriteFile(src, swapped, 0o700); swapErr != nil {
-			t.Errorf("swap the original plugin: %v", swapErr)
+	ref, err := checkedRef(original)
+	if err != nil {
+		return err
+	}
+	att := w.prepareConfig("replaced file", "list_collections", configFor(ref))
+	att.path = original
+	att.seams = plugin.Seams{Files: &realFiles{afterCopy: func(src string) {
+		if swapErr := os.WriteFile(src, []byte(swappedBody), 0o700); swapErr != nil {
+			w.t.Errorf("swap the original plugin: %v", swapErr)
 		}
+	}}}
+	return nil
+}
+
+// swappedBody is what replaces the original plugin file after the check.
+const swappedBody = "#!/bin/sh\necho swapped\n"
+
+func (w *world) theCheckedCopyRuns() error {
+	return w.succeeded(func(att *attempt) error {
+		got, err := os.ReadFile(att.path)
+		if err != nil {
+			return fmt.Errorf("read the original plugin: %w", err)
+		}
+		if string(got) != swappedBody {
+			return errors.New("the original was not replaced after the check, so the scenario proves nothing")
+		}
+		if !strings.Contains(string(att.reply.Result), `"c1"`) {
+			return fmt.Errorf("result = %s, want the collections the checked copy serves", att.reply.Result)
+		}
+		return nil
+	})
+}
+
+// aPluginThatNeverExits answers and then sleeps. The host must wait out the grace period, then end it.
+func (w *world) aPluginThatNeverExits() error {
+	pidFile := filepath.Join(w.tempDir(), "pid")
+	att, err := w.prepareScript("never exits", "#!/bin/sh\necho $$ > '"+pidFile+"'\n"+okReply+"sleep 300\n")
+	if err != nil {
+		return err
+	}
+	att.killed = func() error {
+		if att.elapsed < nearlyTheGracePeriod {
+			return fmt.Errorf("the call returned after %s, before the grace period ran out", att.elapsed)
+		}
+		if pid := readPID(pidFile); pid <= 0 || !processGone(pid) {
+			return fmt.Errorf("plugin process %d still runs after the call", pid)
+		}
+		return nil
+	}
+	return nil
+}
+
+func (w *world) aPluginThatExitsAtOnceAfterItsReply() error {
+	_, err := w.prepareScript("exits at once", "#!/bin/sh\nread line\n"+okReply+"echo finished >&2\nexit 0\n")
+	return err
+}
+
+// theCallFinishes makes the call, which ends only when it returned the reply that the plugin wrote.
+func (w *world) theCallFinishes(ctx context.Context) error {
+	return w.each(func(att *attempt) error {
+		if err := att.run(ctx); err != nil {
+			return err
+		}
+		if att.err != nil {
+			return fmt.Errorf("call error = %w, want the reply the plugin wrote", att.err)
+		}
+		if string(att.reply.Result) != `{"ok":true}` {
+			return fmt.Errorf("result = %s, want the reply", att.reply.Result)
+		}
+		return nil
+	})
+}
+
+// theProcessIsNotKilled reads the last line of the plugin, which it writes only when no one killed it before it
+// exited on its own, and checks that the host did not wait out the grace period.
+func (w *world) theProcessIsNotKilled() error {
+	return w.succeeded(func(att *attempt) error {
+		if att.reply.Stderr != "finished\n" {
+			return fmt.Errorf("stderr = %q, want the plugin's last line, written before its own exit", att.reply.Stderr)
+		}
+		if att.elapsed >= nearlyTheGracePeriod {
+			return fmt.Errorf("the call waited %s for a plugin that had exited", att.elapsed)
+		}
+		return nil
+	})
+}
+
+// aPluginWithChildren ignores the catchable signals, so only a kill that cannot be caught or ignored ends it and its
+// child.
+func (w *world) aPluginWithChildren() error {
+	childPID := filepath.Join(w.tempDir(), "child")
+	att, err := w.prepareScript("with children", "#!/bin/sh\ntrap '' TERM INT HUP\nsleep 300 &\n"+
+		"echo $! > '"+childPID+"'\nsleep 300\n")
+	if err != nil {
+		return err
+	}
+	att.cfg.Timeout = 2 * time.Second
+	att.killed = func() error { return isGone(childPID) }
+	return nil
+}
+
+// theHostKillsThePlugin runs the call until its time limit, which is how the host comes to kill a plugin.
+func (w *world) theHostKillsThePlugin(ctx context.Context) error {
+	return w.each(func(att *attempt) error {
+		if err := att.run(ctx); err != nil {
+			return err
+		}
+		return isTimeout(att.err)
+	})
+}
+
+// unwired is the real process command with one of its pipes impossible to wire.
+type unwired struct {
+	plugin.Command
+
+	pipe string
+}
+
+// errNoPipe is the failure of the pipe that cannot be wired.
+var errNoPipe = errors.New("no pipe")
+
+func (u unwired) StdinPipe() (io.WriteCloser, error) {
+	if u.pipe == "input" {
+		return nil, errNoPipe
+	}
+	return u.Command.StdinPipe()
+}
+
+func (u unwired) StdoutPipe() (io.ReadCloser, error) {
+	if u.pipe == "output" {
+		return nil, errNoPipe
+	}
+	return u.Command.StdoutPipe()
+}
+
+func (u unwired) StderrPipe() (io.ReadCloser, error) {
+	if u.pipe == "error" {
+		return nil, errNoPipe
+	}
+	return u.Command.StderrPipe()
+}
+
+// unwire prepares a call of the fixture plugin over the real disk and the real process command, whose pipe cannot be
+// wired. No real file or folder makes a pipe fail on demand, so the command seam injects that one failure.
+func (w *world) unwire(setup, pipe string) error {
+	att, err := w.prepareHelper(setup, "env")
+	if err != nil {
+		return err
+	}
+	att.seams = plugin.Seams{NewCommand: func(path, dir string, env []string) plugin.Command {
+		return unwired{Command: process.New(path, dir, env), pipe: pipe}
 	}}
-	reply, err := plugin.Call(context.Background(), helperConfigFor(t, original), "list_collections", nil, plugin.Seams{Files: files})
+	return nil
+}
+
+func (w *world) aSetupThatFails(setup string) error {
+	switch setup {
+	case "copying the plugin":
+		ref, err := domain.NewPluginRef(filepath.Join(w.tempDir(), "missing"), strings.Repeat("a", 64))
+		if err != nil {
+			return err
+		}
+		w.prepareConfig(setup, "env", configFor(ref))
+		return nil
+	case "creating the private folder":
+		// The private folder is made in the temporary folder, so a missing one makes it fail.
+		missing := filepath.Join(w.tempDir(), "missing")
+		if _, err := w.prepareHelper(setup, "env"); err != nil {
+			return err
+		}
+		return w.setenv("TMPDIR", missing)
+	case "wiring the input pipe":
+		return w.unwire(setup, "input")
+	case "wiring the output pipe":
+		return w.unwire(setup, "output")
+	case "wiring the error pipe":
+		return w.unwire(setup, "error")
+	case "starting the process":
+		// The copy is made executable, so the start fails only when the kernel cannot run the file: its interpreter
+		// is missing. The copy and the pin check both pass first.
+		_, err := w.prepareScript(setup, "#!/nonexistent-interpreter-9d1c/sh\nexit 0\n")
+		return err
+	default:
+		return fmt.Errorf("no fault is prepared for the row %q", setup)
+	}
+}
+
+func (w *world) failsWithTheStartError() error {
+	return w.each(func(att *attempt) error {
+		if _, ok := errors.AsType[plugin.StartError](att.err); !ok {
+			return fmt.Errorf("call error = %s, want the start error", describe(att.err))
+		}
+		return nil
+	})
+}
+
+// carriesTheStartCode checks the stable code that the CLI maps to exit status 2, never 126 or 127.
+func (w *world) carriesTheStartCode() error {
+	return w.each(func(att *attempt) error { return hasCode(att.err, plugin.StartFailedCode) })
+}
+
+// aPluginThatExitsAtOnce reads its request before it exits, so the host's write always lands. Without the read, an
+// exit that wins the race turns the write into "the plugin closed its input", which is also a protocol error.
+func (w *world) aPluginThatExitsAtOnce() error {
+	att, err := w.prepareScript("exits at once", "#!/bin/sh\nread line\nexit 127\n")
 	if err != nil {
-		t.Fatalf("Call error = %v, want the reply of the checked copy", err)
+		return err
 	}
-	got, err := os.ReadFile(original)
-	if err != nil {
-		t.Fatalf("read the original plugin: %v", err)
-	}
-	if string(got) != string(swapped) {
-		t.Fatal("the original was not replaced after the check, so the test proves nothing")
-	}
-	if !strings.Contains(string(reply.Result), `"c1"`) {
-		t.Fatalf("result = %s, want the collections the checked copy serves", reply.Result)
+	att.rule = "the plugin answered nothing"
+	return nil
+}
+
+// carriesTheProtocolCode checks the stable code that the CLI maps to exit status 2, so no child status shows as 127.
+func (w *world) carriesTheProtocolCode() error {
+	return w.each(func(att *attempt) error { return hasCode(att.err, plugin.ProtocolCode) })
+}
+
+func (w *world) aCallThatFails(failure string) error {
+	switch failure {
+	case "pin":
+		ref, err := domain.NewPluginRef(helperPath, strings.Repeat("0", 64))
+		if err != nil {
+			return err
+		}
+		w.prepareConfig(failure, "env", configFor(ref))
+		return nil
+	case "protocol":
+		_, err := w.prepareScript(failure, "#!/bin/sh\nexit 127\n")
+		return err
+	default:
+		return w.aSetupThatFails("copying the plugin")
 	}
 }
 
-// helperConfigFor returns the call configuration of the plugin at path, pinned by its bytes before the call.
-func helperConfigFor(t *testing.T, path string) plugin.Config {
-	t.Helper()
-	return plugin.Config{
-		Plugin:          checkedRef(t, path),
-		CredentialEnv:   "EXAMPLE_WIKI_API_KEY",
-		CredentialValue: "credential-sentinel-9f2a",
-		Timeout:         10 * time.Second,
-		IdentityEnv:     "",
-		IdentityValue:   "",
+func (w *world) reportsTheStableCode(failure string) error {
+	codes := map[string]string{
+		"pin":      plugin.PinMismatchCode,
+		"protocol": plugin.ProtocolCode,
+		"start":    plugin.StartFailedCode,
 	}
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/pinning-and-start.feature: A setup failure before the process runs is a start error with exit status 2
-//
-//nolint:paralleltest // one row sets TMPDIR for the whole process, so the test and its rows run alone.
-func TestASetupFailureWithRealFilesIsAStartError(t *testing.T) {
-	// The pipe-wiring rows fail only inside the process wiring, where no real file or folder can fail on demand. The unit
-	// binding covers those rows through the command seam, and this binding covers the three that real files reach.
-	cases := []struct {
-		name  string
-		setup func(t *testing.T, dir string) plugin.Config
-	}{
-		{"copying the plugin", func(t *testing.T, dir string) plugin.Config {
-			t.Helper()
-
-			ref, err := domain.NewPluginRef(filepath.Join(dir, "missing"), strings.Repeat("a", 64))
-			if err != nil {
-				t.Fatalf("NewPluginRef: %v", err)
-			}
-			return plugin.Config{Plugin: ref, CredentialEnv: "EXAMPLE_WIKI_API_KEY", CredentialValue: "v", Timeout: 10 * time.Second, IdentityEnv: "", IdentityValue: ""}
-		}},
-		{"creating the private folder", func(t *testing.T, dir string) plugin.Config {
-			t.Helper()
-
-			// The private folder is made in the temporary folder, so a missing one makes it fail.
-			t.Setenv("TMPDIR", filepath.Join(dir, "missing"))
-			return helperConfig(t, 10*time.Second)
-		}},
-		{"starting the process", func(t *testing.T, dir string) plugin.Config {
-			t.Helper()
-
-			// The copy is made executable, so the start fails only when the kernel cannot run the file: its interpreter is
-			// missing. The copy and the pin check both pass first.
-			path := filepath.Join(dir, "plugin")
-			if err := os.WriteFile(path, []byte("#!/nonexistent-interpreter-9d1c/sh\nexit 0\n"), 0o600); err != nil {
-				t.Fatalf("write the plugin: %v", err)
-			}
-			return helperConfigFor(t, path)
-		}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			cfg := tc.setup(t, t.TempDir())
-			_, err := plugin.Call(context.Background(), cfg, "env", nil, plugin.Seams{})
-			var start plugin.StartError
-			if !errors.As(err, &start) {
-				t.Fatalf("Call error = %#v, want the start error", err)
-			}
-			if start.ErrorCode() != plugin.StartFailedCode {
-				t.Fatalf("code = %q, want %q", start.ErrorCode(), plugin.StartFailedCode)
-			}
-		})
-	}
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/pinning-and-start.feature: A plugin that exits at once before answering is reported as having answered nothing, with exit status 2
-//
-//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
-func TestAPluginThatExitsAtOnceIsReportedAsAnsweringNothing(t *testing.T) {
-	dir := t.TempDir()
-	// The plugin reads its request before it exits, so the host's write always lands. Without the read, an exit that wins
-	// the race turns the write into "the plugin closed its input", which is also a protocol error with exit status 2.
-	script := writeScript(t, dir, "plugin", "#!/bin/sh\nread line\nexit 127\n")
-	cfg := plugin.Config{Plugin: checkedRef(t, script), CredentialEnv: "EXAMPLE_WIKI_API_KEY", CredentialValue: "v", Timeout: 10 * time.Second, IdentityEnv: "", IdentityValue: ""}
-	_, err := plugin.Call(context.Background(), cfg, "env", nil, plugin.Seams{})
-	var protocol plugin.ProtocolError
-	if !errors.As(err, &protocol) || protocol.Rule != "the plugin answered nothing" {
-		t.Fatalf("Call error = %#v, want the rule that the plugin answered nothing", err)
-	}
-	if protocol.ErrorCode() != plugin.ProtocolCode {
-		t.Fatalf("code = %q, want %q", protocol.ErrorCode(), plugin.ProtocolCode)
-	}
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/pinning-and-start.feature: A plugin that answers but never exits is killed after the grace period
-//
-//nolint:paralleltest // a real process runs under a short time limit, which parallel load can outlast.
-func TestAPluginThatAnswersAndNeverExitsIsKilledAfterTheGracePeriod(t *testing.T) {
-	dir := t.TempDir()
-	pidFile := filepath.Join(dir, "pid")
-	script := writeScript(t, dir, "plugin", "#!/bin/sh\n"+
-		"echo $$ > '"+pidFile+"'\n"+
-		"printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"ok\":true}}'\n"+
-		"sleep 300\n")
-	start := time.Now()
-	reply, err := plugin.Call(context.Background(), helperConfigFor(t, script), "env", nil, plugin.Seams{})
-	elapsed := time.Since(start)
-	if err != nil {
-		t.Fatalf("Call error = %v, want the reply the plugin wrote", err)
-	}
-	if string(reply.Result) != `{"ok":true}` {
-		t.Fatalf("result = %s, want the reply", reply.Result)
-	}
-	// The host waits the grace period, five seconds, before it kills a plugin that has answered and not exited.
-	if elapsed < 4*time.Second {
-		t.Fatalf("the call returned after %s, before the grace period ran out", elapsed)
-	}
-	pid := readPID(pidFile)
-	if pid <= 0 || !processGone(pid) {
-		t.Fatalf("plugin process %d still runs after the call", pid)
-	}
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/pinning-and-start.feature: A plugin that exits promptly after its reply is never killed
-//
-//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
-func TestAPluginThatExitsPromptlyAfterItsReplyRunsToItsEnd(t *testing.T) {
-	dir := t.TempDir()
-	script := writeScript(t, dir, "plugin", "#!/bin/sh\n"+
-		"read line\n"+
-		"printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"ok\":true}}'\n"+
-		"echo finished >&2\n"+
-		"exit 0\n")
-	start := time.Now()
-	reply, err := plugin.Call(context.Background(), helperConfigFor(t, script), "env", nil, plugin.Seams{})
-	elapsed := time.Since(start)
-	if err != nil {
-		t.Fatalf("Call error = %v, want the reply", err)
-	}
-	// The plugin's last line runs only if the host did not kill it before it exited on its own.
-	if reply.Stderr != "finished\n" {
-		t.Fatalf("stderr = %q, want the plugin's last line, written before its own exit", reply.Stderr)
-	}
-	if elapsed >= 4*time.Second {
-		t.Fatalf("the call waited %s, so the host waited out the grace period for a plugin that had exited", elapsed)
-	}
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/pinning-and-start.feature: Killing a plugin ends its whole process group
-//
-//nolint:paralleltest // a real process runs under a short time limit, which parallel load can outlast.
-func TestKillingAPluginEndsItsWholeProcessGroup(t *testing.T) {
-	dir := t.TempDir()
-	childPID := filepath.Join(dir, "child")
-	// The plugin ignores the catchable signals, so only a kill that cannot be caught or ignored ends it and its child.
-	script := writeScript(t, dir, "plugin", "#!/bin/sh\n"+
-		"trap '' TERM INT HUP\n"+
-		"sleep 300 &\n"+
-		"echo $! > '"+childPID+"'\n"+
-		"sleep 300\n")
-	cfg := helperConfigFor(t, script)
-	cfg.Timeout = 2 * time.Second
-	_, err := plugin.Call(context.Background(), cfg, "env", nil, plugin.Seams{})
-	if _, ok := errors.AsType[plugin.TimeoutError](err); !ok {
-		t.Fatalf("Call error = %#v, want the timeout that kills the plugin", err)
-	}
-	pid := readPID(childPID)
-	if pid <= 0 {
-		t.Fatal("the plugin never started its child process")
-	}
-	if !waitUntil(5*time.Second, func() bool { return processGone(pid) }) {
-		t.Fatalf("the plugin's child process %d survived the kill of its group", pid)
-	}
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/pinning-and-start.feature: A stable code for a pin, protocol, or start failure is kept in every command that reports it
-//
-//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
-func TestAStableCodeIsKeptForEachRealFailure(t *testing.T) {
-	dir := t.TempDir()
-	exitsAt127 := writeScript(t, dir, "dies", "#!/bin/sh\nexit 127\n")
-	cases := []struct {
-		name string
-		cfg  func(t *testing.T) plugin.Config
-		code string
-	}{
-		{"pin", func(t *testing.T) plugin.Config {
-			t.Helper()
-
-			ref, err := domain.NewPluginRef(helperPath, strings.Repeat("0", 64))
-			if err != nil {
-				t.Fatalf("NewPluginRef: %v", err)
-			}
-			return plugin.Config{Plugin: ref, CredentialEnv: "EXAMPLE_WIKI_API_KEY", CredentialValue: "v", Timeout: 10 * time.Second, IdentityEnv: "", IdentityValue: ""}
-		}, plugin.PinMismatchCode},
-		{"protocol", func(t *testing.T) plugin.Config {
-			t.Helper()
-
-			return plugin.Config{
-				Plugin: checkedRef(t, exitsAt127), CredentialEnv: "EXAMPLE_WIKI_API_KEY", CredentialValue: "v", Timeout: 10 * time.Second,
-				IdentityEnv:   "",
-				IdentityValue: "",
-			}
-		}, plugin.ProtocolCode},
-		{"start", func(t *testing.T) plugin.Config {
-			t.Helper()
-
-			ref, err := domain.NewPluginRef(filepath.Join(dir, "missing"), strings.Repeat("a", 64))
-			if err != nil {
-				t.Fatalf("NewPluginRef: %v", err)
-			}
-			return plugin.Config{Plugin: ref, CredentialEnv: "EXAMPLE_WIKI_API_KEY", CredentialValue: "v", Timeout: 10 * time.Second, IdentityEnv: "", IdentityValue: ""}
-		}, plugin.StartFailedCode},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			_, err := plugin.Call(context.Background(), testCase.cfg(t), "env", nil, plugin.Seams{})
-			coded, ok := err.(interface {
-				Code() string
-				ErrorCode() string
-			})
-			if !ok {
-				t.Fatalf("error %#v carries no stable code", err)
-			}
-			if coded.Code() != testCase.code || coded.ErrorCode() != testCase.code {
-				t.Fatalf("codes = %q and %q, want %q in both", coded.Code(), coded.ErrorCode(), testCase.code)
-			}
-		})
-	}
+	return w.each(func(att *attempt) error { return hasCode(att.err, codes[failure]) })
 }

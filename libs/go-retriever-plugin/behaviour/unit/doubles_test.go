@@ -7,7 +7,6 @@ import (
 	"io"
 	"strings"
 	"sync"
-	"testing"
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
@@ -23,6 +22,9 @@ func pluginBody() []byte { return []byte("#!/bin/sh\necho v1\n") }
 // copyPath is the private copy that Call runs: the first private folder, then the name plugin.
 const copyPath = "/private/1/plugin"
 
+// sentinel is the credential value of every scenario.
+const sentinel = "credential-sentinel-9f2a"
+
 // okFrame is one reply frame with the result object given, followed by the newline that ends a frame.
 func okFrame(result string) string {
 	return `{"jsonrpc":"2.0","id":1,"result":` + result + "}\n"
@@ -35,27 +37,25 @@ func pinOf(data []byte) string {
 }
 
 // checkedRef returns the reference to the plugin whose pin matches pluginBody().
-func checkedRef(t *testing.T) domain.PluginRef {
-	t.Helper()
-	ref, err := domain.NewPluginRef(pluginPath, pinOf(pluginBody()))
-	if err != nil {
-		t.Fatalf("NewPluginRef: %v", err)
-	}
-	return ref
+func checkedRef() (domain.PluginRef, error) {
+	return domain.NewPluginRef(pluginPath, pinOf(pluginBody()))
 }
 
 // callConfig returns the configuration of one call to the checked plugin, with the credential sentinel and no identity.
 // The sentinel is never a real secret: it only has to be recognisable in the redacted output.
-func callConfig(t *testing.T, timeout time.Duration) plugin.Config {
-	t.Helper()
+func callConfig(timeout time.Duration) (plugin.Config, error) {
+	ref, err := checkedRef()
+	if err != nil {
+		return plugin.Config{}, err
+	}
 	return plugin.Config{
-		Plugin:          checkedRef(t),
+		Plugin:          ref,
 		CredentialEnv:   "EXAMPLE_WIKI_API_KEY",
-		CredentialValue: "credential-sentinel-9f2a",
+		CredentialValue: sentinel,
 		Timeout:         timeout,
 		IdentityEnv:     "",
 		IdentityValue:   "",
-	}
+	}, nil
 }
 
 // memFiles is an in-memory plugin.Files. It holds the plugin file at pluginPath and records each private folder it
@@ -325,66 +325,22 @@ func (c *fakeCredentials) Identity(ref domain.IdentityRef) (domain.Identity, err
 
 // wikiSource returns the outline source "docs" of the catalog, with the checked plugin when withPlugin is set and the
 // identity name when withIdentity is set.
-func wikiSource(t *testing.T, withPlugin, withIdentity bool) domain.Source {
-	t.Helper()
-	ident, err := domain.NewSourceID("docs")
-	if err != nil {
-		t.Fatalf("NewSourceID: %v", err)
-	}
-	endpoint, err := domain.NewEndpoint("https://docs.example.test")
-	if err != nil {
-		t.Fatalf("NewEndpoint: %v", err)
-	}
-	credential, err := domain.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
-	if err != nil {
-		t.Fatalf("NewCredentialRef: %v", err)
-	}
-	tags, err := domain.NewTagSet()
-	if err != nil {
-		t.Fatalf("NewTagSet: %v", err)
+func wikiSource(withPlugin, withIdentity bool) (domain.Source, error) {
+	ident, identErr := domain.NewSourceID("docs")
+	endpoint, endpointErr := domain.NewEndpoint("https://docs.example.test")
+	credential, credentialErr := domain.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
+	tags, tagsErr := domain.NewTagSet()
+	identity, identityErr := domain.NewIdentityRef("EXAMPLE_WIKI_EMAIL")
+	ref, refErr := checkedRef()
+	if err := errors.Join(identErr, endpointErr, credentialErr, tagsErr, identityErr, refErr); err != nil {
+		return domain.Source{}, err
 	}
 	src := domain.NewSource(ident, domain.KindOutline, tags, endpoint, credential)
 	if withIdentity {
-		identity, err := domain.NewIdentityRef("EXAMPLE_WIKI_EMAIL")
-		if err != nil {
-			t.Fatalf("NewIdentityRef: %v", err)
-		}
 		src = src.WithIdentity(identity)
 	}
 	if withPlugin {
-		src = src.WithPlugin(checkedRef(t))
+		src = src.WithPlugin(ref)
 	}
-	return src
-}
-
-// gatewayOver returns a gateway over the checked plugin of source "docs". The file calls run on files, the timer is
-// after, and each call starts a fresh process from build. The processes are kept in order, so a test reads what each
-// call sent.
-func gatewayOver(
-	t *testing.T,
-	withIdentity bool,
-	files *memFiles,
-	after func(time.Duration) <-chan time.Time,
-	build func() *fakeCommand,
-) (*plugin.Gateway, *[]*fakeCommand) {
-	t.Helper()
-	started := &[]*fakeCommand{}
-	creds := &fakeCredentials{apiKey: "credential-sentinel-9f2a", address: "name@example.test"}
-	gateway := &plugin.Gateway{
-		Source:      wikiSource(t, true, withIdentity),
-		Credentials: creds,
-		Identities:  creds,
-		Seams: plugin.Seams{
-			Files: files,
-			NewCommand: func(path, dir string, env []string) plugin.Command {
-				cmd := build()
-				cmd.record(path, dir, env)
-				*started = append(*started, cmd)
-				return cmd
-			},
-			After: after,
-		},
-		Timeout: time.Second,
-	}
-	return gateway, started
+	return src, nil
 }

@@ -6,134 +6,131 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io/fs"
-	"os"
-	"path/filepath"
+	"fmt"
 	"reflect"
-	"testing"
-	"time"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
-
-	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 )
 
-// envOf returns the environment entries the fixture plugin reported in its reply.
-func envOf(t *testing.T, result json.RawMessage) []string {
-	t.Helper()
-	var decoded struct {
-		Env []string `json:"env"`
-	}
-	if err := json.Unmarshal(result, &decoded); err != nil {
-		t.Fatalf("decode the env reply: %v", err)
-	}
-	return decoded.Env
+// The two faults of a credential that stop a call, as the Examples table names them.
+const (
+	missingCredential = "missing credential"
+	badIdentity       = "bad identity"
+)
+
+// registerEnvironmentSteps binds the steps about what the plugin process receives and when a secret is read.
+func (w *world) registerEnvironmentSteps(bind *binder) {
+	bind.given(`^a source whose credential is set and a caller environment with other variables$`, w.aCallerEnvironment)
+	bind.given(`^a source with an identity and a credential$`, w.anIdentityAndACredential)
+	bind.given(`^a source with a credential and no identity$`, w.aCredentialAndNoIdentity)
+	bind.given(`^a source with a credential$`, w.aCredential)
+	bind.when(`^the caller makes two calls through the plugin$`, w.makesTwoCalls)
+	bind.then(`^the plugin process receives only its own credential variable$`, w.receivesOnlyItsOwnVariable)
+	bind.then(`^the plugin process receives its identity variable and its credential variable$`, w.receivesBothVariables)
+	bind.then(`^the plugin process receives only its credential variable$`, w.receivesOnlyItsOwnVariable)
+	bind.then(`^the host reads the credential once for each call$`, w.readsTheCredentialOncePerCall)
+	bind.given(`^a source whose (missing credential|bad identity) prevents the call$`, w.aFaultPreventsTheCall)
+	bind.then(`^the call fails with its own error for the (missing credential|bad identity)$`, w.failsWithItsOwnError)
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/environment-and-secrets.feature: The plugin process receives exactly its own credential variable and nothing of the caller
-func TestTheRealPluginReceivesOnlyItsOwnCredentialVariable(t *testing.T) {
-	t.Setenv("PARENT_SECRET_API_KEY", "parent-secret-3d0f")
-	reply, err := plugin.Call(context.Background(), helperConfig(t, 10*time.Second), "env", nil, plugin.Seams{})
+// aCallerEnvironment gives the caller another variable, which must not reach the plugin.
+func (w *world) aCallerEnvironment() error {
+	if err := w.setenv("PARENT_SECRET_API_KEY", "parent-secret-3d0f"); err != nil {
+		return err
+	}
+	_, err := w.prepareHelper("caller environment", "env")
+	return err
+}
+
+func (w *world) anIdentityAndACredential() error {
+	att, err := w.prepareHelper("identity and credential", "env")
 	if err != nil {
-		t.Fatalf("Call error = %v, want the reply", err)
+		return err
 	}
-	// The reply is redacted, so the marker shows the secret reached the plugin and the exact names show nothing else did.
-	want := []string{"EXAMPLE_WIKI_API_KEY=[REDACTED]"}
-	if got := envOf(t, reply.Result); !reflect.DeepEqual(got, want) {
-		t.Fatalf("plugin environment = %q, want only its own credential variable", got)
-	}
+	att.cfg.IdentityEnv = "EXAMPLE_WIKI_EMAIL"
+	att.cfg.IdentityValue = "name@example.test"
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/environment-and-secrets.feature: A source with an identity passes its identity variable as well as its credential variable
-//
-//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
-func TestARealSourceWithAnIdentityPassesBothVariables(t *testing.T) {
-	cfg := helperConfig(t, 10*time.Second)
-	cfg.IdentityEnv = "EXAMPLE_WIKI_EMAIL"
-	cfg.IdentityValue = "name@example.test"
-	reply, err := plugin.Call(context.Background(), cfg, "env", nil, plugin.Seams{})
-	if err != nil {
-		t.Fatalf("Call error = %v, want the reply", err)
-	}
-	want := []string{"EXAMPLE_WIKI_API_KEY=[REDACTED]", "EXAMPLE_WIKI_EMAIL=[REDACTED]"}
-	if got := envOf(t, reply.Result); !reflect.DeepEqual(got, want) {
-		t.Fatalf("plugin environment = %q, want its identity and credential variables", got)
-	}
+func (w *world) aCredentialAndNoIdentity() error {
+	_, err := w.prepareHelper("no identity", "env")
+	return err
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/environment-and-secrets.feature: A source with no identity passes only its credential variable
-//
-//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
-func TestARealSourceWithNoIdentityPassesOnlyItsCredentialVariable(t *testing.T) {
-	cfg := helperConfig(t, 10*time.Second)
-	cfg.IdentityEnv = ""
-	cfg.IdentityValue = ""
-	reply, err := plugin.Call(context.Background(), cfg, "env", nil, plugin.Seams{})
-	if err != nil {
-		t.Fatalf("Call error = %v, want the reply", err)
-	}
-	want := []string{"EXAMPLE_WIKI_API_KEY=[REDACTED]"}
-	if got := envOf(t, reply.Result); !reflect.DeepEqual(got, want) {
-		t.Fatalf("plugin environment = %q, want only the credential variable", got)
-	}
+func (w *world) aCredential() error {
+	_, err := w.prepareGatewayAt("credential", helperPath, false, &fixedCredentials{})
+	return err
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/environment-and-secrets.feature: The host reads the source credential for each call
-//
-//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
-func TestTheHostReadsTheCredentialOncePerRealCall(t *testing.T) {
-	creds := &fixedCredentials{}
-	gw := gatewayFor(t, helperPath, false, creds)
-	for i := range 2 {
-		if _, err := gw.ListCollections(context.Background()); err != nil {
-			t.Fatalf("call %d: ListCollections error = %v", i+1, err)
+func (w *world) makesTwoCalls(ctx context.Context) error {
+	return w.each(func(att *attempt) error {
+		for i := range 2 {
+			if _, err := att.gateway.ListCollections(ctx); err != nil {
+				return fmt.Errorf("call %d: ListCollections error = %w", i+1, err)
+			}
 		}
-	}
-	if creds.apiReads != 2 {
-		t.Fatalf("credential reads = %d, want one for each of the two calls", creds.apiReads)
-	}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/environment-and-secrets.feature: A missing credential or a bad identity fails the call before any process starts
-func TestAMissingCredentialOrBadIdentityStartsNoRealProcess(t *testing.T) {
-	t.Parallel()
+// receivesEnvironment checks the environment that the fixture plugin reported. The reply is redacted, so the marker
+// shows that a value reached the plugin, and the exact names show that nothing else did.
+func (w *world) receivesEnvironment(want ...string) error {
+	return w.succeeded(func(att *attempt) error {
+		var decoded struct {
+			Env []string `json:"env"`
+		}
+		if err := json.Unmarshal(att.reply.Result, &decoded); err != nil {
+			return fmt.Errorf("decode the env reply: %w", err)
+		}
+		if !reflect.DeepEqual(decoded.Env, want) {
+			return fmt.Errorf("plugin environment = %q, want %q", decoded.Env, want)
+		}
+		return nil
+	})
+}
 
-	cases := []struct {
-		name     string
-		creds    *fixedCredentials
-		identity bool
-		check    func(error) bool
-	}{
-		{
-			"missing credential", &fixedCredentials{apiErr: domain.MissingKeyError{Variable: "EXAMPLE_WIKI_API_KEY"}}, false,
-			func(err error) bool {
-				var missing domain.MissingKeyError
-				return errors.As(err, &missing)
-			},
-		},
-		{
-			"bad identity", &fixedCredentials{identErr: domain.InvalidIdentityError{Variable: "EXAMPLE_WIKI_EMAIL"}}, true,
-			func(err error) bool {
-				var bad domain.InvalidIdentityError
-				return errors.As(err, &bad)
-			},
-		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
+func (w *world) receivesOnlyItsOwnVariable() error {
+	return w.receivesEnvironment("EXAMPLE_WIKI_API_KEY=[REDACTED]")
+}
 
-			dir := t.TempDir()
-			marker := filepath.Join(dir, "started")
-			script := writeScript(t, dir, "plugin", "#!/bin/sh\ntouch '"+marker+"'\n")
-			gw := gatewayFor(t, script, testCase.identity, testCase.creds)
-			_, err := gw.ListCollections(context.Background())
-			if !testCase.check(err) {
-				t.Fatalf("error = %#v, want its own error for the %s", err, testCase.name)
-			}
-			if _, statErr := os.Stat(marker); !errors.Is(statErr, fs.ErrNotExist) {
-				t.Fatalf("the plugin ran after the %s", testCase.name)
-			}
-		})
+func (w *world) receivesBothVariables() error {
+	return w.receivesEnvironment("EXAMPLE_WIKI_API_KEY=[REDACTED]", "EXAMPLE_WIKI_EMAIL=[REDACTED]")
+}
+
+func (w *world) readsTheCredentialOncePerCall() error {
+	return w.each(func(att *attempt) error {
+		if att.creds.apiReads != 2 {
+			return fmt.Errorf("credential reads = %d, want one for each of the two calls", att.creds.apiReads)
+		}
+		return nil
+	})
+}
+
+func (w *world) aFaultPreventsTheCall(fault string) error {
+	creds := &fixedCredentials{identErr: domain.InvalidIdentityError{Variable: "EXAMPLE_WIKI_EMAIL"}}
+	if fault == missingCredential {
+		creds = &fixedCredentials{apiErr: domain.MissingKeyError{Variable: "EXAMPLE_WIKI_API_KEY"}}
 	}
+	script, marker, err := w.markerScript()
+	if err != nil {
+		return err
+	}
+	att, err := w.prepareGatewayAt(fault, script, fault == badIdentity, creds)
+	if err != nil {
+		return err
+	}
+	att.marker = marker
+	return nil
+}
+
+func (w *world) failsWithItsOwnError(fault string) error {
+	return w.each(func(att *attempt) error {
+		_, missing := errors.AsType[domain.MissingKeyError](att.err)
+		_, bad := errors.AsType[domain.InvalidIdentityError](att.err)
+		if (fault == missingCredential && !missing) || (fault == badIdentity && !bad) {
+			return fmt.Errorf("error = %s, want its own error for the %s", describe(att.err), fault)
+		}
+		return nil
+	})
 }

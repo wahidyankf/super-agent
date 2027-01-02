@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log"
 	"os"
 	"os/exec"
@@ -99,46 +98,45 @@ func (f *realFiles) HashFile(path string) (string, error) {
 
 func (f *realFiles) RemoveAll(path string) error { return os.RemoveAll(path) }
 
+// writeScript writes an executable script named name in dir and returns its path.
+func writeScript(dir, name, body string) (string, error) {
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
+		return "", fmt.Errorf("write the script %s: %w", name, err)
+	}
+	return path, nil
+}
+
+// sentinel is the credential value of every scenario.
+const sentinel = "credential-sentinel-9f2a"
+
 // fileSHA returns the lower-case hex SHA-256 of the file at path.
-func fileSHA(t *testing.T, path string) string {
-	t.Helper()
+func fileSHA(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
+		return "", err
 	}
 	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // checkedRef returns the reference to the plugin at path, pinned by its own bytes.
-func checkedRef(t *testing.T, path string) domain.PluginRef {
-	t.Helper()
-	ref, err := domain.NewPluginRef(path, fileSHA(t, path))
+func checkedRef(path string) (domain.PluginRef, error) {
+	pin, err := fileSHA(path)
 	if err != nil {
-		t.Fatalf("NewPluginRef: %v", err)
+		return domain.PluginRef{}, err
 	}
-	return ref
+	return domain.NewPluginRef(path, pin)
 }
 
-// writeScript writes an executable script named name in dir and returns its path.
-func writeScript(t *testing.T, dir, name, body string) string {
-	t.Helper()
-	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
-		t.Fatalf("write the script %s: %v", name, err)
-	}
-	return path
-}
-
-// helperConfig returns the call configuration of the fixture plugin, with the credential sentinel and no identity.
-// The sentinel is not a real secret: it only has to show in the redacted output.
-func helperConfig(t *testing.T, timeout time.Duration) plugin.Config {
-	t.Helper()
+// configFor returns the call configuration of the plugin ref under a ten second limit, with the credential sentinel and
+// no identity. The sentinel is not a real secret: it only has to show in the redacted output.
+func configFor(ref domain.PluginRef) plugin.Config {
 	return plugin.Config{
-		Plugin:          checkedRef(t, helperPath),
+		Plugin:          ref,
 		CredentialEnv:   "EXAMPLE_WIKI_API_KEY",
-		CredentialValue: "credential-sentinel-9f2a",
-		Timeout:         timeout,
+		CredentialValue: sentinel,
+		Timeout:         10 * time.Second,
 		IdentityEnv:     "",
 		IdentityValue:   "",
 	}
@@ -156,7 +154,7 @@ func (c *fixedCredentials) APIKey(ref domain.CredentialRef) (domain.ApiKey, erro
 	if c.apiErr != nil {
 		return domain.ApiKey{}, c.apiErr
 	}
-	return domain.NewApiKey(ref.Name(), "credential-sentinel-9f2a")
+	return domain.NewApiKey(ref.Name(), sentinel)
 }
 
 func (c *fixedCredentials) Identity(ref domain.IdentityRef) (domain.Identity, error) {
@@ -166,53 +164,22 @@ func (c *fixedCredentials) Identity(ref domain.IdentityRef) (domain.Identity, er
 	return domain.NewIdentity(ref.Name(), "name@example.test")
 }
 
-// wikiSource returns the outline source "docs" served by the plugin at path, pinned by its bytes, with the identity name
-// when withIdentity is set.
-func wikiSource(t *testing.T, path string, withIdentity bool) domain.Source {
-	t.Helper()
-	return wikiSourceWithRef(t, checkedRef(t, path), withIdentity)
-}
-
-// wikiSourceWithRef returns the outline source "docs" served by the plugin ref, with the identity name when set.
-func wikiSourceWithRef(t *testing.T, ref domain.PluginRef, withIdentity bool) domain.Source {
-	t.Helper()
-	ident, err := domain.NewSourceID("docs")
-	if err != nil {
-		t.Fatalf("NewSourceID: %v", err)
-	}
-	endpoint, err := domain.NewEndpoint("https://docs.example.test")
-	if err != nil {
-		t.Fatalf("NewEndpoint: %v", err)
-	}
-	credential, err := domain.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
-	if err != nil {
-		t.Fatalf("NewCredentialRef: %v", err)
-	}
-	tags, err := domain.NewTagSet()
-	if err != nil {
-		t.Fatalf("NewTagSet: %v", err)
+// wikiSource returns the outline source "docs" served by the plugin ref, with the identity name when withIdentity is
+// set.
+func wikiSource(ref domain.PluginRef, withIdentity bool) (domain.Source, error) {
+	ident, identErr := domain.NewSourceID("docs")
+	endpoint, endpointErr := domain.NewEndpoint("https://docs.example.test")
+	credential, credentialErr := domain.NewCredentialRef("EXAMPLE_WIKI_API_KEY")
+	tags, tagsErr := domain.NewTagSet()
+	identity, identityErr := domain.NewIdentityRef("EXAMPLE_WIKI_EMAIL")
+	if err := errors.Join(identErr, endpointErr, credentialErr, tagsErr, identityErr); err != nil {
+		return domain.Source{}, err
 	}
 	src := domain.NewSource(ident, domain.KindOutline, tags, endpoint, credential).WithPlugin(ref)
 	if withIdentity {
-		identity, err := domain.NewIdentityRef("EXAMPLE_WIKI_EMAIL")
-		if err != nil {
-			t.Fatalf("NewIdentityRef: %v", err)
-		}
 		src = src.WithIdentity(identity)
 	}
-	return src
-}
-
-// gatewayFor returns the gateway of the outline source "docs" served by the plugin at path. Its credentials are creds,
-// and its identity is resolved from the same double when withIdentity is set.
-func gatewayFor(t *testing.T, path string, withIdentity bool, creds *fixedCredentials) *plugin.Gateway {
-	t.Helper()
-	return &plugin.Gateway{
-		Source:      wikiSource(t, path, withIdentity),
-		Credentials: creds,
-		Identities:  creds,
-		Timeout:     10 * time.Second,
-	}
+	return src, nil
 }
 
 // processGone reports whether the process pid no longer runs. A process that has died but not been reaped counts as
@@ -254,25 +221,4 @@ func readPID(path string) int {
 		return 0
 	}
 	return pid
-}
-
-// assertAMismatchedPinStartsNoProcess pins a marker-writing script to pin, which its bytes do not match, and checks
-// that Call fails with the pin-mismatch error and the script never ran.
-func assertAMismatchedPinStartsNoProcess(t *testing.T, pin string) {
-	t.Helper()
-	dir := t.TempDir()
-	marker := filepath.Join(dir, "started")
-	script := writeScript(t, dir, "plugin", "#!/bin/sh\ntouch '"+marker+"'\n")
-	ref, err := domain.NewPluginRef(script, pin)
-	if err != nil {
-		t.Fatalf("NewPluginRef: %v", err)
-	}
-	cfg := plugin.Config{Plugin: ref, CredentialEnv: "EXAMPLE_WIKI_API_KEY", CredentialValue: "credential-sentinel-9f2a", Timeout: 10 * time.Second, IdentityEnv: "", IdentityValue: ""}
-	_, err = plugin.Call(context.Background(), cfg, "env", nil, plugin.Seams{})
-	if _, ok := errors.AsType[plugin.PinMismatchError](err); !ok {
-		t.Fatalf("Call error = %#v, want the pin-mismatch error", err)
-	}
-	if _, statErr := os.Stat(marker); !errors.Is(statErr, fs.ErrNotExist) {
-		t.Fatal("the plugin ran although its bytes differ from the pin")
-	}
 }

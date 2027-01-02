@@ -185,6 +185,7 @@ linters:
               "$gostd",
               "github.com/wahidyankf/super-agent/libs/go-retriever-plugin",
               "github.com/wahidyankf/super-agent/libs/go-retriever-contract",
+              "github.com/cucumber/godog",
             ]
         unit-scope:
           files:

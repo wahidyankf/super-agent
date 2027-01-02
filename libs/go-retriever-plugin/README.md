@@ -36,5 +36,6 @@ The module is laid out as ports and adapters; see [architecture](./architecture.
 - `gateway_internal_test.go` maps every reply shape with fakes; `plugin_integration_internal_test.go` also serves a
   source through a real plugin.
 - `architecture_test.go` checks the dependency rule of every package; the adapters have their own unit tests.
-- `behaviour/` binds every scenario of [the plugin specs](../../specs/libs/go-retriever-plugin/behaviours/): `unit/`
-  with injected seams, and `integration/` with real child processes and files. See [behaviour](./behaviour/README.md).
+- `behaviour/` runs every scenario of [the plugin specs](../../specs/libs/go-retriever-plugin/behaviours/) with godog:
+  `unit/` with injected seams, and `integration/` with real child processes and files. See
+  [behaviour](./behaviour/README.md).

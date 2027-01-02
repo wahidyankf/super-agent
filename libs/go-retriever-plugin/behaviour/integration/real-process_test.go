@@ -3,124 +3,88 @@
 package integration_test
 
 import (
-	"context"
-	"errors"
-	"path/filepath"
+	"fmt"
 	"reflect"
 	"strings"
-	"testing"
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
-
-	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 )
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/real-process.feature: A real plugin sees exactly its own credential variable and, when declared, its identity variable
-func TestARealPluginSeesExactlyItsOwnCredentialAndDeclaredIdentity(t *testing.T) {
-	t.Setenv("PARENT_SECRET_API_KEY", "parent-secret-3d0f")
-	cfg := helperConfig(t, 10*time.Second)
-	cfg.IdentityEnv = "EXAMPLE_WIKI_EMAIL"
-	cfg.IdentityValue = "name@example.test"
-	reply, err := plugin.Call(context.Background(), cfg, "env", nil, plugin.Seams{})
-	if err != nil {
-		t.Fatalf("Call error = %v, want the reply", err)
-	}
-	want := []string{"EXAMPLE_WIKI_API_KEY=[REDACTED]", "EXAMPLE_WIKI_EMAIL=[REDACTED]"}
-	if got := envOf(t, reply.Result); !reflect.DeepEqual(got, want) {
-		t.Fatalf("plugin environment = %q, want its credential and identity variables only", got)
-	}
+// registerRealProcessSteps binds the rules that only a real child process can show.
+func (w *world) registerRealProcessSteps(bind *binder) {
+	bind.given(`^a real plugin that prints its environment and a source with a credential and an identity$`,
+		w.anEnvironmentPrintingPlugin)
+	bind.when(`^the caller makes a call through the real plugin$`, w.call)
+	bind.then(`^the plugin sees only its own credential variable and its identity variable$`, w.receivesBothVariables)
+	bind.given(`^a real plugin that echoes its environment in its reply and on its error output$`, w.aPluginThatEchoes)
+	bind.then(`^the reply and the error output both read with the redaction marker$`, w.bothOutputsAreRedacted)
+	bind.given(`^a real plugin that never answers and a time limit that has run out$`, w.aRealSilentPlugin)
+	bind.then(`^the host kills the plugin$`, w.processIsKilled)
+	bind.then(`^the run exits with status 124$`, w.failsWithTheTimeout)
+	bind.given(`^a real plugin whose bytes differ from the pinned digest$`, w.aRealPluginPinnedElsewhere)
+	bind.given(`^a real plugin that writes a frame over 1 MiB$`, w.aPluginThatFloodsItsOutput)
+	bind.given(`^a real plugin that exits with status 127 before it answers$`, w.aPluginThatExitsAtOnce)
+	bind.then(`^the run exits with status 2$`, w.carriesTheProtocolCode)
+	bind.given(`^a real fixture plugin that serves a source with collections$`, w.aFixturePluginThatServesCollections)
+	bind.when(`^the caller lists the collections through the gateway$`, w.call)
+	bind.then(`^the served collections map onto domain values$`, w.theServedCollectionsMap)
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/real-process.feature: The output of a real plugin that echoes its environment holds no secret
-//
-//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
-func TestTheOutputOfARealPluginThatEchoesItsEnvironmentHoldsNoSecret(t *testing.T) {
-	reply, err := plugin.Call(context.Background(), helperConfig(t, 10*time.Second), "env", nil, plugin.Seams{})
-	if err != nil {
-		t.Fatalf("Call error = %v, want the reply", err)
+// anEnvironmentPrintingPlugin also gives the caller another variable, which must not reach the plugin.
+func (w *world) anEnvironmentPrintingPlugin() error {
+	if err := w.setenv("PARENT_SECRET_API_KEY", "parent-secret-3d0f"); err != nil {
+		return err
 	}
-	const secret = "credential-sentinel-9f2a"
-	for _, text := range []string{string(reply.Result), reply.Stderr} {
-		if strings.Contains(text, secret) {
-			t.Fatalf("a plugin output holds the secret: %q", text)
+	return w.anIdentityAndACredential()
+}
+
+func (w *world) aPluginThatEchoes() error {
+	_, err := w.prepareHelper("echo", "env")
+	return err
+}
+
+func (w *world) bothOutputsAreRedacted() error {
+	return w.succeeded(func(att *attempt) error {
+		for _, output := range []string{string(att.reply.Result), att.reply.Stderr} {
+			if err := redacted(output); err != nil {
+				return err
+			}
 		}
-		if !strings.Contains(text, "[REDACTED]") {
-			t.Fatalf("a plugin output reads no redaction marker: %q", text)
-		}
-	}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-plugin/behaviours/real-process.feature: A real silent plugin is killed at the time limit and the run exits with 124
-//
-//nolint:paralleltest // the 500 ms limit must cover the start of a real shell, which parallel load can outlast.
-func TestARealSilentPluginIsKilledAtTheTimeLimitAndTheRunExits124(t *testing.T) {
-	dir := t.TempDir()
-	pidFile := filepath.Join(dir, "pid")
-	script := writeScript(t, dir, "plugin", "#!/bin/sh\necho $$ > '"+pidFile+"'\nsleep 300\n")
-	cfg := helperConfigFor(t, script)
-	cfg.Timeout = 500 * time.Millisecond
-	start := time.Now()
-	_, err := plugin.Call(context.Background(), cfg, "env", nil, plugin.Seams{})
-	elapsed := time.Since(start)
-	var timeout plugin.TimeoutError
-	if !errors.As(err, &timeout) || !errors.Is(err, domain.ErrTimedOut) {
-		t.Fatalf("Call error = %#v, want the timeout that the run maps to exit status 124", err)
-	}
-	if elapsed > 30*time.Second {
-		t.Fatalf("the call took %s: the plugin was not killed at the limit", elapsed)
-	}
-	pid := readPID(pidFile)
-	if pid <= 0 || !waitUntil(5*time.Second, func() bool { return processGone(pid) }) {
-		t.Fatalf("the silent plugin %d still runs after the limit", pid)
-	}
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/real-process.feature: A real plugin whose bytes differ from the pin starts no process
-func TestARealPluginWhoseBytesDifferFromThePinStartsNoProcess(t *testing.T) {
-	t.Parallel()
-
-	assertAMismatchedPinStartsNoProcess(t, strings.Repeat("f", 64))
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/real-process.feature: A real plugin that floods its output past 1 MiB fails the call
-//
-//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
-func TestARealPluginThatFloodsItsOutputPast1MiBFailsTheCall(t *testing.T) {
-	_, err := plugin.Call(context.Background(), helperConfig(t, 10*time.Second), "flood", nil, plugin.Seams{})
-	if _, ok := errors.AsType[plugin.ProtocolError](err); !ok {
-		t.Fatalf("Call error = %#v, want the frame refusal", err)
-	}
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/real-process.feature: A real plugin that exits with status 127 at once makes the run exit with 2 and never 127
-//
-//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
-func TestARealPluginThatExitsWith127AtOnceMakesTheRunExitWith2(t *testing.T) {
-	dir := t.TempDir()
-	// The plugin reads its request before it exits, so the write never races the exit.
-	script := writeScript(t, dir, "plugin", "#!/bin/sh\nread line\nexit 127\n")
-	_, err := plugin.Call(context.Background(), helperConfigFor(t, script), "env", nil, plugin.Seams{})
-	var protocol plugin.ProtocolError
-	if !errors.As(err, &protocol) || protocol.Rule != "the plugin answered nothing" {
-		t.Fatalf("Call error = %#v, want the rule that the plugin answered nothing", err)
-	}
-	if protocol.ErrorCode() != plugin.ProtocolCode {
-		t.Fatalf("code = %q, want the protocol code that the run maps to exit status 2", protocol.ErrorCode())
-	}
-}
-
-// @scenario specs/libs/go-retriever-plugin/behaviours/real-process.feature: A source served through the real fixture plugin maps its collections onto domain values
-//
-//nolint:paralleltest // it runs a freshly written plugin copy, which a parallel test's fork can hold open: ETXTBSY.
-func TestASourceServedThroughTheRealFixturePluginMapsItsCollections(t *testing.T) {
-	gw := gatewayFor(t, helperPath, false, &fixedCredentials{})
-	got, err := gw.ListCollections(context.Background())
+// aRealSilentPlugin has a limit of half a second, which must cover the start of a real shell.
+func (w *world) aRealSilentPlugin() error {
+	att, err := w.sleeper("silent shell")
 	if err != nil {
-		t.Fatalf("ListCollections error = %v", err)
+		return err
 	}
-	want := []domain.Collection{{ID: "c1", Name: "One"}}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("collections = %+v, want %+v", got, want)
+	att.cfg.Timeout = 500 * time.Millisecond
+	pidFile := att.pidFile
+	att.killed = func() error {
+		if att.elapsed > 30*time.Second {
+			return fmt.Errorf("the call took %s: the plugin was not killed at the limit", att.elapsed)
+		}
+		return isGone(pidFile)
 	}
+	return nil
+}
+
+func (w *world) aRealPluginPinnedElsewhere() error { return w.pinnedElsewhere(strings.Repeat("f", 64)) }
+
+func (w *world) aFixturePluginThatServesCollections() error {
+	_, err := w.prepareGatewayAt("served collections", helperPath, false, &fixedCredentials{})
+	return err
+}
+
+func (w *world) theServedCollectionsMap() error {
+	return w.succeeded(func(att *attempt) error {
+		want := []domain.Collection{{ID: "c1", Name: "One"}}
+		if !reflect.DeepEqual(att.collections, want) {
+			return fmt.Errorf("collections = %+v, want %+v", att.collections, want)
+		}
+		return nil
+	})
 }
