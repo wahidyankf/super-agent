@@ -2,7 +2,8 @@ package unit_test
 
 import (
 	"fmt"
-	"testing"
+
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
 // fallbackMetaTemplate is a single-object read at index four with one fallback. The three values are the target
@@ -102,87 +103,58 @@ func meta(target, when, fill string) string {
 	return fmt.Sprintf(fallbackMetaTemplate, target, when, fill)
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/fallbacks.feature: A fallback with one closed trigger and a fill list is accepted
-func TestFallbackWithOneClosedTriggerAndFillListIsAccepted(t *testing.T) {
-	t.Parallel()
+// fallbackRead returns the variant that appends the metadata read, whose fallback reads the full document, and that
+// full read.
+func fallbackRead(when, fill string) variant {
+	return change(withOps(meta("example-wiki.docs.full", when, fill), fullOp))
+}
 
-	cases := []struct {
-		name, when string
-	}{
-		{"the markdown field is empty", "{empty: body}"},
-		{"the first reply has status 404", "{status: [404]}"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-
-			requireAccepted(t, withOps(meta("example-wiki.docs.full", c.when, "[title]"), fullOp))
-		})
+// chainChanges is the fallback change that the "in which" Given sentence names.
+func chainChanges() map[string]variant {
+	return map[string]variant{
+		"the fallback target also declares a fallback": change(
+			withOps(meta("example-wiki.docs.chain", "{status: [404]}", "[title]"), chainOp)),
 	}
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/fallbacks.feature: A fallback that names two triggers is refused at its trigger
-func TestFallbackNamingTwoTriggersIsRefusedAtItsTrigger(t *testing.T) {
-	t.Parallel()
-
-	doc := withOps(meta("example-wiki.docs.full", "{empty: body, status: [404]}", "[title]"), fullOp)
-	requireRefusedAt(t, doc, "/operations/4/fallback/when")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/fallbacks.feature: A fallback that fills no field is refused at its fill list
-func TestFallbackThatFillsNoFieldIsRefusedAtItsFillList(t *testing.T) {
-	t.Parallel()
-
-	doc := withOps(meta("example-wiki.docs.full", "{status: [404]}", "[]"), fullOp)
-	requireRefusedAt(t, doc, "/operations/4/fallback/fill")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/fallbacks.feature: A fallback trigger that lists a status outside the HTTP range is refused at the status
-func TestFallbackTriggerListingStatusOutsideHTTPRangeIsRefusedAtTheStatus(t *testing.T) {
-	t.Parallel()
-
-	doc := withOps(meta("example-wiki.docs.full", "{status: [99]}", "[title]"), fullOp)
-	requireRefusedAt(t, doc, "/operations/4/fallback/when/status/0")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/fallbacks.feature: A fallback whose own target has a fallback is refused as a chain
-func TestFallbackWhoseOwnTargetHasAFallbackIsRefusedAsAChain(t *testing.T) {
-	t.Parallel()
-
-	doc := withOps(meta("example-wiki.docs.chain", "{status: [404]}", "[title]"), chainOp)
-	requireRefusedAt(t, doc, "/operations/4/fallback/operation")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/fallbacks.feature: A fallback whose target is not a read of the same spec is refused at the target
-func TestFallbackWhoseTargetIsNotAReadOfTheSameSpecIsRefusedAtTheTarget(t *testing.T) {
-	t.Parallel()
-
-	// The target of this row declares a parameter that the metadata read does not declare, so the metadata read has no
-	// path parameter here.
-	paramlessMeta := mutate(t, withOps(meta("example-wiki.docs.get", "{status: [404]}", "[title]")),
-		"    path: /docs/{id}/meta\n    params:\n      - name: id\n        type: ID\n        in: path\n        required: true\n",
-		"    path: /docs/meta\n")
-	cases := []struct {
-		name, doc string
-	}{
-		{"a write operation", withOps(meta("example-wiki.docs.delete", "{status: [404]}", "[title]"))},
-		{"an operation id that the spec does not declare", withOps(meta("example-wiki.docs.none", "{status: [404]}", "[title]"))},
-		{"a read that declares a parameter the first read does not declare", paramlessMeta},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-
-			requireRefusedAt(t, c.doc, "/operations/4/fallback/operation")
-		})
+// fallbackTriggers are the closed triggers, as the Examples name them.
+func fallbackTriggers() map[string]variant {
+	return map[string]variant{
+		"the markdown field is empty":    fallbackRead("{empty: body}", "[title]"),
+		"the first reply has status 404": fallbackRead("{status: [404]}", "[title]"),
 	}
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/fallbacks.feature: A field that names a second pointer for the same value is accepted
-func TestFieldThatNamesASecondPointerForTheSameValueIsAccepted(t *testing.T) {
-	t.Parallel()
+// fallbackTargets are the targets that are not a read of the same spec with the same parameters.
+func fallbackTargets() map[string]variant {
+	read := func(target string) string { return withOps(meta(target, "{status: [404]}", "[title]")) }
+	return map[string]variant{
+		"a write operation": change(read("example-wiki.docs.delete")),
+		"an operation id that the spec does not declare": change(read("example-wiki.docs.none")),
+		// The target of this row declares a parameter that the metadata read does not declare, so the metadata read has
+		// no path parameter here.
+		"a read that declares a parameter the first read does not declare": change(read("example-wiki.docs.get"),
+			"    path: /docs/{id}/meta\n    params:\n      - name: id\n        type: ID\n        in: path\n"+
+				"        required: true\n",
+			"    path: /docs/meta\n"),
+	}
+}
 
-	doc := mutate(t, exampleWiki, "        id:\n          pointer: /id\n        title:",
-		"        id:\n          pointer: /data/id\n          fallback_pointer: /id\n        title:")
-	requireAccepted(t, doc)
+// registerFallbackSteps binds the steps of the fallback reads and the fallback pointers.
+func (w *world) registerFallbackSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a connector spec whose metadata read falls back to the body read when (.+)$`,
+		w.choose(fallbackTriggers()))
+	bind.Given(`^a connector spec whose fallback names both an empty field and an HTTP status as its trigger$`,
+		w.given(fallbackRead("{empty: body, status: [404]}", "[title]")))
+	bind.Given(`^a connector spec whose fallback fill list is empty$`,
+		w.given(fallbackRead("{status: [404]}", "[]")))
+	bind.Given(`^a connector spec whose fallback trigger lists the status (\d+)$`, w.triggerStatus)
+	bind.Given(`^a connector spec whose fallback targets (.+)$`, w.choose(fallbackTargets()))
+	bind.Given(`^a connector spec whose document read maps the id from a wrapped pointer, with a second pointer `+
+		`for the unwrapped shape$`, w.given(change(exampleWiki, "        id:\n          pointer: /id\n        title:",
+		"        id:\n          pointer: /data/id\n          fallback_pointer: /id\n        title:")))
+}
+
+func (w *world) triggerStatus(status int) error {
+	return w.apply(fallbackRead(fmt.Sprintf("{status: [%d]}", status), "[title]"))
 }

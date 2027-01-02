@@ -3,7 +3,8 @@ package unit_test
 import (
 	"fmt"
 	"strings"
-	"testing"
+
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
 // userRecordOp is a single-object read at index four whose user field is a nested record of two scalar sub-fields.
@@ -79,136 +80,70 @@ const indexOp = `  - id: example-wiki.docs.index
         expect: {}
 `
 
-// @scenario specs/libs/go-retriever-spec/behaviours/record-fields.feature: A nested record of scalar sub-fields is accepted
-func TestNestedRecordOfScalarSubFieldsIsAccepted(t *testing.T) {
-	t.Parallel()
-
-	requireAccepted(t, withOps(userRecordOp))
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/record-fields.feature: A nested record that holds another record is refused at the inner record
-func TestNestedRecordThatHoldsAnotherRecordIsRefusedAtTheInnerRecord(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, withOps(userRecordOp), "            id:\n              pointer: /user/id\n",
-		"            id:\n              object:\n                key:\n                  pointer: /user/id/key\n")
-	requireRefusedAt(t, doc, "/operations/4/response/fields/user/object/id/object")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/record-fields.feature: A nested record with 33 sub-fields is refused at the record
-func TestNestedRecordWith33SubFieldsIsRefusedAtTheRecord(t *testing.T) {
-	t.Parallel()
-
+// wideRecord returns the user record read with count scalar sub-fields in its record.
+func wideRecord(count int) variant {
 	var subs strings.Builder
-	for i := range 33 {
+	for i := range count {
 		fmt.Fprintf(&subs, "            f%02d:\n              pointer: /user/f%02d\n", i, i)
 	}
-	doc := mutate(t, withOps(userRecordOp), "          object:\n            id:\n              pointer: /user/id\n            name:\n              pointer: /user/name\n",
-		"          object:\n"+subs.String())
-	requireRefusedAt(t, doc, "/operations/4/response/fields/user/object")
+	return change(withOps(userRecordOp), "          object:\n            id:\n              pointer: /user/id\n"+
+		"            name:\n              pointer: /user/name\n", "          object:\n"+subs.String())
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/record-fields.feature: A field that is both a record and a pointer is refused at the field
-func TestFieldThatIsBothRecordAndPointerIsRefusedAtTheField(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, withOps(userRecordOp), "        user:\n          object:",
-		"        user:\n          pointer: /user\n          object:")
-	requireRefusedAt(t, doc, "/operations/4/response/fields/user/pointer")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/record-fields.feature: An open-key map with flag values is accepted
-func TestOpenKeyMapWithFlagValuesIsAccepted(t *testing.T) {
-	t.Parallel()
-
-	requireAccepted(t, withOps(settingsOp))
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/record-fields.feature: An open-key map whose flag keyword is false is refused
-func TestOpenKeyMapWhoseFlagKeywordIsFalseIsRefused(t *testing.T) {
-	t.Parallel()
-
-	requireRefused(t, mutate(t, withOps(settingsOp), "bool_map: true", "bool_map: false"))
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/record-fields.feature: An open key set spelled any other way is refused
-func TestOpenKeySetSpelledAnyOtherWayIsRefused(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name string
-		repl string
-	}{
-		{"a star sub-field that matches any key", "          object:\n            \"*\":\n              pointer: /settings/x\n"},
-		{"a schema spelling of additional properties", "          additionalProperties: true\n"},
-		{"an undeclared value rule for the open keys", "          values: flag\n"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-
-			doc := mutate(t, withOps(settingsOp), "          pointer: /settings\n          bool_map: true\n", c.repl)
-			requireRefused(t, doc)
-		})
+// recordDocuments are the fixed Given sentences of the nested records and the flag maps.
+func recordDocuments() map[string]variant {
+	user, settings := withOps(userRecordOp), withOps(settingsOp)
+	const flags = "          bool_map: true\n"
+	return map[string]variant{
+		"a connector spec whose read maps a user record with scalar sub-fields": change(user),
+		"a connector spec whose nested record holds a sub-field that is itself a record": change(user,
+			"            id:\n              pointer: /user/id\n",
+			"            id:\n              object:\n                key:\n                  pointer: /user/id/key\n"),
+		"a connector spec whose nested record declares 33 sub-fields": wideRecord(33),
+		"a connector spec whose user field declares a record and also a pointer": change(user,
+			"        user:\n          object:", "        user:\n          pointer: /user\n          object:"),
+		"a connector spec whose read maps the notification settings as an open-key map of flags": change(settings),
+		"a connector spec whose open-key map sets its flag keyword to false": change(settings,
+			"bool_map: true", "bool_map: false"),
+		"a connector spec whose open-key map also sets a format on its field": change(settings,
+			flags, flags+"          format: id\n"),
 	}
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/record-fields.feature: An open-key map that also sets a scalar keyword is refused
-func TestOpenKeyMapThatAlsoSetsAScalarKeywordIsRefused(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, withOps(settingsOp), "          bool_map: true\n", "          bool_map: true\n          format: id\n")
-	requireRefused(t, doc)
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/record-fields.feature: A format name from the closed list is accepted on a reply field
-func TestFormatNameFromClosedListIsAcceptedOnReplyField(t *testing.T) {
-	t.Parallel()
-
-	for _, format := range []string{"id", "uuid", "share-id", "strings"} {
-		t.Run(format, func(t *testing.T) {
-			t.Parallel()
-
-			doc := mutate(t, withOps(indexOp), "        id:\n          pointer: /id\n        slug:",
-				"        id:\n          pointer: /id\n          format: "+format+"\n        slug:")
-			requireAccepted(t, doc)
-		})
+// openSpellings are the other ways to spell an open key set, as the Examples name them.
+func openSpellings() map[string]variant {
+	open := func(repl string) variant {
+		return change(withOps(settingsOp), "          pointer: /settings\n          bool_map: true\n", repl)
+	}
+	return map[string]variant{
+		"a star sub-field that matches any key": open(
+			"          object:\n            \"*\":\n              pointer: /settings/x\n"),
+		"a schema spelling of additional properties": open("          additionalProperties: true\n"),
+		"an undeclared value rule for the open keys": open("          values: flag\n"),
 	}
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/record-fields.feature: A format name outside the closed list is refused at the format of the field
-func TestFormatNameOutsideClosedListIsRefusedAtTheFormatOfTheField(t *testing.T) {
-	t.Parallel()
+// registerRecordSteps binds the steps of the record fields.
+func (w *world) registerRecordSteps(bind *bddsuite.Binder) {
+	w.givenEach(bind, recordDocuments())
+	bind.Given(`^a connector spec whose notification settings field is open through (.+)$`, w.choose(openSpellings()))
+	bind.Given(`^a connector spec whose list read names the format (\S+) on its id field$`, w.idFormat)
+	bind.Given(`^a connector spec whose (id|slug) field names the format (\S+)$`, w.fieldFormat)
+}
 
-	// The id field of the first operation of the bundled example has the same text, so the id row anchors on the slug
-	// field that follows it, which only the appended index operation holds.
-	cases := []struct {
-		name, old, repl, path string
-	}{
-		{
-			name: "id with pattern",
-			old:  "        id:\n          pointer: /id\n        slug:",
-			repl: "        id:\n          pointer: /id\n          format: pattern\n        slug:",
-			path: "/operations/4/response/fields/id/format",
-		},
-		{
-			name: "id with ID",
-			old:  "        id:\n          pointer: /id\n        slug:",
-			repl: "        id:\n          pointer: /id\n          format: ID\n        slug:",
-			path: "/operations/4/response/fields/id/format",
-		},
-		{
-			name: "slug with share_id",
-			old:  "        slug:\n          pointer: /slug\n",
-			repl: "        slug:\n          pointer: /slug\n          format: share_id\n",
-			path: "/operations/4/response/fields/slug/format",
-		},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
+func (w *world) idFormat(format string) error {
+	return w.fieldFormat("id", format)
+}
 
-			requireRefusedAt(t, mutate(t, withOps(indexOp), c.old, c.repl), c.path)
-		})
+// fieldFormat gives one reply field of the index read a format. The id field of the first operation of the bundled
+// example has the same text, so the id change anchors on the slug field that follows it, which only the appended index
+// operation holds.
+func (w *world) fieldFormat(field, format string) error {
+	line := "          format: " + format + "\n"
+	if field == "slug" {
+		const slug = "        slug:\n          pointer: /slug\n"
+		return w.apply(change(withOps(indexOp), slug, slug+line))
 	}
+	const id = "        id:\n          pointer: /id\n"
+	return w.apply(change(withOps(indexOp), id+"        slug:", id+line+"        slug:"))
 }

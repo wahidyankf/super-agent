@@ -3,7 +3,8 @@ package unit_test
 import (
 	"fmt"
 	"strings"
-	"testing"
+
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
 // shapeOpTemplate is a list read at index four whose response block is written by the caller.
@@ -68,159 +69,8 @@ const treeOp = `  - id: example-wiki.docs.tree
         expect: {}
 `
 
-// @scenario specs/libs/go-retriever-spec/behaviours/response-shapes.feature: A response that names two reply shapes at once is refused at the response
-func TestResponseNamingTwoReplyShapesAtOnceIsRefusedAtTheResponse(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name, block string
-	}{
-		{"items and first", "      items: /items\n      first: /items\n"},
-		{"merge and items", mergeBlock(2) + "      items: /items\n"},
-		{"merge and first", mergeBlock(2) + "      first: /items\n"},
-		{"merge and top-level fields", mergeBlock(2) + "      fields:\n        id:\n          pointer: /id\n"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-
-			requireRefusedAt(t, withOps(shapeOp(c.block)), "/operations/4/response")
-		})
-	}
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/response-shapes.feature: A merge of lists is accepted only with two to eight lists
-func TestMergeOfListsIsAcceptedOnlyWithTwoToEightLists(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		count   int
-		verdict string
-	}{
-		{1, "refused"},
-		{2, "accepted"},
-		{8, "accepted"},
-		{9, "refused"},
-	}
-	for _, item := range cases {
-		t.Run(fmt.Sprintf("%d lists", item.count), func(t *testing.T) {
-			t.Parallel()
-
-			r := validate(withOps(shapeOp(mergeBlock(item.count))))
-			if r.Valid() != (item.verdict == "accepted") {
-				t.Fatalf("the spec is valid = %v; want %s. findings:\n%s", r.Valid(), item.verdict, text(r))
-			}
-		})
-	}
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/response-shapes.feature: A merge label or label field that is not lower-case is refused at that label
-func TestMergeLabelOrLabelFieldThatIsNotLowerCaseIsRefusedAtThatLabel(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name, old, repl, path string
-	}{
-		{
-			name: "the label of its first list",
-			old:  "            label: a\n",
-			repl: "            label: Upper\n",
-			path: "/operations/4/response/merge/lists/0/label",
-		},
-		{
-			name: "the label field of the merge",
-			old:  "        label_field: source\n",
-			repl: "        label_field: Upper\n",
-			path: "/operations/4/response/merge/label_field",
-		},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-
-			doc := withOps(shapeOp(mergeBlock(2)))
-			requireRefusedAt(t, mutate(t, doc, c.old, c.repl), c.path)
-		})
-	}
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/response-shapes.feature: A first-item read is accepted when its response names only the first list
-func TestFirstItemReadIsAcceptedWhenItsResponseNamesOnlyTheFirstList(t *testing.T) {
-	t.Parallel()
-
-	const firstOp = `  - id: example-wiki.docs.first
-    summary: Read the first document.
-    access: read
-    method: GET
-    path: /first
-    response:
-      first: /items
-      fields:
-        id:
-          pointer: /id
-    examples:
-      - request: {}
-        response:
-          status: 200
-          body:
-            items:
-              - id: doc-1
-        expect:
-          id: doc-1
-`
-	requireAccepted(t, oneOp(firstOp))
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/response-shapes.feature: A tree read is accepted when it rides on an items list and names a required id
-func TestTreeReadIsAcceptedWhenItRidesOnAnItemsListAndNamesARequiredID(t *testing.T) {
-	t.Parallel()
-
-	requireAccepted(t, withOps(treeOp))
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/response-shapes.feature: A tree read that breaks its shape is refused at the part that breaks it
-func TestTreeReadThatBreaksItsShapeIsRefusedAtThePartThatBreaksIt(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name, old, repl, path string
-	}{
-		{
-			"has no items list to ride on", "      items: /items\n      fields:\n        id:\n          pointer: /id\n          required: true\n",
-			"      fields:\n        id:\n          pointer: /id\n          required: true\n", "/operations/4/response/items",
-		},
-		{
-			"also names a first item", "      items: /items\n      fields:\n        id:\n          pointer: /id\n          required: true\n",
-			"      items: /items\n      first: /items\n      fields:\n        id:\n          pointer: /id\n          required: true\n",
-			"/operations/4/response",
-		},
-		{
-			"sets a depth cap above 64", "        depth_field: depth\n", "        depth_field: depth\n        max_depth: 65\n",
-			"/operations/4/response/tree/max_depth",
-		},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-
-			requireRefusedAt(t, mutate(t, withOps(treeOp), c.old, c.repl), c.path)
-		})
-	}
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/response-shapes.feature: A tree read whose reply holds no required id field is refused at the tree
-func TestTreeReadWhoseReplyHoldsNoRequiredIDFieldIsRefusedAtTheTree(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, withOps(treeOp), "        id:\n          pointer: /id\n          required: true\n", "        name:\n          pointer: /name\n")
-	requireRefusedAt(t, doc, "/operations/4/response/tree")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/response-shapes.feature: A read that names the exact unavailable message of its method is accepted
-func TestReadNamingExactUnavailableMessageOfItsMethodIsAccepted(t *testing.T) {
-	t.Parallel()
-
-	const legacyOp = `  - id: example-wiki.docs.legacy
+// legacyOp is a single-object read that names the exact message of a missing method.
+const legacyOp = `  - id: example-wiki.docs.legacy
     summary: Read a legacy document.
     access: read
     method: GET
@@ -238,5 +88,65 @@ func TestReadNamingExactUnavailableMessageOfItsMethodIsAccepted(t *testing.T) {
             id: doc-1
         expect: {}
 `
-	requireAccepted(t, oneOp(legacyOp))
+
+// twoShapes are the response blocks that name two reply shapes at once, as the Examples name them.
+func twoShapes() map[string]variant {
+	block := func(response string) variant { return change(withOps(shapeOp(response))) }
+	return map[string]variant{
+		"items and first":            block("      items: /items\n      first: /items\n"),
+		"merge and items":            block(mergeBlock(2) + "      items: /items\n"),
+		"merge and first":            block(mergeBlock(2) + "      first: /items\n"),
+		"merge and top-level fields": block(mergeBlock(2) + "      fields:\n        id:\n          pointer: /id\n"),
+	}
+}
+
+// upperCaseNames are the merge names set to an upper-case name, as the Examples name them.
+func upperCaseNames() map[string]variant {
+	merge := withOps(shapeOp(mergeBlock(2)))
+	return map[string]variant{
+		"the label of its first list": change(merge, "            label: a\n", "            label: Upper\n"),
+		"the label field of the merge": change(merge,
+			"        label_field: source\n", "        label_field: Upper\n"),
+	}
+}
+
+// brokenTrees are the ways a tree read breaks its shape, as the Examples name them.
+func brokenTrees() map[string]variant {
+	const id = "      fields:\n        id:\n          pointer: /id\n          required: true\n"
+	const items = "      items: /items\n"
+	tree := withOps(treeOp)
+	return map[string]variant{
+		"has no items list to ride on": change(tree, items+id, id),
+		"also names a first item":      change(tree, items+id, items+"      first: /items\n"+id),
+		"sets a depth cap above 64": change(tree,
+			"        depth_field: depth\n", "        depth_field: depth\n        max_depth: 65\n"),
+	}
+}
+
+// shapeDocuments are the fixed Given sentences of the reply shapes.
+func shapeDocuments() map[string]variant {
+	return map[string]variant{
+		"a connector spec whose read maps the first item of a list with a first pointer": change(oneOp(firstOp)),
+		"a connector spec whose read flattens a nested tree of nodes that each carry a required id": change(
+			withOps(treeOp)),
+		"a connector spec whose tree read maps its nodes without a required id field": change(withOps(treeOp),
+			"        id:\n          pointer: /id\n          required: true\n",
+			"        name:\n          pointer: /name\n"),
+		"a connector spec whose read names the exact body message that proves its method is missing": change(
+			oneOp(legacyOp)),
+	}
+}
+
+// registerShapeSteps binds the steps of the reply shapes.
+func (w *world) registerShapeSteps(bind *bddsuite.Binder) {
+	w.givenEach(bind, shapeDocuments())
+	bind.Given(`^a connector spec whose read names (.+) in one response$`, w.choose(twoShapes()))
+	bind.Given(`^a connector spec whose merge read has (\d+) lists$`, w.mergeOf)
+	bind.Given(`^a connector spec whose merge read sets (.+) to an upper-case name$`, w.choose(upperCaseNames()))
+	bind.Given(`^a connector spec whose tree read (has no items list to ride on|also names a first item|`+
+		`sets a depth cap above 64)$`, w.choose(brokenTrees()))
+}
+
+func (w *world) mergeOf(count int) {
+	w.use(withOps(shapeOp(mergeBlock(count))))
 }

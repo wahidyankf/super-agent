@@ -1,7 +1,9 @@
 package unit_test
 
 import (
-	"testing"
+	"fmt"
+
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
@@ -11,117 +13,77 @@ func bundledValidate(doc string) spec.Result {
 	return spec.ParseBundled([]byte(doc))
 }
 
-// requireBundledRefusedAt fails the test unless the bundled loader refuses the document with a finding at exactly path.
-func requireBundledRefusedAt(t *testing.T, doc, path string) {
-	t.Helper()
-	result := bundledValidate(doc)
-	if result.Valid() || result.Spec != nil {
-		t.Fatalf("the bundled spec is not refused; want a finding at %q", path)
-	}
-	if !hasFinding(result, path) {
-		t.Fatalf("no finding at %q; findings:\n%s", path, text(result))
-	}
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/bundled-specs.feature: The bundled loader accepts a bundled spec whose kind is the built-in source kind jira
-func TestBundledLoaderAcceptsBundledSpecOfBuiltInKindJira(t *testing.T) {
-	t.Parallel()
-
-	r := bundledValidate(bundledJiraStub)
-	if !r.Valid() || r.Spec == nil {
-		t.Fatalf("the bundled loader refuses the bundled jira spec:\n%s", text(r))
-	}
-	if r.Spec.Kind != "jira" || len(r.Spec.Operations) != 3 {
-		t.Fatalf("model = kind %q with %d operations; want jira with 3", r.Spec.Kind, len(r.Spec.Operations))
-	}
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/bundled-specs.feature: The user loader refuses the same bundled jira spec at its kind
-func TestUserLoaderRefusesTheSameBundledJiraSpecAtItsKind(t *testing.T) {
-	t.Parallel()
-
-	requireRefusedAt(t, bundledJiraStub, "/kind")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/bundled-specs.feature: The user loader refuses a catalog_id on an operation of a user spec
-func TestUserLoaderRefusesCatalogIDOnOperationOfUserSpec(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, exampleWiki, "    summary: List documents.\n", "    summary: List documents.\n    catalog_id: example-wiki.docs.list\n")
-	requireRefusedAt(t, doc, "/operations/0/catalog_id")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/bundled-specs.feature: A bundled operation whose parameters match its catalog row is accepted
-func TestBundledOperationWhoseParametersMatchItsCatalogRowIsAccepted(t *testing.T) {
-	t.Parallel()
-
-	r := bundledValidate(bundledJiraStub)
-	if !r.Valid() {
-		t.Fatalf("the bundled loader refuses a matching bundled operation:\n%s", text(r))
-	}
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/bundled-specs.feature: A bundled operation that differs from its catalog row is refused at the field that differs
-func TestBundledOperationThatDiffersFromItsCatalogRowIsRefusedAtTheFieldThatDiffers(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name, doc, path string
-	}{
-		{"a parameter of another type", mutate(t, bundledJiraStub,
-			"      - name: limit\n        type: Int", "      - name: limit\n        type: Text"), "/operations/1/params/1/type"},
-		{"a parameter that flips its required flag", mutate(t, bundledJiraStub,
+// bundledDifferences are the ways a bundled operation may differ from its catalog row, as the Examples name them.
+func bundledDifferences() map[string]variant {
+	return map[string]variant{
+		"a parameter of another type": change(bundledJiraStub,
+			"      - name: limit\n        type: Int", "      - name: limit\n        type: Text"),
+		"a parameter that flips its required flag": change(bundledJiraStub,
 			"      - name: limit\n        type: Int\n        in: query\n        required: false",
-			"      - name: limit\n        type: Int\n        in: query\n        required: true"), "/operations/1/params/1/required"},
-		{"a parameter name the row does not name", mutate(t, bundledJiraStub,
-			"      - name: jql\n        type: Query", "      - name: jqlx\n        type: Query"), "/operations/2/params/0/name"},
-		{
-			"a row parameter the operation omits", mutate(t, bundledJiraStub,
-				"      - name: offset\n        type: Offset\n        in: query\n        required: false\n        default: 0\n", ""),
-			"/operations/1/params",
-		},
-		{"a catalog_id of another built-in kind", mutate(t, bundledJiraStub,
-			"    catalog_id: jira.projects.list", "    catalog_id: kiwi.products.list"), "/operations/1/catalog_id"},
-		{"a catalog_id that matches no catalog row", mutate(t, bundledJiraStub,
-			"    catalog_id: jira.projects.list", "    catalog_id: jira.no-such-operation"), "/operations/1/catalog_id"},
-		{"a catalog_id that another operation claims", mutate(t, bundledJiraStub,
-			"    catalog_id: jira.issues.search", "    catalog_id: jira.whoami"), "/operations/2/catalog_id"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-
-			requireBundledRefusedAt(t, c.doc, c.path)
-		})
+			"      - name: limit\n        type: Int\n        in: query\n        required: true"),
+		"a parameter name the row does not name": change(bundledJiraStub,
+			"      - name: jql\n        type: Query", "      - name: jqlx\n        type: Query"),
+		"a row parameter the operation omits": change(bundledJiraStub,
+			"      - name: offset\n        type: Offset\n        in: query\n        required: false\n        default: 0\n", ""),
+		"a catalog_id of another built-in kind": change(bundledJiraStub,
+			"    catalog_id: jira.projects.list", "    catalog_id: kiwi.products.list"),
+		"a catalog_id that matches no catalog row": change(bundledJiraStub,
+			"    catalog_id: jira.projects.list", "    catalog_id: jira.no-such-operation"),
+		"a catalog_id that another operation claims": change(bundledJiraStub,
+			"    catalog_id: jira.issues.search", "    catalog_id: jira.whoami"),
 	}
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/bundled-specs.feature: A bundled operation with no catalog row that turns off both surfaces is accepted
-func TestBundledOperationWithNoCatalogRowThatTurnsOffBothSurfacesIsAccepted(t *testing.T) {
-	t.Parallel()
-
-	r := bundledValidate(bundledHiddenStub)
-	if !r.Valid() {
-		t.Fatalf("the bundled loader refuses a hidden operation with both surfaces off:\n%s", text(r))
+// bundledSurfaces are the hidden operations that leave one surface on, by the name of that surface.
+func bundledSurfaces() map[string]variant {
+	const off = "    cli: false\n    mcp: false"
+	return map[string]variant{
+		"command-line": change(bundledHiddenStub, off, "    cli: true\n    mcp: false"),
+		"MCP":          change(bundledHiddenStub, off, "    cli: false\n    mcp: true"),
 	}
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/bundled-specs.feature: A bundled operation with no catalog row that leaves one surface on is refused at that surface
-func TestBundledOperationWithNoCatalogRowThatLeavesOneSurfaceOnIsRefusedAtThatSurface(t *testing.T) {
-	t.Parallel()
+// registerBundledSteps binds the steps of the bundled loader and the built-in catalog.
+func (w *world) registerBundledSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a bundled connector spec of the built-in kind jira with three operations$`,
+		w.given(change(bundledJiraStub)))
+	bind.Given(`^a user connector spec of an ordinary kind whose first operation names a catalog_id$`,
+		w.given(change(exampleWiki, "    summary: List documents.\n",
+			"    summary: List documents.\n    catalog_id: example-wiki.docs.list\n")))
+	bind.Given(`^a bundled connector spec whose operations name catalog rows with the same parameter names, `+
+		`types, and required flags$`, w.given(change(bundledJiraStub)))
+	bind.Given(`^a bundled connector spec whose operation differs from its catalog row by (.+)$`,
+		w.choose(bundledDifferences()))
+	bind.Given(`^a bundled connector spec with a hidden operation that has no catalog row and turns off its `+
+		`command-line and MCP surfaces$`, w.given(change(bundledHiddenStub)))
+	bind.Given(`^a bundled connector spec with a hidden operation that has no catalog row and leaves its `+
+		`(command-line|MCP) surface on$`, w.choose(bundledSurfaces()))
+	bind.When(`^the caller reads the document with the bundled loader$`, w.readBundled)
+	bind.When(`^the caller validates the spec document with the user loader$`, w.validate)
+	bind.Then(`^the model has the kind (\S+) and three operations$`, w.modelHasKindAndThreeOperations)
+}
 
-	cases := []struct {
-		name, repl, path string
-	}{
-		{"command-line", "    cli: true\n    mcp: false", "/operations/0/cli"},
-		{"MCP", "    cli: false\n    mcp: true", "/operations/0/mcp"},
+func (w *world) readBundled() error {
+	doc, err := w.document()
+	if err != nil {
+		return err
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
+	result := bundledValidate(doc)
+	w.result = &result
+	return nil
+}
 
-			doc := mutate(t, bundledHiddenStub, "    cli: false\n    mcp: false", c.repl)
-			requireBundledRefusedAt(t, doc, c.path)
-		})
+func (w *world) modelHasKindAndThreeOperations(kind string) error {
+	result, err := w.loaded()
+	if err != nil {
+		return err
 	}
+	if result.Spec == nil {
+		return fmt.Errorf("no model; findings:\n%s", text(result))
+	}
+	if result.Spec.Kind != kind || len(result.Spec.Operations) != 3 {
+		return fmt.Errorf("model = kind %q with %d operations; want %s with 3",
+			result.Spec.Kind, len(result.Spec.Operations), kind)
+	}
+	return nil
 }

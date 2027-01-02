@@ -1,116 +1,55 @@
 package unit_test
 
 import (
-	"testing"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
-// @scenario specs/libs/go-retriever-spec/behaviours/semantic-rules.feature: An operation id that does not fit its kind or repeats another is refused at that id
-func TestOperationIDThatDoesNotFitItsKindOrRepeatsAnotherIsRefused(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name string
-		doc  string
-		path string
-	}{
-		{"the first operation id starts with a kind other than the spec kind", mutate(t, exampleWiki,
-			"  - id: example-wiki.docs.list", "  - id: other.docs.list"), "/operations/0/id"},
-		{"the second operation id repeats the first operation id", mutate(t, exampleWiki,
-			"  - id: example-wiki.docs.get", "  - id: example-wiki.docs.list"), "/operations/1/id"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-
-			requireRefusedAt(t, c.doc, c.path)
-		})
+// semanticChanges are the changes to the bundled example that compare two fields, as the semantic Examples name them.
+func semanticChanges() map[string]variant {
+	const first, path = "  - id: example-wiki.docs.list", "    path: /docs/{id}\n    params:"
+	return map[string]variant{
+		"the first operation id starts with a kind other than the spec kind": change(exampleWiki,
+			first, "  - id: other.docs.list"),
+		"the second operation id repeats the first operation id": change(exampleWiki,
+			"  - id: example-wiki.docs.get", first),
+		"the path of the second operation has a slot with no declared parameter": unknownSlot(),
+		"a body slot of the third operation names no body parameter": change(exampleWiki,
+			`      title: "{{title}}"`, `      title: "{{nope}}"`),
+		"a body slot inside a list names no body parameter": change(exampleWiki,
+			"      text: \"{{text}}\"\n", "      text: \"{{text}}\"\n      labels:\n        - plain\n        - \"{{nope}}\"\n"),
+		"a header slot of the second operation names no parameter": change(exampleWiki,
+			path, "    path: /docs/{id}\n    headers:\n      X-Tenant: \"{tenant}\"\n    params:"),
 	}
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/semantic-rules.feature: A path, body, or header slot that names no declared parameter is refused at the slot
-func TestSlotThatNamesNoDeclaredParameterIsRefusedAtTheSlot(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name string
-		doc  string
-		path string
-	}{
-		{"the path of the second operation has a slot with no declared parameter", mutate(t, exampleWiki,
-			"    path: /docs/{id}\n    params:", "    path: /docs/{doc}\n    params:"), "/operations/1/path"},
-		{"a body slot of the third operation names no body parameter", mutate(t, exampleWiki,
-			`      title: "{{title}}"`, `      title: "{{nope}}"`), "/operations/2/body/title"},
-		{
-			"a body slot inside a list names no body parameter", mutate(t, exampleWiki,
-				"      text: \"{{text}}\"\n", "      text: \"{{text}}\"\n      labels:\n        - plain\n        - \"{{nope}}\"\n"),
-			"/operations/2/body/labels/1",
-		},
-		{
-			"a header slot of the second operation names no parameter", mutate(t, exampleWiki,
-				"    path: /docs/{id}\n    params:", "    path: /docs/{id}\n    headers:\n      X-Tenant: \"{tenant}\"\n    params:"),
-			"/operations/1/headers/X-Tenant",
-		},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-
-			requireRefusedAt(t, c.doc, c.path)
-		})
+// semanticDocuments are the fixed Given sentences of the rules that compare two fields.
+func semanticDocuments() map[string]variant {
+	return map[string]variant{
+		"a connector spec whose second operation declares a path parameter that its path never uses": change(exampleWiki,
+			"    path: /docs/{id}\n    params:", "    path: /docs\n    params:"),
+		"a connector spec whose first operation declares two parameters with the same name": change(exampleWiki,
+			"      - name: limit\n        type: Limit", "      - name: cursor\n        type: Limit"),
+		"a connector spec whose first operation names a cursor parameter that it does not declare as a query parameter": missingCursor(),
+		"a connector spec whose second operation names a markdown output field that the operation does not map": change(
+			exampleWiki, "      markdown: body", "      markdown: nope"),
 	}
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/semantic-rules.feature: A declared path parameter that the path does not use is refused at that parameter
-func TestDeclaredPathParameterThatThePathDoesNotUseIsRefused(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, exampleWiki, "    path: /docs/{id}\n    params:", "    path: /docs\n    params:")
-	requireRefusedAt(t, doc, "/operations/1/params/0/name")
+// registerSemanticSteps binds the steps of the rules that compare two fields of a spec.
+func (w *world) registerSemanticSteps(bind *bddsuite.Binder) {
+	w.givenEach(bind, semanticDocuments())
+	bind.Given(`^a connector spec whose second operation resolves a name through (.+)$`, w.nameLookup)
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/semantic-rules.feature: Two parameters of one operation that share a name are refused at the second name
-func TestTwoParametersOfOneOperationThatShareANameAreRefusedAtTheSecond(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, exampleWiki, "      - name: limit\n        type: Limit", "      - name: cursor\n        type: Limit")
-	requireRefusedAt(t, doc, "/operations/0/params/1/name")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/semantic-rules.feature: A cursor parameter name that is not a query parameter of the operation is refused
-func TestCursorParameterNameThatIsNotAQueryParameterIsRefused(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, exampleWiki, "      cursor_param: cursor\n", "      cursor_param: missing\n")
-	requireRefusedAt(t, doc, "/operations/0/pagination/cursor_param")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/semantic-rules.feature: A name lookup that does not point at a read operation of the same spec is refused
-func TestNameLookupThatDoesNotPointAtAReadOfTheSameSpecIsRefused(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name   string
-		target string
-	}{
-		{"an operation id that the spec does not declare", "example-wiki.docs.none"},
-		{"a write operation of the same spec", "example-wiki.docs.create"},
+func (w *world) nameLookup(target string) error {
+	operation, err := lookup(map[string]string{
+		"an operation id that the spec does not declare": "example-wiki.docs.none",
+		"a write operation of the same spec":             "example-wiki.docs.create",
+	}, target)
+	if err != nil {
+		return err
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-
-			doc := mutate(t, exampleWiki, "        required: true\n    response:\n      fields:\n        title:",
-				"        required: true\n        resolve:\n          operation: "+c.target+"\n          field: id\n"+
-					"    response:\n      fields:\n        title:")
-			requireRefusedAt(t, doc, "/operations/1/params/0/resolve/operation")
-		})
-	}
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/semantic-rules.feature: A markdown output that names no field of the operation is refused at the markdown field
-func TestMarkdownOutputThatNamesNoFieldOfTheOperationIsRefused(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, exampleWiki, "      markdown: body", "      markdown: nope")
-	requireRefusedAt(t, doc, "/operations/1/response/markdown")
+	return w.apply(change(exampleWiki, "        required: true\n    response:\n      fields:\n        title:",
+		"        required: true\n        resolve:\n          operation: "+operation+"\n          field: id\n"+
+			"    response:\n      fields:\n        title:"))
 }

@@ -1,9 +1,12 @@
 package unit_test
 
 import (
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
-	"testing"
+
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
@@ -66,180 +69,128 @@ func nestedBody(levels int) string {
 	return strings.Repeat("{k: ", levels) + "1" + strings.Repeat("}", levels)
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/access-and-post-reads.feature: The access matrix accepts a label, method, and marker pair only when it allows the pair
-func TestAccessMatrixAcceptsAPairOnlyWhenItAllowsIt(t *testing.T) {
-	t.Parallel()
+// accessPair is an access label, a method, and the read-over-POST marker.
+type accessPair struct {
+	access, method string
+	marker         bool
+}
 
-	cases := []struct {
-		access, method, marker, verdict string
-	}{
-		{"read", "GET", "no", "accepted"},
-		{"read", "HEAD", "no", "accepted"},
-		{"read", "POST", "yes", "accepted"},
-		{"read", "POST", "no", "refused"},
-		{"read", "PUT", "no", "refused"},
-		{"read", "GET", "yes", "refused"},
-		{"write", "POST", "no", "accepted"},
-		{"write", "PUT", "no", "accepted"},
-		{"write", "PATCH", "no", "accepted"},
-		{"write", "DELETE", "no", "accepted"},
-		{"admin", "DELETE", "no", "accepted"},
-		{"admin", "GET", "no", "refused"},
-		{"owner", "GET", "no", "refused"},
-	}
-	for _, item := range cases {
-		t.Run(fmt.Sprintf("%s %s marker %s", item.access, item.method, item.marker), func(t *testing.T) {
-			t.Parallel()
-
-			marker := item.marker == "yes"
-			allowed := spec.AccessMethodAllowed(item.access, item.method, marker)
-			if allowed != (item.verdict == "accepted") {
-				t.Fatalf("the matrix answers %v; want %s", allowed, item.verdict)
-			}
-			r := validate(singleOpDoc(item.access, item.method, marker))
-			if r.Valid() != (item.verdict == "accepted") {
-				t.Fatalf("the spec is valid = %v; want %s. findings:\n%s", r.Valid(), item.verdict, text(r))
-			}
-		})
+// postReadDocuments are the fixed Given sentences that change a POST read, which is the operation at index four.
+func postReadDocuments() map[string]variant {
+	return map[string]variant{
+		"a connector spec whose POST read declares no body": change(withOps(postReadOp), "    body: {}\n", ""),
+		"a connector spec whose POST read body takes a path parameter in its collection field": change(withOps(postReadOp),
+			"    path: /search\n    body: {}\n",
+			"    path: /docs/{id}\n    params:\n      - name: id\n        type: ID\n        in: path\n        required: true\n"+
+				"    body:\n      collectionId: \"{{id}}\"\n"),
+		"a connector spec whose POST read body holds the text \"id-\" followed by a body slot": change(withOps(postReadOp),
+			"    body: {}\n",
+			"    params:\n      - name: title\n        type: Name\n        in: body\n        required: true\n"+
+				"    body:\n      title: \"id-{{title}}\"\n"),
+		"a connector spec whose POST read declares a parameter with a resolve": change(withOps(postReadOp), "    body: {}\n",
+			"    params:\n      - name: query\n        type: Text\n        in: body\n        required: false\n"+
+				"        resolve:\n          operation: example-wiki.docs.list\n          field: id\n"+
+				"    body:\n      query: \"{{query}}\"\n"),
 	}
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/access-and-post-reads.feature: An access label that the spec does not define is refused at the label
-func TestAccessLabelThatTheSpecDoesNotDefineIsRefusedAtTheLabel(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, exampleWiki, "    access: read\n    method: GET\n    path: /docs\n    params:",
-		"    access: owner\n    method: GET\n    path: /docs\n    params:")
-	requireRefusedAt(t, doc, "/operations/0/access")
+// registerAccessSteps binds the steps of the access labels, the methods, and the POST read marker.
+func (w *world) registerAccessSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a connector spec with one operation labelled (\S+), sent with method (\S+), and marker (yes|no)$`,
+		w.oneOperation)
+	bind.Given(`^a connector spec whose first operation is labelled (\S+)$`, w.labelledFirstOperation)
+	bind.Given(`^a connector spec whose delete operation is labelled read$`,
+		w.given(change(exampleWiki, "    access: write\n    method: DELETE", "    access: read\n    method: DELETE")))
+	bind.Given(`^a connector spec whose POST read omits the read-over-POST marker$`,
+		w.givenAfterAccepted(change(withOps(postReadOp), "    read_over_post: true\n", "")))
+	bind.Given(`^a connector spec whose GET read sets the read-over-POST marker$`,
+		w.given(change(exampleWiki, "    method: GET\n    path: /docs\n",
+			"    method: GET\n    read_over_post: true\n    path: /docs\n")))
+	w.givenEach(bind, postReadDocuments())
+	bind.Given(`^a connector spec whose POST read body nests (\d+) levels$`, w.nestedPostBody)
+	bind.Given(`^a connector spec whose POST read sets the header (\S+) to text/plain$`, w.postReadHeader)
+	w.registerAccessCalls(bind)
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/access-and-post-reads.feature: A delete that the spec labels as a read is refused at the method
-func TestDeleteLabelledAsReadIsRefusedAtTheMethod(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, exampleWiki, "    access: write\n    method: DELETE", "    access: read\n    method: DELETE")
-	requireRefusedAt(t, doc, "/operations/3/method")
+// registerAccessCalls binds the calls of the access rules and their outcomes.
+func (w *world) registerAccessCalls(bind *bddsuite.Binder) {
+	bind.Given(`^a body that is a list holding an object whose field is a list of one text value$`, w.nestedListBody)
+	bind.When(`^the caller checks the pair against the access matrix$`, w.checkPair)
+	bind.When(`^the caller validates a spec that holds the operation$`, w.validate)
+	bind.When(`^the caller reads the POST body limits$`, w.readPostBodyLimits)
+	bind.When(`^the caller measures the depth of the body$`, w.measureDepth)
+	bind.Then(`^the matrix answers (accepted|refused) for the pair$`, w.matrixAnswers)
+	bind.Then(`^the size limit is (\d+) bytes$`, w.sizeLimitIs)
+	bind.Then(`^the depth limit is (\d+) levels$`, w.depthLimitIs)
+	bind.Then(`^the depth is (\d+) levels$`, w.depthIs)
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/access-and-post-reads.feature: A POST read without the read-over-POST marker is refused at the operation
-func TestPostReadWithoutMarkerIsRefusedAtTheOperation(t *testing.T) {
-	t.Parallel()
-
-	requireAccepted(t, withOps(postReadOp))
-	doc := mutate(t, withOps(postReadOp), "    read_over_post: true\n", "")
-	requireRefusedAt(t, doc, "/operations/4/read_over_post")
+func (w *world) oneOperation(access, method, marker string) {
+	w.pair = accessPair{access: access, method: method, marker: marker == "yes"}
+	w.use(singleOpDoc(access, method, w.pair.marker))
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/access-and-post-reads.feature: The read-over-POST marker on a GET operation is refused at the marker
-func TestReadOverPostMarkerOnGetIsRefusedAtTheMarker(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, exampleWiki, "    method: GET\n    path: /docs\n", "    method: GET\n    read_over_post: true\n    path: /docs\n")
-	requireRefusedAt(t, doc, "/operations/0/read_over_post")
+func (w *world) labelledFirstOperation(label string) error {
+	return w.apply(change(exampleWiki, "    access: read\n    method: GET\n    path: /docs\n    params:",
+		"    access: "+label+"\n    method: GET\n    path: /docs\n    params:"))
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/access-and-post-reads.feature: A POST read with no body is refused at the body
-func TestPostReadWithNoBodyIsRefusedAtTheBody(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, withOps(postReadOp), "    body: {}\n", "")
-	requireRefusedAt(t, doc, "/operations/4/body")
+func (w *world) nestedPostBody(levels int) error {
+	return w.apply(change(withOps(postReadOp), "    body: {}\n", "    body: "+nestedBody(levels)+"\n"))
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/access-and-post-reads.feature: A POST read whose body slot names a path parameter is refused at the slot
-func TestPostReadBodySlotNamingPathParameterIsRefusedAtTheSlot(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, withOps(postReadOp), "    path: /search\n    body: {}\n",
-		"    path: /docs/{id}\n    params:\n      - name: id\n        type: ID\n        in: path\n        required: true\n"+
-			"    body:\n      collectionId: \"{{id}}\"\n")
-	requireRefusedAt(t, doc, "/operations/4/body/collectionId")
+func (w *world) postReadHeader(header string) error {
+	return w.apply(change(withOps(postReadOp), "    body: {}\n",
+		"    body: {}\n    headers:\n      "+header+": text/plain\n"))
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/access-and-post-reads.feature: A POST read body that holds a slot inside a longer text is refused
-func TestPostReadBodyWithSlotInsideLongerTextIsRefused(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, withOps(postReadOp), "    body: {}\n",
-		"    params:\n      - name: title\n        type: Name\n        in: body\n        required: true\n"+
-			"    body:\n      title: \"id-{{title}}\"\n")
-	requireRefused(t, doc)
+func (w *world) nestedListBody() {
+	w.body = []any{map[string]any{"field": []any{"text"}}}
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/access-and-post-reads.feature: A POST read body is accepted up to eight levels of nesting and refused past eight
-func TestPostReadBodyIsAcceptedUpToEightLevelsAndRefusedPastEight(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		levels  int
-		verdict string
-	}{
-		{8, "accepted"},
-		{9, "refused"},
+func (w *world) checkPair() error {
+	if w.pair.access == "" {
+		return errors.New("no Given named a pair")
 	}
-	for _, item := range cases {
-		t.Run(fmt.Sprintf("%d levels", item.levels), func(t *testing.T) {
-			t.Parallel()
-
-			doc := mutate(t, withOps(postReadOp), "    body: {}\n", "    body: "+nestedBody(item.levels)+"\n")
-			r := validate(doc)
-			if r.Valid() != (item.verdict == "accepted") {
-				t.Fatalf("the spec is valid = %v; want %s. findings:\n%s", r.Valid(), item.verdict, text(r))
-			}
-		})
-	}
+	allowed := spec.AccessMethodAllowed(w.pair.access, w.pair.method, w.pair.marker)
+	w.allowed = &allowed
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/access-and-post-reads.feature: A POST read may not set its own content type, in any letter case
-func TestPostReadMayNotSetItsOwnContentTypeInAnyLetterCase(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		header, path string
-	}{
-		{"Content-Type", "/operations/4/headers/Content-Type"},
-		{"content-type", "/operations/4/headers/content-type"},
+func (w *world) matrixAnswers(verdict string) error {
+	if w.allowed == nil {
+		return errors.New("no When asked the access matrix")
 	}
-	for _, item := range cases {
-		t.Run(item.header, func(t *testing.T) {
-			t.Parallel()
-
-			doc := mutate(t, withOps(postReadOp), "    body: {}\n",
-				"    body: {}\n    headers:\n      "+item.header+": text/plain\n")
-			requireRefusedAt(t, doc, item.path)
-		})
+	if *w.allowed != (verdict == "accepted") {
+		return errors.New("the matrix answers " + strconv.FormatBool(*w.allowed) + "; want " + verdict)
 	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/access-and-post-reads.feature: A POST read that names a resolve on its parameter is refused at the parameter
-func TestPostReadNamingResolveOnItsParameterIsRefusedAtTheParameter(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, withOps(postReadOp), "    body: {}\n",
-		"    params:\n      - name: query\n        type: Text\n        in: body\n        required: false\n"+
-			"        resolve:\n          operation: example-wiki.docs.list\n          field: id\n"+
-			"    body:\n      query: \"{{query}}\"\n")
-	requireRefusedAt(t, doc, "/operations/4/params/0/resolve")
+func (w *world) readPostBodyLimits() {
+	w.sizeLimit, w.depthLimit = spec.MaxPostBodyBytes, spec.MaxPostBodyDepth
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/access-and-post-reads.feature: The limits of a POST read body are 64 KiB and eight levels of nesting
-func TestLimitsOfPostReadBodyAre64KiBAndEightLevels(t *testing.T) {
-	t.Parallel()
-
-	if spec.MaxPostBodyBytes != 65536 {
-		t.Fatalf("size limit = %d bytes; want 65536", spec.MaxPostBodyBytes)
-	}
-	if spec.MaxPostBodyDepth != 8 {
-		t.Fatalf("depth limit = %d levels; want 8", spec.MaxPostBodyDepth)
-	}
+func (w *world) measureDepth() {
+	w.depth = spec.BodyDepth(w.body)
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/access-and-post-reads.feature: A list in a body adds one level of depth, as an object does
-func TestListInBodyAddsOneLevelOfDepthAsAnObjectDoes(t *testing.T) {
-	t.Parallel()
+func (w *world) sizeLimitIs(want int) error {
+	return same("size limit in bytes", w.sizeLimit, want)
+}
 
-	body := []any{map[string]any{"field": []any{"text"}}}
-	if got := spec.BodyDepth(body); got != 3 {
-		t.Fatalf("depth = %d levels; want 3", got)
+func (w *world) depthLimitIs(want int) error {
+	return same("depth limit in levels", w.depthLimit, want)
+}
+
+func (w *world) depthIs(want int) error {
+	return same("depth in levels", w.depth, want)
+}
+
+// same checks one number that a scenario states.
+func same(what string, got, want int) error {
+	if got != want {
+		return fmt.Errorf("%s = %d; want %d", what, got, want)
 	}
+	return nil
 }

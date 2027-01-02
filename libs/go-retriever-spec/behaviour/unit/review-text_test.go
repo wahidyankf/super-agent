@@ -1,9 +1,12 @@
 package unit_test
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
-	"testing"
+
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
@@ -98,13 +101,6 @@ const issuePageOp = `  - id: example-wiki.issues.list
         expect: {}
 `
 
-// reviewOf returns the lines of the review of a document that the user loader accepts.
-func reviewOf(t *testing.T, doc string) []string {
-	t.Helper()
-	r := requireAccepted(t, doc)
-	return strings.Split(spec.Review(r.Spec), "\n")
-}
-
 // hasLine reports whether a review holds a line that equals want.
 func hasLine(lines []string, want string) bool {
 	return slices.Contains(lines, want)
@@ -118,42 +114,6 @@ func lineWith(lines []string, text string) string {
 		}
 	}
 	return ""
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/review-text.feature: The review of the bundled example opens with the name, the summary, the endpoint, and the auth
-func TestReviewOfBundledExampleOpensWithNameSummaryEndpointAndAuth(t *testing.T) {
-	t.Parallel()
-
-	lines := reviewOf(t, exampleWiki)
-	if lines[0] != "connector spec example-wiki, version 1" {
-		t.Fatalf("first line = %q; want the name and version", lines[0])
-	}
-	endpoint := lineWith(lines, "endpoint")
-	if !strings.Contains(endpoint, "/v1") || !strings.Contains(endpoint, ".example.test") {
-		t.Fatalf("endpoint line = %q; want the base path /v1 and the host suffix .example.test", endpoint)
-	}
-	auth := lineWith(lines, "auth")
-	if !strings.Contains(auth, "bearer") || !strings.Contains(auth, "EXAMPLE_WIKI_API_KEY") {
-		t.Fatalf("auth line = %q; want bearer and the variable EXAMPLE_WIKI_API_KEY", auth)
-	}
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/review-text.feature: The review lists each operation with its label, method, path, writes flag, and surfaces
-func TestReviewListsEachOperationWithLabelMethodPathWritesAndSurfaces(t *testing.T) {
-	t.Parallel()
-
-	lines := reviewOf(t, exampleWiki)
-	for _, want := range []string{
-		"1. example-wiki.docs.list: read, GET /v1/docs, writes no, cli on, mcp on",
-		"3. example-wiki.docs.create: write, POST /v1/docs, writes yes, cli on, mcp on",
-	} {
-		if !hasLine(lines, want) {
-			t.Fatalf("the review has no line %q:\n%s", want, strings.Join(lines, "\n"))
-		}
-	}
-	if count := operationLines(lines); count != 4 {
-		t.Fatalf("the review lists %d operations; want 4:\n%s", count, strings.Join(lines, "\n"))
-	}
 }
 
 // operationLines counts the numbered review lines, from 1 to 5, that name an operation of the example kind.
@@ -170,11 +130,8 @@ func operationLines(lines []string) int {
 	return count
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/review-text.feature: The review of a spec with a POST read adds a block that names its body slots
-func TestReviewOfSpecWithPostReadAddsBlockNamingItsBodySlots(t *testing.T) {
-	t.Parallel()
-
-	const postCollection = `  - id: example-wiki.docs.search
+// postCollection is a POST read whose body takes the slot collection_id.
+const postCollection = `  - id: example-wiki.docs.search
     summary: Search documents by collection.
     access: read
     method: POST
@@ -202,70 +159,9 @@ func TestReviewOfSpecWithPostReadAddsBlockNamingItsBodySlots(t *testing.T) {
               - id: doc-1
         expect: {}
 `
-	review := strings.Join(reviewOf(t, oneOp(postCollection)), "\n")
-	for _, want := range []string{"POST reads", "example-wiki.docs.search", "/v1/search", "collection_id"} {
-		if !strings.Contains(review, want) {
-			t.Fatalf("the review lacks %q:\n%s", want, review)
-		}
-	}
-}
 
-// @scenario specs/libs/go-retriever-spec/behaviours/review-text.feature: The review of a spec with no POST read has no POST reads block
-func TestReviewOfSpecWithNoPostReadHasNoPostReadsBlock(t *testing.T) {
-	t.Parallel()
-
-	if review := strings.Join(reviewOf(t, exampleWiki), "\n"); strings.Contains(review, "POST reads") {
-		t.Fatalf("the review has a POST reads block:\n%s", review)
-	}
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/review-text.feature: The review of a spec shows no value that the spec holds
-func TestReviewOfSpecShowsNoValueThatTheSpecHolds(t *testing.T) {
-	t.Parallel()
-
-	const distinctive = "Distinctive reply text 7431"
-	doc := strings.ReplaceAll(exampleWiki, "First document", distinctive)
-	review := strings.Join(reviewOf(t, doc), "\n")
-	if strings.Contains(review, distinctive) {
-		t.Fatalf("the review shows a value of the spec:\n%s", review)
-	}
-	if !strings.Contains(review, "EXAMPLE_WIKI_API_KEY") {
-		t.Fatalf("the review does not name the variable by its name:\n%s", review)
-	}
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/review-text.feature: The review of the same spec is the same text on every call
-func TestReviewOfSameSpecIsTheSameTextOnEveryCall(t *testing.T) {
-	t.Parallel()
-
-	s := requireAccepted(t, exampleWiki).Spec
-	if first, second := spec.Review(s), spec.Review(s); first != second {
-		t.Fatal("two reviews of the same spec differ")
-	}
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/review-text.feature: The review states a limit the spec does not set as a cap
-func TestReviewStatesLimitThatSpecDoesNotSetAsCap(t *testing.T) {
-	t.Parallel()
-
-	lines := reviewOf(t, exampleWiki)
-	if lineWith(lines, "timeout 20s") == "" {
-		t.Fatalf("no limits line reads timeout 20s:\n%s", strings.Join(lines, "\n"))
-	}
-	if lineWith(lines, "reply 10485760 bytes (cap)") == "" {
-		t.Fatalf("no limits line reads reply 10485760 bytes (cap):\n%s", strings.Join(lines, "\n"))
-	}
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/review-text.feature: The review states the reply size limit the spec sets
-func TestReviewStatesReplySizeLimitTheSpecSets(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, exampleWiki, "limits:\n  timeout_seconds: 20\n", "limits:\n  timeout_seconds: 20\n  max_reply_bytes: 1048576\n")
-	if lineWith(reviewOf(t, doc), "reply 1048576 bytes") == "" {
-		t.Fatal("the review does not state the reply size as 1048576 bytes")
-	}
-}
+// distinctive is a text that an example reply of the spec holds and that no review may show.
+const distinctive = "Distinctive reply text 7431"
 
 // shapeCase is one reply shape of the review: a valid document with one operation that uses the shape, the operation
 // ID, and the word the review uses for the shape in the block of that operation.
@@ -349,28 +245,242 @@ func reviewShapeCases() []shapeCase {
 	}
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/review-text.feature: The review names each reply shape and rule that an operation uses
-func TestReviewNamesEachReplyShapeAndRuleThatAnOperationUses(t *testing.T) {
-	t.Parallel()
+// registerReviewSteps binds the steps of the review.
+func (w *world) registerReviewSteps(bind *bddsuite.Binder) {
+	bind.Given(`^the bundled example connector spec, which sets a timeout but no reply size$`, w.timeoutButNoReplySize)
+	bind.Given(`^a valid connector spec with one POST read whose body takes the slot collection_id$`,
+		w.given(change(oneOp(postCollection))))
+	bind.Given(`^a valid connector spec whose example replies and names hold distinctive text values$`,
+		w.distinctiveValues)
+	bind.Given(`^a valid connector spec whose operation uses (.+)$`, w.usesShape)
+	bind.Given(`^a valid connector spec that sets its reply size limit to (\d+) bytes$`, w.replySizeLimit)
+	bind.When(`^the caller reviews the valid spec$`, w.review)
+	bind.When(`^the caller reviews the valid spec twice$`, w.reviewTwice)
+	w.registerReviewOutcomes(bind)
+}
 
-	for _, shapeCase := range reviewShapeCases() {
-		t.Run(shapeCase.shape, func(t *testing.T) {
-			t.Parallel()
+// registerReviewOutcomes binds what a review must and must not show.
+func (w *world) registerReviewOutcomes(bind *bddsuite.Binder) {
+	bind.Then(`^the first line of the review reads "([^"]*)"$`, w.firstLineReads)
+	bind.Then(`^the review has a line for the endpoint that names the base path (\S+) and hosts ending in (\S+)$`,
+		w.lineNames("endpoint"))
+	bind.Then(`^the review has a line for the auth that names (\S+) and the variable (\S+)$`, w.lineNames("auth"))
+	bind.Then(`^the review has the line "([^"]*)"$`, w.hasTheLine)
+	bind.Then(`^the review lists four operations$`, w.listsFourOperations)
+	bind.Then(`^the review has a POST reads block that names the operation, its POST path, and the slot (\S+)$`,
+		w.postReadsBlock)
+	bind.Then(`^the review has no POST reads block$`, w.noPostReadsBlock)
+	bind.Then(`^the review shows no value of the spec$`, w.showsNoValue)
+	bind.Then(`^the review names each variable by its name$`, w.namesEachVariable)
+	bind.Then(`^the two reviews are the same text$`, w.reviewsAreTheSame)
+	bind.Then(`^the review has a limits line that reads "([^"]*)" for the (?:timeout the spec sets|`+
+		`reply size it does not set)$`, w.hasALineWith)
+	bind.Then(`^the review states the reply size as (\d+) bytes$`, w.statesReplySize)
+	bind.Then(`^the review has a block that names the operation and its (.+)$`, w.namesOperationAndShape)
+}
 
-			var lines []string
-			if shapeCase.bundled {
-				r := spec.ParseBundled([]byte(shapeCase.doc))
-				if r.Spec == nil {
-					t.Fatalf("the bundled stub is refused:\n%s", text(r))
-				}
-				lines = strings.Split(spec.Review(r.Spec), "\n")
-			} else {
-				lines = reviewOf(t, shapeCase.doc)
-			}
-			review := strings.Join(lines, "\n")
-			if !strings.Contains(review, shapeCase.opID) || !strings.Contains(review, shapeCase.keyword) {
-				t.Fatalf("the review has no block that names %s and its %s:\n%s", shapeCase.opID, shapeCase.shape, review)
-			}
-		})
+func (w *world) timeoutButNoReplySize() error {
+	if !strings.Contains(exampleWiki, "timeout_seconds:") || strings.Contains(exampleWiki, "max_reply_bytes") {
+		return errors.New("the bundled example must set a timeout and no reply size")
 	}
+	w.use(exampleWiki)
+	return nil
+}
+
+func (w *world) distinctiveValues() error {
+	const held = "First document"
+	if !strings.Contains(exampleWiki, held) {
+		return fmt.Errorf("fixture has no text %q", held)
+	}
+	w.hidden = distinctive
+	w.use(strings.ReplaceAll(exampleWiki, held, w.hidden))
+	return nil
+}
+
+func (w *world) usesShape(name string) error {
+	cases := reviewShapeCases()
+	index := slices.IndexFunc(cases, func(c shapeCase) bool { return c.shape == name })
+	if index < 0 {
+		return fmt.Errorf("no operation is prepared for the shape %q", name)
+	}
+	w.shape, w.bundled = cases[index], cases[index].bundled
+	w.use(w.shape.doc)
+	return nil
+}
+
+func (w *world) replySizeLimit(size int) error {
+	const limits = "limits:\n  timeout_seconds: 20\n"
+	return w.apply(change(exampleWiki, limits, limits+fmt.Sprintf("  max_reply_bytes: %d\n", size)))
+}
+
+// reviewedModel loads the prepared document, with the loader it needs, and returns its model.
+func (w *world) reviewedModel() (*spec.Spec, error) {
+	load := w.validate
+	if w.bundled {
+		load = w.readBundled
+	}
+	if err := load(); err != nil {
+		return nil, err
+	}
+	result, err := w.loaded()
+	if err != nil {
+		return nil, err
+	}
+	if err = accepted(result); err != nil {
+		return nil, err
+	}
+	return modelOf(result)
+}
+
+func (w *world) review() error {
+	model, err := w.reviewedModel()
+	if err != nil {
+		return err
+	}
+	w.reviews = []string{spec.Review(model)}
+	return nil
+}
+
+func (w *world) reviewTwice() error {
+	model, err := w.reviewedModel()
+	if err != nil {
+		return err
+	}
+	w.reviews = []string{spec.Review(model), spec.Review(model)}
+	return nil
+}
+
+// reviewText returns the review that the When got.
+func (w *world) reviewText() (string, error) {
+	if len(w.reviews) == 0 {
+		return "", errors.New("no When reviewed the spec")
+	}
+	return w.reviews[0], nil
+}
+
+// reviewLines returns the lines of that review.
+func (w *world) reviewLines() ([]string, error) {
+	review, err := w.reviewText()
+	return strings.Split(review, "\n"), err
+}
+
+// reviewContains checks that the review holds every one of the texts.
+func (w *world) reviewContains(texts ...string) error {
+	review, err := w.reviewText()
+	if err != nil {
+		return err
+	}
+	for _, want := range texts {
+		if !strings.Contains(review, want) {
+			return fmt.Errorf("the review lacks %q:\n%s", want, review)
+		}
+	}
+	return nil
+}
+
+func (w *world) firstLineReads(want string) error {
+	got, err := w.reviewLines()
+	if err != nil {
+		return err
+	}
+	if got[0] != want {
+		return fmt.Errorf("first line = %q; want %q", got[0], want)
+	}
+	return nil
+}
+
+// lineNames returns the step that checks that the first line with the word holds both texts.
+func (w *world) lineNames(word string) func(string, string) error {
+	return func(first, second string) error {
+		got, err := w.reviewLines()
+		if err != nil {
+			return err
+		}
+		line := lineWith(got, word)
+		if !strings.Contains(line, first) || !strings.Contains(line, second) {
+			return fmt.Errorf("%s line = %q; want %s and %s", word, line, first, second)
+		}
+		return nil
+	}
+}
+
+func (w *world) hasTheLine(want string) error {
+	got, err := w.reviewLines()
+	if err != nil {
+		return err
+	}
+	if !hasLine(got, want) {
+		return fmt.Errorf("the review has no line %q:\n%s", want, strings.Join(got, "\n"))
+	}
+	return nil
+}
+
+func (w *world) listsFourOperations() error {
+	got, err := w.reviewLines()
+	if err != nil {
+		return err
+	}
+	if count := operationLines(got); count != 4 {
+		return fmt.Errorf("the review lists %d operations; want 4:\n%s", count, strings.Join(got, "\n"))
+	}
+	return nil
+}
+
+func (w *world) postReadsBlock(slot string) error {
+	return w.reviewContains("POST reads", "example-wiki.docs.search", "/v1/search", slot)
+}
+
+func (w *world) noPostReadsBlock() error {
+	review, err := w.reviewText()
+	if err != nil {
+		return err
+	}
+	if strings.Contains(review, "POST reads") {
+		return fmt.Errorf("the review has a POST reads block:\n%s", review)
+	}
+	return nil
+}
+
+func (w *world) showsNoValue() error {
+	review, err := w.reviewText()
+	if err != nil {
+		return err
+	}
+	if w.hidden == "" || strings.Contains(review, w.hidden) {
+		return fmt.Errorf("the review shows a value of the spec:\n%s", review)
+	}
+	return nil
+}
+
+func (w *world) namesEachVariable() error {
+	return w.reviewContains("EXAMPLE_WIKI_API_KEY")
+}
+
+func (w *world) reviewsAreTheSame() error {
+	if len(w.reviews) != 2 || w.reviews[0] != w.reviews[1] {
+		return errors.New("two reviews of the same spec differ")
+	}
+	return nil
+}
+
+func (w *world) hasALineWith(want string) error {
+	got, err := w.reviewLines()
+	if err != nil {
+		return err
+	}
+	if lineWith(got, want) == "" {
+		return fmt.Errorf("no limits line reads %s:\n%s", want, strings.Join(got, "\n"))
+	}
+	return nil
+}
+
+func (w *world) statesReplySize(size int) error {
+	return w.hasALineWith(fmt.Sprintf("reply %d bytes", size))
+}
+
+func (w *world) namesOperationAndShape(name string) error {
+	if w.shape.shape != name {
+		return fmt.Errorf("the Given prepared the shape %q, not %q", w.shape.shape, name)
+	}
+	return w.reviewContains(w.shape.opID, w.shape.keyword)
 }

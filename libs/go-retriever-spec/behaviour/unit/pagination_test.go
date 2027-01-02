@@ -3,7 +3,8 @@ package unit_test
 import (
 	"fmt"
 	"strings"
-	"testing"
+
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	spec "github.com/wahidyankf/super-agent/libs/go-retriever-spec"
 )
@@ -163,188 +164,87 @@ func hasFindingUnder(r spec.Result, prefix string) bool {
 	return false
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/pagination.feature: A page-all read with a fixed page size in range is accepted
-func TestPageAllReadWithFixedPageSizeInRangeIsAccepted(t *testing.T) {
-	t.Parallel()
+// pageAll returns the variant of the page-all read at index zero.
+func pageAll(pairs ...string) variant {
+	return change(oneOp(pageAllOp), pairs...)
+}
 
-	for _, size := range []int{1, 25, 100} {
-		t.Run(fmt.Sprintf("size %d", size), func(t *testing.T) {
-			t.Parallel()
+// pageAllWith returns the page-all read with one more line in its paging rule.
+func pageAllWith(line string) variant {
+	return pageAll("      page_size: 25\n", "      page_size: 25\n"+line)
+}
 
-			requireAccepted(t, mutate(t, oneOp(pageAllOp), "      page_size: 25", fmt.Sprintf("      page_size: %d", size)))
-		})
+// pageAllRules are the paging rules that break a page-all read, as the Examples and the scenarios name them.
+func pageAllRules() map[string]variant {
+	return map[string]variant{
+		"omits its page size":            pageAll("      page_size: 25\n", ""),
+		"sets its page cap to 0":         pageAll("      max_pages: 20", "      max_pages: 0"),
+		"sets its page cap to 21":        pageAll("      max_pages: 20", "      max_pages: 21"),
+		"also names a limit parameter":   pageAllWith("      limit_param: limit\n"),
+		"also names an offset parameter": pageAllWith("      offset_param: offset\n"),
+		"also names a cursor parameter":  pageAllWith("      cursor_param: cursor\n"),
+		"also names a next-page pointer": pageAllWith("      next_pointer: /next\n"),
+		"sets a last-page pointer":       pageAllWith("      last_pointer: /isLast\n"),
 	}
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/pagination.feature: A page-all page size outside 1 to 100 is refused at the page size
-func TestPageAllPageSizeOutside1To100IsRefusedAtThePageSize(t *testing.T) {
-	t.Parallel()
-
-	for _, size := range []int{0, 101} {
-		t.Run(fmt.Sprintf("size %d", size), func(t *testing.T) {
-			t.Parallel()
-
-			doc := mutate(t, oneOp(pageAllOp), "      page_size: 25", fmt.Sprintf("      page_size: %d", size))
-			requireRefusedAt(t, doc, "/operations/0/pagination/page_size")
-		})
+// pageAllLocations are the places a page-all read may send its paging values.
+func pageAllLocations() map[string]variant {
+	return map[string]variant{
+		"query":  pageAllWith("      in: query\n"),
+		"header": pageAllWith("      in: header\n"),
+		"body": pageAll("    method: GET\n", "    method: POST\n    read_over_post: true\n",
+			"    path: /docs\n", "    path: /docs\n    body: {}\n", "      page_size: 25\n",
+			"      page_size: 25\n      in: body\n"),
 	}
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/pagination.feature: A page-all read without a page size, or without a page cap, is refused
-func TestPageAllReadWithoutPageSizeOrPageCapIsRefused(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name, old, repl, path string
-	}{
-		{"omits its page size", "      page_size: 25\n", "", "/operations/0/pagination/page_size"},
-		{"sets its page cap to 0", "      max_pages: 20", "      max_pages: 0", "/operations/0/pagination/max_pages"},
-		{"sets its page cap to 21", "      max_pages: 20", "      max_pages: 21", "/operations/0/pagination/max_pages"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-
-			requireRefusedAt(t, mutate(t, oneOp(pageAllOp), c.old, c.repl), c.path)
-		})
-	}
+// missingCursor is the bundled example whose first operation names a cursor parameter that it does not declare.
+func missingCursor() variant {
+	return change(exampleWiki, "      cursor_param: cursor\n", "      cursor_param: missing\n")
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/pagination.feature: A page-all read may send its paging values in the query or in the body
-func TestPageAllReadMaySendItsPagingValuesInTheQueryOrInTheBody(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name, doc string
-	}{
-		{"query", mutate(t, oneOp(pageAllOp), "      page_size: 25\n", "      page_size: 25\n      in: query\n")},
-		{"body", mutate(t, oneOp(pageAllOp), "    method: GET\n", "    method: POST\n    read_over_post: true\n",
-			"    path: /docs\n", "    path: /docs\n    body: {}\n", "      page_size: 25\n", "      page_size: 25\n      in: body\n")},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-
-			requireAccepted(t, c.doc)
-		})
+// pagingDocuments are the fixed Given sentences of a paged read that the bundled example or an offset read holds.
+func pagingDocuments() map[string]variant {
+	return map[string]variant{
+		"a connector spec whose first operation names a cursor parameter that is not one of its query parameters": missingCursor(),
+		"a connector spec whose first operation pages by a cursor that its parameter sends in the body": change(exampleWiki,
+			"        in: query\n        required: false\n        help: The cursor of the next page.",
+			"        in: body\n        required: false\n        help: The cursor of the next page."),
+		"a connector spec whose offset read marks each item truncated by a next-page token": change(oneOp(offsetOp),
+			"    response:\n      items: /items\n",
+			"    response:\n      items: /items\n      truncated:\n        token: /next\n        last: /isLast\n"),
+		"a connector spec whose cursor read marks each item truncated but names no last-page pointer": change(exampleWiki,
+			"    response:\n      items: /items\n",
+			"    response:\n      items: /items\n      truncated:\n        token: /next_cursor\n        last: /isLast\n"),
+		"a connector spec whose cursor read has no page cap": change(exampleWiki,
+			"      max_pages: 5\n      cursor_param", "      cursor_param"),
+		"a connector spec whose paged read names one paging parameter in the query and another in the body": change(
+			withOps(bodyOffsetOp), "      - name: limit\n        type: Limit\n        in: body",
+			"      - name: limit\n        type: Limit\n        in: query"),
 	}
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/pagination.feature: A page-all read whose paging values travel in a header is refused at the location
-func TestPageAllReadWhosePagingValuesTravelInAHeaderIsRefusedAtTheLocation(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, oneOp(pageAllOp), "      page_size: 25\n", "      page_size: 25\n      in: header\n")
-	requireRefusedAt(t, doc, "/operations/0/pagination/in")
+// registerPaginationSteps binds the steps of the paging rules.
+func (w *world) registerPaginationSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a connector spec whose read pages every result with a page-all rule of page size (\d+)$`, w.pageSize)
+	bind.Given(`^a connector spec whose read pages every result with a page-all rule that (.+)$`,
+		w.choose(pageAllRules()))
+	bind.Given(`^a connector spec whose read pages every result with a page-all rule sent in the (query|body|header)$`,
+		w.choose(pageAllLocations()))
+	w.givenEach(bind, pagingDocuments())
+	bind.Given(`^a connector spec whose body-paged offset read declares its offset parameter in the query$`,
+		w.givenAfterAccepted(change(withOps(bodyOffsetOp), "      - name: skip\n        type: Offset\n        in: body",
+			"      - name: skip\n        type: Offset\n        in: query")))
+	bind.Given(`^a connector spec whose body-paged cursor read declares its cursor parameter in the query$`,
+		w.givenAfterAccepted(change(withOps(bodyOffsetOp, bodyCursorOp),
+			"      - name: cursor\n        type: ID\n        in: body",
+			"      - name: cursor\n        type: ID\n        in: query")))
+	bind.Given(`^a connector spec whose offset read cuts each page to a limit parameter that the operation does not `+
+		`declare$`, w.givenAfterAccepted(change(oneOp(offsetOp),
+		"      cut_to_limit: limit", "      cut_to_limit: missing")))
 }
 
-// @scenario specs/libs/go-retriever-spec/behaviours/pagination.feature: A page-all read that names a parameter or a next pointer is refused
-func TestPageAllReadNamingParameterOrNextPointerIsRefused(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name, repl string
-	}{
-		{"a limit parameter", "      limit_param: limit\n"},
-		{"an offset parameter", "      offset_param: offset\n"},
-		{"a cursor parameter", "      cursor_param: cursor\n"},
-		{"a next-page pointer", "      next_pointer: /next\n"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-
-			doc := mutate(t, oneOp(pageAllOp), "      page_size: 25\n", "      page_size: 25\n"+c.repl)
-			requireRefusedAt(t, doc, "/operations/0/pagination")
-		})
-	}
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/pagination.feature: A page-all read that sets a last-page pointer is refused at the pointer
-func TestPageAllReadThatSetsALastPagePointerIsRefusedAtThePointer(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, oneOp(pageAllOp), "      page_size: 25\n", "      page_size: 25\n      last_pointer: /isLast\n")
-	requireRefusedAt(t, doc, "/operations/0/pagination/last_pointer")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/pagination.feature: A cursor parameter that the operation does not declare as a query parameter is refused
-func TestCursorParameterNotDeclaredAsQueryParameterIsRefused(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, exampleWiki, "      cursor_param: cursor\n", "      cursor_param: missing\n")
-	requireRefusedAt(t, doc, "/operations/0/pagination/cursor_param")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/pagination.feature: A query cursor parameter that the operation declares in the body is refused
-func TestQueryCursorParameterDeclaredInBodyIsRefused(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, exampleWiki, "        in: query\n        required: false\n        help: The cursor of the next page.",
-		"        in: body\n        required: false\n        help: The cursor of the next page.")
-	requireRefusedAt(t, doc, "/operations/0/pagination/cursor_param")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/pagination.feature: A body-paged offset read that names a query parameter is refused at the offset
-func TestBodyPagedOffsetReadNamingQueryParameterIsRefusedAtTheOffset(t *testing.T) {
-	t.Parallel()
-
-	requireAccepted(t, withOps(bodyOffsetOp))
-	doc := mutate(t, withOps(bodyOffsetOp), "      - name: skip\n        type: Offset\n        in: body",
-		"      - name: skip\n        type: Offset\n        in: query")
-	requireRefusedAt(t, doc, "/operations/4/pagination/offset_param")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/pagination.feature: A body-paged cursor read that names a query parameter is refused at the cursor
-func TestBodyPagedCursorReadNamingQueryParameterIsRefusedAtTheCursor(t *testing.T) {
-	t.Parallel()
-
-	requireAccepted(t, withOps(bodyOffsetOp, bodyCursorOp))
-	doc := mutate(t, withOps(bodyOffsetOp, bodyCursorOp), "      - name: cursor\n        type: ID\n        in: body",
-		"      - name: cursor\n        type: ID\n        in: query")
-	requireRefusedAt(t, doc, "/operations/5/pagination/cursor_param")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/pagination.feature: A cut to the limit that names no parameter of the operation is refused at the cut
-func TestCutToLimitNamingNoParameterIsRefusedAtTheCut(t *testing.T) {
-	t.Parallel()
-
-	requireAccepted(t, oneOp(offsetOp))
-	doc := mutate(t, oneOp(offsetOp), "      cut_to_limit: limit", "      cut_to_limit: missing")
-	requireRefusedAt(t, doc, "/operations/0/pagination/cut_to_limit")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/pagination.feature: A truncated block on an offset read is refused at the response
-func TestTruncatedBlockOnOffsetReadIsRefusedAtTheResponse(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, oneOp(offsetOp), "    response:\n      items: /items\n",
-		"    response:\n      items: /items\n      truncated:\n        token: /next\n        last: /isLast\n")
-	requireRefusedAt(t, doc, "/operations/0/response/truncated")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/pagination.feature: A truncated block whose reply has no last-page pointer is refused
-func TestTruncatedBlockWithNoLastPagePointerIsRefused(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, exampleWiki, "    response:\n      items: /items\n",
-		"    response:\n      items: /items\n      truncated:\n        token: /next_cursor\n        last: /isLast\n")
-	requireRefused(t, doc)
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/pagination.feature: A paged read with no stop rule is refused at the page cap
-func TestPagedReadWithNoStopRuleIsRefusedAtThePageCap(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, exampleWiki, "      max_pages: 5\n      cursor_param", "      cursor_param")
-	requireRefusedAt(t, doc, "/operations/0/pagination/max_pages")
-}
-
-// @scenario specs/libs/go-retriever-spec/behaviours/pagination.feature: A paging rule that mixes a query parameter with a body parameter is refused
-func TestPagingRuleThatMixesQueryAndBodyParameterIsRefused(t *testing.T) {
-	t.Parallel()
-
-	doc := mutate(t, withOps(bodyOffsetOp), "      - name: limit\n        type: Limit\n        in: body",
-		"      - name: limit\n        type: Limit\n        in: query")
-	requireRefused(t, doc)
+func (w *world) pageSize(size int) error {
+	return w.apply(pageAll("      page_size: 25", fmt.Sprintf("      page_size: %d", size)))
 }

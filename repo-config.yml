@@ -281,6 +281,7 @@ policies:
       - apps/retriever-cli/tests/behaviour/integration_suite_internal_test.go
       - apps/retriever-cli/tests/behaviour/e2e_suite_internal_test.go
       - libs/go-retriever-plugin/behaviour/unit/suite_test.go
+      - libs/go-retriever-spec/behaviour/unit/suite_test.go
       - libs/go-retriever-plugin/behaviour/integration/suite_test.go
       - libs/go-retriever-connector-kiwi/behaviour/unit/suite_test.go
       - libs/go-retriever-connector-kiwi/behaviour/integration/suite_test.go
