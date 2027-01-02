@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 )
@@ -21,15 +22,15 @@ import (
 const silentScript = "#!/bin/sh\nsleep 300\n"
 
 // registerGatewayFailureSteps binds the steps about failures through the gateway and its identity.
-func (w *world) registerGatewayFailureSteps(bind *binder) {
-	bind.given(`^a plugin call that fails with a (pin mismatch|protocol|timeout) failure$`, w.aFailingPluginCall)
-	bind.when(`^the caller calls each gateway method$`, w.callsEachGatewayMethod)
-	bind.then(`^each method returns the (pin mismatch|protocol|timeout) failure unchanged$`, w.eachMethodReturns)
-	bind.given(`^a plugin that never answers through the gateway$`, w.aSilentPluginThroughTheGateway)
-	bind.when(`^the caller makes a gateway call$`, w.call)
-	bind.then(`^the call fails with the timeout and exit status 124$`, w.failsWithTheTimeout)
-	bind.given(`^a source with an identity that the gateway resolves to an address$`, w.anIdentityTheGatewayResolves)
-	bind.then(`^the plugin receives the address and the identity variables$`, w.receivesTheAddressAndIdentity)
+func (w *world) registerGatewayFailureSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a plugin call that fails with a (pin mismatch|protocol|timeout) failure$`, w.aFailingPluginCall)
+	bind.When(`^the caller calls each gateway method$`, w.callsEachGatewayMethod)
+	bind.Then(`^each method returns the (pin mismatch|protocol|timeout) failure unchanged$`, w.eachMethodReturns)
+	bind.Given(`^a plugin that never answers through the gateway$`, w.aSilentPluginThroughTheGateway)
+	bind.When(`^the caller makes a gateway call$`, w.call)
+	bind.Then(`^the call fails with the timeout and exit status 124$`, w.failsWithTheTimeout)
+	bind.Given(`^a source with an identity that the gateway resolves to an address$`, w.anIdentityTheGatewayResolves)
+	bind.Then(`^the plugin receives the address and the identity variables$`, w.receivesTheAddressAndIdentity)
 }
 
 func (w *world) aFailingPluginCall(failure string) error {

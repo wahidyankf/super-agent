@@ -12,7 +12,7 @@ steps write shell-script plugins into a temporary folder, and they wait on proce
 fixed sleeps. No real file makes the wiring of a pipe fail on demand, so the three pipe rows of the start-failure
 outline use the real disk and the real process command, and inject that one failure through the command seam.
 
-- [suite_test.go](./suite_test.go): the suite test, its `@scenario` comments, and the checks on the run.
+- [suite_test.go](./suite_test.go): the suite test, its `@scenario` comments, and the settings of the run.
 - [support_test.go](./support_test.go): the fixture build, the real-disk `plugin.Files`, the credential double, the
   source builder, and the process-liveness checks.
 - [world_test.go](./world_test.go): the state of one scenario, and the steps that several feature files share.

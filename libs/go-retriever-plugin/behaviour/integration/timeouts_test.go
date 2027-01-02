@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
 // The two kinds of failure of the exchange that the host tells apart.
@@ -19,16 +20,16 @@ const (
 )
 
 // registerTimeoutSteps binds the steps about the time limit, a cancelled caller, and the failures of the exchange.
-func (w *world) registerTimeoutSteps(bind *binder) {
-	bind.given(`^a plugin that never answers and a time limit that has run out$`, w.aSilentPlugin)
-	bind.then(`^the call fails with the timeout error$`, w.failsWithTheTimeout)
-	bind.then(`^the exit status is 124$`, w.mapsToExitStatus124)
-	bind.given(`^a plugin that never answers and a caller whose context is cancelled$`, w.aCancelledCaller)
-	bind.then(`^the call fails with the context's own error$`, w.failsWithTheContextError)
-	bind.given(`^a call that fails once with a protocol failure and once with another failure$`, w.twoKindsOfFailure)
-	bind.when(`^the caller reads each error$`, w.call)
-	bind.then(`^the protocol failure keeps its rule$`, w.theProtocolFailureKeepsItsRule)
-	bind.then(`^the other failure maps onto the fixed protocol rule$`, w.theOtherFailureMapsOntoTheFixedRule)
+func (w *world) registerTimeoutSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a plugin that never answers and a time limit that has run out$`, w.aSilentPlugin)
+	bind.Then(`^the call fails with the timeout error$`, w.failsWithTheTimeout)
+	bind.Then(`^the exit status is 124$`, w.mapsToExitStatus124)
+	bind.Given(`^a plugin that never answers and a caller whose context is cancelled$`, w.aCancelledCaller)
+	bind.Then(`^the call fails with the context's own error$`, w.failsWithTheContextError)
+	bind.Given(`^a call that fails once with a protocol failure and once with another failure$`, w.twoKindsOfFailure)
+	bind.When(`^the caller reads each error$`, w.call)
+	bind.Then(`^the protocol failure keeps its rule$`, w.theProtocolFailureKeepsItsRule)
+	bind.Then(`^the other failure maps onto the fixed protocol rule$`, w.theOtherFailureMapsOntoTheFixedRule)
 }
 
 // aSilentPlugin calls the fixture plugin in its silent mode under a short limit. The call ends far sooner than the

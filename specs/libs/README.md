@@ -12,8 +12,8 @@ each folder holds a `behaviours/` folder of feature files.
 - [go-retriever-contract/](go-retriever-contract/): the plain types, the validators, and the operation catalog.
 - [go-retriever-runtime/](go-retriever-runtime/): the use cases, the catalog loader, the env file reader, the config
   path rules, and the export sink.
-- [go-retriever-testkit/](go-retriever-testkit/): the stub servers, the in-memory file tree, and the shared source
-  contract suite that the test suites import.
+- [go-retriever-testkit/](go-retriever-testkit/): the stub servers, the in-memory file tree, the shared source
+  contract suite, and the behaviour suite runner that the test suites import.
 
 ## Conventions
 

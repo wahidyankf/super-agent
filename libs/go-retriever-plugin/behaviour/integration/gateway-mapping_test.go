@@ -11,14 +11,15 @@ import (
 	"reflect"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
 // registerReadWriteSteps binds the steps that run a read and a write through the gateway.
-func (w *world) registerReadWriteSteps(bind *binder) {
-	bind.given(`^a source whose plugin answers a read or a write with its fields$`, w.aPluginThatAnswersWithFields)
-	bind.when(`^the caller runs the read and the write through the gateway$`, w.runsTheReadAndTheWrite)
-	bind.then(`^each request carries the operation and the bound arguments in its params$`, w.eachRequestCarriesItsParams)
-	bind.then(`^each reply maps onto a record with its fields in name order$`, w.eachRecordIsInNameOrder)
+func (w *world) registerReadWriteSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a source whose plugin answers a read or a write with its fields$`, w.aPluginThatAnswersWithFields)
+	bind.When(`^the caller runs the read and the write through the gateway$`, w.runsTheReadAndTheWrite)
+	bind.Then(`^each request carries the operation and the bound arguments in its params$`, w.eachRequestCarriesItsParams)
+	bind.Then(`^each reply maps onto a record with its fields in name order$`, w.eachRecordIsInNameOrder)
 }
 
 // aPluginThatAnswersWithFields keeps the request it received, and answers with two fields out of name order.

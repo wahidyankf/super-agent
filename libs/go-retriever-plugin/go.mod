@@ -3,8 +3,8 @@ module github.com/wahidyankf/super-agent/libs/go-retriever-plugin
 go 1.27.5
 
 require (
-	github.com/cucumber/godog v0.16.0
 	github.com/wahidyankf/super-agent/libs/go-retriever-contract v0.4.0
+	github.com/wahidyankf/super-agent/libs/go-retriever-testkit v0.0.0-00010101000000-000000000000
 )
 
 require (
@@ -61,6 +61,7 @@ require (
 	github.com/clipperhouse/displaywidth v0.11.0 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/cucumber/gherkin/go/v42 v42.0.0 // indirect
+	github.com/cucumber/godog v0.16.0 // indirect
 	github.com/cucumber/messages/go/v34 v34.2.0 // indirect
 	github.com/curioswitch/go-reassign v0.3.0 // indirect
 	github.com/daixiang0/gci v0.13.7 // indirect
@@ -231,7 +232,10 @@ require (
 	mvdan.cc/unparam v0.0.0-20261102141913-394cd0a56cd5 // indirect
 )
 
-replace github.com/wahidyankf/super-agent/libs/go-retriever-contract => ../go-retriever-contract
+replace (
+	github.com/wahidyankf/super-agent/libs/go-retriever-contract => ../go-retriever-contract
+	github.com/wahidyankf/super-agent/libs/go-retriever-testkit => ../go-retriever-testkit
+)
 
 tool (
 	github.com/golangci/golangci-lint/v2/cmd/golangci-lint

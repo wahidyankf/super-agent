@@ -6,25 +6,36 @@ import (
 	"reflect"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
 // registerMappingSteps binds the steps that read collections, a tree, and a document through the gateway.
-func (w *world) registerMappingSteps(bind *binder) {
-	bind.given(`^a source whose plugin lists two collections$`, w.aPluginThatListsTwoCollections)
-	bind.given(`^a plugin whose collection list reply is (.+)$`, w.aBadCollectionList)
-	bind.when(`^the caller lists the collections through the gateway$`, w.call)
-	bind.then(`^the result holds the two collections in reply order$`, w.theTwoCollectionsInReplyOrder)
-	bind.given(`^a plugin whose collection tree reply holds a root and a child with its depth$`, w.aTreeWithARootAndAChild)
-	bind.given(`^a plugin whose collection tree reply is (.+)$`, w.aBadCollectionTree)
-	bind.when(`^the caller reads the collection tree through the gateway$`, w.readsTheTree)
-	bind.then(`^the root has no parent$`, w.theRootHasNoParent)
-	bind.then(`^each node carries its depth as a number$`, w.eachNodeCarriesItsDepth)
-	bind.given(`^a plugin whose document reply holds an object with its fields$`, w.aDocumentReply)
-	bind.given(`^a plugin whose document reply is (.+)$`, w.aBadDocument)
-	bind.given(`^a plugin whose reply holds a null result$`, w.aNullResult)
-	bind.when(`^the caller reads (?:a|the) document through the gateway$`, w.readsADocument)
-	bind.then(`^the result is the document of the reply$`, w.theDocumentOfTheReply)
-	bind.then(`^the gateway refuses the reply as a missing object$`, w.failsWithAProtocolError)
+func (w *world) registerMappingSteps(bind *bddsuite.Binder) {
+	w.registerCollectionSteps(bind)
+	w.registerDocumentSteps(bind)
+}
+
+// registerCollectionSteps binds the steps about the collection list and the collection tree.
+func (w *world) registerCollectionSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a source whose plugin lists two collections$`, w.aPluginThatListsTwoCollections)
+	bind.Given(`^a plugin whose collection list reply is (.+)$`, w.aBadCollectionList)
+	bind.When(`^the caller lists the collections through the gateway$`, w.call)
+	bind.Then(`^the result holds the two collections in reply order$`, w.theTwoCollectionsInReplyOrder)
+	bind.Given(`^a plugin whose collection tree reply holds a root and a child with its depth$`, w.aTreeWithARootAndAChild)
+	bind.Given(`^a plugin whose collection tree reply is (.+)$`, w.aBadCollectionTree)
+	bind.When(`^the caller reads the collection tree through the gateway$`, w.readsTheTree)
+	bind.Then(`^the root has no parent$`, w.theRootHasNoParent)
+	bind.Then(`^each node carries its depth as a number$`, w.eachNodeCarriesItsDepth)
+}
+
+// registerDocumentSteps binds the steps about the read of one document.
+func (w *world) registerDocumentSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a plugin whose document reply holds an object with its fields$`, w.aDocumentReply)
+	bind.Given(`^a plugin whose document reply is (.+)$`, w.aBadDocument)
+	bind.Given(`^a plugin whose reply holds a null result$`, w.aNullResult)
+	bind.When(`^the caller reads (?:a|the) document through the gateway$`, w.readsADocument)
+	bind.Then(`^the result is the document of the reply$`, w.theDocumentOfTheReply)
+	bind.Then(`^the gateway refuses the reply as a missing object$`, w.failsWithAProtocolError)
 }
 
 // prepareReplies adds one gateway attempt whose plugin answers with the result that row names in rows.

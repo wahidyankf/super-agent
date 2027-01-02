@@ -10,6 +10,7 @@ import (
 	"reflect"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
 // The two faults of a credential that stop a call, as the Examples table names them.
@@ -19,18 +20,18 @@ const (
 )
 
 // registerEnvironmentSteps binds the steps about what the plugin process receives and when a secret is read.
-func (w *world) registerEnvironmentSteps(bind *binder) {
-	bind.given(`^a source whose credential is set and a caller environment with other variables$`, w.aCallerEnvironment)
-	bind.given(`^a source with an identity and a credential$`, w.anIdentityAndACredential)
-	bind.given(`^a source with a credential and no identity$`, w.aCredentialAndNoIdentity)
-	bind.given(`^a source with a credential$`, w.aCredential)
-	bind.when(`^the caller makes two calls through the plugin$`, w.makesTwoCalls)
-	bind.then(`^the plugin process receives only its own credential variable$`, w.receivesOnlyItsOwnVariable)
-	bind.then(`^the plugin process receives its identity variable and its credential variable$`, w.receivesBothVariables)
-	bind.then(`^the plugin process receives only its credential variable$`, w.receivesOnlyItsOwnVariable)
-	bind.then(`^the host reads the credential once for each call$`, w.readsTheCredentialOncePerCall)
-	bind.given(`^a source whose (missing credential|bad identity) prevents the call$`, w.aFaultPreventsTheCall)
-	bind.then(`^the call fails with its own error for the (missing credential|bad identity)$`, w.failsWithItsOwnError)
+func (w *world) registerEnvironmentSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a source whose credential is set and a caller environment with other variables$`, w.aCallerEnvironment)
+	bind.Given(`^a source with an identity and a credential$`, w.anIdentityAndACredential)
+	bind.Given(`^a source with a credential and no identity$`, w.aCredentialAndNoIdentity)
+	bind.Given(`^a source with a credential$`, w.aCredential)
+	bind.When(`^the caller makes two calls through the plugin$`, w.makesTwoCalls)
+	bind.Then(`^the plugin process receives only its own credential variable$`, w.receivesOnlyItsOwnVariable)
+	bind.Then(`^the plugin process receives its identity variable and its credential variable$`, w.receivesBothVariables)
+	bind.Then(`^the plugin process receives only its credential variable$`, w.receivesOnlyItsOwnVariable)
+	bind.Then(`^the host reads the credential once for each call$`, w.readsTheCredentialOncePerCall)
+	bind.Given(`^a source whose (missing credential|bad identity) prevents the call$`, w.aFaultPreventsTheCall)
+	bind.Then(`^the call fails with its own error for the (missing credential|bad identity)$`, w.failsWithItsOwnError)
 }
 
 // aCallerEnvironment gives the caller another variable, which must not reach the plugin.

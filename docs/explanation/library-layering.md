@@ -94,8 +94,8 @@ one more definition in the set that the root builds.
 the app supplies the concrete one through a builder in the registry. The runtime never names a connector, so a new
 connector needs no change in the runtime.
 
-**Test code stays out of the product.** The testkit holds the stubs, the in-memory file tree, and the source contract
-suite. Only tests import it, so no stub code enters the production dependency graph.
+**Test code stays out of the product.** The testkit holds the stubs, the in-memory file tree, the source contract
+suite, and the behaviour suite runner. Only tests import it, so no stub code enters the production dependency graph.
 
 **Affected builds stay exact.** Nx cannot read Go imports. Each Nx project therefore lists the modules it imports in
 `implicitDependencies`, and `nx affected` uses that list to choose what to rebuild. The architecture test checks that

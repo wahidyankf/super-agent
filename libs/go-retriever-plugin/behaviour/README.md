@@ -3,7 +3,8 @@
 The unit and integration bindings of the behaviour scenarios in
 [specs/libs/go-retriever-plugin/behaviours](../../../specs/libs/go-retriever-plugin/behaviours/). They run with
 [godog](https://github.com/cucumber/godog), which is the only binding mode. Each level has one suite test that runs the
-feature files, a fresh world for each scenario, and step definitions for the sentences.
+feature files through the testkit's [suite runner](../../go-retriever-testkit/bddsuite/README.md), a fresh world for each
+scenario, and step definitions for the sentences.
 
 - [unit/](./unit/README.md) holds the hermetic suite. Every scenario runs here, through injected files, clocks, and
   command seams.

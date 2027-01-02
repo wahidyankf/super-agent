@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 )
@@ -20,21 +21,21 @@ const (
 )
 
 // registerEnvironmentSteps binds the steps about what the plugin process receives and when a secret is read.
-func (w *world) registerEnvironmentSteps(bind *binder) {
-	bind.given(`^a source whose credential is set and a caller environment with other variables$`, w.aCredentialIsSet)
-	bind.given(`^a source with an identity and a credential$`, w.anIdentityAndACredential)
-	bind.given(`^a source with a credential and no identity$`, w.aCredentialAndNoIdentity)
-	bind.given(`^a source with a credential$`, w.aCredential)
-	bind.when(`^the caller makes two calls through the plugin$`, w.makesTwoCalls)
-	bind.then(`^the plugin process receives only its own credential variable$`, w.receivesOnlyItsOwnVariable)
-	bind.then(`^the plugin process receives its identity variable and its credential variable$`, w.receivesBothVariables)
-	bind.then(`^the plugin process receives only its credential variable$`, w.receivesOnlyACredentialVariable)
-	bind.then(`^the host reads the credential once for each call$`, w.readsTheCredentialOncePerCall)
-	bind.given(`^a source whose (missing credential|bad identity) prevents the call$`, w.aFaultPreventsTheCall)
-	bind.then(`^the call fails with its own error for the (missing credential|bad identity)$`, w.failsWithItsOwnError)
-	bind.given(`^a source that names no plugin$`, w.aSourceWithNoPlugin)
-	bind.when(`^the caller makes a call through the gateway$`, w.call)
-	bind.then(`^the call is refused and no secret is read$`, w.isRefusedBeforeASecretIsRead)
+func (w *world) registerEnvironmentSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a source whose credential is set and a caller environment with other variables$`, w.aCredentialIsSet)
+	bind.Given(`^a source with an identity and a credential$`, w.anIdentityAndACredential)
+	bind.Given(`^a source with a credential and no identity$`, w.aCredentialAndNoIdentity)
+	bind.Given(`^a source with a credential$`, w.aCredential)
+	bind.When(`^the caller makes two calls through the plugin$`, w.makesTwoCalls)
+	bind.Then(`^the plugin process receives only its own credential variable$`, w.receivesOnlyItsOwnVariable)
+	bind.Then(`^the plugin process receives its identity variable and its credential variable$`, w.receivesBothVariables)
+	bind.Then(`^the plugin process receives only its credential variable$`, w.receivesOnlyACredentialVariable)
+	bind.Then(`^the host reads the credential once for each call$`, w.readsTheCredentialOncePerCall)
+	bind.Given(`^a source whose (missing credential|bad identity) prevents the call$`, w.aFaultPreventsTheCall)
+	bind.Then(`^the call fails with its own error for the (missing credential|bad identity)$`, w.failsWithItsOwnError)
+	bind.Given(`^a source that names no plugin$`, w.aSourceWithNoPlugin)
+	bind.When(`^the caller makes a call through the gateway$`, w.call)
+	bind.Then(`^the call is refused and no secret is read$`, w.isRefusedBeforeASecretIsRead)
 }
 
 func (w *world) aCredentialIsSet() error {

@@ -7,7 +7,7 @@ several at once. The tests are in the external package `unit_test` and call the 
 No step reads a real file, starts a process, or waits on the clock. The files, processes, and timers are doubles from
 [doubles_test.go](./doubles_test.go). godog itself reads the feature files.
 
-- [suite_test.go](./suite_test.go): the suite test, its `@scenario` comments, and the checks on the run.
+- [suite_test.go](./suite_test.go): the suite test, its `@scenario` comments, and the settings of the run.
 - [world_test.go](./world_test.go): the state of one scenario, and the steps that several feature files share.
 - [doubles_test.go](./doubles_test.go): the in-memory files, the fake command and its pipes, and the timers.
 - [environment-and-secrets_test.go](./environment-and-secrets_test.go): the scrubbed environment and the credentials.

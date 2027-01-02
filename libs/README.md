@@ -10,7 +10,7 @@ too. Each library is its own Go module, with its own `go.mod`, its own Nx projec
 - [go-retriever-runtime/](./go-retriever-runtime/) holds the use cases, the catalog and env-file loaders, the config
   paths, the export sink, and the gateway registry. It imports the contract.
 - [go-retriever-testkit/](./go-retriever-testkit/) holds the stub servers, the in-memory file tree, the shared source
-  contract suite, and the synthetic replies. Tests import it, and production code does not.
+  contract suite, the synthetic replies, and the behaviour suite runner. Tests import it, and production code does not.
 - [go-retriever-connector-kiwi/](./go-retriever-connector-kiwi/) is the Kiwi test-management source.
 - [go-retriever-spec/](./go-retriever-spec/) holds the model of a declarative connector spec, its JSON Schema, the
   validation that refuses a bad spec, and the review of a valid one. It imports the contract.

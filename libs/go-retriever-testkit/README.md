@@ -1,10 +1,12 @@
 # go-retriever-testkit
 
-Stub servers, an in-memory file tree, a shared source contract suite, and synthetic replies for the test suites. Each
+Stub servers, an in-memory file tree, a shared source contract suite, synthetic replies, and a behaviour suite runner for
+the test suites. Each
 stub answers over loopback TLS and records every request, so a test can assert what the client sent. None of them holds
 a real key, and the request log never holds a secret value.
 
-Only tests import this module, and no production code does. Its own production code imports the contract alone. Read
+Only tests import this module, and no production code does. Its own production code imports no module of the repository
+but the contract. Read
 [architecture.md](./architecture.md) for the dependency rule of each package and the checks that hold it.
 
 - [outlinestub/](outlinestub/README.md): a fake Outline API with replay fixtures, scripted faults, and a request log.
@@ -13,6 +15,7 @@ Only tests import this module, and no production code does. Its own production c
 - [memfs/](memfs/README.md): an in-memory file tree that the unit level runs the file loaders on, with no disk.
 - [synthetic/](synthetic/README.md): the embedded synthetic Outline replies that the behaviour harness serves.
 - [sourcecontract/](sourcecontract/README.md): one behaviour suite that every source gateway must pass.
+- [bddsuite/](bddsuite/README.md): the strict godog run of one level of a library's feature corpus.
 - [stubcmd/](stubcmd/README.md): the importable logic of the test-only stub commands, with injected seams.
 - [outlinestubcmd/](outlinestubcmd/README.md), [kiwistubcmd/](kiwistubcmd/README.md),
   [jirastubcmd/](jirastubcmd/README.md): the `main` packages that serve one stub as a process.

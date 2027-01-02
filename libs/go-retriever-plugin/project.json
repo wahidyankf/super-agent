@@ -139,5 +139,5 @@
     }
   },
   "tags": ["type:plugin", "lang:go", "domain:retriever"],
-  "implicitDependencies": ["go-retriever-contract"]
+  "implicitDependencies": ["go-retriever-contract", "go-retriever-testkit"]
 }

@@ -3,16 +3,18 @@ package unit_test
 import (
 	"fmt"
 	"strings"
+
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
 // registerRedactionSteps binds the steps about a secret in a reply or on the error output.
-func (w *world) registerRedactionSteps(bind *binder) {
-	bind.given(`^a plugin reply and error text that hold a secret several times$`, w.aReplyAndErrorTextHoldASecret)
-	bind.given(`^a plugin reply and an empty secret$`, w.aReplyAndAnEmptySecret)
-	bind.when(`^the host redacts the text$`, w.call)
-	bind.then(`^each occurrence of the secret reads as the fixed redaction marker$`, w.eachOccurrenceReadsAsTheMarker)
-	bind.then(`^other text passes through unchanged$`, w.otherTextPassesThrough)
-	bind.then(`^the text is unchanged$`, w.theTextIsUnchanged)
+func (w *world) registerRedactionSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a plugin reply and error text that hold a secret several times$`, w.aReplyAndErrorTextHoldASecret)
+	bind.Given(`^a plugin reply and an empty secret$`, w.aReplyAndAnEmptySecret)
+	bind.When(`^the host redacts the text$`, w.call)
+	bind.Then(`^each occurrence of the secret reads as the fixed redaction marker$`, w.eachOccurrenceReadsAsTheMarker)
+	bind.Then(`^other text passes through unchanged$`, w.otherTextPassesThrough)
+	bind.Then(`^the text is unchanged$`, w.theTextIsUnchanged)
 }
 
 func (w *world) aReplyAndErrorTextHoldASecret() error {

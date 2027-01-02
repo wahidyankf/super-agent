@@ -186,6 +186,7 @@ linters:
               "github.com/wahidyankf/super-agent/libs/go-retriever-plugin",
               "github.com/wahidyankf/super-agent/libs/go-retriever-contract",
               "github.com/cucumber/godog",
+              "github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite",
             ]
         unit-scope:
           files:

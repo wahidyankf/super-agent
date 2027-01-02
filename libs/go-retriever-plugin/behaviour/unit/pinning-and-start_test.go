@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
+
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 )
 
@@ -12,29 +14,29 @@ import (
 const otherBody = "#!/bin/sh\necho v2\n"
 
 // registerPinningSteps binds the steps about the pin check, the private copy, and the end of the process.
-func (w *world) registerPinningSteps(bind *binder) {
-	bind.given(`^a source whose plugin bytes differ from the pinned digest$`, w.bytesThatDifferFromThePin)
-	bind.given(`^a source whose plugin file is checked and then replaced on disk before the run$`, w.aFileReplacedAfterTheCheck)
-	bind.then(`^the process that runs is the checked copy$`, w.theCheckedCopyRuns)
-	bind.given(`^a plugin that writes its reply and then does not exit$`, w.aPluginThatNeverExits)
-	bind.given(`^a plugin that writes its reply and exits at once$`, w.aPluginThatExitsAtOnceAfterItsReply)
-	bind.when(`^the call finishes$`, w.theCallFinishes)
-	bind.then(`^the plugin process is not killed$`, w.theProcessIsNotKilled)
-	bind.given(`^a plugin that has started child processes of its own$`, w.aPluginWithChildren)
-	bind.when(`^the host kills the plugin$`, w.theHostKillsThePlugin)
-	bind.then(`^the kill reaches the whole process group and cannot be caught or ignored$`, w.processIsKilled)
+func (w *world) registerPinningSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a source whose plugin bytes differ from the pinned digest$`, w.bytesThatDifferFromThePin)
+	bind.Given(`^a source whose plugin file is checked and then replaced on disk before the run$`, w.aFileReplacedAfterTheCheck)
+	bind.Then(`^the process that runs is the checked copy$`, w.theCheckedCopyRuns)
+	bind.Given(`^a plugin that writes its reply and then does not exit$`, w.aPluginThatNeverExits)
+	bind.Given(`^a plugin that writes its reply and exits at once$`, w.aPluginThatExitsAtOnceAfterItsReply)
+	bind.When(`^the call finishes$`, w.theCallFinishes)
+	bind.Then(`^the plugin process is not killed$`, w.theProcessIsNotKilled)
+	bind.Given(`^a plugin that has started child processes of its own$`, w.aPluginWithChildren)
+	bind.When(`^the host kills the plugin$`, w.theHostKillsThePlugin)
+	bind.Then(`^the kill reaches the whole process group and cannot be caught or ignored$`, w.processIsKilled)
 }
 
 // registerStartSteps binds the steps about a plugin that does not start or does not answer, and the stable codes.
-func (w *world) registerStartSteps(bind *binder) {
-	bind.given(`^a call whose (.+) fails before the process starts$`, w.aSetupThatFails)
-	bind.then(`^the call fails with the start error$`, w.failsWithTheStartError)
-	bind.then(`^the exit status is 2$`, w.carriesTheStartCode)
-	bind.given(`^a plugin that exits with status 127 at once$`, w.aPluginThatExitsAtOnce)
-	bind.then(`^the exit status is 2 and never 127$`, w.carriesTheProtocolCode)
-	bind.given(`^a call that fails with a (pin|protocol|start) failure$`, w.aCallThatFails)
-	bind.when(`^each command that reports the failure runs$`, w.call)
-	bind.then(`^each command reports the stable code of the (pin|protocol|start) failure$`, w.reportsTheStableCode)
+func (w *world) registerStartSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a call whose (.+) fails before the process starts$`, w.aSetupThatFails)
+	bind.Then(`^the call fails with the start error$`, w.failsWithTheStartError)
+	bind.Then(`^the exit status is 2$`, w.carriesTheStartCode)
+	bind.Given(`^a plugin that exits with status 127 at once$`, w.aPluginThatExitsAtOnce)
+	bind.Then(`^the exit status is 2 and never 127$`, w.carriesTheProtocolCode)
+	bind.Given(`^a call that fails with a (pin|protocol|start) failure$`, w.aCallThatFails)
+	bind.When(`^each command that reports the failure runs$`, w.call)
+	bind.Then(`^each command reports the stable code of the (pin|protocol|start) failure$`, w.reportsTheStableCode)
 }
 
 func (w *world) bytesThatDifferFromThePin() error {

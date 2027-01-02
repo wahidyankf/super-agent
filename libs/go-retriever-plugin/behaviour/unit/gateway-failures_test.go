@@ -7,23 +7,24 @@ import (
 	"reflect"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 )
 
 // registerGatewayFailureSteps binds the steps about failures through the gateway, its identity, and its ports.
-func (w *world) registerGatewayFailureSteps(bind *binder) {
-	bind.given(`^a plugin call that fails with a (pin mismatch|protocol|timeout) failure$`, w.aFailingPluginCall)
-	bind.when(`^the caller calls each gateway method$`, w.callsEachGatewayMethod)
-	bind.then(`^each method returns the (pin mismatch|protocol|timeout) failure unchanged$`, w.eachMethodReturns)
-	bind.given(`^a plugin that never answers through the gateway$`, w.aSilentPluginThroughTheGateway)
-	bind.when(`^the caller makes a gateway call$`, w.call)
-	bind.then(`^the call fails with the timeout and exit status 124$`, w.failsWithTheTimeoutAndStatus124)
-	bind.given(`^a source with an identity that the gateway resolves to an address$`, w.anIdentityTheGatewayResolves)
-	bind.then(`^the plugin receives the address and the identity variables$`, w.receivesTheAddressAndIdentity)
-	bind.given(`^the plugin gateway$`, w.thePluginGateway)
-	bind.when(`^the caller checks its ports$`, w.checksItsPorts)
-	bind.then(`^the gateway serves the same three ports as the engine$`, w.servesThreePorts)
+func (w *world) registerGatewayFailureSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a plugin call that fails with a (pin mismatch|protocol|timeout) failure$`, w.aFailingPluginCall)
+	bind.When(`^the caller calls each gateway method$`, w.callsEachGatewayMethod)
+	bind.Then(`^each method returns the (pin mismatch|protocol|timeout) failure unchanged$`, w.eachMethodReturns)
+	bind.Given(`^a plugin that never answers through the gateway$`, w.aSilentPluginThroughTheGateway)
+	bind.When(`^the caller makes a gateway call$`, w.call)
+	bind.Then(`^the call fails with the timeout and exit status 124$`, w.failsWithTheTimeoutAndStatus124)
+	bind.Given(`^a source with an identity that the gateway resolves to an address$`, w.anIdentityTheGatewayResolves)
+	bind.Then(`^the plugin receives the address and the identity variables$`, w.receivesTheAddressAndIdentity)
+	bind.Given(`^the plugin gateway$`, w.thePluginGateway)
+	bind.When(`^the caller checks its ports$`, w.checksItsPorts)
+	bind.Then(`^the gateway serves the same three ports as the engine$`, w.servesThreePorts)
 }
 
 // silent returns a fake process that writes nothing until it is killed.

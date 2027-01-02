@@ -7,19 +7,20 @@ import (
 	"reflect"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 )
 
 // registerReadWriteSteps binds the steps that run a read and a write through the gateway.
-func (w *world) registerReadWriteSteps(bind *binder) {
-	bind.given(`^a source whose plugin answers a read or a write with its fields$`, w.aPluginThatAnswersWithFields)
-	bind.when(`^the caller runs the read and the write through the gateway$`, w.runsTheReadAndTheWrite)
-	bind.then(`^each request carries the operation and the bound arguments in its params$`, w.eachRequestCarriesItsParams)
-	bind.then(`^each reply maps onto a record with its fields in name order$`, w.eachRecordIsInNameOrder)
-	bind.given(`^a plugin whose read reply holds a list of items$`, w.aReplyWithAListOfItems)
-	bind.given(`^a plugin whose read or write reply has (.+)$`, w.aReadOrWriteReplyOfTheWrongShape)
-	bind.when(`^the caller runs the read through the gateway$`, w.runsTheRead)
-	bind.when(`^the caller runs the read or the write through the gateway$`, w.runsTheRead)
-	bind.then(`^each item maps onto an object record and the records keep their order$`, w.eachItemMapsInOrder)
+func (w *world) registerReadWriteSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a source whose plugin answers a read or a write with its fields$`, w.aPluginThatAnswersWithFields)
+	bind.When(`^the caller runs the read and the write through the gateway$`, w.runsTheReadAndTheWrite)
+	bind.Then(`^each request carries the operation and the bound arguments in its params$`, w.eachRequestCarriesItsParams)
+	bind.Then(`^each reply maps onto a record with its fields in name order$`, w.eachRecordIsInNameOrder)
+	bind.Given(`^a plugin whose read reply holds a list of items$`, w.aReplyWithAListOfItems)
+	bind.Given(`^a plugin whose read or write reply has (.+)$`, w.aReadOrWriteReplyOfTheWrongShape)
+	bind.When(`^the caller runs the read through the gateway$`, w.runsTheRead)
+	bind.When(`^the caller runs the read or the write through the gateway$`, w.runsTheRead)
+	bind.Then(`^each item maps onto an object record and the records keep their order$`, w.eachItemMapsInOrder)
 }
 
 func (w *world) aPluginThatAnswersWithFields() error {

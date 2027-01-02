@@ -87,8 +87,8 @@ func effectPackages() []string {
 // moduleRules is the architecture of the testkit module, a test-support library. Each stub is a fake server for one
 // source kind and stands alone, so no stub imports another. Each stub command package is the composition root of one
 // stub binary and imports only its own stub, and each main package imports only its stub command package. The
-// in-memory file tree, the embedded fixtures, and the shared gateway contract suite reach no disk, network, process,
-// or clock. The stubs and their commands may name the real clock, because they are the outermost layer of a test.
+// in-memory file tree, the embedded fixtures, the shared gateway contract suite, and the behaviour suite runner reach
+// no disk, network, process, or clock of their own, and the runner imports no module of the repository. The stubs and their commands may name the real clock, because they are the outermost layer of a test.
 func moduleRules() ruleSet {
 	stubNetwork := []string{"net", "net/http", "net/http/httptest", "crypto/tls", "crypto/x509", "crypto/rand"}
 	command := []string{"os", "os/signal", "syscall", "io/fs"}
@@ -97,6 +97,7 @@ func moduleRules() ruleSet {
 		effects:  append(effectPackages(), "path/filepath", "io/fs"),
 		skipDirs: []string{"behaviour", "scripts", "outlinestub/testdata"},
 		packages: map[string]layerRule{
+			"bddsuite":    {role: "behaviour suite runner", effects: []string{"io/fs"}},
 			"jirastub":    {role: "Jira fake server", effects: stubNetwork, clock: true},
 			"kiwistub":    {role: "Kiwi fake server", effects: append(stubNetwork, "os", "io/fs"), clock: true},
 			"outlinestub": {role: "Outline fake server", effects: append(stubNetwork, "os", "path/filepath", "io/fs"), clock: true},
@@ -151,6 +152,10 @@ func violationFixtures() []violationFixture {
 		{"the contract suite imports the engine", sourceFile{dir: "sourcecontract", name: "contract.go", imports: []string{repositoryPrefix + "libs/go-retriever-engine/engine"}}},
 		{"the contract suite imports a stub", sourceFile{dir: "sourcecontract", name: "contract.go", imports: []string{modulePath + "/outlinestub"}}},
 		{"the contract suite walks a path", sourceFile{dir: "sourcecontract", name: "contract.go", imports: []string{"path/filepath"}}},
+		{"the suite runner imports the contract", sourceFile{dir: "bddsuite", name: "bddsuite.go", imports: []string{repositoryPrefix + "libs/go-retriever-contract/domain"}}},
+		{"the suite runner imports a stub", sourceFile{dir: "bddsuite", name: "bddsuite.go", imports: []string{modulePath + "/outlinestub"}}},
+		{"the suite runner reads the disk", sourceFile{dir: "bddsuite", name: "bddsuite.go", imports: []string{"os"}}},
+		{"the suite runner reads the clock", sourceFile{dir: "bddsuite", name: "bddsuite.go", clockRefs: []string{"bddsuite.go:1:1"}}},
 	}
 }
 

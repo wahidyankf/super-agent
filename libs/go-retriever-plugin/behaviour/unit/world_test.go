@@ -9,6 +9,7 @@ import (
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/ports"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 )
@@ -55,7 +56,7 @@ type world struct {
 }
 
 // register binds every step of the corpus to this world.
-func (w *world) register(bind *binder) {
+func (w *world) register(bind *bddsuite.Binder) {
 	w.registerCallSteps(bind)
 	w.registerEnvironmentSteps(bind)
 	w.registerRedactionSteps(bind)
@@ -70,16 +71,16 @@ func (w *world) register(bind *binder) {
 }
 
 // registerCallSteps binds the calls and the outcomes that several feature files share.
-func (w *world) registerCallSteps(bind *binder) {
-	bind.when(`^the caller makes a call through the plugin$`, w.call)
-	bind.when(`^the caller makes the call$`, w.call)
-	bind.when(`^the caller runs the call$`, w.call)
-	bind.then(`^the call fails with a protocol error$`, w.failsWithAProtocolError)
-	bind.then(`^the call fails$`, w.failsWithItsRule)
-	bind.then(`^the call fails with the pin-mismatch error$`, w.failsWithThePinMismatch)
-	bind.then(`^no plugin process starts$`, w.noProcessStarts)
-	bind.then(`^the plugin process is killed$`, w.processIsKilled)
-	bind.then(`^the host reports that the plugin answered nothing$`, w.failsWithItsRule)
+func (w *world) registerCallSteps(bind *bddsuite.Binder) {
+	bind.When(`^the caller makes a call through the plugin$`, w.call)
+	bind.When(`^the caller makes the call$`, w.call)
+	bind.When(`^the caller runs the call$`, w.call)
+	bind.Then(`^the call fails with a protocol error$`, w.failsWithAProtocolError)
+	bind.Then(`^the call fails$`, w.failsWithItsRule)
+	bind.Then(`^the call fails with the pin-mismatch error$`, w.failsWithThePinMismatch)
+	bind.Then(`^no plugin process starts$`, w.noProcessStarts)
+	bind.Then(`^the plugin process is killed$`, w.processIsKilled)
+	bind.Then(`^the host reports that the plugin answered nothing$`, w.failsWithItsRule)
 }
 
 // each runs check on every attempt, and fails when the scenario prepared none, so no step passes over nothing.

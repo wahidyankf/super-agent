@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing/iotest"
 
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
+
 	plugin "github.com/wahidyankf/super-agent/libs/go-retriever-plugin"
 )
 
@@ -14,18 +16,18 @@ import (
 const frameTooLarge = "the plugin frame is larger than 1 MiB"
 
 // registerExchangeSteps binds the steps about the one request, the one reply, and the limits on both outputs.
-func (w *world) registerExchangeSteps(bind *binder) {
-	bind.given(`^a plugin that answers one request with a result$`, w.aPluginThatAnswersOneRequest)
-	bind.then(`^the request carries the method of the call$`, w.theRequestCarriesTheMethod)
-	bind.then(`^the result decodes$`, w.theResultDecodes)
-	bind.then(`^the error output passes through$`, w.theErrorOutputPassesThrough)
-	bind.then(`^the private folder is removed$`, w.thePrivateFolderIsRemoved)
-	bind.given(`^a plugin whose reply is (.+)$`, w.aReplyThatBreaksTheRule)
-	bind.given(`^a plugin whose reply holds an object result$`, w.aReplyWithAnObjectResult)
-	bind.then(`^the result passes through unchanged$`, w.theResultPassesThrough)
-	bind.given(`^a plugin that floods its output with a frame over 1 MiB$`, w.aPluginThatFloodsItsOutput)
-	bind.given(`^a plugin whose error output is longer than 64 KiB$`, w.aLongErrorOutput)
-	bind.then(`^the kept error output holds exactly the first 64 KiB$`, w.theFirst64KiBAreKept)
+func (w *world) registerExchangeSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a plugin that answers one request with a result$`, w.aPluginThatAnswersOneRequest)
+	bind.Then(`^the request carries the method of the call$`, w.theRequestCarriesTheMethod)
+	bind.Then(`^the result decodes$`, w.theResultDecodes)
+	bind.Then(`^the error output passes through$`, w.theErrorOutputPassesThrough)
+	bind.Then(`^the private folder is removed$`, w.thePrivateFolderIsRemoved)
+	bind.Given(`^a plugin whose reply is (.+)$`, w.aReplyThatBreaksTheRule)
+	bind.Given(`^a plugin whose reply holds an object result$`, w.aReplyWithAnObjectResult)
+	bind.Then(`^the result passes through unchanged$`, w.theResultPassesThrough)
+	bind.Given(`^a plugin that floods its output with a frame over 1 MiB$`, w.aPluginThatFloodsItsOutput)
+	bind.Given(`^a plugin whose error output is longer than 64 KiB$`, w.aLongErrorOutput)
+	bind.Then(`^the kept error output holds exactly the first 64 KiB$`, w.theFirst64KiBAreKept)
 }
 
 func (w *world) aPluginThatAnswersOneRequest() error {
