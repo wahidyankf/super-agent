@@ -4,281 +4,315 @@ package integration_test
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"net/http"
-	"testing"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
 )
 
-// requestOf returns the params the server received in the first call of a method, and fails the binding when none came.
-func requestOf(t *testing.T, stub *kiwistub.Stub, method string) map[string]any {
-	t.Helper()
-	for _, q := range stub.Requests() {
-		if q.Method == method {
-			return q.Params
-		}
+// registerCreateSteps binds the creates of writes.feature. The refusals that happen before any request, and the write
+// failures that need no wire, are exempt at this level.
+func (w *world) registerCreateSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a scripted Kiwi gateway that holds the names of a product, a category, a status, and a priority$`, w.sample)
+	bind.When(`^the caller creates a case with those names$`, w.createsACaseWithThoseNames)
+	bind.Then(`^the create carries the IDs of those names$`, w.createCarriesTheIDs)
+	bind.Then(`^exactly one create request is sent$`, w.exactlyOneCreateRequest)
+	bind.Given(`^a scripted Kiwi gateway and a create that names a status and gives a text$`, w.aCreateWithStatusAndText)
+	bind.When(`^the caller creates the case$`, w.perform)
+	bind.Then(`^the create carries the status ID and the text$`, w.createCarriesStatusAndText)
+	bind.Given(`^a scripted Kiwi gateway in which a name of the create matches (no row|several rows)$`, w.aNameThatDoesNotResolve)
+	bind.Then(`^the create is refused and no write is sent$`, w.createRefusedWithNoWrite)
+	bind.Given(`^a scripted Kiwi gateway whose name lookup of a create fails$`, w.theCreateLookupFails)
+	bind.Then(`^the create returns the lookup fault$`, w.failsAsTheGivenSays)
+	bind.Then(`^no create request is sent$`, w.noCreateRequest)
+	bind.Given(`^a scripted Kiwi gateway whose create reply does not name the new case$`, w.theCreateReplyNamesNoCase)
+}
+
+// registerUpdateSteps binds the updates of writes.feature.
+func (w *world) registerUpdateSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a scripted Kiwi gateway that holds a case$`, w.sample)
+	bind.When(`^the caller updates the summary of the case$`, w.updatesTheSummary)
+	bind.Then(`^the case is checked first$`, w.theCaseIsCheckedFirst)
+	bind.Then(`^the update carries only the summary$`, w.updateCarriesOnlyTheSummary)
+	bind.Given(`^a scripted Kiwi gateway that holds a case, a status, and a priority$`, w.sample)
+	bind.When(`^the caller updates the status and the priority of the case$`, w.updatesStatusAndPriority)
+	bind.Then(`^the update carries the status ID and the priority ID$`, w.updateCarriesStatusAndPriority)
+	bind.When(`^the caller updates that case$`, w.updatesThatCase)
+	bind.Then(`^the update fails before the update request and no update is sent$`, w.updateFailsBeforeTheRequest)
+	bind.Given(`^a scripted Kiwi gateway whose (case lookup|status or priority lookup) of an update fails$`, w.aStepOfAnUpdateFails)
+	bind.When(`^the caller updates the case$`, w.perform)
+	bind.Then(`^the update returns the fault of that step$`, w.failsAsTheGivenSays)
+	bind.Then(`^no update request is sent$`, w.noUpdateRequest)
+}
+
+// registerAddSteps binds the adds of a case to a plan.
+func (w *world) registerAddSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a scripted Kiwi gateway that holds a plan and a case$`, w.sample)
+	bind.When(`^the caller adds the case to the plan$`, w.addsTheCase)
+	bind.Then(`^exactly one add request is sent$`, w.exactlyOneAddRequest)
+	bind.Then(`^the add carries the plan ID and the case ID$`, w.addCarriesBothIDs)
+	bind.When(`^the caller adds a case to that plan$`, w.addsACaseToThatPlan)
+	bind.Then(`^the add fails as not found$`, w.failsAsNotFound)
+	bind.Given(`^a scripted Kiwi gateway whose add-case exchange fails after the request left$`, w.theAddExchangeFails)
+	bind.Given(`^a scripted Kiwi gateway that answers a write with a status and then breaks the reply body$`, w.theWriteBodyBreaks)
+}
+
+// aWrite adds a trial that runs one write over the sample server, and fails with want.
+func (w *world) aWrite(ctx context.Context, name string, want error, operation domain.OperationID, args domain.Args) (*trial, error) {
+	subject, err := w.served(ctx, name, sampleDataset())
+	if err != nil {
+		return nil, err
 	}
-	t.Fatalf("no %s request reached the server", method)
+	subject.want = want
+	subject.run = func(ctx context.Context) error {
+		_, err := subject.gw.Write(ctx, operation, args)
+		return err
+	}
+	return subject, nil
+}
+
+// write runs one write on the only trial, and keeps its record and its failure.
+func (w *world) write(ctx context.Context, operation domain.OperationID, args map[string]any) error {
+	subject, err := w.one()
+	if err != nil {
+		return err
+	}
+	subject.record, subject.err = subject.gw.Write(ctx, operation, domain.NewArgs(args))
 	return nil
 }
 
-// valuesOf returns the values object the server received in the first call of a method.
-func valuesOf(t *testing.T, stub *kiwistub.Stub, method string) map[string]any {
-	t.Helper()
-	values, ok := requestOf(t, stub, method)["values"].(map[string]any)
-	if !ok {
-		return nil
+// firstSent returns the params of the first request of a method that the server received.
+func firstSent(stub *kiwistub.Stub, method string) (map[string]any, error) {
+	for _, request := range stub.Requests() {
+		if request.Method == method {
+			return request.Params, nil
+		}
 	}
-	return values
+	return nil, fmt.Errorf("no %s request was sent", method)
 }
 
-// createArgs returns the arguments of a create of the case "New case" in product-1, with the given category name.
-func createArgs(category string) domain.Args {
-	return domain.NewArgs(map[string]any{
-		"summary": "New case", "product": "product-1", "category": category, "priority": "P1",
+// valuesOfThe runs check on the values object of the first request of a method, after the write succeeded.
+func (w *world) valuesOfThe(method string, check func(values map[string]any) error) error {
+	return w.succeeded(func(subject *trial) error {
+		params, err := firstSent(subject.server.Stub, method)
+		if err != nil {
+			return err
+		}
+		values, ok := params["values"].(map[string]any)
+		if !ok {
+			return fmt.Errorf("the %s request holds no values object", method)
+		}
+		return check(values)
 	})
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/writes.feature: Creating a case resolves its names to IDs and sends one create
-func TestCreatingCaseResolvesNamesToIDsAndSendsOneCreate(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	gw := gatewayAt(t, srv, staticCreds{})
-	rec, err := gw.Write(context.Background(), domain.OpKiwiTestCasesCreate, createArgs("Functional"))
-	must(t, err)
-	if rec.Str("id") != "case-14" {
-		t.Errorf("the created case is %q, want case-14", rec.Str("id"))
-	}
-	values := valuesOf(t, srv.Stub, "TestCase.create")
-	if values["category"] != float64(1) || values["priority"] != float64(2) {
-		t.Errorf("the create carries category %v and priority %v, want the IDs 1 and 2", values["category"], values["priority"])
-	}
-	if n := srv.Stub.Calls("TestCase.create"); n != 1 {
-		t.Errorf("%d create requests were sent, want 1", n)
-	}
+// callsAre reports an error unless every trial ended as its Given set it up and sent want requests of method.
+func (w *world) callsAre(method string, want int) error {
+	return w.each(func(subject *trial) error {
+		if err := subject.asExpected(); err != nil {
+			return err
+		}
+		if n := subject.calls(method); n != want {
+			return fmt.Errorf("%d %s requests were sent, want %d", n, method, want)
+		}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/writes.feature: Creating a case sends the optional status and text when the caller gives them
-func TestCreatingCaseSendsOptionalStatusAndText(t *testing.T) {
-	t.Parallel()
+func (w *world) createsACaseWithThoseNames(ctx context.Context) error {
+	return w.write(ctx, domain.OpKiwiTestCasesCreate, createArgs("Functional").Values())
+}
 
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	gw := gatewayAt(t, srv, staticCreds{})
-	_, err := gw.Write(context.Background(), domain.OpKiwiTestCasesCreate, domain.NewArgs(map[string]any{
+func (w *world) createCarriesTheIDs() error {
+	err := w.succeeded(func(subject *trial) error {
+		if subject.record.Str("id") != "case-14" {
+			return fmt.Errorf("the created case is %q, want case-14", subject.record.Str("id"))
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return w.valuesOfThe("TestCase.create", func(values map[string]any) error {
+		if values["category"] != float64(1) || values["priority"] != float64(2) {
+			return fmt.Errorf("the create carries category %v and priority %v, want the IDs 1 and 2", values["category"], values["priority"])
+		}
+		return nil
+	})
+}
+
+func (w *world) exactlyOneCreateRequest() error { return w.callsAre("TestCase.create", 1) }
+
+func (w *world) aCreateWithStatusAndText(ctx context.Context) error {
+	_, err := w.aWrite(ctx, "status and text", nil, domain.OpKiwiTestCasesCreate, domain.NewArgs(map[string]any{
 		"summary": "New case", "product": "product-1", "category": "Functional", "priority": "P1", "status": "CONFIRMED", "text": "Body text",
 	}))
-	must(t, err)
-	values := valuesOf(t, srv.Stub, "TestCase.create")
-	if values["case_status"] != float64(1) || values["text"] != "Body text" {
-		t.Errorf("the create carries status %v and text %v", values["case_status"], values["text"])
-	}
+	return err
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/writes.feature: A create whose name matches <matches> sends no write
-func TestCreateWhoseNameMatchesNoRowOrSeveralSendsNoWrite(t *testing.T) {
-	t.Parallel()
-
-	rows := []struct{ matches, category string }{
-		{"no row", "Missing"},
-		{"several rows", "Regression"},
-	}
-	for _, row := range rows {
-		t.Run(row.matches, func(t *testing.T) {
-			t.Parallel()
-
-			srv := serveKiwi(t, newStub(sampleDataset()), nil)
-			gw := gatewayAt(t, srv, staticCreds{})
-			_, err := gw.Write(context.Background(), domain.OpKiwiTestCasesCreate, createArgs(row.category))
-			if !errors.Is(err, domain.ErrUnresolvedName) {
-				t.Errorf("the create failed with %v, want the unresolved-name error", err)
-			}
-			if n := srv.Stub.Calls("TestCase.create"); n != 0 {
-				t.Errorf("%d create requests were sent", n)
-			}
-		})
-	}
+func (w *world) createCarriesStatusAndText() error {
+	return w.valuesOfThe("TestCase.create", func(values map[string]any) error {
+		if values["case_status"] != float64(1) || values["text"] != "Body text" {
+			return fmt.Errorf("the create carries status %v and text %v", values["case_status"], values["text"])
+		}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/writes.feature: Updating a case sends only the field the caller names
-func TestUpdatingCaseSendsOnlyTheNamedField(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	gw := gatewayAt(t, srv, staticCreds{})
-	_, err := gw.Write(context.Background(), domain.OpKiwiTestCasesUpdate, domain.NewArgs(map[string]any{
-		"documentId": "case-12", "summary": "Renamed",
-	}))
-	must(t, err)
-	reqs := srv.Stub.Requests()
-	if len(reqs) < 2 || reqs[0].Method != "TestCase.filter" {
-		t.Fatalf("the case was not checked first: %d requests", len(reqs))
+func (w *world) aNameThatDoesNotResolve(ctx context.Context, matches string) error {
+	category := "Missing"
+	if matches == "several rows" {
+		category = "Regression"
 	}
-	values := valuesOf(t, srv.Stub, "TestCase.update")
-	if len(values) != 1 || values["summary"] != "Renamed" {
-		t.Errorf("the update carries %v, want only the summary", values)
-	}
+	_, err := w.aWrite(ctx, matches, domain.ErrUnresolvedName, domain.OpKiwiTestCasesCreate, createArgs(category))
+	return err
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/writes.feature: Updating a case with a status and a priority resolves both names to IDs
-func TestUpdatingCaseWithStatusAndPriorityResolvesBothNames(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	gw := gatewayAt(t, srv, staticCreds{})
-	_, err := gw.Write(context.Background(), domain.OpKiwiTestCasesUpdate, domain.NewArgs(map[string]any{
-		"documentId": "case-12", "status": "DRAFT", "priority": "P1",
-	}))
-	must(t, err)
-	values := valuesOf(t, srv.Stub, "TestCase.update")
-	if values["case_status"] != float64(2) || values["priority"] != float64(2) {
-		t.Errorf("the update carries status %v and priority %v, want the IDs 2 and 2", values["case_status"], values["priority"])
-	}
+func (w *world) createRefusedWithNoWrite() error {
+	return w.callsAre("TestCase.create", 0)
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/writes.feature: Updating a case that does not exist sends no update
-func TestUpdatingMissingCaseSendsNoUpdate(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	gw := gatewayAt(t, srv, staticCreds{})
-	_, err := gw.Write(context.Background(), domain.OpKiwiTestCasesUpdate, domain.NewArgs(map[string]any{
-		"documentId": "case-99", "summary": "Renamed",
-	}))
-	if !errors.Is(err, domain.ErrDocumentNotFound) {
-		t.Errorf("the update failed with %v, want the not-found error", err)
+func (w *world) theCreateLookupFails(ctx context.Context) error {
+	subject, err := w.aWrite(ctx, "category lookup", domain.ErrUpstreamFailure, domain.OpKiwiTestCasesCreate, createArgs("Functional"))
+	if err != nil {
+		return err
 	}
-	if n := srv.Stub.Calls("TestCase.update"); n != 0 {
-		t.Errorf("%d update requests were sent", n)
-	}
+	subject.server.Stub.SetMethodFault("Category.filter", kiwistub.Fault{Status: http.StatusInternalServerError})
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/writes.feature: Adding a case to a plan sends one add that links the plan and the case
-func TestAddingCaseToPlanSendsOneAddThatLinksBoth(t *testing.T) {
-	t.Parallel()
+func (w *world) noCreateRequest() error { return w.callsAre("TestCase.create", 0) }
 
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	gw := gatewayAt(t, srv, staticCreds{})
-	rec, err := gw.Write(context.Background(), domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{
-		"planId": "plan-2", "caseId": "case-12",
-	}))
-	must(t, err)
-	if rec.Str("planId") != "plan-2" || rec.Str("caseId") != "case-12" {
-		t.Errorf("the add holds plan %q and case %q", rec.Str("planId"), rec.Str("caseId"))
+func (w *world) theCreateReplyNamesNoCase(ctx context.Context) error {
+	subject, err := w.shapedServer(ctx, "reply with no case", map[string]string{"TestCase.create": "{}"})
+	if err != nil {
+		return err
 	}
-	if n := srv.Stub.Calls("TestPlan.add_case"); n != 1 {
-		t.Errorf("%d add requests were sent, want 1", n)
+	subject.want = domain.ErrWriteOutcomeUnknown
+	subject.run = func(ctx context.Context) error {
+		_, err := subject.gw.Write(ctx, domain.OpKiwiTestCasesCreate, createArgs("Functional"))
+		return err
 	}
-	params := requestOf(t, srv.Stub, "TestPlan.add_case")
-	if params["plan_id"] != float64(2) || params["case_id"] != float64(12) {
-		t.Errorf("the add carries plan %v and case %v", params["plan_id"], params["case_id"])
-	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/writes.feature: Adding a case to a plan that does not exist is named as not found
-func TestAddingCaseToMissingPlanIsNamedAsNotFound(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	gw := gatewayAt(t, srv, staticCreds{})
-	_, err := gw.Write(context.Background(), domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{
-		"planId": "plan-99", "caseId": "case-12",
-	}))
-	if !errors.Is(err, domain.ErrDocumentNotFound) {
-		t.Errorf("the add failed with %v, want the not-found error", err)
-	}
+func (w *world) updatesTheSummary(ctx context.Context) error {
+	return w.write(ctx, domain.OpKiwiTestCasesUpdate, map[string]any{"documentId": "case-12", "summary": "Renamed"})
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/writes.feature: A create whose name lookup fails stops before the write is sent
-func TestCreateWhoseNameLookupFailsStopsBeforeWrite(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	srv.Stub.SetMethodFault("Category.filter", kiwistub.Fault{Status: http.StatusInternalServerError})
-	gw := gatewayAt(t, srv, staticCreds{})
-	_, err := gw.Write(context.Background(), domain.OpKiwiTestCasesCreate, createArgs("Functional"))
-	if !errors.Is(err, domain.ErrUpstreamFailure) {
-		t.Errorf("the create returned %v, want the lookup fault", err)
-	}
-	if n := srv.Stub.Calls("TestCase.create"); n != 0 {
-		t.Errorf("%d create requests were sent", n)
-	}
+func (w *world) theCaseIsCheckedFirst() error {
+	return w.succeeded(func(subject *trial) error {
+		requests := subject.server.Stub.Requests()
+		if len(requests) < 2 || requests[0].Method != "TestCase.filter" {
+			return fmt.Errorf("the case was not checked first: %d requests", len(requests))
+		}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/writes.feature: An update whose <step> fails stops before the write is sent
-func TestUpdateWhoseStepFailsStopsBeforeWrite(t *testing.T) {
-	t.Parallel()
-
-	rows := []struct {
-		step, method string
-		values       map[string]any
-	}{
-		{"case lookup", "TestCase.filter", map[string]any{"documentId": "case-12", "summary": "Renamed"}},
-		{"status or priority lookup", "TestCaseStatus.filter", map[string]any{"documentId": "case-12", "status": "DRAFT"}},
-	}
-	for _, row := range rows {
-		t.Run(row.step, func(t *testing.T) {
-			t.Parallel()
-
-			srv := serveKiwi(t, newStub(sampleDataset()), nil)
-			srv.Stub.SetMethodFault(row.method, kiwistub.Fault{Status: http.StatusInternalServerError})
-			gw := gatewayAt(t, srv, staticCreds{})
-			_, err := gw.Write(context.Background(), domain.OpKiwiTestCasesUpdate, domain.NewArgs(row.values))
-			if !errors.Is(err, domain.ErrUpstreamFailure) {
-				t.Errorf("the update returned %v, want the fault of the step", err)
-			}
-			if n := srv.Stub.Calls("TestCase.update"); n != 0 {
-				t.Errorf("%d update requests were sent", n)
-			}
-		})
-	}
+func (w *world) updateCarriesOnlyTheSummary() error {
+	return w.valuesOfThe("TestCase.update", func(values map[string]any) error {
+		if len(values) != 1 || values["summary"] != "Renamed" {
+			return fmt.Errorf("the update carries %v, want only the summary", values)
+		}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/writes.feature: A create whose reply does not name the new case is an unknown outcome and is not sent again
-func TestCreateWhoseReplyDoesNotNameCaseIsUnknownOutcome(t *testing.T) {
-	t.Parallel()
-
-	mux := &rpcMux{results: map[string]string{"TestCase.create": "{}"}}
-	srv := serveKiwi(t, newStub(sampleDataset()), mux.wrap)
-	gw := gatewayAt(t, srv, staticCreds{})
-	_, err := gw.Write(context.Background(), domain.OpKiwiTestCasesCreate, createArgs("Functional"))
-	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
-		t.Errorf("the create returned %v, want the unknown-outcome error", err)
-	}
-	if n := mux.count("TestCase.create"); n != 1 {
-		t.Errorf("%d create requests were sent, want 1", n)
-	}
+func (w *world) updatesStatusAndPriority(ctx context.Context) error {
+	return w.write(ctx, domain.OpKiwiTestCasesUpdate, map[string]any{"documentId": "case-12", "status": "DRAFT", "priority": "P1"})
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/writes.feature: An add-case whose exchange fails is an unknown outcome and is not sent again
-func TestAddCaseWhoseExchangeFailsIsUnknownOutcome(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	srv.Stub.SetMethodFault("TestPlan.add_case", kiwistub.Fault{Drop: true})
-	gw := gatewayAt(t, srv, staticCreds{})
-	err := addCase(gw)
-	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
-		t.Errorf("the add returned %v, want the unknown-outcome error", err)
-	}
-	if n := srv.Stub.Calls("TestPlan.add_case"); n != 1 {
-		t.Errorf("%d add requests were sent, want 1", n)
-	}
+func (w *world) updateCarriesStatusAndPriority() error {
+	return w.valuesOfThe("TestCase.update", func(values map[string]any) error {
+		if values["case_status"] != float64(2) || values["priority"] != float64(2) {
+			return fmt.Errorf("the update carries status %v and priority %v, want the IDs 2 and 2", values["case_status"], values["priority"])
+		}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/writes.feature: A write whose body breaks after Kiwi answered its status is an unknown outcome
-func TestWriteWhoseBodyBreaksAfterStatusIsUnknownOutcome(t *testing.T) {
-	t.Parallel()
+func (w *world) updatesThatCase(ctx context.Context) error {
+	return w.write(ctx, domain.OpKiwiTestCasesUpdate, map[string]any{"documentId": w.id, "summary": "Renamed"})
+}
 
-	srv := serveKiwi(t, newStub(sampleDataset()), breakBody)
-	gw := gatewayAt(t, srv, staticCreds{})
-	err := addCase(gw)
-	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
-		t.Errorf("the write returned %v, want the unknown-outcome error", err)
+func (w *world) updateFailsBeforeTheRequest() error {
+	if err := w.fails(domain.ErrDocumentNotFound); err != nil {
+		return err
 	}
-	if n := srv.Log.count(); n != 1 {
-		t.Errorf("%d requests were sent, want 1", n)
+	return w.noUpdateRequest()
+}
+
+func (w *world) noUpdateRequest() error {
+	return w.each(func(subject *trial) error {
+		if n := subject.calls("TestCase.update"); n != 0 {
+			return fmt.Errorf("%d update requests were sent", n)
+		}
+		return nil
+	})
+}
+
+// aStepOfAnUpdateFails prepares an update whose lookup of the named step is answered with a fault.
+func (w *world) aStepOfAnUpdateFails(ctx context.Context, step string) error {
+	method, args := "TestCase.filter", map[string]any{"documentId": "case-12", "summary": "Renamed"}
+	if step == "status or priority lookup" {
+		method, args = "TestCaseStatus.filter", map[string]any{"documentId": "case-12", "status": "DRAFT"}
 	}
+	subject, err := w.aWrite(ctx, step, domain.ErrUpstreamFailure, domain.OpKiwiTestCasesUpdate, domain.NewArgs(args))
+	if err != nil {
+		return err
+	}
+	subject.server.Stub.SetMethodFault(method, kiwistub.Fault{Status: http.StatusInternalServerError})
+	return nil
+}
+
+func (w *world) addsTheCase(ctx context.Context) error {
+	return w.write(ctx, domain.OpKiwiPlansAddCase, map[string]any{"planId": "plan-2", "caseId": "case-12"})
+}
+
+func (w *world) exactlyOneAddRequest() error { return w.callsAre("TestPlan.add_case", 1) }
+
+func (w *world) addCarriesBothIDs() error {
+	return w.succeeded(func(subject *trial) error {
+		if subject.record.Str("planId") != "plan-2" || subject.record.Str("caseId") != "case-12" {
+			return fmt.Errorf("the add holds plan %q and case %q", subject.record.Str("planId"), subject.record.Str("caseId"))
+		}
+		params, err := firstSent(subject.server.Stub, "TestPlan.add_case")
+		if err != nil {
+			return err
+		}
+		if params["plan_id"] != float64(2) || params["case_id"] != float64(12) {
+			return fmt.Errorf("the add carries plan %v and case %v", params["plan_id"], params["case_id"])
+		}
+		return nil
+	})
+}
+
+func (w *world) addsACaseToThatPlan(ctx context.Context) error {
+	return w.write(ctx, domain.OpKiwiPlansAddCase, map[string]any{"planId": w.id, "caseId": "case-12"})
+}
+
+func (w *world) failsAsNotFound() error { return w.fails(domain.ErrDocumentNotFound) }
+
+// theAddExchangeFails drops the connection of the add after the server received it.
+func (w *world) theAddExchangeFails(ctx context.Context) error {
+	subject, err := w.served(ctx, "dropped connection", sampleDataset())
+	if err != nil {
+		return err
+	}
+	subject.server.Stub.SetMethodFault("TestPlan.add_case", kiwistub.Fault{Drop: true})
+	subject.want = domain.ErrWriteOutcomeUnknown
+	return nil
+}
+
+func (w *world) theWriteBodyBreaks(ctx context.Context) error {
+	subject, err := w.wrapped(ctx, "broken body", sampleDataset(), breakBody)
+	if err != nil {
+		return err
+	}
+	subject.want = domain.ErrWriteOutcomeUnknown
+	subject.run = func(ctx context.Context) error { return addCase(ctx, subject.gw) }
+	return nil
 }

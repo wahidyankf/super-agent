@@ -1,91 +1,130 @@
 package unit_test
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/pem"
 	"errors"
-	"math/big"
+	"fmt"
 	"net/http"
 	"strings"
-	"testing"
-	"time"
+
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-connector-kiwi/kiwi"
 )
 
-// deterministicReader feeds key generation from a counter, so the certificate is the same on every run.
-type deterministicReader struct{ n byte }
+// loopbackBase is the base address of the test server that the seam accepts.
+const loopbackBase = "https://127.0.0.1:9443"
 
-// Read fills buf with a counter stream.
-func (r *deterministicReader) Read(buf []byte) (int, error) {
-	for i := range buf {
-		r.n++
-		buf[i] = r.n
-	}
-	return len(buf), nil
+// build is one client that the caller built from a base address and the bytes of a CA file.
+type build struct {
+	base   string
+	client *http.Client
+	err    error
 }
 
-// trustedCertificatePEM returns a self-signed certificate in PEM form for a test to trust. It names no host and touches no network.
-func trustedCertificatePEM(t *testing.T) []byte {
-	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), &deterministicReader{})
-	if err != nil {
-		t.Fatalf("GenerateKey: %v", err)
-	}
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: "kiwi.example.test"},
-		NotBefore:    time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC),
-		NotAfter:     time.Date(2100, time.January, 1, 0, 0, 0, 0, time.UTC),
-	}
-	der, err := x509.CreateCertificate(&deterministicReader{}, tmpl, tmpl, &key.PublicKey, key)
-	if err != nil {
-		t.Fatalf("CreateCertificate: %v", err)
-	}
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+// registerSeamSteps binds test-seam.feature.
+func (w *world) registerSeamSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a CA file that holds one certificate$`, w.aCAFileWithACertificate)
+	bind.Given(`^a CA file that holds no certificate$`, w.aCAFileWithNoCertificate)
+	bind.Given(`^a base address that names a remote host$`, w.remoteBaseAddresses)
+	bind.When(`^the caller builds the client from the file$`, w.buildsFromTheFile)
+	bind.When(`^the caller builds the client from the base address and the file$`, w.buildsFromTheBaseAndTheFile)
+	bind.Then(`^the client trusts only the certificate of the file$`, w.clientTrustsItsOwnPool)
+	bind.Then(`^the client refuses redirects$`, w.clientRefusesRedirects)
+	bind.Then(`^the build fails$`, w.buildFails)
+	bind.Then(`^the message does not show the path of the file$`, w.messageShowsNoPath)
+	bind.Then(`^no client is returned$`, w.noClientIsReturned)
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/test-seam.feature: A CA file with a valid certificate gives a client that trusts only that certificate and refuses redirects
-func TestValidCAFileGivesClientThatTrustsOnlyThatCertificate(t *testing.T) {
-	t.Parallel()
-
-	client, err := kiwi.ClientFromPEM("https://127.0.0.1:9443", trustedCertificatePEM(t))
-	if err != nil {
-		t.Fatalf("ClientFromPEM: %v", err)
-	}
-	transport, ok := client.Transport.(*http.Transport)
-	if !ok || transport.TLSClientConfig == nil || transport.TLSClientConfig.RootCAs == nil {
-		t.Errorf("the client does not trust a certificate pool of its own")
-	}
-	if err := client.CheckRedirect(&http.Request{}, nil); !errors.Is(err, http.ErrUseLastResponse) {
-		t.Errorf("the client follows redirects: %v", err)
-	}
+func (w *world) aCAFileWithACertificate() error {
+	certificate, err := trustedCertificatePEM()
+	w.certificate = certificate
+	return err
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/test-seam.feature: A CA file that holds no certificate is refused without showing its path
-func TestCAFileWithNoCertificateIsRefusedWithoutItsPath(t *testing.T) {
-	t.Parallel()
+func (w *world) aCAFileWithNoCertificate() {
+	w.certificate = []byte("not a certificate")
+}
 
-	client, err := kiwi.ClientFromPEM("https://127.0.0.1:9443", []byte("not a certificate"))
-	if err == nil || client != nil {
-		t.Fatal("a CA file with no certificate was accepted")
-	}
-	if strings.Contains(err.Error(), "/private/ca.pem") || !strings.Contains(err.Error(), kiwi.CAFileEnv) {
-		t.Errorf("the refusal %q must name the variable and no path", err.Error())
+// remoteBaseAddresses names hosts that are not a loopback address, a loopback name included.
+func (w *world) remoteBaseAddresses() {
+	w.bases = []string{"https://example.test:9443", "https://198.51.100.5:9443", "https://localhost:9443"}
+}
+
+func (w *world) buildsFromTheFile() {
+	client, err := kiwi.ClientFromPEM(loopbackBase, w.certificate)
+	w.builds = append(w.builds, build{base: loopbackBase, client: client, err: err})
+}
+
+func (w *world) buildsFromTheBaseAndTheFile() {
+	for _, base := range w.bases {
+		client, err := kiwi.ClientFromPEM(base, w.certificate)
+		w.builds = append(w.builds, build{base: base, client: client, err: err})
 	}
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/test-seam.feature: A base address that is not an HTTPS loopback address is refused, even with a valid CA file
-func TestRemoteBaseIsRefusedEvenWithAValidCAFile(t *testing.T) {
-	t.Parallel()
-	pemBytes := trustedCertificatePEM(t)
-	for _, base := range []string{"https://example.test:9443", "https://198.51.100.5:9443", "https://localhost:9443"} {
-		client, err := kiwi.ClientFromPEM(base, pemBytes)
-		if client != nil || err == nil {
-			t.Fatalf("ClientFromPEM(%q) = %v, %v; want a refusal", base, client, err)
+// eachBuild runs check on every build, and fails when the caller built none.
+func (w *world) eachBuild(check func(build) error) error {
+	if len(w.builds) == 0 {
+		return errors.New("the caller built no client")
+	}
+	for _, built := range w.builds {
+		if err := check(built); err != nil {
+			return fmt.Errorf("%s: %w", built.base, err)
 		}
 	}
+	return nil
+}
+
+func (w *world) clientTrustsItsOwnPool() error {
+	return w.eachBuild(func(built build) error {
+		if built.err != nil {
+			return fmt.Errorf("ClientFromPEM: %w", built.err)
+		}
+		transport, ok := built.client.Transport.(*http.Transport)
+		if !ok || transport.TLSClientConfig == nil || transport.TLSClientConfig.RootCAs == nil {
+			return errors.New("the client does not trust a certificate pool of its own")
+		}
+		return nil
+	})
+}
+
+func (w *world) clientRefusesRedirects() error {
+	return w.eachBuild(func(built build) error {
+		if built.err != nil {
+			return fmt.Errorf("ClientFromPEM: %w", built.err)
+		}
+		if err := built.client.CheckRedirect(&http.Request{}, nil); !errors.Is(err, http.ErrUseLastResponse) {
+			return fmt.Errorf("the client follows redirects: %s", describe(err))
+		}
+		return nil
+	})
+}
+
+// buildFails also requires that a failed build hands no client back.
+func (w *world) buildFails() error {
+	return w.eachBuild(func(built build) error {
+		if built.err == nil || built.client != nil {
+			return errors.New("the build was accepted")
+		}
+		return nil
+	})
+}
+
+// messageShowsNoPath checks that the refusal names the variable of the file and never a path.
+func (w *world) messageShowsNoPath() error {
+	return w.eachBuild(func(built build) error {
+		if built.err == nil || strings.Contains(built.err.Error(), "/private/ca.pem") || !strings.Contains(built.err.Error(), kiwi.CAFileEnv) {
+			return fmt.Errorf("the refusal %s must name the variable and no path", describe(built.err))
+		}
+		return nil
+	})
+}
+
+func (w *world) noClientIsReturned() error {
+	return w.eachBuild(func(built build) error {
+		if built.client != nil {
+			return errors.New("a client was returned")
+		}
+		return nil
+	})
 }

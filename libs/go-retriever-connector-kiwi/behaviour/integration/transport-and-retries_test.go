@@ -5,330 +5,423 @@ package integration_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 	"sync"
-	"testing"
 	"time"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-contract/domain"
+	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/bddsuite"
 	"github.com/wahidyankf/super-agent/libs/go-retriever-testkit/kiwistub"
 
 	"github.com/wahidyankf/super-agent/libs/go-retriever-connector-kiwi/kiwi"
 )
 
-// addCase sends the one write the transport bindings use: a case added to a plan.
-func addCase(gw *kiwi.Gateway) error {
-	_, err := gw.Write(context.Background(), domain.OpKiwiPlansAddCase, domain.NewArgs(map[string]any{"planId": "plan-2", "caseId": "case-12"}))
+// requestTimeout is the time limit of a gateway whose server never answers.
+const requestTimeout = 100 * time.Millisecond
+
+// registerTransportSteps binds the POST call, the replies, and the pacing of transport-and-retries.feature.
+func (w *world) registerTransportSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a Kiwi gateway with a configured endpoint and key$`, w.sample)
+	bind.When(`^the caller makes two calls$`, w.makesTwoCalls)
+	bind.Then(`^each call is one POST to the one endpoint path of the endpoint host$`, w.eachCallIsOnePOST)
+	bind.Then(`^each request carries the Bearer key$`, w.eachRequestCarriesTheKey)
+	bind.Given(`^a scripted Kiwi gateway that answers with a redirect$`, w.answersWithARedirect)
+	bind.Then(`^the call is refused$`, w.callIsRefused)
+	bind.Given(`^a scripted Kiwi gateway whose reply sets a cookie$`, w.theReplySetsACookie)
+	bind.When(`^the caller makes a second call$`, w.makesACall)
+	bind.Then(`^the second request carries no Cookie header$`, w.secondRequestCarriesNoCookie)
+	bind.Given(`^a scripted Kiwi gateway whose requests time out$`, w.requestsTimeOut)
+	bind.When(`^the caller runs a read and then a write$`, w.runsAReadAndThenAWrite)
+	bind.Then(`^the read reports a timeout$`, w.readReportsATimeout)
+	bind.Given(`^a scripted Kiwi gateway whose read reply is over 10 MiB$`, w.theReadReplyIsTooLarge)
+	bind.Then(`^the read is refused as a reply that is too large$`, w.failsAsTooLarge)
+	bind.Given(`^a scripted Kiwi gateway whose write reply is over 10 MiB$`, w.theWriteReplyIsTooLarge)
+	bind.Given(`^a scripted Kiwi gateway and two concurrent calls$`, w.sample)
+	bind.When(`^the caller makes both calls at once$`, w.makesBothCallsAtOnce)
+	bind.Then(`^the requests go out one at a time$`, w.requestsGoOutOneAtATime)
+	bind.Given(`^a scripted Kiwi gateway on a fake clock$`, w.aPacedGateway)
+	bind.Then(`^the second request waits the full 100 ms$`, w.secondRequestWaitsThePacingDelay)
+}
+
+// registerRateLimitSteps binds the retries, and the faults of a connection.
+func (w *world) registerRateLimitSteps(bind *bddsuite.Binder) {
+	bind.Given(`^a scripted Kiwi gateway that answers 429 with a short Retry-After and then succeeds$`, w.rateLimitedOnce)
+	bind.Then(`^the request is sent again after the wait$`, w.sentAgainAfterTheWait)
+	bind.Then(`^the call succeeds$`, w.callSucceeds)
+	bind.Given(`^a scripted Kiwi gateway that keeps answering 429 with a short Retry-After$`, w.keepsRateLimiting)
+	bind.Then(`^exactly four requests are sent$`, w.fourRequestsAreSent)
+	bind.Given(`^a scripted Kiwi gateway that answers 429 with a Retry-After of more than 60 seconds$`, w.asksForATooLongWait)
+	bind.Given(`^a scripted Kiwi gateway that answers 429 with (no Retry-After|an unusable value)$`, w.rateLimitsWithoutAUsableWait)
+	bind.Given(`^a scripted Kiwi gateway that answers a write with 429 once and then succeeds$`, w.rateLimitsAWriteOnce)
+	bind.When(`^the caller makes the write$`, w.makesTheWrite)
+	bind.Then(`^the write is sent again after the wait and succeeds$`, w.writeIsSentAgain)
+	bind.Given(`^a scripted Kiwi gateway that answers 429 and a pending wait that the caller cancels$`, w.theWaitIsCancelled)
+	bind.Then(`^the call returns the cancellation fault$`, w.returnsTheCancellation)
+	bind.Then(`^no retry is sent$`, w.noRetryIsSent)
+	bind.Given(`^a scripted Kiwi gateway that answers a read with a status and then breaks the body$`, w.theReadBodyBreaks)
+	bind.Given(`^a scripted Kiwi gateway whose connection fails its TLS handshake$`, w.anUntrustedServer)
+	bind.When(`^the caller runs a write over that connection$`, w.runsAWriteOverTheConnection)
+	bind.Then(`^no request reaches the gateway$`, w.noRequestIsSent)
+}
+
+// makesTwoCalls reads the product list twice, and keeps the failures.
+func (w *world) makesTwoCalls(ctx context.Context) error {
+	return w.each(func(subject *trial) error {
+		first := listProducts(ctx, subject.gw)
+		subject.err = errors.Join(first, listProducts(ctx, subject.gw))
+		return nil
+	})
+}
+
+// requestsAre runs check on each of the two requests that the server of two successful calls received.
+func (w *world) requestsAre(check func(kiwistub.Request) error) error {
+	return w.succeeded(func(subject *trial) error {
+		requests := subject.server.Stub.Requests()
+		if len(requests) != 2 {
+			return fmt.Errorf("%d requests were sent, want 2", len(requests))
+		}
+		for _, request := range requests {
+			if err := check(request); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (w *world) eachCallIsOnePOST() error {
+	return w.requestsAre(func(q kiwistub.Request) error {
+		if q.Verb != http.MethodPost || q.Path != kiwistub.Endpoint || q.Host != testHost {
+			return fmt.Errorf("the request is %s %s to host %q", q.Verb, q.Path, q.Host)
+		}
+		return nil
+	})
+}
+
+func (w *world) eachRequestCarriesTheKey() error {
+	return w.requestsAre(func(q kiwistub.Request) error {
+		if !q.AuthOK {
+			return errors.New("the server did not accept the Bearer key")
+		}
+		return nil
+	})
+}
+
+// aCallThatFails adds a trial whose stub has the fault that set installs, and fails with want.
+func (w *world) aCallThatFails(ctx context.Context, want error, send func(context.Context, *kiwi.Gateway) error, set func(*kiwistub.Stub)) error {
+	subject, err := w.served(ctx, "faulted", sampleDataset())
+	if err != nil {
+		return err
+	}
+	set(subject.server.Stub)
+	subject.want = want
+	subject.run = func(ctx context.Context) error { return send(ctx, subject.gw) }
+	return nil
+}
+
+func (w *world) answersWithARedirect(ctx context.Context) error {
+	return w.aCallThatFails(ctx, domain.ErrRedirected, listProducts, func(stub *kiwistub.Stub) {
+		stub.SetFault(kiwistub.Fault{Redirect: true})
+	})
+}
+
+func (w *world) callIsRefused() error {
+	return w.each(func(subject *trial) error { return subject.refused() })
+}
+
+// theReplySetsACookie makes the first call, so the reply that sets the cookie is already received.
+func (w *world) theReplySetsACookie(ctx context.Context) error {
+	setCookie := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(writer http.ResponseWriter, r *http.Request) {
+			writer.Header().Set("Set-Cookie", "session=abc123; Path=/")
+			next.ServeHTTP(writer, r)
+		})
+	}
+	subject, err := w.wrapped(ctx, "cookie", sampleDataset(), setCookie)
+	if err != nil {
+		return err
+	}
+	return listProducts(ctx, subject.gw)
+}
+
+func (w *world) secondRequestCarriesNoCookie() error {
+	return w.succeeded(func(subject *trial) error {
+		seen := subject.server.Log.all()
+		if len(seen) != 2 {
+			return fmt.Errorf("%d requests reached the server, want 2", len(seen))
+		}
+		if seen[1].Cookie != "" {
+			return fmt.Errorf("the second request carries the Cookie header %q", seen[1].Cookie)
+		}
+		return nil
+	})
+}
+
+// requestsTimeOut never answers the read nor the write, and gives the gateway a short time limit.
+func (w *world) requestsTimeOut(ctx context.Context) error {
+	subject, err := w.served(ctx, "time-out", sampleDataset())
+	if err != nil {
+		return err
+	}
+	subject.server.Stub.SetMethodFault("Product.filter", kiwistub.Fault{Never: true})
+	subject.server.Stub.SetMethodFault("TestPlan.add_case", kiwistub.Fault{Never: true})
+	subject.gw, err = gatewayAt(subject.server, staticCreds{}, kiwi.WithTimeout(requestTimeout))
 	return err
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/transport-and-retries.feature: Every call is one POST to the endpoint with the Bearer key on the request
-func TestEveryCallIsOnePOSTToTheEndpointWithTheKey(t *testing.T) {
-	t.Parallel()
+func (w *world) runsAReadAndThenAWrite(ctx context.Context) error {
+	return w.each(func(subject *trial) error {
+		subject.readErr = listProducts(ctx, subject.gw)
+		subject.err = addCase(ctx, subject.gw)
+		return nil
+	})
+}
 
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	gw := gatewayAt(t, srv, staticCreds{})
-	for range 2 {
-		_, err := gw.ListCollections(context.Background())
-		must(t, err)
-	}
-	reqs := srv.Stub.Requests()
-	if len(reqs) != 2 {
-		t.Fatalf("%d requests were sent, want 2", len(reqs))
-	}
-	for _, q := range reqs {
-		if q.Verb != http.MethodPost || q.Path != kiwistub.Endpoint || q.Host != testHost || !q.AuthOK {
-			t.Errorf("the request is %s %s to host %q with key accepted=%v", q.Verb, q.Path, q.Host, q.AuthOK)
+func (w *world) readReportsATimeout() error {
+	return w.each(func(subject *trial) error {
+		if !errors.Is(subject.readErr, domain.ErrTimedOut) {
+			return fmt.Errorf("the read failed with %s, want the timed-out error", describe(subject.readErr))
 		}
-	}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/transport-and-retries.feature: A redirect in a reply is read as a refusal and the client makes one request
-func TestRedirectIsReadAsRefusalAndOneRequestIsMade(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	srv.Stub.SetFault(kiwistub.Fault{Redirect: true})
-	gw := gatewayAt(t, srv, staticCreds{})
-	_, err := gw.ListCollections(context.Background())
-	if !errors.Is(err, domain.ErrRedirected) {
-		t.Errorf("the call failed with %v, want the redirect error", err)
-	}
-	if n := len(srv.Stub.Requests()); n != 1 {
-		t.Errorf("%d requests were sent, want 1", n)
-	}
+func (w *world) theReadReplyIsTooLarge(ctx context.Context) error {
+	return w.aCallThatFails(ctx, domain.ErrReplyTooLarge, listProducts, func(stub *kiwistub.Stub) {
+		stub.SetFault(kiwistub.Fault{Oversize: true})
+	})
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/transport-and-retries.feature: A cookie in a reply is never sent back on the next request
-func TestCookieIsNeverSentBackOnTheNextRequest(t *testing.T) {
-	t.Parallel()
+func (w *world) failsAsTooLarge() error { return w.fails(domain.ErrReplyTooLarge) }
 
-	setCookie := func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Set-Cookie", "session=abc123; Path=/")
-			next.ServeHTTP(w, r)
-		})
-	}
-	srv := serveKiwi(t, newStub(sampleDataset()), setCookie)
-	gw := gatewayAt(t, srv, staticCreds{})
-	for range 2 {
-		_, err := gw.ListCollections(context.Background())
-		must(t, err)
-	}
-	seen := srv.Log.all()
-	if len(seen) != 2 {
-		t.Fatalf("%d requests reached the server, want 2", len(seen))
-	}
-	if seen[1].Cookie != "" {
-		t.Errorf("the second request carries the Cookie header %q", seen[1].Cookie)
-	}
+func (w *world) theWriteReplyIsTooLarge(ctx context.Context) error {
+	return w.aCallThatFails(ctx, domain.ErrWriteOutcomeUnknown, addCase, func(stub *kiwistub.Stub) {
+		stub.SetMethodFault("TestPlan.add_case", kiwistub.Fault{Oversize: true})
+	})
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/transport-and-retries.feature: A read that times out is a timed-out read and a write that times out is an unknown outcome
-func TestReadTimeoutIsTimedOutAndWriteTimeoutIsUnknownOutcome(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	gateway := gatewayAt(t, srv, staticCreds{}, kiwi.WithTimeout(100*time.Millisecond))
-	srv.Stub.SetFault(kiwistub.Fault{Never: true})
-	_, err := gateway.ListCollections(context.Background())
-	if !errors.Is(err, domain.ErrTimedOut) {
-		t.Errorf("the read failed with %v, want the timed-out error", err)
-	}
-	srv.Stub.ClearFault()
-	srv.Stub.SetMethodFault("TestPlan.add_case", kiwistub.Fault{Never: true})
-	err = addCase(gateway)
-	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
-		t.Errorf("the write failed with %v, want the unknown-outcome error", err)
-	}
+func (w *world) makesBothCallsAtOnce(ctx context.Context) error {
+	return w.each(func(subject *trial) error {
+		var waitGroup sync.WaitGroup
+		errs := make([]error, 2)
+		for i := range errs {
+			waitGroup.Go(func() { errs[i] = listProducts(ctx, subject.gw) })
+		}
+		waitGroup.Wait()
+		subject.err = errors.Join(errs...)
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/transport-and-retries.feature: A read whose reply is over 10 MiB is refused as too large
-func TestReadReplyOverTenMiBIsRefusedAsTooLarge(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	srv.Stub.SetFault(kiwistub.Fault{Oversize: true})
-	gw := gatewayAt(t, srv, staticCreds{})
-	_, err := gw.ListCollections(context.Background())
-	if !errors.Is(err, domain.ErrReplyTooLarge) {
-		t.Errorf("the read failed with %v, want the too-large error", err)
-	}
+func (w *world) requestsGoOutOneAtATime() error {
+	return w.succeeded(func(subject *trial) error {
+		if peak := subject.server.Stub.PeakInFlight(); peak != 1 {
+			return fmt.Errorf("%d requests were in flight at once, want 1", peak)
+		}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/transport-and-retries.feature: A write whose reply is over 10 MiB has an unknown outcome and is not retried
-func TestWriteReplyOverTenMiBHasUnknownOutcomeAndIsNotRetried(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	srv.Stub.SetMethodFault("TestPlan.add_case", kiwistub.Fault{Oversize: true})
-	gw := gatewayAt(t, srv, staticCreds{})
-	err := addCase(gw)
-	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
-		t.Errorf("the write failed with %v, want the unknown-outcome error", err)
+// aPacedGateway adds a trial with the default pacing delay and the real clock of the gateway, so the gap is measured at
+// the server. The fake clock of the sentence is the unit level's.
+func (w *world) aPacedGateway(ctx context.Context) error {
+	srv, err := w.serve(ctx, sampleDataset(), nil)
+	if err != nil {
+		return err
 	}
-	if n := srv.Stub.Calls("TestPlan.add_case"); n != 1 {
-		t.Errorf("%d add requests were sent, want 1", n)
+	gateway, err := newGateway(srv.Base, srv.Client, staticCreds{})
+	if err != nil {
+		return err
 	}
+	w.add(&trial{name: "paced", gw: gateway, server: srv})
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/transport-and-retries.feature: Two calls are never in flight at the same time
-func TestTwoCallsAreNeverInFlightAtTheSameTime(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	gw := gatewayAt(t, srv, staticCreds{})
-	var waitGroup sync.WaitGroup
-	errs := make(chan error, 2)
-	for range 2 {
-		waitGroup.Go(func() {
-			_, err := gw.ListCollections(context.Background())
-			errs <- err
-		})
-	}
-	waitGroup.Wait()
-	close(errs)
-	for err := range errs {
-		must(t, err)
-	}
-	if peak := srv.Stub.PeakInFlight(); peak != 1 {
-		t.Errorf("%d requests were in flight at once, want 1", peak)
-	}
+func (w *world) secondRequestWaitsThePacingDelay() error {
+	return w.succeeded(func(subject *trial) error {
+		requests := subject.server.Stub.Requests()
+		if len(requests) != 2 {
+			return fmt.Errorf("%d requests were sent, want 2", len(requests))
+		}
+		if gap := requests[1].At.Sub(requests[0].At); gap < 100*time.Millisecond {
+			return fmt.Errorf("the second request came %v after the first, want at least 100ms", gap)
+		}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/transport-and-retries.feature: The second request waits the full 100 ms pacing delay after the first
-func TestSecondRequestWaitsTheFullPacingDelay(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	gw, err := kiwi.NewWithBase(kiwiSource(t), srv.Base, srv.Client, staticCreds{})
-	must(t, err)
-	for range 2 {
-		_, err := gw.ListCollections(context.Background())
-		must(t, err)
+// recording adds a trial whose gateway records each wait and returns at once. The server has the fault that set
+// installs.
+func (w *world) recording(ctx context.Context, want error, send func(context.Context, *kiwi.Gateway) error, set func(*kiwistub.Stub)) (*trial, error) {
+	srv, err := w.serve(ctx, sampleDataset(), nil)
+	if err != nil {
+		return nil, err
 	}
-	reqs := srv.Stub.Requests()
-	if len(reqs) != 2 {
-		t.Fatalf("%d requests were sent, want 2", len(reqs))
+	set(srv.Stub)
+	waits := &recorder{}
+	gateway, err := gatewayAt(srv, staticCreds{}, kiwi.WithSleep(waits.Sleep))
+	if err != nil {
+		return nil, err
 	}
-	if gap := reqs[1].At.Sub(reqs[0].At); gap < 100*time.Millisecond {
-		t.Errorf("the second request came %v after the first, want at least 100ms", gap)
-	}
+	return w.add(&trial{
+		name: "recorded waits", gw: gateway, server: srv, waits: waits, want: want,
+		run: func(ctx context.Context) error { return send(ctx, gateway) },
+	}), nil
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/transport-and-retries.feature: A rate-limited call with a short Retry-After is sent again after the wait
-func TestRateLimitedCallWithShortRetryAfterIsSentAgain(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	srv.Stub.SetFaultFirst(kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "1"})
-	rec := &recorder{}
-	gw := gatewayAt(t, srv, staticCreds{}, kiwi.WithSleep(rec.Sleep))
-	_, err := gw.ListCollections(context.Background())
-	must(t, err)
-	if n := len(srv.Stub.Requests()); n != 2 {
-		t.Errorf("%d requests were sent, want 2", n)
-	}
-	if got := rec.Waits(); len(got) != 1 || got[0] != time.Second {
-		t.Errorf("the waits are %v, want one wait of 1s", got)
-	}
+func (w *world) rateLimitedOnce(ctx context.Context) error {
+	_, err := w.recording(ctx, nil, listProducts, func(stub *kiwistub.Stub) {
+		stub.SetFaultFirst(kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "1"})
+	})
+	return err
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/transport-and-retries.feature: A source that keeps answering 429 stops after one request and three retries with the rate-limit error
-func TestPersistentRateLimitStopsAfterThreeRetries(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	srv.Stub.SetFault(kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "1"})
-	rec := &recorder{}
-	gw := gatewayAt(t, srv, staticCreds{}, kiwi.WithSleep(rec.Sleep))
-	_, err := gw.ListCollections(context.Background())
-	if !errors.Is(err, domain.ErrSourceRateLimited) {
-		t.Errorf("the call failed with %v, want the rate-limit error", err)
-	}
-	if n := len(srv.Stub.Requests()); n != 4 {
-		t.Errorf("%d requests were sent, want 4", n)
-	}
-	if got := rec.Waits(); len(got) != 3 {
-		t.Errorf("the waits are %v, want three", got)
-	}
+func (w *world) sentAgainAfterTheWait() error {
+	return w.each(func(subject *trial) error {
+		if n := subject.sent(); n != 2 {
+			return fmt.Errorf("%d requests were sent, want 2", n)
+		}
+		if got := subject.waits.Waits(); !slices.Equal(got, []time.Duration{time.Second}) {
+			return fmt.Errorf("the waits are %v, want one wait of 1s", got)
+		}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/transport-and-retries.feature: A Retry-After longer than 60 seconds is refused without a retry
-func TestRetryAfterOverSixtySecondsIsRefusedWithoutRetry(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	srv.Stub.SetFault(kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "61"})
-	gw := gatewayAt(t, srv, staticCreds{})
-	_, err := gw.ListCollections(context.Background())
-	if !errors.Is(err, domain.ErrRetryAfterTooLong) {
-		t.Errorf("the call failed with %v, want the too-long wait error", err)
-	}
-	if n := len(srv.Stub.Requests()); n != 1 {
-		t.Errorf("%d requests were sent, want 1", n)
-	}
+func (w *world) callSucceeds() error {
+	return w.succeeded(func(*trial) error { return nil })
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/transport-and-retries.feature: A 429 with a missing or unusable Retry-After is not retried
-func TestRateLimitWithMissingOrUnusableRetryAfterIsNotRetried(t *testing.T) {
-	t.Parallel()
-
-	rows := []struct{ name, value string }{
-		{"no Retry-After", ""},
-		{"an unusable value", "soon"},
-	}
-	for _, row := range rows {
-		t.Run(row.name, func(t *testing.T) {
-			t.Parallel()
-
-			srv := serveKiwi(t, newStub(sampleDataset()), nil)
-			srv.Stub.SetFault(kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: row.value})
-			gw := gatewayAt(t, srv, staticCreds{})
-			_, err := gw.ListCollections(context.Background())
-			if !errors.Is(err, domain.ErrSourceRateLimited) {
-				t.Errorf("the call failed with %v, want the rate-limit error", err)
-			}
-			if n := len(srv.Stub.Requests()); n != 1 {
-				t.Errorf("%d requests were sent, want 1", n)
-			}
-		})
-	}
+func (w *world) keepsRateLimiting(ctx context.Context) error {
+	_, err := w.recording(ctx, domain.ErrSourceRateLimited, listProducts, func(stub *kiwistub.Stub) {
+		stub.SetFault(kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "1"})
+	})
+	return err
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/transport-and-retries.feature: A write is retried for a 429 reply and for no other status
-func TestWriteIsRetriedForRateLimitAndNotForOtherStatus(t *testing.T) {
-	t.Parallel()
-
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	srv.Stub.SetMethodFaultFirst("TestPlan.add_case", kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "1"})
-	rec := &recorder{}
-	gw := gatewayAt(t, srv, staticCreds{}, kiwi.WithSleep(rec.Sleep))
-	must(t, addCase(gw))
-	if n := len(srv.Stub.Requests()); n != 2 {
-		t.Errorf("%d requests were sent for the 429 write, want 2", n)
-	}
-	if got := rec.Waits(); len(got) != 1 || got[0] != time.Second {
-		t.Errorf("the waits are %v, want one wait of 1s", got)
-	}
-
-	other := serveKiwi(t, newStub(sampleDataset()), nil)
-	other.Stub.SetMethodFault("TestPlan.add_case", kiwistub.Fault{Status: http.StatusServiceUnavailable})
-	otherGW := gatewayAt(t, other, staticCreds{}, kiwi.WithSleep(rec.Sleep))
-	err := addCase(otherGW)
-	if !errors.Is(err, domain.ErrWriteOutcomeUnknown) {
-		t.Errorf("the 503 write failed with %v, want the unknown-outcome error", err)
-	}
-	if n := len(other.Stub.Requests()); n != 1 {
-		t.Errorf("a 503 write sent %d requests, want 1 with no retry", n)
-	}
+func (w *world) fourRequestsAreSent() error {
+	return w.each(func(subject *trial) error {
+		if n := subject.sent(); n != 4 {
+			return fmt.Errorf("%d requests were sent, want 4", n)
+		}
+		if got := subject.waits.Waits(); len(got) != 3 {
+			return fmt.Errorf("the waits are %v, want three", got)
+		}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/transport-and-retries.feature: A wait that is cancelled before the retry stops the call with that fault
-func TestCancelledWaitStopsCallWithThatFault(t *testing.T) {
-	t.Parallel()
+// rateLimited adds a trial whose server answers every request with 429 and the given Retry-After.
+func (w *world) rateLimited(ctx context.Context, want error, retryAfter string) error {
+	return w.aCallThatFails(ctx, want, listProducts, func(stub *kiwistub.Stub) {
+		stub.SetFault(kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: retryAfter})
+	})
+}
 
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	srv.Stub.SetFault(kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "1"})
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	cancelWait := func(c context.Context, _ time.Duration) error {
+func (w *world) asksForATooLongWait(ctx context.Context) error {
+	return w.rateLimited(ctx, domain.ErrRetryAfterTooLong, "61")
+}
+
+func (w *world) rateLimitsWithoutAUsableWait(ctx context.Context, retryAfter string) error {
+	value := ""
+	if retryAfter == "an unusable value" {
+		value = "soon"
+	}
+	return w.rateLimited(ctx, domain.ErrSourceRateLimited, value)
+}
+
+// rateLimitsAWriteOnce also keeps a second gateway whose write is answered 503, which is not retried: the scenario
+// says that a write is retried for a 429 reply and for no other status.
+func (w *world) rateLimitsAWriteOnce(ctx context.Context) error {
+	_, err := w.recording(ctx, nil, addCase, func(stub *kiwistub.Stub) {
+		stub.SetMethodFaultFirst("TestPlan.add_case", kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "1"})
+	})
+	if err != nil {
+		return err
+	}
+	other := &world{}
+	w.control, err = other.recording(ctx, domain.ErrWriteOutcomeUnknown, addCase, func(stub *kiwistub.Stub) {
+		stub.SetMethodFault("TestPlan.add_case", kiwistub.Fault{Status: http.StatusServiceUnavailable})
+	})
+	w.closers = append(w.closers, other.close)
+	return err
+}
+
+func (w *world) makesTheWrite(ctx context.Context) error {
+	if w.control == nil {
+		return errors.New("the scenario prepared no write with another status")
+	}
+	w.control.err = w.control.run(ctx)
+	return w.perform(ctx)
+}
+
+func (w *world) writeIsSentAgain() error {
+	if err := w.callSucceeds(); err != nil {
+		return err
+	}
+	if err := w.sentAgainAfterTheWait(); err != nil {
+		return err
+	}
+	if err := w.control.asExpected(); err != nil {
+		return fmt.Errorf("the 503 write: %w", err)
+	}
+	if n := w.control.sent(); n != 1 {
+		return fmt.Errorf("a 503 write sent %d requests, want 1 with no retry", n)
+	}
+	return nil
+}
+
+// theWaitIsCancelled prepares a call whose wait before the retry cancels the caller's context.
+func (w *world) theWaitIsCancelled(ctx context.Context) error {
+	subject, err := w.served(ctx, "cancelled wait", sampleDataset())
+	if err != nil {
+		return err
+	}
+	subject.server.Stub.SetFault(kiwistub.Fault{Status: http.StatusTooManyRequests, RetryAfter: "1"})
+	var cancel context.CancelFunc
+	cancelWait := func(waitCtx context.Context, _ time.Duration) error {
 		cancel()
-		return c.Err()
+		return waitCtx.Err()
 	}
-	gw := gatewayAt(t, srv, staticCreds{}, kiwi.WithSleep(cancelWait))
-	_, err := gw.ListCollections(ctx)
-	if !errors.Is(err, context.Canceled) {
-		t.Errorf("the call returned %v, want the cancellation fault", err)
+	gateway, err := gatewayAt(subject.server, staticCreds{}, kiwi.WithSleep(cancelWait))
+	if err != nil {
+		return err
 	}
-	if n := len(srv.Stub.Requests()); n != 1 {
-		t.Errorf("%d requests were sent, want 1 with no retry", n)
+	subject.gw = gateway
+	subject.run = func(ctx context.Context) error {
+		ctx, stop := context.WithCancel(ctx)
+		defer stop()
+		cancel = stop
+		return listProducts(ctx, gateway)
 	}
+	return nil
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/transport-and-retries.feature: A body that fails after a status is unreachable for a read
-func TestBodyFailingAfterStatusIsUnreachableForRead(t *testing.T) {
-	t.Parallel()
+func (w *world) returnsTheCancellation() error { return w.fails(context.Canceled) }
 
-	srv := serveKiwi(t, newStub(sampleDataset()), breakBody)
-	gw := gatewayAt(t, srv, staticCreds{})
-	_, err := gw.ListCollections(context.Background())
-	if !errors.Is(err, domain.ErrUnreachable) {
-		t.Errorf("the read failed with %v, want the unreachable error", err)
-	}
+func (w *world) noRetryIsSent() error {
+	return w.each(func(subject *trial) error {
+		if n := subject.sent(); n != 1 {
+			return fmt.Errorf("%d requests were sent, want 1 with no retry", n)
+		}
+		return nil
+	})
 }
 
-// @scenario specs/libs/go-retriever-connector-kiwi/behaviours/transport-and-retries.feature: A TLS handshake that fails sends no request, so a write over it has a known outcome
-func TestFailedHandshakeSendsNoRequestSoWriteOutcomeIsKnown(t *testing.T) {
-	t.Parallel()
+func (w *world) theReadBodyBreaks(ctx context.Context) error {
+	subject, err := w.wrapped(ctx, "broken body", sampleDataset(), breakBody)
+	if err != nil {
+		return err
+	}
+	subject.run = func(ctx context.Context) error { return listProducts(ctx, subject.gw) }
+	return nil
+}
 
-	srv := serveKiwi(t, newStub(sampleDataset()), nil)
-	gw := untrustingGateway(t, srv.Base)
-	err := addCase(gw)
-	if !errors.Is(err, domain.ErrUnreachable) {
-		t.Errorf("the write failed with %v, want the unreachable error", err)
-	}
-	if n := srv.Log.count(); n != 0 {
-		t.Errorf("%d requests reached the server, want none", n)
-	}
+func (w *world) runsAWriteOverTheConnection(ctx context.Context) error {
+	return w.each(func(subject *trial) error {
+		subject.err = addCase(ctx, subject.gw)
+		return nil
+	})
 }
