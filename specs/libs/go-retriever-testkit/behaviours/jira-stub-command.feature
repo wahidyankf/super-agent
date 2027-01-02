@@ -4,7 +4,7 @@ Feature: Jira stub command
   A test runs the Jira stub command with flags or a config file. The command refuses missing credentials before it listens.
 
   # Behaviour: TK-072
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: The command refuses to start without a certificate file path
     Given the Jira stub command with the account and the token but no -ca-file flag
@@ -12,7 +12,7 @@ Feature: Jira stub command
     Then the command exits with status 1 and prints "the -ca-file flag is required" and listens on no port
 
   # Behaviour: TK-073
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: The command refuses to start with no account, no token, and no config file
     Given the Jira stub command with the -ca-file flag and no account, token, or config file
@@ -20,7 +20,7 @@ Feature: Jira stub command
     Then the command exits with status 1 and prints "the -email and -token flags are required, or a -config file" and listens on no port
 
   # Behaviour: TK-074
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: The command reports a flag it does not know on its diagnostic output
     Given the Jira stub command with the flag "-no-such-flag"

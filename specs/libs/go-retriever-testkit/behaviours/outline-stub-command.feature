@@ -5,7 +5,7 @@ Feature: Outline stub command
   writes the certificate file, and announces its address on standard output.
 
   # Behaviour: TK-061
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: The command refuses to start without a certificate file path
     Given the Outline stub command with no -ca-file flag
@@ -13,7 +13,7 @@ Feature: Outline stub command
     Then the command exits with status 1 and prints "the -ca-file flag is required" and listens on no port
 
   # Behaviour: TK-062
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: The command refuses both status faults at once
     Given the Outline stub command with the -list-status 500 and -document-status 503 flags
@@ -21,7 +21,7 @@ Feature: Outline stub command
     Then the command exits with status 1 and prints "only one of -list-status and -document-status can be set" and listens on no port
 
   # Behaviour: TK-063
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A collection flag is read as id=name in the order given
     Given the collection flag value "<value>"

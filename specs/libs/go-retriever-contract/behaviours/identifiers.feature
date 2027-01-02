@@ -5,9 +5,9 @@ Feature: Identifiers
   A refused text returns an error that names the kind of identifier.
 
   # Behaviour: CON-002
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A collection or document ID of letters, digits, _ and - is accepted
     Given the text "<id>"
@@ -23,9 +23,9 @@ Feature: Identifiers
       | document   | Doc_9    |
 
   # Behaviour: CON-003
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A collection or document ID with another character is refused
     Given the text "<id>"
@@ -42,9 +42,9 @@ Feature: Identifiers
       | document   |          |
 
   # Behaviour: CON-004
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: An ID of exactly 255 characters passes the ID check
     Given an ID made of 255 letter a characters
@@ -52,9 +52,9 @@ Feature: Identifiers
     Then the check passes
 
   # Behaviour: CON-004
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: An ID of 256 characters fails the ID check
     Given an ID made of 256 letter a characters
@@ -62,9 +62,9 @@ Feature: Identifiers
     Then the check returns the invalid ID error
 
   # Behaviour: CON-005
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A source ID that is a lowercase slug is accepted
     Given the text "<source>"
@@ -80,9 +80,9 @@ Feature: Identifiers
       | team-2-eu |
 
   # Behaviour: CON-006
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A source ID that is not a lowercase slug is refused
     Given the text "<source>"
@@ -100,9 +100,9 @@ Feature: Identifiers
       |          |
 
   # Behaviour: CON-007
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: A source ID of exactly 32 characters is accepted
     Given a source ID made of 32 letter a characters
@@ -110,9 +110,9 @@ Feature: Identifiers
     Then the source ID is built and its text is the 32 letter a characters
 
   # Behaviour: CON-007
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: A source ID of 33 characters is refused
     Given a source ID made of 33 letter a characters
@@ -120,9 +120,9 @@ Feature: Identifiers
     Then the call returns the invalid source ID error and no source ID
 
   # Behaviour: CON-008
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A tag that is a lowercase slug is accepted
     Given the text "<tag>"
@@ -137,9 +137,9 @@ Feature: Identifiers
       | tests-2 |
 
   # Behaviour: CON-009
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A tag with an uppercase letter, double hyphen, or symbol is refused
     Given the text "<tag>"
@@ -156,9 +156,9 @@ Feature: Identifiers
       |         |
 
   # Behaviour: CON-010
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: A tag of 32 characters is accepted
     Given a tag made of 32 letter a characters
@@ -166,9 +166,9 @@ Feature: Identifiers
     Then the tag is built and its text is the 32 letter a characters
 
   # Behaviour: CON-010
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: A tag of 33 characters is refused
     Given a tag made of 33 letter a characters
@@ -176,9 +176,9 @@ Feature: Identifiers
     Then the call returns the invalid tag error and no tag
 
   # Behaviour: CON-011
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: A tag set drops a repeated tag and keeps the rest in sorted order
     Given the tags "wiki", "tests", and "wiki" in that order
@@ -186,9 +186,9 @@ Feature: Identifiers
     Then the tag set is built and its values are "tests" and "wiki"
 
   # Behaviour: CON-012
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: A tag set of sixteen distinct tags is accepted
     Given sixteen distinct tags named t01 to t16
@@ -196,9 +196,9 @@ Feature: Identifiers
     Then the tag set is built and holds sixteen tags
 
   # Behaviour: CON-012
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: A tag set of seventeen distinct tags is refused
     Given seventeen distinct tags named t01 to t17
@@ -206,9 +206,9 @@ Feature: Identifiers
     Then the call returns the invalid tag error and no tag set
 
   # Behaviour: CON-013
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A tag set contains another only when it holds every tag of that set
     Given a tag set holding the tags "wiki" and "tests"
@@ -223,9 +223,9 @@ Feature: Identifiers
       | jira        | false  |
 
   # Behaviour: CON-013
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: An empty tag set is contained by every tag set
     Given a tag set holding the tags "wiki" and "tests"
@@ -233,9 +233,9 @@ Feature: Identifiers
     Then the answer is true
 
   # Behaviour: CON-014
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A canonical UUID with hyphens is accepted in either letter case
     Given the text "<uuid>"
@@ -249,9 +249,9 @@ Feature: Identifiers
       | 550e8400-E29B-41d4-a716-446655440000 |
 
   # Behaviour: CON-015
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: Text that is not a canonical UUID is refused as an invalid UUID
     Given the text "<uuid>"
@@ -266,9 +266,9 @@ Feature: Identifiers
       |                                     |
 
   # Behaviour: CON-016
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A share ID that is a UUID or a lowercase slug is accepted
     Given the text "<share>"
@@ -282,9 +282,9 @@ Feature: Identifiers
       | a                                    |
 
   # Behaviour: CON-017
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A share ID that is neither a UUID nor a lowercase slug is refused
     Given the text "<share>"

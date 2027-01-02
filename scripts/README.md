@@ -46,6 +46,10 @@ that only renames a working command does not belong here.
   declares exactly the names of the environment contract in `repo-config.yml`, each with an empty value.
 - [`check-env-template.test.mjs`](./check-env-template.test.mjs) exercises that check on fixtures: a missing, valued,
   or undeclared name must fail. The `env-template-tests` gate runs it at pull-request.
+- [`check-alternative-proofs.mjs`](./check-alternative-proofs.mjs) runs the `alternative-proofs` gate over every
+  exemption under `specs/`.
+- [`check-alternative-proofs.test.mjs`](./check-alternative-proofs.test.mjs) runs in `alternative-proofs-tests`.
+- [`lib/`](./lib/) holds the logic of the script checks.
 - [`check-tool-versions.mjs`](./check-tool-versions.mjs) checks that each lint tool on `PATH` reports the version that
   `.mise.toml` pins. A gate names the tools it calls and runs the check first, so a wrong binary fails before the lint.
 - [`check-tool-versions.test.mjs`](./check-tool-versions.test.mjs) exercises that check with fake commands: a wrong

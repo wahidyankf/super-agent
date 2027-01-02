@@ -4,9 +4,9 @@ Feature: Plain-text review of a valid spec
   each variable by its name and never shows a value. It is the same text for the same spec.
 
   # Behaviour: SPC-039
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The review of the bundled example opens with the name, the summary, the endpoint, and the auth
     Given the bundled example connector spec
@@ -16,9 +16,9 @@ Feature: Plain-text review of a valid spec
     And the review has a line for the auth that names bearer and the variable EXAMPLE_WIKI_API_KEY
 
   # Behaviour: SPC-039
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The review lists each operation with its label, method, path, writes flag, and surfaces
     Given the bundled example connector spec
@@ -28,9 +28,9 @@ Feature: Plain-text review of a valid spec
     And the review lists four operations
 
   # Behaviour: SPC-039
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The review of a spec with a POST read adds a block that names its body slots
     Given a valid connector spec with one POST read whose body takes the slot collection_id
@@ -38,9 +38,9 @@ Feature: Plain-text review of a valid spec
     Then the review has a POST reads block that names the operation, its POST path, and the slot collection_id
 
   # Behaviour: SPC-039
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The review of a spec with no POST read has no POST reads block
     Given the bundled example connector spec
@@ -48,9 +48,9 @@ Feature: Plain-text review of a valid spec
     Then the review has no POST reads block
 
   # Behaviour: SPC-040
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The review of a spec shows no value that the spec holds
     Given a valid connector spec whose example replies and names hold distinctive text values
@@ -59,9 +59,9 @@ Feature: Plain-text review of a valid spec
     And the review names each variable by its name
 
   # Behaviour: SPC-040
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The review of the same spec is the same text on every call
     Given the bundled example connector spec
@@ -69,9 +69,9 @@ Feature: Plain-text review of a valid spec
     Then the two reviews are the same text
 
   # Behaviour: SPC-041
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The review states a limit the spec does not set as a cap
     Given the bundled example connector spec, which sets a timeout but no reply size
@@ -80,9 +80,9 @@ Feature: Plain-text review of a valid spec
     And the review has a limits line that reads "reply 10485760 bytes (cap)" for the reply size it does not set
 
   # Behaviour: SPC-041
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: The review names each reply shape and rule that an operation uses
     Given a valid connector spec whose operation uses <shape>
@@ -108,9 +108,9 @@ Feature: Plain-text review of a valid spec
       | bundled mapping                |
 
   # Behaviour: SPC-041
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The review states the reply size limit the spec sets
     Given a valid connector spec that sets its reply size limit to 1048576 bytes

@@ -5,9 +5,9 @@ Feature: Parameters, query keys, built keys, and converters
   is a name from a closed list.
 
   # Behaviour: SPC-031
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A query parameter with a wire key of its own is accepted
     Given a connector spec whose query parameter travels under a different wire key
@@ -15,9 +15,9 @@ Feature: Parameters, query keys, built keys, and converters
     Then the spec is accepted
 
   # Behaviour: SPC-031
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: A wire key that a path or body parameter cannot take is refused
     Given a connector spec whose <parameter> sets a wire key
@@ -30,9 +30,9 @@ Feature: Parameters, query keys, built keys, and converters
       | body parameter                     |
 
   # Behaviour: SPC-031
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: A wire key that repeats a name or another query key of the same operation is refused
     Given a connector spec whose query parameter sets a wire key that <clash>
@@ -45,9 +45,9 @@ Feature: Parameters, query keys, built keys, and converters
       | is the same as another query key              |
 
   # Behaviour: SPC-032
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A built key field that names one source pointer is accepted
     Given a connector spec whose list read builds a project key from one issue key pointer
@@ -55,9 +55,9 @@ Feature: Parameters, query keys, built keys, and converters
     Then the spec is accepted
 
   # Behaviour: SPC-032
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A field that holds a pointer and also builds a key is refused at the field
     Given a connector spec whose project key field names a pointer and also builds a key
@@ -66,9 +66,9 @@ Feature: Parameters, query keys, built keys, and converters
     And the finding names the path /operations/0/response/fields/projectKey
 
   # Behaviour: SPC-032
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A built key field that also sets a format is refused at the field
     Given a connector spec whose built project key field also sets a format
@@ -77,9 +77,9 @@ Feature: Parameters, query keys, built keys, and converters
     And the finding names the path /operations/0/response/fields/projectKey
 
   # Behaviour: SPC-033
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: A reply field may name each closed converter
     Given a connector spec whose reply field uses the converter <converter>
@@ -97,9 +97,9 @@ Feature: Parameters, query keys, built keys, and converters
       | jira-title           |
 
   # Behaviour: SPC-033
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A reply field that names a converter outside the closed list is refused at the converter
     Given a connector spec whose reply field names a converter that the spec does not know
@@ -108,9 +108,9 @@ Feature: Parameters, query keys, built keys, and converters
     And the finding names the path /operations/1/response/fields/body/convert
 
   # Behaviour: SPC-033
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: An issue-key parameter of the issue key type is accepted
     Given a connector spec whose read takes a parameter of the kind IssueKey
@@ -118,9 +118,9 @@ Feature: Parameters, query keys, built keys, and converters
     Then the spec is accepted
 
   # Behaviour: SPC-048
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: A parameter of a catalog kind is accepted, including icon, URL list, and event list kinds
     Given a connector spec whose read takes a parameter of the kind <kind>
@@ -137,9 +137,9 @@ Feature: Parameters, query keys, built keys, and converters
       | EventList |
 
   # Behaviour: SPC-048
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: An enum parameter with no closed values is refused at its values
     Given a connector spec whose first operation adds an enum parameter with no values after its two parameters

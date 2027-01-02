@@ -578,6 +578,32 @@ gates:
       run-on:
         pull-request:
           reason: "Verify the template check refuses a missing, valued, or undeclared name."
+    # Every exemption comment under specs/ names tests that exist and bind the scenario. It reads the whole tree and has no
+    # input, so it runs on every pull request whatever projects the change affects.
+    - id: alternative-proofs
+      type: check
+      command:
+        executable: node
+        args:
+          - literal: scripts/check-alternative-proofs.mjs
+      run-on:
+        pull-request:
+          reason: "Every exemption's alternative proof names a test that exists and that binds the scenario."
+    - id: alternative-proofs-tests
+      type: check
+      command:
+        executable: node
+        args:
+          - literal: --test
+          - literal: --experimental-test-coverage
+          - literal: --test-coverage-include=scripts/check-alternative-proofs.mjs
+          - literal: --test-coverage-include=scripts/lib/alternative-proofs.mjs
+          - literal: --test-coverage-lines=99
+          - literal: --test-coverage-branches=99
+          - literal: scripts/check-alternative-proofs.test.mjs
+      run-on:
+        pull-request:
+          reason: "Verify the proof check refuses each kind of false proof, with its own coverage at least 99 percent."
     - id: markdownlint
       type: check
       command:

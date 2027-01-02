@@ -4,9 +4,9 @@ Feature: The shape a connector spec must have
   each broken field, and the semantic rules do not run on it. The caller can also read the schema itself.
 
   # Behaviour: SPC-011
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: A document with a wrong or unknown top-level or operation field is refused at that field
     Given a connector spec in which <change>
@@ -22,9 +22,9 @@ Feature: The shape a connector spec must have
       | an unknown field is added to the second operation    | /operations/1/verb   |
 
   # Behaviour: SPC-012
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: An operation that lacks a required part is refused at the part it lacks
     Given a connector spec in which <change>
@@ -40,9 +40,9 @@ Feature: The shape a connector spec must have
       | a header of the second operation is a number, not text       | /operations/1/headers/X-Tenant |
 
   # Behaviour: SPC-013
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: A value outside its closed list is refused at the field that holds it
     Given a connector spec in which <change>
@@ -58,9 +58,9 @@ Feature: The shape a connector spec must have
       | an example reply has a status of 99, below 100          | /operations/3/examples/0/response/status  |
 
   # Behaviour: SPC-014
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: An auth block whose fields do not match its type is refused
     Given a connector spec whose auth is <auth>
@@ -74,9 +74,9 @@ Feature: The shape a connector spec must have
       | bearer that also names an identity variable     | /auth              |
 
   # Behaviour: SPC-015
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: A paged read without a stop rule, or with a cap above the limit, is refused
     Given a connector spec in which <change>
@@ -91,9 +91,9 @@ Feature: The shape a connector spec must have
       | a limit asks for a timeout above 30 seconds                 | /limits/timeout_seconds                |
 
   # Behaviour: SPC-012
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A command-line name that is not a lower-case slug is refused at the operation
     Given a connector spec whose first operation names a command-line name of "Not A Slug"
@@ -102,9 +102,9 @@ Feature: The shape a connector spec must have
     And the finding names the path /operations/0/cli
 
   # Behaviour: SPC-016
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The schema of the spec is a JSON Schema document of draft 2020-12
     Given the module is loaded
@@ -112,9 +112,9 @@ Feature: The shape a connector spec must have
     Then the schema declares the draft 2020-12 dialect of JSON Schema
 
   # Behaviour: SPC-016
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The schema of the spec fixes the version to the number 1
     Given the module is loaded
@@ -122,9 +122,9 @@ Feature: The shape a connector spec must have
     Then the schema accepts version 1 and no other version
 
   # Behaviour: SPC-016
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: Changing the bytes of one schema copy does not change what the next read returns
     Given the caller has read the schema of the spec
@@ -133,9 +133,9 @@ Feature: The shape a connector spec must have
     Then the second read returns the original schema
 
   # Behaviour: SPC-016
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The schema lists the parameter kinds of the operation catalog
     Given the module is loaded

@@ -5,7 +5,7 @@ Feature: Markdown export sink
   A refused name or a failed step leaves the folder as it was.
 
   # Behaviour: RUN-069
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-runtime:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: A write stores the file under the folder and returns its path
     Given an export folder "/exports" and the file name "doc-1.md" with the bytes "# Notes"
@@ -13,7 +13,7 @@ Feature: Markdown export sink
     Then the file "/exports/doc-1.md" holds the bytes "# Notes" and the path "/exports/doc-1.md" is returned
 
   # Behaviour: RUN-069
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-runtime:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: A write creates the folder when it is missing
     Given an export folder "/exports/new" that does not exist and the file name "doc-1.md"
@@ -21,7 +21,7 @@ Feature: Markdown export sink
     Then the folder is created and the file holds the bytes
 
   # Behaviour: RUN-070
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-runtime:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: A write replaces an existing file and leaves no temporary file
     Given an export folder "/exports" with the file "doc-1.md" that holds "old"
@@ -29,7 +29,7 @@ Feature: Markdown export sink
     Then the file "doc-1.md" holds "new" and no temporary file is left in the folder
 
   # Behaviour: RUN-071
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-runtime:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario Outline: A file name that is not one plain .md name is refused before any folder
     Given an export folder "/exports" and the file name "<name>"
@@ -47,9 +47,9 @@ Feature: Markdown export sink
       |             |
 
   # Behaviour: RUN-072
-  # Exemption(integration): the refusal happens before the folder is touched, and the unit binding proves that no folder call is made; alternative-proof: go-retriever-runtime:test:unit
+  # Exemption(integration): the refusal happens before the folder is touched, and the unit binding proves that no folder call is made; alternative-proof: go-retriever-runtime:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-runtime:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A sink with no folder refuses to write
     Given a sink with no export folder
@@ -57,7 +57,7 @@ Feature: Markdown export sink
     Then the call returns the error "no export folder was given" and nothing is written
 
   # Behaviour: RUN-073
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-runtime:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: A folder that cannot be created returns the folder error
     Given an export folder that cannot be created
@@ -65,9 +65,9 @@ Feature: Markdown export sink
     Then the call returns an error that starts with "creating the export folder" and nothing is written
 
   # Behaviour: RUN-074
-  # Exemption(integration): a real folder cannot make one named step fail on demand, so the unit binding injects each failure; alternative-proof: go-retriever-runtime:test:unit
+  # Exemption(integration): a real folder cannot make the write, the mode change, or the close of the temporary file fail on demand, so the unit binding injects each failure; alternative-proof: go-retriever-runtime:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-runtime:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A failed step removes the temporary file and places no export
     Given an export folder "/exports" where the step "<step>" fails

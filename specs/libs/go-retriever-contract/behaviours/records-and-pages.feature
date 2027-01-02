@@ -5,9 +5,9 @@ Feature: Arguments, records, and pages
   A paged list says whether a next page may follow, and the offset it starts at.
 
   # Behaviour: CON-105
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A bound argument is read by name, and an unset one reads as zero
     Given arguments with the values "limit" set to 25 and "query" set to "install"
@@ -22,9 +22,9 @@ Feature: Arguments, records, and pages
       | missing | text   | ""        |
 
   # Behaviour: CON-106
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: Changing the input map later does not change the arguments
     Given arguments built from a map with the value "install" for "query"
@@ -32,9 +32,9 @@ Feature: Arguments, records, and pages
     Then the arguments still hold "install" for "query"
 
   # Behaviour: CON-106
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: Changing a returned list does not change the arguments
     Given arguments that hold the list "a", "b"
@@ -42,9 +42,9 @@ Feature: Arguments, records, and pages
     Then the arguments still hold the list "a", "b"
 
   # Behaviour: CON-107
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A page reports whether more rows follow and where the next one starts
     Given a page that starts at offset <offset>, asks for at most <limit> rows, and receives <count> rows
@@ -59,9 +59,9 @@ Feature: Arguments, records, and pages
       | 10     | 25    | 25    | true  | 35   |
 
   # Behaviour: CON-108
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: A list record keeps the page it was given
     Given a list record of two items with the page starting at offset 0 for a limit of 2
@@ -69,9 +69,9 @@ Feature: Arguments, records, and pages
     Then the page is present and its offset is 0
 
   # Behaviour: CON-108
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: A record that is not a list reports no page
     Given a record with the field "name" set to "Engineering"
@@ -79,9 +79,9 @@ Feature: Arguments, records, and pages
     Then no page is present
 
   # Behaviour: CON-109
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-contract:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A record field is read by name, and a missing field is absent
     Given a record with the field "name" set to "Engineering" and the field "count" set to 3

@@ -97,13 +97,17 @@ Exemptions](../../specs/README.md#bindings-and-exemptions).
 - **Unit level.** Never exempt. Every scenario has a unit binding.
 - **Integration and end-to-end levels.** A scenario may carry `@integration-exempt` or `@e2e-exempt`, with a comment
   that gives the reason and the alternative proof.
+- **Alternative proofs are checked.** The `alternative-proofs` gate fails when a proof names no test, names a test that
+  its project does not run at that level, or names a behaviour suite that does not bind the scenario. It reads every
+  feature file on every pull request, whatever projects the change affects.
 - **End-to-end on pull requests.** No `test:e2e` runs on a pull request. It runs in the scheduled workflow, so a slow
   suite never blocks a merge.
-- **End-to-end for libraries.** Most library feature files carry `@e2e-exempt` tags. The comment states that the
-  library is built into the `retriever` binary and has no process, network, or file boundary of its own at that level.
-  The alternative proof is `retriever-cli:test:e2e`. Only `go-retriever-testkit` declares `test:e2e`. Its five
-  e2e-tagged test files under `libs/go-retriever-testkit/behaviour/e2e/` run in the scheduled end-to-end workflow,
-  not on pull requests.
+- **End-to-end for libraries.** Most library scenarios carry `@e2e-exempt`. A library ships no command of its own, so
+  no built program exposes its exported API at that level. The alternative proof is the library's own suite, at the
+  integration level when the scenario runs there and at the unit level otherwise. Only `go-retriever-testkit` declares
+  `test:e2e`, for its stub commands. Its e2e-tagged files under `libs/go-retriever-testkit/behaviour/e2e/` run in the
+  scheduled end-to-end workflow, not on pull requests. The reviewed reasons are in
+  [`specs/e2e-exemption-reasons.tsv`](../../specs/e2e-exemption-reasons.tsv).
 - **Hermetic unit tests.** The architecture guard in `apps/retriever-cli/tests/architecture/hermetic_internal_test.go`
   reads each untagged test file and flags calls to the environment, the disk, processes, sockets, and the real clock.
 - **Network denial.** No gate runs the unit tests with the network denied. The architecture guard above checks the

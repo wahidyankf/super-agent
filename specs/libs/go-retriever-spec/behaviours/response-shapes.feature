@@ -4,9 +4,9 @@ Feature: Shapes of a reply that a read maps
   refused. A tree needs a required id field, because each node's parent is the id of the parent node.
 
   # Behaviour: SPC-025
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: A response that names two reply shapes at once is refused at the response
     Given a connector spec whose read names <shapes> in one response
@@ -22,9 +22,9 @@ Feature: Shapes of a reply that a read maps
       | merge and top-level fields |
 
   # Behaviour: SPC-025
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: A merge of lists is accepted only with two to eight lists
     Given a connector spec whose merge read has <count> lists
@@ -39,9 +39,9 @@ Feature: Shapes of a reply that a read maps
       | 9     | refused  |
 
   # Behaviour: SPC-025
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: A merge label or label field that is not lower-case is refused at that label
     Given a connector spec whose merge read sets <field> to an upper-case name
@@ -55,9 +55,9 @@ Feature: Shapes of a reply that a read maps
       | the label field of the merge   | /operations/4/response/merge/label_field       |
 
   # Behaviour: SPC-025
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A first-item read is accepted when its response names only the first list
     Given a connector spec whose read maps the first item of a list with a first pointer
@@ -65,9 +65,9 @@ Feature: Shapes of a reply that a read maps
     Then the spec is accepted
 
   # Behaviour: SPC-026
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A tree read is accepted when it rides on an items list and names a required id
     Given a connector spec whose read flattens a nested tree of nodes that each carry a required id
@@ -75,9 +75,9 @@ Feature: Shapes of a reply that a read maps
     Then the spec is accepted
 
   # Behaviour: SPC-026
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: A tree read that breaks its shape is refused at the part that breaks it
     Given a connector spec whose tree read <change>
@@ -92,9 +92,9 @@ Feature: Shapes of a reply that a read maps
       | sets a depth cap above 64                           | /operations/4/response/tree/max_depth |
 
   # Behaviour: SPC-026
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A tree read whose reply holds no required id field is refused at the tree
     Given a connector spec whose tree read maps its nodes without a required id field
@@ -103,9 +103,9 @@ Feature: Shapes of a reply that a read maps
     And the finding names the path /operations/4/response/tree
 
   # Behaviour: SPC-036
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-spec:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A read that names the exact unavailable message of its method is accepted
     Given a connector spec whose read names the exact body message that proves its method is missing

@@ -5,9 +5,9 @@ Feature: Kiwi identifiers
   same text the parsers accept.
 
   # Behaviour: KIW-007
-  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-connector-kiwi:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour is a pure in-memory rule over identifier text and reaches no connection, process, or file; alternative-proof: go-retriever-connector-kiwi:test:unit
+  # Exemption(integration): the behaviour is a pure in-memory rule over identifier text and reaches no connection, process, or file; alternative-proof: go-retriever-connector-kiwi:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A product ID of the canonical form is accepted
     Given the product ID <id>
@@ -20,9 +20,9 @@ Feature: Kiwi identifiers
       | product-123456789  |
 
   # Behaviour: KIW-008
-  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-connector-kiwi:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour is a pure in-memory rule over identifier text and reaches no connection, process, or file; alternative-proof: go-retriever-connector-kiwi:test:unit
+  # Exemption(integration): the behaviour is a pure in-memory rule over identifier text and reaches no connection, process, or file; alternative-proof: go-retriever-connector-kiwi:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A product ID that is not canonical is refused before any request
     Given the product ID <id>
@@ -40,9 +40,9 @@ Feature: Kiwi identifiers
       | product-+1          |
 
   # Behaviour: KIW-009
-  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-connector-kiwi:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour is a pure in-memory rule over identifier text and reaches no connection, process, or file; alternative-proof: go-retriever-connector-kiwi:test:unit
+  # Exemption(integration): the behaviour is a pure in-memory rule over identifier text and reaches no connection, process, or file; alternative-proof: go-retriever-connector-kiwi:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A document ID of the form <id> is accepted as a plan or a case
     Given the document ID <id>
@@ -55,9 +55,9 @@ Feature: Kiwi identifiers
       | case-3   |
 
   # Behaviour: KIW-010
-  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-connector-kiwi:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour is a pure in-memory rule over identifier text and reaches no connection, process, or file; alternative-proof: go-retriever-connector-kiwi:test:unit
+  # Exemption(integration): the behaviour is a pure in-memory rule over identifier text and reaches no connection, process, or file; alternative-proof: go-retriever-connector-kiwi:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario Outline: A document ID in the wrong position is refused as an invalid document ID
     Given the <id> given where a <position> ID is needed
@@ -70,9 +70,9 @@ Feature: Kiwi identifiers
       | plan-2   | case     |
 
   # Behaviour: KIW-011
-  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-connector-kiwi:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour is a pure in-memory rule over identifier text and reaches no connection, process, or file; alternative-proof: go-retriever-connector-kiwi:test:unit
+  # Exemption(integration): the behaviour is a pure in-memory rule over identifier text and reaches no connection, process, or file; alternative-proof: go-retriever-connector-kiwi:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: The formatters give back the canonical text that the parsers accept
     Given a product ID, a plan ID, and a case ID
@@ -81,9 +81,9 @@ Feature: Kiwi identifiers
     And each parse returns the same ID
 
   # Behaviour: KIW-012
-  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-connector-kiwi:test:unit TestUnitBehaviours
   @e2e-exempt
-  # Exemption(integration): the behaviour is a pure in-memory rule over identifier text and reaches no connection, process, or file; alternative-proof: go-retriever-connector-kiwi:test:unit
+  # Exemption(integration): the behaviour is a pure in-memory rule over identifier text and reaches no connection, process, or file; alternative-proof: go-retriever-connector-kiwi:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: A create that names a product ID in the wrong shape sends no lookup
     Given a create that names a product ID in the wrong shape

@@ -4,7 +4,7 @@ Feature: Kiwi stub command
   A test runs the Kiwi stub command with flags and the synthetic key. The command checks its inputs before it listens.
 
   # Behaviour: TK-067
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: The command refuses to start without a certificate file path
     Given the Kiwi stub command with no -ca-file flag and the key set
@@ -12,7 +12,7 @@ Feature: Kiwi stub command
     Then the command exits with status 1 and prints "the -ca-file flag is required" and listens on no port
 
   # Behaviour: TK-068
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: The command refuses to start when the key variable is not set
     Given the Kiwi stub command with the -ca-file flag and no key set
@@ -20,7 +20,7 @@ Feature: Kiwi stub command
     Then the command exits with status 1 and prints "KIWISTUB_API_KEY must hold the synthetic key" and listens on no port
 
   # Behaviour: TK-069
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-testkit:test:unit TestUnitBehaviours
   @integration-exempt
   Scenario: The command refuses a flag that it does not know and names the flag
     Given the Kiwi stub command with the flag "-no-such-flag"

@@ -5,9 +5,9 @@ Feature: Plugin gateway mapping
   same three ports as the engine, so the runtime sees one shape.
 
   # Behaviour: PLG-020
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The list of collections maps each collection onto a domain value in reply order
     Given a source whose plugin lists two collections
@@ -15,9 +15,9 @@ Feature: Plugin gateway mapping
     Then the result holds the two collections in reply order
 
   # Behaviour: PLG-021
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: A collection list reply of a bad shape fails with a protocol error
     Given a plugin whose collection list reply is <shape>
@@ -31,9 +31,9 @@ Feature: Plugin gateway mapping
       | a collection with a field of the wrong type |
 
   # Behaviour: PLG-022
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The collection tree maps a null parent to a root and maps each depth onto a number
     Given a plugin whose collection tree reply holds a root and a child with its depth
@@ -42,9 +42,9 @@ Feature: Plugin gateway mapping
     And each node carries its depth as a number
 
   # Behaviour: PLG-023
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: A collection tree reply of a bad shape fails with a protocol error
     Given a plugin whose collection tree reply is <shape>
@@ -57,9 +57,9 @@ Feature: Plugin gateway mapping
       | a node with a missing or mistyped field |
 
   # Behaviour: PLG-024
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A document reply maps onto the domain document
     Given a plugin whose document reply holds an object with its fields
@@ -67,9 +67,9 @@ Feature: Plugin gateway mapping
     Then the result is the document of the reply
 
   # Behaviour: PLG-025
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: A document reply of a bad shape fails with a protocol error
     Given a plugin whose document reply is <shape>
@@ -82,7 +82,7 @@ Feature: Plugin gateway mapping
       | a missing field                        |
 
   # Behaviour: PLG-026
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: A read or write sends its operation and bound arguments in the request and maps the reply fields in name order
     Given a source whose plugin answers a read or a write with its fields
@@ -91,9 +91,9 @@ Feature: Plugin gateway mapping
     And each reply maps onto a record with its fields in name order
 
   # Behaviour: PLG-027
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: A read reply of items maps each item onto an object record in order
     Given a plugin whose read reply holds a list of items
@@ -101,9 +101,9 @@ Feature: Plugin gateway mapping
     Then each item maps onto an object record and the records keep their order
 
   # Behaviour: PLG-028
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario Outline: A read or write reply whose fields or items have the wrong shape fails with a protocol error
     Given a plugin whose read or write reply has <shape>
@@ -118,7 +118,7 @@ Feature: Plugin gateway mapping
       | an items value that is not a list      |
 
   # Behaviour: PLG-029
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario Outline: A failure of the plugin call reaches the caller unchanged from every gateway method
     Given a plugin call that fails with a <failure> failure
@@ -132,7 +132,7 @@ Feature: Plugin gateway mapping
       | timeout         |
 
   # Behaviour: PLG-030
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: A timeout of the plugin call surfaces through the gateway with exit status 124
     Given a plugin that never answers through the gateway
@@ -140,7 +140,7 @@ Feature: Plugin gateway mapping
     Then the call fails with the timeout and exit status 124
 
   # Behaviour: PLG-031
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: A source with an identity resolves its address and passes both variables to the plugin
     Given a source with an identity that the gateway resolves to an address
@@ -148,9 +148,9 @@ Feature: Plugin gateway mapping
     Then the plugin receives the address and the identity variables
 
   # Behaviour: PLG-032
-  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit
+  # Exemption(integration): the behaviour has no file, process, or network boundary; it is a pure in-memory rule; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @integration-exempt
-  # Exemption(e2e): the library is built into the retriever binary and has no process, network, or file boundary of its own at this level; alternative-proof: retriever-cli:test:e2e
+  # Exemption(e2e): the library is built into the retriever binary and has no process of its own at this level; alternative-proof: go-retriever-plugin:test:unit TestUnitBehaviours
   @e2e-exempt
   Scenario: The gateway serves the same three ports as the engine
     Given the plugin gateway

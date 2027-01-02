@@ -6,7 +6,7 @@ Feature: Connector specs
   So that a new service needs no Go change, and a refused spec never reaches a source
 
   # Behaviour: CLI-087
-  # Exemption(e2e): the built binary refuses private-network hosts and untrusted certificates, so no loopback spec source can be reached at the end-to-end level; alternative-proof: retriever-cli:test:integration
+  # Exemption(e2e): the built binary refuses private-network hosts and untrusted certificates, so no loopback spec source can be reached at the end-to-end level; alternative-proof: retriever-cli:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: A spec command prints the mapped document and exits 0
     Given the connectors folder "connectors" holds the example wiki spec as "example-wiki.yml"
@@ -159,7 +159,7 @@ Feature: Connector specs
     And the spec source received no requests
 
   # Behaviour: CLI-099
-  # Exemption(e2e): the built binary refuses private-network hosts and untrusted certificates, so a POST read cannot reach a loopback stub at the end-to-end level; alternative-proof: retriever-cli:test:integration
+  # Exemption(e2e): the built binary refuses private-network hosts and untrusted certificates, so a POST read cannot reach a loopback stub at the end-to-end level; alternative-proof: retriever-cli:test:integration TestIntegrationBehaviours
   @e2e-exempt
   Scenario: A spec read sent over POST makes one request whose body is its declared slot
     Given the connectors folder "connectors" holds the example wiki spec with a POST read as "example-wiki.yml"
