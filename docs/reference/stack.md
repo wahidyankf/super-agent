@@ -23,7 +23,7 @@ and `pip-audit`.
 | mise          | 2026.12.17 | 2026-12-24 | Path C                   | `.mise.toml`, `setup-node`                   |
 | Node.js       | 24.24.0    | 2026-12-07 | Path C                   | `.mise.toml`                                 |
 | pnpm          | 12.29.0    | 2026-12-10 | Path C                   | `.mise.toml`, `package.json`                 |
-| Python        | 3.14.11    | 2026-12-08 | Path C                   | `.mise.toml`, `pyproject.toml` (>=3.12)      |
+| Python        | 3.14.11    | 2026-12-08 | Path C                   | `.mise.toml`, `pyproject.toml` (==3.14.11)   |
 | uv            | 0.13.15    | 2026-12-12 | Path C                   | `.mise.toml`, `pyproject.toml`               |
 | ruff          | 0.17.6     | 2026-11-19 | Path C                   | `pyproject.toml`                             |
 | pyright       | 1.1.414    | 2026-09-09 | passed                   | `pyproject.toml`                             |
@@ -75,7 +75,8 @@ are transitive, and each names the first release that fixes the advisories that 
   the first release past them, so it is the newest clean version. It is a Path C row.
 - **Python is tooling only.** Python runs two scripts, the pip-audit wrapper, and the four Python tools. The CI
   action runs the npm retirement script with the system `python3` of the hosted image, so the scripts must run on
-  Python 3.12. The project sets `requires-python = ">=3.12"` and pyright and ruff target 3.12.
+  Python 3.12, and pyright and ruff target 3.12. The locked tools run on the pinned interpreter: `pyproject.toml` sets
+  `requires-python = "==3.14.11"`.
 - **Python lint.** Ruff runs with `select = ["ALL"]`. Three rules stay off, each in `pyproject.toml`: `COM812`
   (the formatter owns trailing commas), `D203` (contradicts `D211`), and `D213` (contradicts `D212`).
   No per-file ignore hides a finding.
